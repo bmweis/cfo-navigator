@@ -159,6 +159,8 @@ class Sub:
     window_left_out: int = 0             # figures the recency window left out (a plain lookup only)
     window_from: int = 0                 # the earliest year the window kept (lowest across this part's lookups)
     window_widened: bool = False
+    population_left_out: dict = field(default_factory=dict)   # {population label: rows} the default-population rule left out (SV3)
+    std_duplicates: int = 0              # rows folded into another by the standard-view dedupe (SV3)
     shift_window: tuple | None = None    # (kept_from, anchor) of the window this part's table used; None when no window applied
     candidates: list = field(default_factory=list, repr=False)   # rows found, before the caps
     capped_rows: int = 0                 # candidates left out by the row cap (oldest, least close first)
@@ -226,6 +228,7 @@ class Prestep:
                       "rows_capped": s.capped_rows + s.fetch_cut, "history": s.history,
                       "editions_left_out": next((n for n in s.notes if n.startswith(WINDOW_NOTE_PREFIX)), ""),
                       "window_left_out": s.window_left_out, "window_from": s.window_from, "window_widened": s.window_widened,
+                      "population_left_out": s.population_left_out, "std_duplicates": s.std_duplicates,
                       "illustrative_left_out": s.illustrative_left_out, "segment_dropped": s.segment_dropped,
                       "documents": s.documents,
                       "match_mix": s.match_mix} for s in self.subs],
@@ -949,7 +952,7 @@ def _spend_rank(r: dict, ask: dict | None = None) -> tuple:
         width = (gap, ov)
     else:
         width = (0.0, width)
-    stat = fg.statistic_rank(r.get("statistic"))
+    stat = fg.statistic_rank(fg.stat_of(r))
     if _norm(r.get("statistic")) in ("other", "target", "targets", "benchmark target"):
         stat = 6                                        # a target or other printed figure ranks after every measured statistic
     try:
@@ -1097,7 +1100,12 @@ def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool
                               all_editions=all_ed, limit=FIGURE_FETCH_LIMIT,
                               include_illustrative=include_illustrative, basis_hint=sub.text,
                               default_window=not all_ed, period_window=not all_ed and not sub.year,
+                              population_text=sub.text,
                               **(_window_args(sub) if all_ed else {}))
+        pop = res.get("population_left_out") or {}
+        for lab, n in (pop.get("counts") or {}).items():
+            sub.population_left_out[lab] = sub.population_left_out.get(lab, 0) + n
+        sub.std_duplicates += res.get("std_duplicates", 0)
         pw = res.get("period_window")
         if pw:
             sub.window_left_out += pw["left_out"]
@@ -1129,22 +1137,13 @@ def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool
             sub.window_left_out += pw["left_out"]
             sub.window_from = pw["kept_from"]
             sub.window_widened = sub.window_widened or pw["widened"]
-    # No segment asked and not a top-performer question: performance-tier rows (Pacesetters, Others) are not the typical
-    # company. They go to also_stored (counted in the left-out line) unless nothing else would remain.
-    if not any(r.get("segment_asked") for r in rows) and not fg.asks_for_tiers(sub.text):
-        tier = [r for r in rows if fg.segment_is_tier(r.get("segment"))]
-        if tier and len(tier) < len(rows):
-            sub.also_stored += tier
-            rows = [r for r in rows if not fg.segment_is_tier(r.get("segment"))]
-            sub.notes.append(f"{len(tier)} performance-tier figure(s) (for example Pacesetters, Others) were left out: "
-                             "the question asked for the typical company, not a tier. Ask for top performers to see them.")
     # Closest match first, then newest edition first across ALL the sub-query's metrics. Always
     # newest first, change over time included: oldest first let a long run of old editions use up
     # the cap and the character budget before the newest ones (the 2025 rows never reached the model).
     wants = fg.statistic_wants(sub.text)
     fg.mark_period_gap(rows)
     rows.sort(key=lambda r: (r.get("basis_rank", 0), fg._MATCH_RANK[r["match"]], r.get("band_context", False),
-                             r.get("period_gap", 0), fg.statistic_rank(r["statistic"], wants),
+                             r.get("period_gap", 0), fg.statistic_rank(fg.stat_of(r), wants),
                              -fg._year_num(r.get("data_period")), fg._has_sample_size(r),
                              -fg._year_num(r.get("report_year")), r["source"]))
     # Noise rule: exact and adjacent-band rows are always sent. Less-close rows (another
@@ -1230,6 +1229,16 @@ def older_data_clause(subs: list[Sub]) -> str:
         return ""
     n = main.window_left_out
     return f"Older data (before {main.window_from}) left out: {n} figure{'s' if n != 1 else ''}."
+
+
+def population_left_out_clause(subs: list[Sub]) -> str:
+    """The one short clause for rows the default-population rule left out (public, IPO, top-performer and other slices),
+    summed over the turn's parts: "Public, IPO and top-performer figures left out: 74. Ask for them by name." "" when none."""
+    total: dict[str, int] = {}
+    for s in subs:
+        for lab, n in s.population_left_out.items():
+            total[lab] = total.get(lab, 0) + n
+    return fg.population_clause(total)
 
 
 def left_out_by_report(candidates: list[dict], also_stored: list[dict], sent: set) -> dict[str, int]:
@@ -1647,6 +1656,10 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         plan.append("Answer every part, then the rest of the question.")
     closing = left_out_line([ps.left_out_detail]) if ps.left_out_detail else ""
     older = older_data_clause(todo)
+    pop_clause = population_left_out_clause(todo)
+    if pop_clause:
+        plan.append("Population clause (one short sentence, copy it as written, once, at the very end after any closing line; "
+                    "do not list the left-out figures and do not mention it anywhere else):\n" + pop_clause)
     if older:
         plan.append("Older-data clause (one short sentence, copy it as written, once, at the very end after any closing line; "
                     "do not list the older reports and do not mention it anywhere else):\n" + older)
@@ -1754,7 +1767,7 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
             try:
                 seg_m = metric_segment(lib, m, s, seg)
                 res = fg.find_figures(lib, m, band=s.band or None, segment=seg_m or None, all_editions=True, recent_window=True,
-                                      limit=SHIFT_FETCH_LIMIT, basis_hint=s.text)
+                                      limit=SHIFT_FETCH_LIMIT, basis_hint=s.text, population_text=s.text)
             except Exception:
                 _log.exception("shift lookup failed for %r", m)
                 continue

@@ -1671,6 +1671,11 @@ CREATE TABLE IF NOT EXISTS benchmark_reports (
     -- editions. Only decides which reports count as editions of one another (figures._family);
     -- it never changes a name Buddy prints. A reload never touches it.
     series_override TEXT NOT NULL DEFAULT '',
+    -- 'benchmark' (a survey that prints figures, the default) or 'reference' (a glossary, a metrics reference, a
+    -- template: definitions only). Rows of a reference report never reach a figure table, a model row or a shift
+    -- line (figures.find_figures); they stay readable by metric_definition and the digests. Edited on the
+    -- per-report edit page; a reload never touches it.
+    kind TEXT NOT NULL DEFAULT 'benchmark',
     row_count   INTEGER NOT NULL DEFAULT 0,
     sha256      TEXT NOT NULL DEFAULT '',
     loaded_at   TEXT NOT NULL,
@@ -2036,6 +2041,7 @@ class Library:
             "ALTER TABLE benchmark_reports ADD COLUMN report_override TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE benchmark_reports ADD COLUMN year_override TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE benchmark_reports ADD COLUMN series_override TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE benchmark_reports ADD COLUMN kind TEXT NOT NULL DEFAULT 'benchmark'",
             # Standard view (SV1, 2026-11): optional per-name overrides read by linklib.standard_view.
             # Nullable; allowed values live in linklib.figures.SV_ALLOWED. A raw name's override never
             # rewrites a stored figure; it only fills the row's read-time standard view.
@@ -8356,6 +8362,37 @@ class Library:
                             WHERE f.report_slug = r.report_slug) AS stored_rows
                FROM benchmark_reports r ORDER BY r.report_slug""").fetchall()
         return [self.effective_report(dict(r)) for r in rows]
+
+    REPORT_KINDS = ("benchmark", "reference")
+
+    def set_report_kind(self, report_slug: str, kind: str) -> bool:
+        """Mark a report 'benchmark' or 'reference' (SV3). Reads the row back; False for an unknown report.
+        Raises ValueError for any other kind."""
+        if kind not in self.REPORT_KINDS:
+            raise ValueError("Kind must be benchmark or reference.")
+        cur = self.conn.execute("UPDATE benchmark_reports SET kind = ? WHERE report_slug = ?", (kind, report_slug))
+        self.conn.commit()
+        if cur.rowcount != 1:
+            return False
+        row = self.conn.execute("SELECT kind FROM benchmark_reports WHERE report_slug = ?", (report_slug,)).fetchone()
+        assert row is not None and row["kind"] == kind
+        return True
+
+    def seed_reference_report_kinds(self) -> list[str]:
+        """One-time (settings-flagged, never an emptiness check) seed: every report whose slug starts metrics-ref- and
+        iconiq-glossary-2026 become kind='reference'. Never changes a report an admin already edited afterwards, and
+        never runs twice. Returns the slugs it marked."""
+        if self.get_setting("report_kinds_seeded"):
+            return []
+        slugs = [r[0] for r in self.conn.execute(
+            "SELECT report_slug FROM benchmark_reports WHERE kind = 'benchmark' AND "
+            "(report_slug LIKE 'metrics-ref-%' OR report_slug = 'iconiq-glossary-2026')")]
+        for slug in slugs:
+            self.conn.execute("UPDATE benchmark_reports SET kind = 'reference' WHERE report_slug = ?", (slug,))
+        self.conn.commit()
+        if self.conn.execute("SELECT COUNT(*) FROM benchmark_reports").fetchone()[0]:
+            self.set_setting("report_kinds_seeded", "1")     # an empty table (fresh DB) is not "seeded": loads come later
+        return slugs
 
     def get_benchmark_report(self, report_slug: str) -> dict | None:
         for r in self.list_benchmark_reports():

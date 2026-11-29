@@ -128,11 +128,13 @@ def statistic_display(stat) -> str:
 
 
 def statistic_text(r: dict) -> str:
-    """The stored statistic as stored (display map applied). Only a statistic that itself says target, plan or goal
-    prints "target"; a forward estimate keeps its statistic and is marked in the Report and period cell."""
-    if _stat_is_target(r):
+    """The standard statistic in plain words (median, mean, top quartile, bottom quartile, p90, p75, p25, p10), else
+    the stored one (display map applied): the printed label stays in the report the row links to. Only a statistic that
+    itself says target, plan or goal prints "target"; a forward estimate keeps its statistic and is marked in the
+    Report and period cell."""
+    if _stat_is_target(r) or (r.get("std") or {}).get("statistic") == "target":
         return "target"
-    return statistic_display(r.get("statistic")) or "not stated"
+    return statistic_display(fg.stat_of(r)) or "not stated"
 
 
 def _band_text(r: dict) -> str:
@@ -167,8 +169,17 @@ def _hygiene_rank(r: dict) -> tuple:
     return (1 if fg.is_estimate(r) else 0, seg)
 
 
+_LEVEL_ORDER = {"typical": 0, "strong": 1, "elite": 2, "weak": 3, "lagging": 4}
+
+
+def level_rank(r: dict) -> int:
+    """Pulse order inside one edition and band: typical, strong, elite, weak, lagging (std.level). A row with no level
+    (an unstamped row, a target, "other") is 0, so unstamped rows keep the order they had."""
+    return _LEVEL_ORDER.get((r.get("std") or {}).get("level") or "", 0)
+
+
 def row_order_key(r: dict) -> tuple:
-    return (_size_rank(r) + _hygiene_rank(r) + _edition_rank(r) + (fg.statistic_rank(r.get("statistic")),)
+    return (_size_rank(r) + _hygiene_rank(r) + _edition_rank(r) + (level_rank(r), fg.statistic_rank(fg.stat_of(r)))
             + (str(r.get("source") or ""), str(r.get("figure_key"))))
 
 
@@ -193,14 +204,37 @@ def _item_of(r: dict) -> tuple[str, str]:
     return ("1" + name.lower(), name)
 
 
+_PERIOD_SAYS_ESTIMATE = re.compile(r"\b(?:estimates?|estimated|forecasts?|forecasted|projected|projections?|budgets?|guidance|outlook)\b", re.I)
+
+
+def _std_stamped(rows: list[dict]) -> bool:
+    """True when every row resolves to a standard metric (SV1). One unstamped row sends the whole table down the
+    unchanged path, so a table never mixes two ways of naming its lines."""
+    return bool(rows) and all((r.get("std") or {}).get("metric") for r in rows)
+
+
+def _std_item(r: dict, with_metric: bool) -> str:
+    """The Line item label of a stamped row: its variant and form ("MRR", "churn"), led by the standard metric when the
+    table holds more than one."""
+    std = r.get("std") or {}
+    lab = ", ".join(x for x in (std.get("variant"), std.get("form")) if x)
+    if with_metric:
+        return canonical_display(std.get("metric")) + (f" ({lab})" if lab else "")
+    return lab
+
+
 def _report_text(r: dict, n: int | None) -> str:
     t = " ".join(x for x in (_cell(r.get("source")), _cell(r.get("report_year"))) if x)
     per = _cell(r.get("data_period"))
     if per:
         t += f", {per}"
     if fg.is_estimate(r) and not _stat_is_target(r):
-        # a forward estimate keeps its stored statistic; the period cell says what it is
-        t += ", respondent expectation" if re.search(r"expectation", str(r.get("note") or ""), re.I) else ", estimate"
+        # a forward estimate keeps its stored statistic; the period cell says what it is, once: a period that already
+        # says "(estimate)" is not followed by ", estimate"
+        if re.search(r"expectation", str(r.get("note") or ""), re.I):
+            t += ", respondent expectation"
+        elif not _PERIOD_SAYS_ESTIMATE.search(per):
+            t += ", estimate"
     return t + (f" [{n}]" if n else "")
 
 
@@ -323,7 +357,7 @@ def build_metric_table(rows: list[dict], cite) -> tuple[str, dict]:
     metric name(s), never "Spend by function". The Line item column shows only when more than one metric is printed;
     the Basis column only when the printed bases differ in substance (otherwise one line under the table); a Segment
     column only when some printed row has a segment other than all."""
-    kept = select_rows(rows, SPEND_ROW_CAP, lambda r: (_item_of(r)[0], fg.statistic_rank(r.get("statistic"))))
+    kept = select_rows(rows, SPEND_ROW_CAP, lambda r: (_item_of(r)[0], fg.statistic_rank(fg.stat_of(r))))
     shown = sorted(kept, key=lambda r: (_item_of(r)[0],) + row_order_key(r))
     capped = max(len(rows) - len(shown), 0)
     names: list[str] = []
@@ -332,6 +366,21 @@ def build_metric_table(rows: list[dict], cite) -> tuple[str, dict]:
         if n not in names:
             names.append(n)
     multi = len(names) > 1
+    item_of = lambda r: _item_of(r)[1]
+    if _std_stamped(shown):
+        # Standard view: the heading is the standard metric; the Line item column shows only a variant or form that
+        # differs between rows ("MRR", "churn"), never the raw printed name.
+        metrics = []
+        for r in shown:
+            m = canonical_display(r["std"]["metric"])
+            if m not in metrics:
+                metrics.append(m)
+        labels = {id(r): _std_item(r, len(metrics) > 1) for r in shown}
+        multi = len(set(labels.values())) > 1
+        item_of = lambda r: labels[id(r)] or metrics[0]
+        names = metrics
+        if not multi and len(metrics) == 1 and next(iter(labels.values()), ""):
+            names = [f"{metrics[0]} ({next(iter(labels.values()))})"]
     groups = {fg.denominator_group(r.get("denominator"))[0] for r in shown}
     one_basis = len(groups) == 1
     segs = any(_segment_text(r) != "All" for r in shown)
@@ -339,7 +388,7 @@ def build_metric_table(rows: list[dict], cite) -> tuple[str, dict]:
         + ([] if one_basis else ["Basis"]) + ["Report and period"]
     body = []
     for r in shown:
-        body.append(([_item_of(r)[1]] if multi else []) + [_band_text(r)] + ([_segment_text(r)] if segs else [])
+        body.append(([item_of(r)] if multi else []) + [_band_text(r)] + ([_segment_text(r)] if segs else [])
                     + [statistic_text(r), value_text(r)] + ([] if one_basis else [_basis_text(r)]) + [_report_text(r, cite(r))])
     md = f"**{' and '.join(names)}**\n\n" + _table(head, body)
     if one_basis:
@@ -369,7 +418,7 @@ def build_spend(rows: list[dict], cite) -> tuple[str, dict]:
 
 
 def _build_expense_table(rows: list[dict], cite) -> tuple[str, dict]:
-    kept = select_rows(rows, SPEND_ROW_CAP, lambda r: (_item_of(r)[0], fg.statistic_rank(r.get("statistic"))))
+    kept = select_rows(rows, SPEND_ROW_CAP, lambda r: (_item_of(r)[0], fg.statistic_rank(fg.stat_of(r))))
     shown = sorted(kept, key=lambda r: (_item_of(r)[0],) + row_order_key(r))
     capped = max(len(rows) - len(shown), 0)
     bases = []
@@ -392,7 +441,7 @@ def margin_sort_key(r: dict) -> tuple:
     """Public (band-less) rows first, then bands smallest to largest by upper then lower edge, the newest edition
     first inside a band, gross margin before another margin, then metric name and statistic."""
     m = _cell(r.get("metric")).lower()
-    return _size_rank(r) + _edition_rank(r) + ("gross" not in m, m, fg.statistic_rank(r.get("statistic")),
+    return _size_rank(r) + _edition_rank(r) + ("gross" not in m, m, fg.statistic_rank(fg.stat_of(r)),
                                               str(r.get("source") or ""), str(r.get("figure_key")))
 
 
@@ -401,14 +450,24 @@ def _margin_labels(rows: list[dict]) -> dict:
     only by case ("gross margin", "Gross margin", "Gross Margin") the first one met in row order stands for all."""
     out: dict = {}
     for r in rows:
-        name = _cell(r.get("metric")) or "Margin"
-        out.setdefault(name.lower(), name[:1].upper() + name[1:])
+        std = r.get("std") or {}
+        name = (canonical_display(std["metric"]) + (f" ({std['variant']})" if std.get("variant") else "")
+                if std.get("metric") else _cell(r.get("metric"))) or "Margin"
+        out.setdefault(_margin_key(r), name[:1].upper() + name[1:])
     return out
+
+
+def _margin_key(r: dict) -> str:
+    """One key per margin line: the standard metric and variant when stamped, else the printed name, lower case."""
+    std = r.get("std") or {}
+    if std.get("metric"):
+        return (std["metric"] + "|" + (std.get("variant") or "")).lower()
+    return (_cell(r.get("metric")) or "Margin").lower()
 
 
 def build_margins(rows: list[dict], cite) -> tuple[str, dict]:
     kept = select_rows(rows, MARGIN_ROW_CAP, lambda r: ("gross" not in _cell(r.get("metric")).lower(), _cell(r.get("metric")).lower(),
-                                                       fg.statistic_rank(r.get("statistic"))))
+                                                       fg.statistic_rank(fg.stat_of(r))))
     shown = sorted(kept, key=margin_sort_key)
     capped = max(len(rows) - len(shown), 0)
     labels = _margin_labels(shown)
@@ -416,7 +475,7 @@ def build_margins(rows: list[dict], cite) -> tuple[str, dict]:
     head = ["Metric", "Band"] + (["Segment"] if show_seg else []) + ["Statistic", "Value", "Basis", "Report and period"]
     body = []
     for r in shown:
-        row = [labels[(_cell(r.get("metric")) or "Margin").lower()], _band_text(r)]
+        row = [labels[_margin_key(r)], _band_text(r)]
         if show_seg:
             row.append(_cell(r.get("segment")) or "All")
         row += [statistic_text(r), value_text(r), _cell(r.get("denominator")) or "not stated", _report_text(r, cite(r))]

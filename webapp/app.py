@@ -942,6 +942,19 @@ def _seed_voice_prompts():
 
 
 @app.on_event("startup")
+def _seed_report_kinds():
+    """Mark the glossary and metrics-reference reports kind='reference' once (SV3). Settings-flagged, so a later
+    admin edit of a report's kind is never undone. Never blocks boot."""
+    lib = _lib()
+    try:
+        lib.seed_reference_report_kinds()
+    except Exception:
+        pass
+    finally:
+        lib.close()
+
+
+@app.on_event("startup")
 def _start_checks_cache_refresher():
     """Keep the admin nav badge's /admin/checks count warm on a schedule,
     independent of any page render — see webapp.tasks.
@@ -34171,6 +34184,8 @@ def _prestep_report_html(r: dict, compact: bool = False) -> str:
         f'{" · year " + _esc(s["year"]) if s.get("year") else ""}'
         f'{" · segment dropped: " + _esc(s["segment_dropped"]) if s.get("segment_dropped") else ""}'
         f'{" · " + str(s["illustrative_left_out"]) + " illustrative rows left out" if s.get("illustrative_left_out") else ""}'
+        f'{" · population left out: " + _esc(", ".join(f"{k} {v}" for k, v in sorted(s["population_left_out"].items()))) if s.get("population_left_out") else ""}'
+        f'{" · " + str(s["std_duplicates"]) + " same-figure rows folded (std_duplicates)" if s.get("std_duplicates") else ""}'
         f'{" · searched: " + _esc(s["text"]) if s.get("text") else ""}'
         f': {s.get("figure_rows", 0)} figure rows'
         f'{" (" + _esc(", ".join(f"{k} {v}" for k, v in sorted((s.get("match_mix") or {}).items()))) + ")" if s.get("match_mix") else ""}'
@@ -39596,7 +39611,8 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
                                   '<h1>Report not found</h1><p>That report is not loaded.</p></div>', authed=True), status_code=404)
     v = values or {"source": rep["source"], "report": rep["report"], "report_year": rep["report_year"],
                    "landing_url": rep["landing_url_manual"], "cited_source": rep["cited_source"],
-                   "cited_source_metric": rep["cited_source_metric"], "series_override": rep["series_override"]}
+                   "cited_source_metric": rep["cited_source_metric"], "series_override": rep["series_override"],
+                   "kind": rep.get("kind") or "benchmark"}
     msg = (_digest_notice(_esc(error)) if error else "") + (_digest_notice(_esc(notice), "info") if notice else "")
     land = landings.get(slug, {"url": "", "how": "none"})
     how = {"manual": "set here", "landing_url": "the stored landing URL", "article": "the linked digest",
@@ -39656,6 +39672,12 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
   <input type="text" id="rf-series" name="series_override" value="{_esc(v.get("series_override", ""))}" maxlength="120" list="rf-series-list" autocomplete="off" style="{inp}">
   <datalist id="rf-series-list">{fam_opts}</datalist>
   <p style="{hp}">Use when the publisher renamed this report, or changed how its name appears as the source, between editions, so Buddy treats the editions as one series (it uses only the newest by default and can compare across years). The name groups across sources, so pick a name no other publisher uses; give every edition of the series the same text. Leave blank to group by source and title. This never changes the title or source Buddy prints. {fam_line}</p>
+  <label for="rf-kind" style="{lab}">Kind</label>
+  <select id="rf-kind" name="kind" style="{inp}max-width:260px;">
+    <option value="benchmark"{" selected" if v.get("kind", "benchmark") != "reference" else ""}>Benchmark (a survey that prints figures)</option>
+    <option value="reference"{" selected" if v.get("kind") == "reference" else ""}>Reference (definitions only)</option>
+  </select>
+  <p style="{hp}">A reference report (a glossary, a metrics reference, a template) never supplies a figure to a table, an answer or a computed change. It stays available for metric definitions and its digest.</p>
   <p style="{lab}">Slug</p>
   <p style="margin:0;font-size:15px;"><code>{_esc(slug)}</code></p>
   <p style="{hp}">Can&rsquo;t be edited. The stored figures, the digest link and the next zip load all find this report by its slug.</p>
@@ -39687,11 +39709,28 @@ async def admin_figures_edit_save(request: Request, report_slug: str):
     vals = {k: str(form.get(k) or "") for k in
             ("source", "report", "report_year", "landing_url", "cited_source", "cited_source_metric",
              "series_override")}
+    kind = str(form.get("kind") or "")
     err, changed = await run_in_threadpool(lambda: _figures_save_report(request, report_slug, vals))
     if err:
-        return await run_in_threadpool(lambda: _figures_edit_page(report_slug, values=vals, error=err, status=400))
+        return await run_in_threadpool(lambda: _figures_edit_page(report_slug, values=dict(vals, kind=kind or "benchmark"), error=err, status=400))
     if changed is None:
         return await run_in_threadpool(lambda: _figures_edit_page(report_slug))
+    if kind:
+        def _set_kind():
+            lib = _lib()
+            try:
+                cur = lib.get_benchmark_report(report_slug)
+                if cur is not None and (cur.get("kind") or "benchmark") != kind:
+                    lib.set_report_kind(report_slug, kind)
+                    _log_archive_audit(lib, request, "edit", None, detail=f"benchmark report kind set to {kind}: {report_slug}")
+                    return True
+            except ValueError:
+                return False
+            finally:
+                lib.close()
+            return False
+        if await run_in_threadpool(_set_kind):
+            changed = list(changed) + ["Kind"]
     note = ("Saved. Changed: " + ", ".join(changed) + ".") if changed else "Nothing changed."
     return await run_in_threadpool(lambda: _figures_edit_page(report_slug, notice=note))
 
