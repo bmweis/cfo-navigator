@@ -8378,15 +8378,23 @@ class Library:
         assert row is not None and row["kind"] == kind
         return True
 
+    # iconiq-rd-board-deck-template-2024 is a deck format whose figures reproduce charts from
+    # iconiq-rd-reporting-guide-2025, which stays a benchmark (Brian, 2026-11-29).
+    REFERENCE_SEED_SLUGS = ("iconiq-glossary-2026", "iconiq-gtm-board-deck-template-2023",
+                            "iconiq-gtm-reporting-guide-2023", "iconiq-international-expansion-checklist",
+                            "iconiq-rd-board-deck-template-2024")
+
     def seed_reference_report_kinds(self) -> list[str]:
-        """One-time (settings-flagged, never an emptiness check) seed: every report whose slug starts metrics-ref- and
-        iconiq-glossary-2026 become kind='reference'. Never changes a report an admin already edited afterwards, and
+        """One-time (settings-flagged, never an emptiness check) seed: every report whose slug starts metrics-ref-,
+        plus the slugs in REFERENCE_SEED_SLUGS (iconiq-glossary-2026 and four iconiq template, guide and checklist
+        reports that hold illustrative, reproduced or guidance numbers, not benchmarks), become kind='reference'. Never changes a report an admin already edited afterwards, and
         never runs twice. Returns the slugs it marked."""
         if self.get_setting("report_kinds_seeded"):
             return []
         slugs = [r[0] for r in self.conn.execute(
             "SELECT report_slug FROM benchmark_reports WHERE kind = 'benchmark' AND "
-            "(report_slug LIKE 'metrics-ref-%' OR report_slug = 'iconiq-glossary-2026')")]
+            "(report_slug LIKE 'metrics-ref-%' OR report_slug IN (" + ",".join("?" * len(self.REFERENCE_SEED_SLUGS)) + "))",
+            self.REFERENCE_SEED_SLUGS)]
         for slug in slugs:
             self.conn.execute("UPDATE benchmark_reports SET kind = 'reference' WHERE report_slug = ?", (slug,))
         self.conn.commit()

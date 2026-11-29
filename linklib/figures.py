@@ -957,6 +957,9 @@ def asks_for_tiers(text) -> bool:
 # pricing, stage or other slice. A population the question names is shown instead of left out. Read from the standard
 # view (`row["std"]`); a row with no slice stamp keeps today's segment rule (segment_is_tier). Stored text never changes.
 _OUT_COHORTS = ("public", "s1_ipo", "performance_tier", "single_company")
+# A pricing model leaves the default only when its unit economics run differently. Subscription and per_seat ARE the
+# default population, so those rows stay in.
+_OUT_PRICING = ("usage", "hybrid")
 # Plain words for the one left-out clause, in display order.
 POPULATION_LABELS = {"public": "public", "s1_ipo": "IPO", "performance_tier": "top-performer",
                      "single_company": "single-company", "pricing": "pricing-model", "stage": "company-stage",
@@ -978,7 +981,7 @@ _ASK_POPULATION = (
 
 def row_populations(row: dict) -> list[tuple[str, str]]:
     """The non-default populations a row belongs to, as (dimension, value) pairs read from its standard view: cohort
-    public, IPO, performance tier or single company; any pricing, stage, employees or deal-size slice; a market that is
+    public, IPO, performance tier or single company; a usage or hybrid pricing slice, any stage, employees or deal-size slice; a market that is
     not B2B SaaS. A row with no stamp is still a tier row when its segment is one (segment_is_tier). [] = default."""
     std = row.get("std") or {}
     out: list[tuple[str, str]] = []
@@ -987,9 +990,11 @@ def row_populations(row: dict) -> list[tuple[str, str]]:
         out.append(("cohort", cohort))
     elif segment_is_tier(row.get("segment")):
         out.append(("cohort", "performance_tier"))
-    for dim in ("pricing", "stage", "employees", "deal_size"):
+    for dim in ("stage", "employees", "deal_size"):
         if std.get(dim):
             out.append((dim, std[dim]))
+    if std.get("pricing") in _OUT_PRICING:
+        out.append(("pricing", std["pricing"]))
     if std.get("market") and std["market"] != "b2b_saas":
         out.append(("market", std["market"]))
     return out

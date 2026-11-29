@@ -22,7 +22,10 @@ SLICES = ("dimension\traw_name\tstd_value\tstatus\n"
           "cohort\tS-1 / IPO companies\ts1_ipo\tsafe\n"
           "cohort\tPacesetters\tperformance_tier\tsafe\n"
           "cohort\tAtlassian\tsingle_company\tsafe\n"
-          "pricing\tUsage-based\tusage\tsafe\n")
+          "pricing\tUsage-based\tusage\tsafe\n"
+          "pricing\tHybrid\thybrid\tsafe\n"
+          "pricing\tSubscription\tsubscription\tsafe\n"
+          "pricing\tPer-seat\tper_seat\tsafe\n")
 
 
 def load_slices(lib, text=SLICES):
@@ -70,6 +73,20 @@ def test_public_ipo_tier_and_pricing_rows_are_out_by_default(lib):
     assert vals(res) == ["104"]
     assert res["population_left_out"]["n"] == 4
     assert set(res["population_left_out"]["counts"]) == {"public", "IPO", "top-performer", "pricing-model"}
+
+
+def test_subscription_and_per_seat_pricing_stay_in_the_default_population(lib):
+    """Only usage and hybrid leave the default; subscription and per_seat are what the default already is."""
+    load_slices(lib)
+    fx.load_report(lib, "base", [row(value="104")])
+    fx.load_report(lib, "sub", [row("Sub", "Sub 2026", seg="Subscription", value="111")])
+    fx.load_report(lib, "seat", [row("Seat", "Seat 2026", seg="Per-seat", value="112")])
+    fx.load_report(lib, "use", [row("Use", "Use 2026", seg="Usage-based", value="150")])
+    fx.load_report(lib, "hyb", [row("Hyb", "Hyb 2026", seg="Hybrid", value="160")])
+    res = fg.find_figures(lib, M, population_text="What is typical net dollar retention?")
+    assert vals(res) == ["104", "111", "112"]
+    assert res["population_left_out"]["counts"] == {"pricing-model": 2}
+    assert vals(fg.find_figures(lib, M, population_text="NRR for hybrid pricing")) == ["104", "111", "112", "160"]
 
 
 def test_a_named_population_is_kept_and_the_rest_stay_out(lib):
@@ -161,6 +178,17 @@ def test_single_company_rows_are_gone_even_when_nothing_else_is_on_file(lib):
 
 
 # --- 3. reference reports -----------------------------------------------------------------------------------
+
+def test_the_four_iconiq_template_guide_and_checklist_reports_are_seeded_reference(lib):
+    slugs = ["iconiq-gtm-board-deck-template-2023", "iconiq-gtm-reporting-guide-2023",
+             "iconiq-international-expansion-checklist", "iconiq-rd-board-deck-template-2024"]
+    for s_ in slugs + ["iconiq-rd-reporting-guide-2025"]:
+        fx.load_report(lib, s_, [row("Iconiq", s_, value="1")])
+    assert sorted(lib.seed_reference_report_kinds()) == sorted(slugs)
+    assert lib.get_benchmark_report("iconiq-rd-reporting-guide-2025")["kind"] == "benchmark"
+    for s_ in slugs:
+        assert lib.get_benchmark_report(s_)["kind"] == "reference"
+
 
 def test_reference_reports_are_seeded_once_and_stay_out_of_figures(lib):
     fx.load_report(lib, "metrics-ref-saas", [row("Ref", "Metrics Reference", value="999")])
