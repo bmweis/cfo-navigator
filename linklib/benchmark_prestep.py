@@ -159,6 +159,7 @@ class Sub:
     window_left_out: int = 0             # figures the recency window left out (a plain lookup only)
     window_from: int = 0                 # the earliest year the window kept (lowest across this part's lookups)
     window_widened: bool = False
+    shift_window: tuple | None = None    # (kept_from, anchor) of the window this part's table used; None when no window applied
     candidates: list = field(default_factory=list, repr=False)   # rows found, before the caps
     capped_rows: int = 0                 # candidates left out by the row cap (oldest, least close first)
     fetch_cut: int = 0                   # rows the per-metric fetch limit cut (oldest first)
@@ -1120,6 +1121,9 @@ def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool
     # One window for the whole part: each metric's call windows on its OWN newest year, so a metric printed only by old
     # reports ("Annual Net Dollar Retention": KeyBanc 2021, OpenView 2022) kept its old rows (ask_questions id 109).
     if rows and not all_ed and not sub.year:
+        wb = fg.period_window_bounds(rows)
+        if wb:
+            sub.shift_window = (wb["kept_from"], wb["anchor"])      # the shift lines follow this same window
         rows, pw = fg.apply_period_window(rows)
         if pw:
             sub.window_left_out += pw["left_out"]
@@ -1758,6 +1762,8 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
                 k = (r["report_slug"], r["figure_key"])
                 if k not in seen:
                     seen.add(k)
+                    if s.shift_window and not asks_about_past(s.text):
+                        r["shift_window"] = s.shift_window
                     rows.append(r)
     if not looked:
         return ""

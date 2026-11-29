@@ -1036,32 +1036,103 @@ PERIOD_WINDOW_BACK = 1
 WINDOW_MIN_REPORTS = 3
 
 
-def apply_period_window(rows: list[dict]) -> tuple[list[dict], dict | None]:
-    """(rows inside the recency window, info). Anchor = the newest period-end year among rows that are not
-    estimates; kept = anchor and `PERIOD_WINDOW_BACK` years before it. An estimate belongs to the newest
-    edition (the caller only windows newest-edition rows), so it is kept whatever its year, and a row whose
-    period names no year is kept. When fewer than WINDOW_MIN_REPORTS reports are inside, the window widens once
-    by a year. Never returns fewer rows than it would keep for the anchor row itself: with no readable actual
-    year there is no anchor and nothing is dropped (info None).
-    info = {anchor, kept_from, left_out, widened}."""
+def period_window_bounds(rows: list[dict]) -> dict | None:
+    """The window `apply_period_window` would use for these rows, whether or not it drops anything: {anchor, back,
+    kept_from, widened}, None when no row has a readable actual period (no anchor, no window). The shift lines reuse
+    this so they follow the same window as the table above them."""
     years = [(r, period_end_year(r.get("data_period"))) for r in rows]
     actual = [y for r, y in years if y is not None and not is_estimate(r)]
     if not actual:
-        return rows, None
+        return None
     anchor = max(actual)
-
-    def keep_from(back: int) -> list[dict]:
-        return [r for r, y in years if y is None or is_estimate(r) or y >= anchor - back]
-
     back, widened = PERIOD_WINDOW_BACK, False
-    kept = keep_from(back)
-    reports = lambda rs: {r.get("report_slug") or r.get("report") for r in rs if period_end_year(r.get("data_period")) is not None}
-    if len(reports(kept)) < WINDOW_MIN_REPORTS and len(kept) < len(rows):
+    kept = _window_keep(years, anchor, back)
+    if len(_window_reports(kept)) < WINDOW_MIN_REPORTS and len(kept) < len(rows):
         back, widened = back + 1, True
-        kept = keep_from(back)
+    return {"anchor": anchor, "back": back, "kept_from": anchor - back, "widened": widened}
+
+
+def _window_keep(years: list, anchor: int, back: int) -> list[dict]:
+    # A row whose period names no year is left out here: the part has readable periods (there is an anchor), so an
+    # undated row ("historical") must not crowd dated ones. With no readable period at all there is no window.
+    return [r for r, y in years if y is not None and (is_estimate(r) or y >= anchor - back)]
+
+
+def _window_reports(kept: list[dict]) -> set:
+    return {r.get("report_slug") or r.get("report") for r in kept if period_end_year(r.get("data_period")) is not None}
+
+
+def apply_period_window(rows: list[dict]) -> tuple[list[dict], dict | None]:
+    """(rows inside the recency window, info). Anchor = the newest period-end year among rows that are not
+    estimates; kept = anchor and `PERIOD_WINDOW_BACK` years before it. An estimate belongs to the newest
+    edition (the caller only windows newest-edition rows), so it is kept whatever its year. When the part has a
+    readable period, a row whose period names no year is left out (counted in left_out), so an undated row cannot
+    crowd dated ones; with no readable actual year there is no anchor and nothing is dropped (info None).
+    When fewer than WINDOW_MIN_REPORTS reports are inside, the window widens once by a year.
+    info = {anchor, kept_from, left_out, widened}."""
+    b = period_window_bounds(rows)
+    if b is None:
+        return rows, None
+    years = [(r, period_end_year(r.get("data_period"))) for r in rows]
+    kept = _window_keep(years, b["anchor"], b["back"])
     if len(kept) == len(rows):
         return rows, None
-    return kept, {"anchor": anchor, "kept_from": anchor - back, "left_out": len(rows) - len(kept), "widened": widened}
+    return kept, {"anchor": b["anchor"], "kept_from": b["kept_from"], "left_out": len(rows) - len(kept), "widened": b["widened"]}
+
+
+# --- shift endpoints: about a year back -----------------------------------------------------------------------
+# With a recency window the newer endpoint of a shift must sit inside the window, and the older endpoint is the point
+# whose period ends closest to 12 months before it (9 to 15 months counts as about a year). With none, the nearest
+# earlier point within 36 months. Nothing within 36 months: no line, counted as "no point within 3 years".
+YEAR_BACK_MIN_MONTHS = 9
+YEAR_BACK_MAX_MONTHS = 15
+YEAR_BACK_FALLBACK_MONTHS = 36
+_MONTH_NAME = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.I)
+_QUARTER = re.compile(r"\bQ([1-4])\b", re.I)
+_HALF = re.compile(r"(?<![A-Za-z0-9])([12])H(?![A-Za-z])|\bH([12])\b", re.I)
+
+
+def period_end_month(period) -> int | None:
+    """Months since year 0 of the month a data period ENDS in (year*12 + month), None when it names no year. The month
+    comes from the last ISO date, month name, quarter or half the text names ("Q1 2026" is March, "2H25" December);
+    a bare year ("2025", "CY-24", "FY24") is read as December."""
+    y = period_end_year(period)
+    if y is None:
+        return None
+    text = str(period or "")
+    iso = _period_months(text)
+    if iso is not None and iso // 12 == y:
+        return iso
+    marks: list[tuple[int, int]] = []
+    marks += [(m.start(), _MONTHS[m.group(1).lower()[:3]]) for m in _MONTH_NAME.finditer(text)]
+    marks += [(m.start(), int(m.group(1)) * 3) for m in _QUARTER.finditer(text)]
+    marks += [(m.start(), 6 if (m.group(1) or m.group(2)) == "1" else 12) for m in _HALF.finditer(text)]
+    month = max(marks)[1] if marks else 12
+    return y * 12 + month
+
+
+def year_back_older(newer: dict, candidates: list[dict]) -> dict | None:
+    """The older endpoint for `newer`: among candidates whose period ends earlier, the one closest to 12 months back when
+    any is 9 to 15 months back (on a tie the later one); else the nearest earlier one within 36 months; else None."""
+    nm = period_end_month(newer.get("data_period"))
+    if nm is None:
+        return None
+    gaps = []
+    for c in candidates:
+        cm = period_end_month(c.get("data_period"))
+        if cm is not None and cm < nm:
+            gaps.append((nm - cm, c))
+    about = [(g, c) for g, c in gaps if YEAR_BACK_MIN_MONTHS <= g <= YEAR_BACK_MAX_MONTHS]
+    if about:
+        return min(about, key=lambda x: (abs(x[0] - 12), x[0]))[1]
+    near = [(g, c) for g, c in gaps if g <= YEAR_BACK_FALLBACK_MONTHS]
+    return min(near, key=lambda x: x[0])[1] if near else None
+
+
+def in_shift_window(r: dict, win) -> bool:
+    """True when the row's data period ends inside the part's window (kept_from, anchor)."""
+    y = period_end_year(r.get("data_period"))
+    return y is not None and win[0] <= y <= win[1]
 
 
 def mark_period_gap(rows: list[dict]) -> None:
@@ -1765,6 +1836,10 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
     """Denominators pair by `denominator_group` (formatting and one explicit synonym), not by raw string; a pair
     spanning two raw strings prints both on the line. {shifts, suppressed, skipped, unpaired}. `unpaired` counts, by short reason, every candidate that
     produced no line ("single edition", "same data period", "not an exact or adjacent-band figure", ...).
+    WINDOW (Phase 3a): a row tagged `shift_window` = (kept_from, anchor) (the part's recency window, set by
+    benchmark_prestep._shift_notes) is paired by `_windowed_series`: the newer endpoint inside the window, the older
+    about a year back (`year_back_older`), a cross-publisher pair with both endpoints inside the window. Rows with no
+    tag (history asked, a named year, all editions) keep the earliest-to-latest spans below.
     A figure the report prints against no size band (a public index, "top 10") is its own series: it
     pairs only with the same index in another edition. `rows` come from an all-editions, recent-window lookup.
     shifts: largest first, each {metric, band, statistic, unit, kind, threshold, delta, size, from, to,
@@ -1871,10 +1946,80 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                               "value": b["value"]},
                        "newest_edition": newest, "line": line, "_norm": size / thr})
 
+    def _cross(a: dict, b: dict, series_rows: list[dict], newest: bool = False) -> tuple[bool, bool]:
+        """Pair two editions of one series, judged against the chart-total guard. Returns (made, tried)."""
+        made_, tried_ = False, False
+        sb = stack_break(a, b, totals) if (stack_rows is not None) else {"state": "none"}
+        if sb["state"] == "unknown":
+            w = (f"break check not possible: {a['source']} {a['metric']} at {a['band'] or 'no band'}, {_ends(a)} to {_ends(b)}: "
+                 f"a summed stack total could not be built for one of the two editions (a function line is missing), so the pair was allowed")
+            if w not in break_warnings:
+                break_warnings.append(w)
+        if sb["state"] == "break":
+            for brk in sb["breaks"]:
+                bk = (_stack_series_key(a)[:2], brk[0]["report_slug"], brk[1]["report_slug"])
+                if bk not in break_shifts:
+                    break_shifts[bk] = _break_shift(brk, a.get("series") or a["source"], a["band"], a.get("denominator", ""))
+                    skipped.append("chart total moved between editions, no line paired across them: " + break_shifts[bk]["line"].rsplit("; derived", 1)[0])
+            _why("chart total moved between editions", f"{a.get('series') or a['source']} {a['metric']} at {a['band'] or 'no band'}")
+            tried_ = True
+            # a newer side with two or more editions still pairs inside itself; a lone newest edition prints no shift
+            after = [r2 for r2 in series_rows if (r2.get("report_slug") or "") in set(sb["after"])]
+            per_rep: dict[str, dict] = {}
+            for r2 in after:
+                cur2 = per_rep.get(r2.get("report_slug") or "")
+                if cur2 is None or _year_num(r2["data_period"]) > _year_num(cur2["data_period"]):
+                    per_rep[r2.get("report_slug") or ""] = r2
+            if len(per_rep) >= 2:
+                pair = sorted(per_rep.values(), key=_edition_order)
+                a2, b2 = pair[0], pair[-1]
+                if _year_num(b2["data_period"]) > _year_num(a2["data_period"]) or _year_num(b2["data_period"]) <= 0:
+                    made_ = True
+                    _emit(a2, b2, False)
+            return made_, tried_
+        _emit(a, b, False, newest=newest)
+        return True, False
+
+    def _windowed_series(series_rows: list[dict], win) -> tuple[bool, bool]:
+        """One publisher's series under a recency window: the newer endpoint is the series' latest point inside the
+        window; the older is the point about a year before it (year_back_older), from the same report first, then from
+        another edition. Returns (made, tried)."""
+        inwin = [r for r in series_rows if in_shift_window(r, win) and period_end_month(r.get("data_period")) is not None]
+        if not inwin:
+            _why("endpoint outside the recency window")
+            return False, True
+        n = max(inwin, key=lambda r: (period_end_month(r["data_period"]), _edition_order(r)))
+        nslug = n.get("report_slug") or n["report"]
+        nm = period_end_month(n["data_period"])
+        same = [r for r in series_rows if (r.get("report_slug") or r["report"]) == nslug]
+        older = year_back_older(n, same)
+        if older is not None:
+            newest = (max(series_rows, key=_edition_order).get("report_slug") or max(series_rows, key=_edition_order)["report"]) == nslug
+            _emit(older, n, False, within_report=True, newest=newest)
+            return True, False
+        others = [r for r in series_rows if (r.get("report_slug") or r["report"]) != nslug]
+        older = year_back_older(n, others)
+        if older is not None:
+            newest = (max(series_rows, key=_edition_order).get("report_slug") or max(series_rows, key=_edition_order)["report"]) == nslug
+            return _cross(older, n, series_rows, newest=newest)
+        earlier = [r for r in series_rows if (period_end_month(r["data_period"]) or nm) < nm]
+        if earlier:
+            _why("no point within 3 years")
+        elif any(period_end_month(r["data_period"]) == nm and r is not n for r in series_rows):
+            _why("same data period in both editions")
+        else:
+            return False, False        # one point only: the single-edition reason below names it
+        return False, True
+
     for key, by_series in groups.items():
         made = False
         tried = False
+        win = next((r["shift_window"] for v in by_series.values() for r in v if r.get("shift_window")), None)
         for series_rows in by_series.values():
+            if win:
+                m, t = _windowed_series(series_rows, win)
+                made, tried = made or m, tried or t
+                continue
             within = _within_report_pair(series_rows)
             if within is not None:
                 a, b = within
@@ -1902,37 +2047,25 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                 _why("same data period in both editions")
                 tried = True
                 continue          # the same data period printed twice is not a change
-            sb = stack_break(a, b, totals) if (stack_rows is not None) else {"state": "none"}
-            if sb["state"] == "unknown":
-                w = (f"break check not possible: {a['source']} {a['metric']} at {a['band'] or 'no band'}, {_ends(a)} to {_ends(b)}: "
-                     f"a summed stack total could not be built for one of the two editions (a function line is missing), so the pair was allowed")
-                if w not in break_warnings:
-                    break_warnings.append(w)
-            if sb["state"] == "break":
-                for brk in sb["breaks"]:
-                    bk = (_stack_series_key(a)[:2], brk[0]["report_slug"], brk[1]["report_slug"])
-                    if bk not in break_shifts:
-                        break_shifts[bk] = _break_shift(brk, a.get("series") or a["source"], a["band"], a.get("denominator", ""))
-                        skipped.append("chart total moved between editions, no line paired across them: " + break_shifts[bk]["line"].rsplit("; derived", 1)[0])
-                _why("chart total moved between editions", f"{a.get('series') or a['source']} {a['metric']} at {a['band'] or 'no band'}")
-                tried = True
-                # a newer side with two or more editions still pairs inside itself; a lone newest edition prints no shift
-                after = [r2 for r2 in series_rows if (r2.get("report_slug") or "") in set(sb["after"])]
-                per_rep: dict[str, dict] = {}
-                for r2 in after:
-                    cur2 = per_rep.get(r2.get("report_slug") or "")
-                    if cur2 is None or _year_num(r2["data_period"]) > _year_num(cur2["data_period"]):
-                        per_rep[r2.get("report_slug") or ""] = r2
-                if len(per_rep) >= 2:
-                    pair = sorted(per_rep.values(), key=_edition_order)
-                    a2, b2 = pair[0], pair[-1]
-                    if _year_num(b2["data_period"]) > _year_num(a2["data_period"]) or _year_num(b2["data_period"]) <= 0:
-                        made = True
-                        _emit(a2, b2, False)
-                continue
-            made = True
-            _emit(a, b, False)
+            m, t = _cross(a, b, series_rows)
+            made, tried = made or m, tried or t
         if not made and len(by_series) >= 2:
+            if win:
+                pts = []
+                for v in by_series.values():
+                    iw = [r for r in v if in_shift_window(r, win) and period_end_month(r.get("data_period")) is not None]
+                    if iw:
+                        pts.append(max(iw, key=lambda r: (period_end_month(r["data_period"]), _edition_order(r))))
+                if len(pts) >= 2:
+                    b = max(pts, key=lambda r: (period_end_month(r["data_period"]), _edition_order(r)))
+                    a = year_back_older(b, [r for r in pts if r is not b])
+                    if a is not None:
+                        _emit(a, b, True)
+                    else:
+                        _why("same data period in both editions")
+                else:
+                    _why("endpoint outside the recency window")
+                continue
             newest = sorted((max(v, key=lambda x: (_year_num(x["data_period"]), _year_num(x["report_year"])))
                              for v in by_series.values()),
                             key=lambda x: (_year_num(x["data_period"]), _year_num(x["report_year"])))

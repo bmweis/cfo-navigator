@@ -81,11 +81,22 @@ def test_estimate_does_not_set_the_anchor(lib):
     assert res["period_window"]["anchor"] == 2025            # 2026E is an estimate
 
 
-def test_unparseable_periods_are_kept(lib):
+def test_unparseable_periods_are_left_out_when_dated_rows_exist(lib):
+    # Phase 3a rider: an undated row ("historical", "n/a") no longer crowds dated ones. It is counted in left_out.
     seed(lib)
     fx.load_report(lib, "odd", [fx.frow(metric=M, band="$20M-$50M", denominator="percent year over year",
                                         data_period="n/a", value="12", unit="%", source="Odd", report="Odd 2020", year="2020")])
-    assert "n/a" in periods(fg.find_figures(lib, M, band="$20M-$50M", period_window=True))
+    res = fg.find_figures(lib, M, band="$20M-$50M", period_window=True)
+    assert "n/a" not in periods(res)
+    assert res["period_window"]["left_out"] == 5            # the four old rows plus the undated one
+
+
+def test_unparseable_periods_are_kept_when_no_row_is_dated(lib):
+    fx.seed_registry(lib)
+    fx.load_report(lib, "odd", [fx.frow(metric=M, band="$20M-$50M", denominator="percent year over year",
+                                        data_period="historical", value="12", unit="%", source="Odd", report="Odd 2020", year="2020")])
+    res = fg.find_figures(lib, M, band="$20M-$50M", period_window=True)
+    assert "historical" in periods(res) and res["period_window"] is None
 
 
 def test_widens_once_when_fewer_than_three_reports(lib):
