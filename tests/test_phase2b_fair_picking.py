@@ -94,7 +94,8 @@ def test_tier_segments_left_out_of_a_plain_question(lib):
     sub = bp.Sub(intent="benchmark", text="What is typical net dollar retention?", metrics=[M])
     bp.gather(lib, sub)
     assert segs(sub) == ["All"]
-    assert sorted(r["segment"] for r in sub.also_stored) == ["Others", "Pacesetters"]
+    # SV3: the default-population rule leaves them out in find_figures and counts them in the one population clause
+    assert sub.population_left_out == {"top-performer": 2}
 
 
 def test_tier_segments_kept_when_asked_or_named(lib):

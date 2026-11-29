@@ -403,7 +403,7 @@ SV_ALLOWED = {
     "form": ("retention", "churn"),
     "statistic_std": ("median", "mean", "top_quartile", "bottom_quartile", "p75", "p25", "p90", "p10",
                       "other_percentile", "target"),
-    "cohort": ("all", "s1_ipo", "public", "performance_tier"),
+    "cohort": ("all", "s1_ipo", "public", "performance_tier", "single_company"),
     # SV2 slice dimensions (slice_map). `cohort` above is shared with the name map.
     "market": ("b2b_saas", "b2c", "non_saas"),
     "pricing": ("subscription", "per_seat", "usage", "hybrid"),
@@ -950,6 +950,140 @@ def segment_is_tier(segment) -> bool:
 def asks_for_tiers(text) -> bool:
     """True when the question is about top performers or best in class: tier rows are what was asked."""
     return bool(_TOP_PERFORMER_CUE.search(str(text or "")))
+
+
+# --- the default population (SV3) ----------------------------------------------------------------------
+# A plain answer shows the all-company rows: cohort all or empty, no performance tier, no public or IPO cohort, no
+# pricing, stage or other slice. A population the question names is shown instead of left out. Read from the standard
+# view (`row["std"]`); a row with no slice stamp keeps today's segment rule (segment_is_tier). Stored text never changes.
+_OUT_COHORTS = ("public", "s1_ipo", "performance_tier", "single_company")
+# A pricing model leaves the default only when its unit economics run differently. Subscription and per_seat ARE the
+# default population, so those rows stay in.
+_OUT_PRICING = ("usage", "hybrid")
+# Plain words for the one left-out clause, in display order.
+POPULATION_LABELS = {"public": "public", "s1_ipo": "IPO", "performance_tier": "top-performer",
+                     "single_company": "single-company", "pricing": "pricing-model", "stage": "company-stage",
+                     "employees": "headcount-band", "deal_size": "deal-size", "market": "non-B2B-SaaS"}
+_ASK_POPULATION = (
+    (re.compile(r"\bpublic(?:ly)?\b|\blisted compan", re.I), (("cohort", "public"), ("stage", "public"))),
+    (re.compile(r"\bipo\b|\bs-?1\b|\bgoing public\b", re.I), (("cohort", "s1_ipo"),)),
+    (re.compile(r"\bpe[\s-]?backed\b|\bprivate equity\b", re.I), (("stage", "pe_backed"),)),
+    (re.compile(r"\bbootstrapped\b", re.I), (("stage", "bootstrapped"),)),
+    (re.compile(r"\bearly[\s-]stage\b", re.I), (("stage", "early"),)),
+    (re.compile(r"\bgrowth[\s-]stage\b", re.I), (("stage", "growth"),)),
+    (re.compile(r"\blate[\s-]stage\b", re.I), (("stage", "late"),)),
+    (re.compile(r"\busage[\s-]based\b|\bconsumption\b|\bmetered\b", re.I), (("pricing", "usage"),)),
+    (re.compile(r"\bper[\s-]seat\b|\bseat[\s-]based\b", re.I), (("pricing", "per_seat"),)),
+    (re.compile(r"\bhybrid pricing\b|\bhybrid (?:usage|seat)\b", re.I), (("pricing", "hybrid"),)),
+    (re.compile(r"\bb2c\b|\bconsumer (?:saas|compan)", re.I), (("market", "b2c"),)),
+)
+
+
+def row_populations(row: dict) -> list[tuple[str, str]]:
+    """The non-default populations a row belongs to, as (dimension, value) pairs read from its standard view: cohort
+    public, IPO, performance tier or single company; a usage or hybrid pricing slice, any stage, employees or deal-size slice; a market that is
+    not B2B SaaS. A row with no stamp is still a tier row when its segment is one (segment_is_tier). [] = default."""
+    std = row.get("std") or {}
+    out: list[tuple[str, str]] = []
+    cohort = std.get("cohort") or ""
+    if cohort in _OUT_COHORTS:
+        out.append(("cohort", cohort))
+    elif segment_is_tier(row.get("segment")):
+        out.append(("cohort", "performance_tier"))
+    for dim in ("stage", "employees", "deal_size"):
+        if std.get(dim):
+            out.append((dim, std[dim]))
+    if std.get("pricing") in _OUT_PRICING:
+        out.append(("pricing", std["pricing"]))
+    if std.get("market") and std["market"] != "b2b_saas":
+        out.append(("market", std["market"]))
+    return out
+
+
+def asked_populations(text) -> set[tuple[str, str]]:
+    """The populations the question names, as (dimension, value) pairs ((dimension, "*") covers any value). One detector,
+    next to asks_for_tiers (which supplies the top-performer cue); a company name is checked per row (company_named)."""
+    t = str(text or "")
+    out: set[tuple[str, str]] = set()
+    if asks_for_tiers(t):
+        out.add(("cohort", "performance_tier"))
+    for rx, pairs in _ASK_POPULATION:
+        if rx.search(t):
+            out.update(pairs)
+    if names_non_size_basis(t):
+        out.update((("employees", "*"), ("deal_size", "*")))
+    return out
+
+
+def company_named(row: dict, text) -> bool:
+    """True when the question names the single company a single_company row is about (its segment, as a whole word)."""
+    seg = _lc(row.get("segment"))
+    return bool(seg) and bool(re.search(r"(?<![a-z0-9])" + re.escape(seg) + r"(?![a-z0-9])", _lc(text)))
+
+
+def _covered(pops: list[tuple[str, str]], asked: set) -> bool:
+    return all((d, v) in asked or (d, "*") in asked for d, v in pops)
+
+
+def apply_population(rows: list[dict], text) -> dict:
+    """Keep the default population (see above), per metric. Returns {"rows", "left_out" (rows), "counts" {label: n},
+    "fail_open" [labels]}.
+    - A single_company row (Atlassian, Stripe as a segment) is never a benchmark: left out unless the question names it,
+      even when nothing else is on file.
+    - Per metric, when at least one row is in the default population, every row of another population the question did not
+      name is left out. When NONE is (only public figures exist for it), the metric's rows are kept and `fail_open` names
+      what they are, so a question is never answered with nothing."""
+    asked = asked_populations(text)
+    left: list[dict] = []
+    groups: dict = {}
+    for r in rows:
+        key = (r.get("std") or {}).get("metric") or r.get("canonical_metric") or _lc(r.get("metric"))
+        groups.setdefault(key, []).append(r)
+    gone: set[int] = set()
+    fail_open: list[str] = []
+    for grp in groups.values():
+        for r in grp:
+            if ("cohort", "single_company") in row_populations(r) and not company_named(r, text):
+                gone.add(id(r))
+        live = [r for r in grp if id(r) not in gone]
+        # a single-company row the question names is covered by its own name
+        ok = [r for r in live if _covered(row_populations(r), asked | ({("cohort", "single_company")} if company_named(r, text) else set()))]
+        if ok:
+            okids = {id(x) for x in ok}
+            gone |= {id(r) for r in live if id(r) not in okids}
+        elif live:
+            for r in live:
+                for d, v in row_populations(r):
+                    lab = POPULATION_LABELS.get(v if d == "cohort" else d, d)
+                    if lab not in fail_open:
+                        fail_open.append(lab)
+    counts: dict[str, int] = {}
+    for r in rows:
+        if id(r) in gone:
+            left.append(r)
+            pops = row_populations(r)
+            d, v = pops[0] if pops else ("cohort", "")
+            lab = POPULATION_LABELS.get(v if d == "cohort" else d, d)
+            counts[lab] = counts.get(lab, 0) + 1
+    return {"rows": [r for r in rows if id(r) not in gone], "left_out": left, "counts": counts, "fail_open": fail_open}
+
+
+def population_clause(counts: dict) -> str:
+    """The one left-out clause: "Public, IPO and top-performer figures left out: 74. Ask for them by name." "" when none."""
+    n = sum(counts.values())
+    if not n:
+        return ""
+    order = list(POPULATION_LABELS.values())
+    labs = sorted(counts, key=lambda k: order.index(k) if k in order else 99)
+    phrase = labs[0] if len(labs) == 1 else ", ".join(labs[:-1]) + " and " + labs[-1]
+    return f"{phrase[:1].upper() + phrase[1:]} figures left out: {n}. Ask for them by name."
+
+
+def stat_of(row: dict) -> str:
+    """The statistic a row is ranked and shown by: the standard statistic when the standard view has one, else the stored
+    text. One helper, so ranking, the statistic intent and the table column cannot read two different statistics."""
+    s = (row.get("std") or {}).get("statistic") or ""
+    return s if s and s != "other_percentile" else (row.get("statistic") or "")
 
 
 # --- editions ------------------------------------------------------------------
@@ -2276,6 +2410,8 @@ def _row_out(r: dict, landings: dict, canonical: str, idx: dict | None = None) -
         # (a republisher's row counts as one series with the source it cites) and the republishers
         # whose identical cell was folded into this row.
         "cited_source": "", "series": r["source"], "also_printed_in": [],
+        # SV3: raw labels of rows folded into this one by the standard-view dedupe (never printed).
+        "also_printed_as": [],
     }
     if idx is not None:
         # Standard view (SV1): a read-time stamp, additive. Nothing reads it yet; the stored row's own
@@ -2341,9 +2477,9 @@ def apply_statistic_intent(rows: list[dict], wants: dict | None) -> tuple[list[d
     wants = wants or {}
     if wants.get("best") or wants.get("range") or wants.get("extreme"):
         return rows, 0
-    if not any(statistic_rank(r.get("statistic")) <= 2 for r in rows):
+    if not any(statistic_rank(stat_of(r)) <= 2 for r in rows):
         return rows, 0
-    keep = [r for r in rows if statistic_rank(r.get("statistic")) <= 2]
+    keep = [r for r in rows if statistic_rank(stat_of(r)) <= 2]
     return keep, len(rows) - len(keep)
 
 
@@ -2591,13 +2727,88 @@ def dedupe_cells(rows: list[dict]) -> tuple[list[dict], int, int]:
     return [r for r in rows if id(r) in keep], removed, conflicts
 
 
+_READ_RANK = {"table": 0, "chart": 1, "text": 2}
+_LABEL_SUFFIX = re.compile(r"[(\[]|\s[-\u2013\u2014:]\s|:")
+
+
+def _std_cell_key(r: dict):
+    """The key of one figure in the standard view, value left out, or None when the row has no standard metric.
+    (report, metric, variant, form, parsed printed band, any non-size basis, cohort and slices, the raw segment only when
+    no slice maps it, period, statistic, unit, denominator group). Two labels that print the same cell share it."""
+    std = r.get("std") or {}
+    if not std.get("metric"):
+        return None
+    slices = tuple(std.get(k) or "" for k in ("cohort", "market", "pricing", "employees", "stage", "deal_size", "rate_period"))
+    seg = "" if (any(slices) or segment_is_all(r.get("segment"))) else _lc(r.get("segment"))
+    basis = "" if size_basis_comparable(r.get("band_basis")) else _basis_key(r.get("band_basis"))
+    band = _band_key(r.get("band"))     # the printed band, parsed: "$20M-$50M" and "$20-50M" are one band, $5-6M and $6-7M are not
+    return (r.get("report_slug"), std["metric"], std.get("variant") or "", std.get("form") or "", band, basis, slices, seg,
+            _lc(r.get("data_period")), std.get("statistic") or _lc(r.get("statistic")), _lc(r.get("unit")),
+            denominator_group(r.get("denominator"))[0])
+
+
+def dedupe_std_cells(rows: list[dict]) -> tuple[list[dict], int, int]:
+    """Fold rows that print the same figure under two labels ("Net Dollar Retention" and "NDR") into one, by the standard
+    view. Same key and same value: one row stays (read from a table, then a chart, then text; then the label without a
+    suffix; then the lowest figure key) and the losing labels go to `also_printed_as` (kept, never printed). Same key with
+    different values is a conflict: both stay and each says so, as dedupe_cells does. A row with no standard metric is
+    left alone. Returns (rows, rows_folded, conflicting_keys)."""
+    groups: dict = {}
+    for r in rows:
+        k = _std_cell_key(r)
+        if k is not None:
+            groups.setdefault(k, []).append(r)
+    gone: set[int] = set()
+    conflicts = 0
+    for grp in groups.values():
+        if len(grp) < 2:
+            continue
+        by_val: dict = {}
+        for r in grp:
+            by_val.setdefault(_lc(r.get("value")), []).append(r)
+        for dups in by_val.values():
+            if len(dups) < 2:
+                continue
+            best = min(dups, key=lambda x: (_READ_RANK.get(_lc(x.get("read_from")), 3),
+                                            bool(_LABEL_SUFFIX.search(str(x.get("metric") or ""))), x["figure_key"]))
+            for x in dups:
+                if x is best:
+                    continue
+                gone.add(id(x))
+                lab = " ".join(str(x.get("metric") or "").split())
+                if lab and _lc(lab) != _lc(best.get("metric")) and lab not in best["also_printed_as"]:
+                    best["also_printed_as"].append(lab)
+        if len(by_val) > 1:
+            conflicts += 1
+            vals = " and ".join(sorted({str(g["value"]) for g in grp}))
+            msg = f"values differ within the report: it prints {vals} for the same figure"
+            for g in grp:
+                if id(g) not in gone and msg not in g["gaps"]:
+                    g["gaps"].append(msg)
+    return [r for r in rows if id(r) not in gone], len(gone), conflicts
+
+
+def reference_slugs(lib) -> set[str]:
+    """Slugs of reports marked kind='reference' (a glossary, a metrics reference): definitions only, never figures."""
+    try:
+        return {r[0] for r in lib.conn.execute("SELECT report_slug FROM benchmark_reports WHERE kind = 'reference'")}
+    except Exception:
+        return set()
+
+
 def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year=None,
                  basis=None, denominator=None, all_editions: bool = False,
                  limit: int = DEFAULT_LIMIT, include_illustrative: bool = False,
                  basis_hint: str = "", recent_window: bool = False,
                  from_year: int | None = None, default_window: bool = False,
-                 period_window: bool = False) -> dict:
+                 period_window: bool = False, population_text: str | None = None,
+                 include_reference: bool = False) -> dict:
     """Stored figures for a metric, exact matches first, every gap disclosed.
+
+    `population_text` (the question) turns on the default-population rule (apply_population): public, IPO,
+    top-performer, single-company and other slice rows are left out unless the question names them, and counted in
+    `population_left_out`. Off (None) for a caller that wants every row (the MCP tool). A named `segment` also turns it
+    off. Rows of a report marked kind='reference' are never returned unless `include_reference` is set.
 
     Returns {rows, resolution, notes, total_matching, returned, truncated,
     unplaced_bands}. Each row carries the figure's own fields verbatim plus
@@ -2690,6 +2901,10 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
                          "figures whose metric name contains the same words, which may measure something different.")
 
     apply_report_overrides(lib, [r for r, _ in cand])
+    if not include_reference:
+        ref = reference_slugs(lib)
+        if ref:
+            cand = [(r, c) for r, c in cand if r["report_slug"] not in ref]
     illustrative_left_out = 0
     illustrative_ids: list[int] = []
     if not include_illustrative:
@@ -2702,8 +2917,18 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
 
     rows = [_row_out(r, landings, canon, idx) for r, canon in cand]
     rows, dup_removed, dup_conflicts = dedupe_cells(rows)
+    rows, std_dups, std_conflicts = dedupe_std_cells(rows)
+    dup_conflicts += std_conflicts
     if dup_removed:
         notes.append(f"{dup_removed} duplicate row(s) inside a report (the same figure stored twice) were collapsed to one.")
+    pop_out = {"counts": {}, "n": 0, "fail_open": []}
+    if population_text is not None and not (segment and str(segment).strip()):
+        pop = apply_population(rows, population_text)
+        rows = pop["rows"]
+        pop_out = {"counts": pop["counts"], "n": len(pop["left_out"]), "fail_open": pop["fail_open"]}
+        if pop["fail_open"]:
+            notes.append("Only " + ", ".join(pop["fail_open"]) + " figures are stored for this metric, so they are shown "
+                         "and must be labelled as that population, not as the typical company.")
     if dup_conflicts:
         notes.append(f"{dup_conflicts} figure(s) are printed with different values inside one report; both values are "
                      "returned and flagged. Name both; do not pick one.")
@@ -2913,7 +3138,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     mark_period_gap(rows)
     rows.sort(key=lambda r: (r["basis_rank"], _MATCH_RANK[r["match"]], r["band_context"],
                              r["period_gap"],       # within a report, the newest data period first (FY2025 before FY2024)
-                             statistic_rank(r["statistic"], wants),   # median first, extremes last (a cap cuts the last)
+                             statistic_rank(stat_of(r), wants),   # median first, extremes last (a cap cuts the last)
                              -_year_num(r["data_period"]),            # newest data period first across reports
                              _has_sample_size(r),   # then a survey that states its sample before a guide that does not
                              -_year_num(r["report_year"]),
@@ -2951,7 +3176,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     return {"rows": rows, "resolution": resolution, "notes": notes, "groups": groups_out, "total_matching": total,
             "returned": len(rows), "truncated": truncated, "unplaced_bands": unplaced,
             "illustrative_left_out": illustrative_left_out, "illustrative_ids": illustrative_ids,
-            "period_window": period_info}
+            "period_window": period_info, "std_duplicates": std_dups, "population_left_out": pop_out}
 
 
 # --- coverage ------------------------------------------------------------------

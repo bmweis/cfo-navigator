@@ -331,6 +331,11 @@ def test_every_find_figures_row_carries_std_and_nothing_else_changes(lib, monkey
         stripped = copy.deepcopy(a)
         for row in stripped["rows"]:
             del row["std"]
+        # SV3: the standard statistic now feeds the ranking ("other" mapped to top quartile sorts differently), so the
+        # ORDER may differ; the rows themselves and everything else must not.
+        key = lambda r: r["figure_key"]
+        stripped["rows"] = sorted(stripped["rows"], key=key)
+        b = dict(b, rows=sorted(b["rows"], key=key))
         assert stripped == b
     assert total >= 4
 

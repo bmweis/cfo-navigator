@@ -168,7 +168,7 @@ def test_dimension_lists_are_the_agreed_ones():
     assert fg.SV_ALLOWED["stage"] == ("early", "growth", "late", "pe_backed", "bootstrapped", "public")
     assert fg.SV_ALLOWED["rate_period"] == ("monthly", "quarterly", "annual")
     assert fg.SV_ALLOWED["deal_size"] == ("<$10k", "$10-50k", "$50-100k", "$100k+")
-    assert fg.SV_ALLOWED["cohort"] == ("all", "s1_ipo", "public", "performance_tier")
+    assert fg.SV_ALLOWED["cohort"] == ("all", "s1_ipo", "public", "performance_tier", "single_company")   # SV3 adds single_company
 
 
 def test_slice_refusals(lib):

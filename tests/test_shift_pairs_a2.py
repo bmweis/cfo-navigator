@@ -74,6 +74,8 @@ def test_change_figures_are_not_paired_as_levels(lib):
 
 def test_single_edition_means_one_edition_only_and_the_other_reasons_are_counted(lib):
     # Same publisher, two editions, but the band, segment, statistic and metric name each differ in one pair.
+    # (The metric-name row sits in its own period: since SV3 an alias in the SAME cell with another value is a flagged
+    # same-figure conflict, not a different name.)
     load_report(lib, "e-22", [
         _emp("Example Benchmarks", 2022, 226, "Q2 2022", "full-time employees", band="$20-50M"),
         frow(source="Example Benchmarks", report="Example Benchmarks 2022", year="2022", metric="Employees", band="$10-20M",
@@ -82,8 +84,6 @@ def test_single_edition_means_one_edition_only_and_the_other_reasons_are_counted
              value="250", unit="count", data_period="Q2 2022", denominator="full-time employees", statistic="p75"),
         frow(source="Example Benchmarks", report="Example Benchmarks 2022", year="2022", metric="Employees", band="$20-50M",
              value="220", unit="count", data_period="Q2 2022", denominator="full-time employees", segment="Fintech"),
-        frow(source="Example Benchmarks", report="Example Benchmarks 2022", year="2022", metric="Workforce size", band="$20-50M",
-             value="230", unit="count", data_period="Q2 2022", denominator="full-time employees"),
     ])
     load_report(lib, "e-23", [
         _emp("Example Benchmarks", 2023, 165, "Q2 2023", "full-time employees", band="$20-50M"),
@@ -91,6 +91,8 @@ def test_single_edition_means_one_edition_only_and_the_other_reasons_are_counted
              value="400", unit="count", data_period="Q2 2023", denominator="full-time employees"),
         frow(source="Example Benchmarks", report="Example Benchmarks 2023", year="2023", metric="Employees", band="$20-50M",
              value="200", unit="count", data_period="Q2 2023", denominator="full-time employees", statistic="p25"),
+        frow(source="Example Benchmarks", report="Example Benchmarks 2023", year="2023", metric="Workforce size", band="$20-50M",
+             value="170", unit="count", data_period="Q3 2023", denominator="full-time employees"),
     ])
     out = _shifts(lib, "Total headcount", "")
     un = out["unpaired"]
