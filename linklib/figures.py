@@ -2728,7 +2728,7 @@ _LABEL_SUFFIX = re.compile(r"[(\[]|\s[-\u2013\u2014:]\s|:")
 
 def _std_cell_key(r: dict):
     """The key of one figure in the standard view, value left out, or None when the row has no standard metric.
-    (report, metric, variant, form, size bucket or band, any non-size basis, cohort and slices, the raw segment only when
+    (report, metric, variant, form, parsed printed band, any non-size basis, cohort and slices, the raw segment only when
     no slice maps it, period, statistic, unit, denominator group). Two labels that print the same cell share it."""
     std = r.get("std") or {}
     if not std.get("metric"):
@@ -2736,8 +2736,8 @@ def _std_cell_key(r: dict):
     slices = tuple(std.get(k) or "" for k in ("cohort", "market", "pricing", "employees", "stage", "deal_size", "rate_period"))
     seg = "" if (any(slices) or segment_is_all(r.get("segment"))) else _lc(r.get("segment"))
     basis = "" if size_basis_comparable(r.get("band_basis")) else _basis_key(r.get("band_basis"))
-    bucket = std.get("size_bucket") or _band_key(r.get("band"))
-    return (r.get("report_slug"), std["metric"], std.get("variant") or "", std.get("form") or "", bucket, basis, slices, seg,
+    band = _band_key(r.get("band"))     # the printed band, parsed: "$20M-$50M" and "$20-50M" are one band, $5-6M and $6-7M are not
+    return (r.get("report_slug"), std["metric"], std.get("variant") or "", std.get("form") or "", band, basis, slices, seg,
             _lc(r.get("data_period")), std.get("statistic") or _lc(r.get("statistic")), _lc(r.get("unit")),
             denominator_group(r.get("denominator"))[0])
 
