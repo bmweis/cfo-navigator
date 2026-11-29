@@ -13,20 +13,22 @@ FP&A Buddy would do. Rows from worked examples (is_illustrative) are left out of
 count; how many there are is reported in summary.txt.
 
 Strictly read-only: the database is opened with SQLite `mode=ro` plus
-`PRAGMA query_only`, only benchmark_* and metric_* tables are read, and the only files
+`PRAGMA query_only`, only benchmark_*, metric_*, slice_map tables are read, and the only files
 written are the output files in --out-dir (which must not exist or be empty).
 `--db` must be an absolute path (a relative one silently resolves against whatever
 directory the shell is in).
 
 Usage (production, over `railway ssh`):
-    python -m scripts.audit_benchmark_alignment --db /data/library.db --out-dir /tmp/alignment-audit
+    python -m scripts.audit_benchmark_alignment --db /data/library.db --out-dir /data/alignment-audit-sv2
 
 Files written: metrics.csv (raw, raw_lower, name_key, resolved_by, canonical, rows, reports, unit_top,
 denominator_top, three samples), canonical.csv, denominators.csv, statistics.csv,
 read_from.csv, units.csv, band_basis.csv, bands.csv, duplicates.csv, conflicts.csv (one row
 per conflicting cell: the cell key, then the figure ids, values, pages and read_from of the rows
 that disagree), editions.csv, standard_view.csv (per report: rows, stamped, residue, conflicts, percentile_kept, pct_stamped, up to 5 residue
-and 3 conflict samples), summary.txt (the same text is printed to stdout).
+and 3 conflict samples, then rows with a size bucket, straddling, with any slice, folded), segments.csv (every distinct
+stored segment string: rows, reports, top 3 reports, 3 samples; the input to slice-map batches; bands.csv also gains a
+size_bucket column), summary.txt (the same text is printed to stdout).
 """
 from __future__ import annotations
 
@@ -42,6 +44,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from linklib import figures as fg  # noqa: E402
 from linklib.standard_view import standard_view  # noqa: E402
+from linklib.standard_slices import size_bucket  # noqa: E402
 
 TABLES = ("benchmark_reports", "benchmark_figures", "metric_registry", "metric_aliases", "metric_name_map")
 TOP_DENOMINATOR_METRICS = 40
@@ -171,12 +174,44 @@ def build(conn: sqlite3.Connection, out_dir: str) -> str:
     band_out = []
     for b, rs in by_band.items():
         placed = fg.parse_band(b) is not None
+        # size_bucket: the standard company-size bucket for this band on its size bases ("" when the band is
+        # a non-size basis, or straddles buckets; the buckets a straddling band touches follow in brackets).
+        bk = [size_bucket(b, x["band_basis"]) for x in rs]
+        kinds = Counter((bucket, tuple(adj)) for bucket, adj in bk)
+        bucket, adj = kinds.most_common(1)[0][0]
         band_out.append((b, len(rs), len({x["report_slug"] for x in rs}),
                          _join({x["source"] for x in rs}, 120), _parsed_text(b), "yes" if placed else "no",
-                         _join({x["band_basis"] for x in rs})))
+                         _join({x["band_basis"] for x in rs}),
+                         bucket + (f"[{'|'.join(adj)}]" if adj else "")))
     band_out.sort(key=lambda t: (-t[1], t[0]))
     _write_csv(out_dir, "bands.csv",
-               ["band", "rows", "reports", "sources", "parsed", "placed", "band_basis_values"], band_out)
+               ["band", "rows", "reports", "sources", "parsed", "placed", "band_basis_values", "size_bucket"], band_out)
+    # One count per distinct band: fits one bucket, straddles (or is open below the top bucket), or is
+    # unparseable / on a non-size basis (no size bucket is ever given to those).
+    bucket_counts = {"one": 0, "straddle": 0, "none": 0}
+    for t in band_out:
+        if t[7] and "[" not in t[7]:
+            bucket_counts["one"] += 1
+        elif "[" in t[7]:
+            bucket_counts["straddle"] += 1
+        else:
+            bucket_counts["none"] += 1
+
+    # --- segments.csv: every distinct stored segment string, so slice-map batches can be classified.
+    by_seg: dict[str, list[dict]] = defaultdict(list)
+    for r in rows:
+        by_seg[r["segment"]].append(r)
+    seg_out = []
+    for seg, rs in by_seg.items():
+        slugs = Counter(x["report_slug"] for x in rs)
+        top3 = ";".join(f"{sl} ({n})" for sl, n in sorted(slugs.items(), key=lambda kv: (-kv[1], kv[0]))[:3])
+        samples = [f"{x['report_slug']} | {x['metric']} | {x['band']} | {x['statistic']} | {x['value']}"
+                   for x in sorted(rs, key=lambda x: x["id"])[:3]]
+        samples += [""] * (3 - len(samples))
+        seg_out.append((seg, len(rs), len(slugs), top3, *samples))
+    seg_out.sort(key=lambda t: (-t[1], t[0]))
+    _write_csv(out_dir, "segments.csv",
+               ["segment", "rows", "reports", "top_reports", "sample_1", "sample_2", "sample_3"], seg_out)
 
     # --- duplicates.csv: find_figures collapses with figures.dedupe_cells, whose cell key is
     # (report, data_period, band_basis, band, segment, metric, denominator, statistic, unit);
@@ -227,16 +262,29 @@ def build(conn: sqlite3.Connection, out_dir: str) -> str:
     # (std.metric non-empty), how many are residue (no single metric: none or ambiguous), and how many
     # carry a name-map statistic conflict. The same function find_figures stamps rows with.
     sv_out = []
-    sv_tot = {"rows": 0, "stamped": 0, "residue": 0, "conflicts": 0, "kept": 0}
+    sv_tot = {"rows": 0, "stamped": 0, "residue": 0, "conflicts": 0, "kept": 0,
+              "bucketed": 0, "straddling": 0, "sliced": 0, "folded": 0}
+    scoped_rows = 0
     for slug in sorted(by_report):
         rs = by_report[slug]
         res_names: Counter = Counter()
         conf_rows: list[tuple[str, str]] = []
         stamped = conflicts = kept = 0
+        bucketed = straddling = sliced = folded = 0
         for r in rs:
             sv = standard_view(r, idx)
             if sv["statistic_note"] == "percentile_kept":
                 kept += 1
+            if sv["size_bucket"]:
+                bucketed += 1
+            elif sv["size_adjacent"]:
+                straddling += 1
+            if any(sv[d] for d in fg.SLICE_DIMENSIONS if d != "cohort") or sv["cohort"]:
+                sliced += 1
+            if sv["folded_from"]:
+                folded += 1
+            if sv["scope"] == "report":
+                scoped_rows += 1
             if sv["metric"]:
                 stamped += 1
             else:
@@ -248,13 +296,16 @@ def build(conn: sqlite3.Connection, out_dir: str) -> str:
         top_res = [f"{m} ({n})" for m, n in sorted(res_names.items(), key=lambda kv: (-kv[1], kv[0]))[:5]]
         top_conf = [f"{m} | {c}" for m, c in conf_rows[:3]]
         sv_out.append((slug, len(rs), stamped, residue, conflicts, kept,
-                       f"{100.0 * stamped / len(rs):.1f}" if rs else "0.0", ";".join(top_res), ";".join(top_conf)))
-        for k, v in (("rows", len(rs)), ("stamped", stamped), ("residue", residue), ("conflicts", conflicts), ("kept", kept)):
+                       f"{100.0 * stamped / len(rs):.1f}" if rs else "0.0", ";".join(top_res), ";".join(top_conf),
+                       bucketed, straddling, sliced, folded))
+        for k, v in (("rows", len(rs)), ("stamped", stamped), ("residue", residue), ("conflicts", conflicts), ("kept", kept),
+                     ("bucketed", bucketed), ("straddling", straddling), ("sliced", sliced), ("folded", folded)):
             sv_tot[k] += v
     sv_out.sort(key=lambda t: (-t[3], t[0]))
     _write_csv(out_dir, "standard_view.csv",
                ["report_slug", "rows", "stamped", "residue", "conflicts", "percentile_kept", "pct_stamped",
-                "residue_samples", "conflict_samples"], sv_out)
+                "residue_samples", "conflict_samples", "with_size_bucket", "straddling", "with_any_slice",
+                "folded"], sv_out)
 
     # --- summary.txt ------------------------------------------------------------------------
     L = ["Benchmark alignment audit (read-only)"]
@@ -281,13 +332,18 @@ def build(conn: sqlite3.Connection, out_dir: str) -> str:
     L.append(f"Standard view: stamped {sv_tot['stamped']}, residue {sv_tot['residue']}, conflicts {sv_tot['conflicts']} "
              f"(of {sv_tot['rows']} rows)")
     L.append(f"Standard view p75/p25 kept as percentiles (report also prints p90 or p10): {sv_tot['kept']} rows")
+    L.append(f"Bands by size bucket (distinct bands): fit one bucket {bucket_counts['one']}, straddle or open "
+             f"{bucket_counts['straddle']}, no size bucket (unparseable or non-size basis) {bucket_counts['none']}")
+    L.append(f"Standard view rows: with a size bucket {sv_tot['bucketed']}, straddling {sv_tot['straddling']}, "
+             f"with any slice {sv_tot['sliced']}, folded {sv_tot['folded']}; "
+             f"resolved by a report-scoped name-map row {scoped_rows}")
     L.append("Ten largest unresolved metric strings (rows):")
     for t in unresolved[:10]:
         L.append(f"  {t[5]:>6}  {t[0]}")
     if not unresolved:
         L.append("  none")
     L.append("Files: metrics, canonical, denominators, statistics, read_from, units, band_basis, bands, "
-             "duplicates, conflicts, editions, standard_view (.csv)")
+             "duplicates, conflicts, editions, standard_view, segments (.csv)")
     L.append(f"Output folder: {os.path.abspath(out_dir)}")
     L.append("Reminder: /tmp output is lost at the next deploy; copy the files off the container before then.")
     text = "\n".join(L) + "\n"

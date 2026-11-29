@@ -1756,6 +1756,28 @@ CREATE TABLE IF NOT EXISTS metric_name_map (
     canonical_metric TEXT,
     status           TEXT NOT NULL DEFAULT ''
 );
+
+-- Standard view, SV2 (2026-11). slice_map: a raw segment, non-size band or denominator string mapped to a
+-- standard value for one dimension (market, pricing, employees, stage, cohort, rate_period, deal_size; the
+-- allowed values live in linklib.figures.SV_ALLOWED). report_slug '' means global; a non-empty one applies to
+-- that report only and wins over the global row. metric_fold: a registry canonical that is a form or variant
+-- of another standard metric. Both are read-time mappings; no stored figure is ever rewritten.
+-- (metric_name_map's own report_slug column and its (raw_name_lower, report_slug) key come from the
+-- _migrate_name_map_report_scope migration, since the table above predates SV2.)
+CREATE TABLE IF NOT EXISTS slice_map (
+    dimension   TEXT NOT NULL,
+    raw_lower   TEXT NOT NULL,
+    std_value   TEXT,
+    status      TEXT NOT NULL DEFAULT '',
+    report_slug TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (dimension, raw_lower, report_slug)
+);
+CREATE TABLE IF NOT EXISTS metric_fold (
+    from_metric TEXT PRIMARY KEY,
+    to_metric   TEXT NOT NULL,
+    form        TEXT,
+    variant     TEXT
+);
 """
 
 # Indexes that reference a column added via the ALTER TABLE migration list in
@@ -2947,6 +2969,7 @@ class Library:
         # migration rather than a line in the loop above. Must run before
         # _POST_MIGRATION_INDEXES, which assumes user_id already exists.
         self._migrate_read_later_user_scope()
+        self._migrate_name_map_report_scope()
         self._migrate_community_local_markets()
         self._drop_retired_paywall_cookie_note()
         # migrate_app_screenshot_from_product_flag is deliberately NOT called
@@ -2973,6 +2996,33 @@ class Library:
         # Vector search (#93) — best-effort, never blocks boot. See
         # _init_vector_search's docstring for why this can't live in _SCHEMA.
         self._vec_available = self._init_vector_search()
+
+    def _migrate_name_map_report_scope(self) -> None:
+        """SV2: metric_name_map gains report_slug (NOT NULL DEFAULT '', empty = global) and its key becomes
+        (raw_name_lower, report_slug), so a report-scoped row can sit beside a global one for the same raw
+        name. SQLite cannot change a primary key in place, so the table is rebuilt: one transaction, every
+        existing row copied with report_slug '', columns copied by name. Idempotent (a table that already
+        has report_slug is left alone). A nullable column was not used: NULLs in a key column are distinct,
+        which would let two global rows for one raw name coexist."""
+        cols = [r[1] for r in self.conn.execute("PRAGMA table_info(metric_name_map)")]
+        if not cols or "report_slug" in cols:
+            return
+        keep = [c for c in ("raw_name_lower", "canonical_metric", "status", "variant", "form",
+                            "statistic_std", "cohort") if c in cols]
+        try:
+            self.conn.execute("BEGIN")
+            self.conn.execute(
+                "CREATE TABLE metric_name_map_sv2 (raw_name_lower TEXT NOT NULL, canonical_metric TEXT, "
+                "status TEXT NOT NULL DEFAULT '', variant TEXT, form TEXT, statistic_std TEXT, cohort TEXT, "
+                "report_slug TEXT NOT NULL DEFAULT '', PRIMARY KEY (raw_name_lower, report_slug))")
+            self.conn.execute(
+                f"INSERT INTO metric_name_map_sv2 ({', '.join(keep)}) SELECT {', '.join(keep)} FROM metric_name_map")
+            self.conn.execute("DROP TABLE metric_name_map")
+            self.conn.execute("ALTER TABLE metric_name_map_sv2 RENAME TO metric_name_map")
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
 
     def _init_vector_search(self) -> bool:
         """Load the sqlite-vec extension on this connection and create the
@@ -8520,26 +8570,63 @@ class Library:
         """Upsert planned metric_name_map rows (figures.plan_name_map's `writes`), one transaction.
         Idempotent. A write is (raw_name_lower, canonical_metric, status), which leaves the four
         standard-view columns alone, or that plus (variant, form, statistic_std, cohort), which
-        sets all four (empty text is stored as NULL). Returns the number of rows written."""
+        sets all four (empty text is stored as NULL), or that plus a report_slug (SV2), which does the
+        same for the row scoped to that report. Returns the number of rows written."""
         if self.conn.in_transaction:
             self.conn.commit()
         try:
             for w in writes:
                 raw_lower, canonical, status = w[0], w[1], w[2]
+                slug = w[7] if len(w) >= 8 else ""
                 if len(w) == 3:
                     self.conn.execute(
-                        "INSERT INTO metric_name_map (raw_name_lower, canonical_metric, status) VALUES (?, ?, ?) "
-                        "ON CONFLICT(raw_name_lower) DO UPDATE SET canonical_metric = excluded.canonical_metric, "
+                        "INSERT INTO metric_name_map (raw_name_lower, canonical_metric, status, report_slug) "
+                        "VALUES (?, ?, ?, '') "
+                        "ON CONFLICT(raw_name_lower, report_slug) DO UPDATE SET canonical_metric = excluded.canonical_metric, "
                         "status = excluded.status", (raw_lower, canonical or None, status))
                 else:
                     variant, form, stat, cohort = (x or None for x in w[3:7])
                     self.conn.execute(
                         "INSERT INTO metric_name_map (raw_name_lower, canonical_metric, status, variant, form, "
-                        "statistic_std, cohort) VALUES (?, ?, ?, ?, ?, ?, ?) "
-                        "ON CONFLICT(raw_name_lower) DO UPDATE SET canonical_metric = excluded.canonical_metric, "
+                        "statistic_std, cohort, report_slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                        "ON CONFLICT(raw_name_lower, report_slug) DO UPDATE SET canonical_metric = excluded.canonical_metric, "
                         "status = excluded.status, variant = excluded.variant, form = excluded.form, "
                         "statistic_std = excluded.statistic_std, cohort = excluded.cohort",
-                        (raw_lower, canonical or None, status, variant, form, stat, cohort))
+                        (raw_lower, canonical or None, status, variant, form, stat, cohort, slug))
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        return len(writes)
+
+    def apply_slice_map(self, writes) -> int:
+        """Upsert planned slice_map rows (standard_slices.plan_slice_map's `writes`: dimension, raw_lower,
+        value, status, report_slug), one transaction. Idempotent. Returns the number of rows written."""
+        if self.conn.in_transaction:
+            self.conn.commit()
+        try:
+            for dim, raw, value, status, slug in writes:
+                self.conn.execute(
+                    "INSERT INTO slice_map (dimension, raw_lower, std_value, status, report_slug) VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT(dimension, raw_lower, report_slug) DO UPDATE SET std_value = excluded.std_value, "
+                    "status = excluded.status", (dim, raw, value or None, status, slug or ""))
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        return len(writes)
+
+    def apply_folds(self, writes) -> int:
+        """Upsert planned metric_fold rows (standard_slices.plan_folds' `writes`: from, to, form, variant),
+        one transaction. Idempotent. Returns the number of rows written."""
+        if self.conn.in_transaction:
+            self.conn.commit()
+        try:
+            for frm, to, form, variant in writes:
+                self.conn.execute(
+                    "INSERT INTO metric_fold (from_metric, to_metric, form, variant) VALUES (?, ?, ?, ?) "
+                    "ON CONFLICT(from_metric) DO UPDATE SET to_metric = excluded.to_metric, "
+                    "form = excluded.form, variant = excluded.variant", (frm, to, form or None, variant or None))
             self.conn.commit()
         except Exception:
             self.conn.rollback()

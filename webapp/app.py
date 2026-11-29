@@ -27384,12 +27384,15 @@ _SCRIPT_REGISTRY = [
      "metrics with zero rows, denominators, statistics, units, read_from values, bands the parser "
      "cannot place, duplicate and conflicting cells per report, and editions per report family. "
      "denominators.csv also shows the group each raw denominator pairs under and its tier. "
-     "Writes twelve CSV files (conflicts.csv lists each conflicting cell with its figure ids, values and pages; "
+     "Writes thirteen CSV files (conflicts.csv lists each conflicting cell with its figure ids, values and pages; "
      "standard_view.csv counts, per report, the rows the standard view stamps with a registry metric, the "
-     "residue and the name-map statistic conflicts, with samples) and summary.txt to a new or empty output folder. Uses the app's own "
+     "residue and the name-map statistic conflicts, with samples, and the rows with a size bucket, "
+     "straddling, with any slice and folded; segments.csv lists every distinct stored segment string with "
+     "rows, reports and samples, for slice-map batches; bands.csv has a size_bucket column) and summary.txt "
+     "to a new or empty output folder. Uses the app's own "
      "functions; leaves worked-example rows out of the counts and reports how many there are. "
-     "Opens the database with mode=ro (never the Library class); reads only benchmark_ and metric_ "
-     "tables.",
+     "Opens the database with mode=ro (never the Library class); reads only benchmark_, metric_ and "
+     "slice_map tables.",
      "After each figures ingest, and before changing any alias, band or family rule.",
      ["None beyond the database path"],
      ["python -m scripts.audit_benchmark_alignment --db /data/library.db --out-dir /data/alignment-audit-YYYY-MM-DD"]),
@@ -28121,7 +28124,7 @@ _TABLE_GROUPS: list[tuple[str, list[str]]] = [
                             "content_refetch_log", "url_correction_log",
                             "feed_sections", "feeds"]),
     ("Benchmark figures", ["benchmark_reports", "benchmark_figures", "benchmark_figures_fts",
-                           "metric_registry", "metric_aliases", "metric_name_map"]),
+                           "metric_registry", "metric_aliases", "metric_name_map", "slice_map", "metric_fold"]),
     ("Site utilities and system", ["settings", "contacts", "contact_audit_log", "archive_audit_log",
                                   "email_failures", "backup_log", "integrity_check_log", "job_run_log",
                                   "enrichment_cost", "manual_overhead", "field_reviews",
@@ -39223,7 +39226,33 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>raw_name</code>, <code>canonical_metric</code>, <code>status</code>, tab-separated. Status is <code>safe</code> (needs a canonical metric from the registry), <code>keep_separate</code> or <code>decision</code> (canonical left empty). Only <code>safe</code> rows change how a name resolves; the other two are kept for review. A change takes effect on the next lookup. Optional columns after those three, in any order: <code>variant</code> (short text, 40 characters at most), <code>form</code> (<code>retention</code> or <code>churn</code>), <code>statistic_std</code> (<code>median</code>, <code>mean</code>, <code>top_quartile</code>, <code>bottom_quartile</code>, <code>p90</code>, <code>p10</code>, <code>other_percentile</code>, <code>target</code>) and <code>cohort</code> (<code>all</code>, <code>s1_ipo</code>, <code>public</code>, <code>performance_tier</code>); only on <code>safe</code> rows. A file without them leaves the stored values alone. The map lives in the database, so a restore to an older backup drops newer rows. Export before restoring an older backup; load it again after.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>raw_name</code>, <code>canonical_metric</code>, <code>status</code>, tab-separated. Status is <code>safe</code> (needs a canonical metric from the registry), <code>keep_separate</code> or <code>decision</code> (canonical left empty). Only <code>safe</code> rows change how a name resolves; the other two are kept for review. A change takes effect on the next lookup. Optional columns after those three, in any order: <code>variant</code> (short text, 40 characters at most), <code>form</code> (<code>retention</code> or <code>churn</code>), <code>statistic_std</code> (<code>median</code>, <code>mean</code>, <code>top_quartile</code>, <code>bottom_quartile</code>, <code>p90</code>, <code>p10</code>, <code>other_percentile</code>, <code>target</code>) and <code>cohort</code> (<code>all</code>, <code>s1_ipo</code>, <code>public</code>, <code>performance_tier</code>); only on <code>safe</code> rows. One more optional column, <code>report_slug</code>, scopes a row to one loaded report: it applies to that report's rows only, beats the global row for the same name there, and may map a generic name (such as &ldquo;growth rate&rdquo;) that another report uses differently. A file without these columns leaves the stored values alone. The map lives in the database, so a restore to an older backup drops newer rows. Export before restoring an older backup; load it again after.</p>
+
+<h2 style="font-size:16px;margin:28px 0 10px;">Slice map</h2>
+<form method="post" action="/admin/reader/figures/slice-map-preview" enctype="multipart/form-data"
+      style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
+  <label for="slice-map-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Slice map (TSV)</label>
+  <input type="file" id="slice-map-tsv" name="tsv" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="max-width:100%;margin:0 0 14px;">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+    <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Preview</button>
+    <a class="btn btn-ghost" href="/admin/reader/figures/slice-map-export" style="font-size:14px;padding:9px 20px;">Export slice map as TSV</a>
+    <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
+  </div>
+</form>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>dimension</code>, <code>raw_name</code>, <code>std_value</code>, <code>status</code>, tab-separated, then optionally <code>report_slug</code> (empty means global; a report's own row beats the global one for that report only). Dimensions and values: <code>market</code> (b2b_saas, b2c, non_saas), <code>pricing</code> (subscription, per_seat, usage, hybrid), <code>employees</code> (1-50, 51-200, 201-500, 501-1000, 1000+), <code>stage</code> (early, growth, late, pe_backed, bootstrapped, public), <code>cohort</code> (all, s1_ipo, public, performance_tier), <code>rate_period</code> (monthly, quarterly, annual) and <code>deal_size</code> (&lt;$10k, $10-50k, $50-100k, $100k+). A raw name is a stored segment (all but rate_period and deal_size), a non-size band (employees, deal_size) or a denominator (rate_period). Status is <code>safe</code>, <code>keep_separate</code> or <code>decision</code> (value left empty); only <code>safe</code> rows are read. Nothing stored is rewritten and a change takes effect on the next lookup. The map lives in the database, so export it before restoring an older backup and load it again after.</p>
+
+<h2 style="font-size:16px;margin:28px 0 10px;">Metric folds</h2>
+<form method="post" action="/admin/reader/figures/folds-preview" enctype="multipart/form-data"
+      style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
+  <label for="folds-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Metric folds (TSV)</label>
+  <input type="file" id="folds-tsv" name="tsv" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="max-width:100%;margin:0 0 14px;">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+    <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Preview</button>
+    <a class="btn btn-ghost" href="/admin/reader/figures/folds-export" style="font-size:14px;padding:9px 20px;">Export folds as TSV</a>
+    <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
+  </div>
+</form>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>from_metric</code>, <code>to_metric</code>, <code>form</code>, <code>variant</code>, tab-separated. Both names are registry canonical metrics. A fold says one canonical is a form (retention or churn) or a variant (short text) of another standard metric; it needs one of the two, never changes the registry entry, and does not chain. No value is converted.</p>
 
 <h2 style="font-size:16px;margin:32px 0 10px;">Zip format</h2>
 <ul style="max-width:900px;font-size:13.5px;color:var(--ink-soft);line-height:1.65;padding-left:20px;margin:0 0 14px;">
@@ -39921,6 +39950,158 @@ async def admin_figures_name_map_load(request: Request):
                                "new": plan["new"], "changed": plan["changed"], "unchanged": plan["unchanged"]})
     return _figures_page(notice=_esc(f"Metric name map loaded: {plan['new']} new, {plan['changed']} changed, "
                                      f"{plan['unchanged']} unchanged."))
+
+
+# --- SV2: slice map and metric folds. Same shape as the name map above: preview writes nothing, load
+# re-parses and re-plans against the current database (never trusts the preview), all or none in one
+# transaction, one archive_audit_log row and one figures-audit line, export in the upload format. ---------
+
+_SV_KINDS = {
+    "slice-map": {"title": "slice map", "noun": "mapping", "file": "slice-map"},
+    "folds": {"title": "metric folds", "noun": "fold", "file": "metric-folds"},
+}
+
+
+def _sv_functions(kind: str):
+    from linklib import standard_slices as _ss
+    if kind == "slice-map":
+        return _ss.parse_slice_tsv, _ss.plan_slice_map, "apply_slice_map", _ss.export_slice_map_tsv
+    return _ss.parse_fold_tsv, _ss.plan_folds, "apply_folds", _ss.export_folds_tsv
+
+
+def _sv_preview_page(kind: str, plan: dict, rows: list[dict], tsv_text: str) -> HTMLResponse:
+    meta = _SV_KINDS[kind]
+    n_write = len(plan["writes"])
+    errs = "".join(f"<li>{_esc(e)}</li>" for e in plan["errors"])
+    if plan["errors"]:
+        action = (f'<div style="background:var(--coral-wash);border:1px solid var(--coral);border-radius:10px;padding:12px 16px;max-width:900px;">'
+                  f'<strong>Nothing can be loaded until these are fixed:</strong><ul style="margin:8px 0 0;padding-left:20px;">{errs}</ul></div>')
+    elif n_write:
+        action = f"""<form method="post" action="/admin/reader/figures/{kind}-load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+  <textarea name="tsv_text" hidden>{_esc(tsv_text)}</textarea>
+  <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Load {n_write} {meta["noun"]}{"s" if n_write != 1 else ""}</button>
+  <span style="font-size:12.5px;color:var(--muted);">All or none are written in one step.</span>
+</form>"""
+    else:
+        action = '<p style="font-size:13.5px;color:var(--muted);margin:16px 0 0;">Nothing would change.</p>'
+    summary = (f"{len(rows)} row{'s' if len(rows) != 1 else ''}: {plan['new']} new, {plan['changed']} changed, "
+               f"{plan['unchanged']} unchanged. Nothing has been written.")
+    body = f"""<div class="page page-standard">
+<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<h1>Preview {meta["title"]}</h1>
+<p style="color:var(--muted);margin:0 0 16px;">{_esc(summary)}</p>
+{action}
+</div>"""
+    return HTMLResponse(_page(f"Preview {meta['title']}—Admin", "Admin", body, authed=True),
+                        status_code=400 if plan["errors"] else 200)
+
+
+def _sv_export(request: Request, kind: str):
+    gate = _digest_gate(request, post=False)
+    if gate is not None:
+        return gate
+    lib = _lib()
+    try:
+        text = _sv_functions(kind)[3](lib)
+    finally:
+        lib.close()
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return Response(text, media_type="text/tab-separated-values; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{_SV_KINDS[kind]["file"]}-{day}.tsv"'})
+
+
+async def _sv_preview(request: Request, kind: str):
+    _digest_gate(request, post=True)
+    parse, plan_fn, _apply, _export = _sv_functions(kind)
+    form = await request.form(max_part_size=_DIGESTS_FORM_MAX_BYTES)
+    data = _figures_upload_bytes(form, "tsv")
+    if not data:
+        return _figures_page(error=f"Choose a {_SV_KINDS[kind]['title']} TSV file.", status=400)
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return _figures_page(error="The file is not UTF-8 text. Nothing was written.", status=400)
+    rows, errors = parse(text)
+    if errors:
+        return _figures_page(error="Nothing was written. " + " ".join(errors), status=400)
+
+    def _work():
+        lib = _lib()
+        try:
+            return plan_fn(lib, rows)
+        finally:
+            lib.close()
+    plan = await run_in_threadpool(_work)
+    return _sv_preview_page(kind, plan, rows, text)
+
+
+async def _sv_load(request: Request, kind: str):
+    _digest_gate(request, post=True)
+    from linklib import figures as _fg
+    parse, plan_fn, apply_name, _export = _sv_functions(kind)
+    form = await request.form(max_part_size=_DIGESTS_FORM_MAX_BYTES)
+    rows, errors = parse(str(form.get("tsv_text") or ""))
+    if errors:
+        return _figures_page(error="Nothing was written. " + " ".join(errors), status=400)
+    username = (_current_claims(request) or {}).get("username", "") or ""
+    title = _SV_KINDS[kind]["title"]
+
+    def _work():
+        lib = _lib()
+        try:
+            plan = plan_fn(lib, rows)
+            if plan["errors"]:
+                return plan, 0
+            getattr(lib, apply_name)(plan["writes"])
+            _log_archive_audit(lib, request, "edit", None,
+                               detail=(f"{title} load: {plan['new']} new, {plan['changed']} changed, "
+                                       f"{plan['unchanged']} unchanged"))
+            return plan, len(plan["writes"])
+        finally:
+            lib.close()
+    plan, written = await run_in_threadpool(_work)
+    if plan["errors"]:
+        return _figures_page(error="Nothing was written. " + " ".join(plan["errors"]), status=400)
+    _fg.append_audit(DB_PATH, {"event": kind.replace("-", "_") + "_load", "user": username, "rows": len(rows),
+                               "new": plan["new"], "changed": plan["changed"], "unchanged": plan["unchanged"]})
+    return _figures_page(notice=_esc(f"{title[0].upper() + title[1:]} loaded: {plan['new']} new, "
+                                     f"{plan['changed']} changed, {plan['unchanged']} unchanged."))
+
+
+@app.get("/admin/reader/figures/slice-map-export")
+def admin_figures_slice_map_export(request: Request):
+    """Downloads every slice_map row in the upload format (loads back unchanged). Admin session only."""
+    return _sv_export(request, "slice-map")
+
+
+@app.post("/admin/reader/figures/slice-map-preview", response_class=HTMLResponse)
+async def admin_figures_slice_map_preview(request: Request):
+    """Parses a slice-map TSV and shows what loading it would do. Writes nothing."""
+    return await _sv_preview(request, "slice-map")
+
+
+@app.post("/admin/reader/figures/slice-map-load", response_class=HTMLResponse)
+async def admin_figures_slice_map_load(request: Request):
+    """Loads the slice map: re-parses and re-plans, one transaction, audited."""
+    return await _sv_load(request, "slice-map")
+
+
+@app.get("/admin/reader/figures/folds-export")
+def admin_figures_folds_export(request: Request):
+    """Downloads every metric_fold row in the upload format (loads back unchanged). Admin session only."""
+    return _sv_export(request, "folds")
+
+
+@app.post("/admin/reader/figures/folds-preview", response_class=HTMLResponse)
+async def admin_figures_folds_preview(request: Request):
+    """Parses a metric-folds TSV and shows what loading it would do. Writes nothing."""
+    return await _sv_preview(request, "folds")
+
+
+@app.post("/admin/reader/figures/folds-load", response_class=HTMLResponse)
+async def admin_figures_folds_load(request: Request):
+    """Loads the metric folds: re-parses and re-plans, one transaction, audited."""
+    return await _sv_load(request, "folds")
 
 
 def _backup_status_banner(backup_rows: list[dict]) -> str:

@@ -125,7 +125,7 @@ def test_all_files_written_with_headers(tmp_path):
         "denominators.csv": ["canonical_metric", "denominator", "rows", "reports", "basis", "group", "tier"],
         "statistics.csv": ["value", "rows"], "read_from.csv": ["value", "rows"],
         "units.csv": ["value", "rows"], "band_basis.csv": ["value", "rows"],
-        "bands.csv": ["band", "rows", "reports", "sources", "parsed", "placed", "band_basis_values"],
+        "bands.csv": ["band", "rows", "reports", "sources", "parsed", "placed", "band_basis_values", "size_bucket"],
         "duplicates.csv": ["report_slug", "rows", "exact_duplicate_cells", "conflicting_cells"],
         "conflicts.csv": ["report_slug", "data_period", "band_basis", "band", "segment", "metric", "denominator",
                           "statistic", "unit", "differing_rows", "figure_ids", "values", "pages", "read_from"],

@@ -228,9 +228,12 @@ def test_metric_and_resolved_by_for_each_way_a_name_resolves(lib):
         assert (sv["resolved_by"], sv["metric"]) == (via, metric), name
 
 
-def test_the_stamped_fields_are_exactly_these_and_nothing_for_sv2(lib):
+def test_the_stamped_fields_are_exactly_these_for_sv1_and_sv2(lib):
     sv = standard_view(fx.frow(), _idx(lib))
-    assert set(sv) == {"metric", "resolved_by", "variant", "form", "statistic", "statistic_note", "cohort", "conflict"}
+    sv1 = {"metric", "resolved_by", "variant", "form", "statistic", "statistic_note", "cohort", "conflict"}
+    sv2 = {"scope", "folded_from", "size_bucket", "size_adjacent", "band_printed", "market", "pricing",
+           "employees", "stage", "deal_size", "rate_period", "level", "level_split"}
+    assert set(sv) == sv1 | sv2
 
 
 def test_variant_form_and_cohort_come_from_the_name_map_row_only(lib):
@@ -357,7 +360,8 @@ def test_audit_writes_standard_view_csv_and_a_summary_total(tmp_path):
     with open(out / "standard_view.csv", newline="", encoding="utf-8") as f:
         rd = csv.DictReader(f)
         assert rd.fieldnames == ["report_slug", "rows", "stamped", "residue", "conflicts", "percentile_kept",
-                                 "pct_stamped", "residue_samples", "conflict_samples"]
+                                 "pct_stamped", "residue_samples", "conflict_samples", "with_size_bucket", "straddling",
+                                "with_any_slice", "folded"]
         rows = {r["report_slug"]: r for r in rd}
     eb = rows["eb-2099"]
     assert (eb["rows"], eb["stamped"], eb["residue"], eb["conflicts"]) == ("6", "3", "3", "1")
@@ -367,7 +371,7 @@ def test_audit_writes_standard_view_csv_and_a_summary_total(tmp_path):
     assert (rows["ssc-2099"]["stamped"], rows["ssc-2099"]["residue"], rows["ssc-2099"]["pct_stamped"]) == ("1", "0", "100.0")
     summary = (out / "summary.txt").read_text()
     assert "Standard view: stamped 4, residue 3, conflicts 1 (of 7 rows)" in summary
-    assert "editions, standard_view (.csv)" in summary
+    assert "editions, standard_view, segments (.csv)" in summary
 
 
 # --- p75 / p25 context rule (Brian's decision, 2026-11-28) -------------------------------------------------
