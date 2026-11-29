@@ -23,6 +23,18 @@ Rules:
   stored one is empty or uninformative (other, value, reported); when the stored one is a real
   statistic that disagrees, the stored one is kept and `conflict` says so. Never chosen quietly.
 - No value is converted: a form (retention or churn) is a label, never an inverted number.
+
+SV2 adds, still additive and read-only:
+- A name-map row scoped to one report (`report_slug`) applies to that report's rows only and beats the
+  global row for the same raw name (`scope` is "report"; "global" when a global row applied; empty when
+  no name-map row did). A scoped row never changes how a name resolves for a lookup in any other report.
+- `folded_from`: when the row's own canonical is a registered fold of another standard metric (Gross
+  Dollar Churn is the churn form of Gross Dollar Retention), `metric` becomes the target and the fold's
+  form or variant is set unless a name-map row already set one. The registry entry itself is untouched.
+- size_bucket / size_adjacent / band_printed from the printed band (linklib.standard_slices.size_bucket).
+- market, pricing, employees, stage, deal_size, rate_period (and cohort, after the name map) from the slice map.
+- `level` (the pulse: p90 elite, p75/top quartile strong, median/mean typical, p25/bottom quartile weak,
+  p10 lagging) and `level_split` (the same report prints both p75 and p90, or p25 and p10).
 """
 from __future__ import annotations
 
@@ -77,23 +89,38 @@ def normalize_statistic(stored) -> str:
 
 
 def standard_view(row: dict, idx: dict) -> dict:
-    """{metric, resolved_by, variant, form, statistic, statistic_note, cohort, conflict} for one stored figure row."""
-    # Local import: figures stamps rows through this module, and this module reads figures' resolver.
+    """The standard view of one stored figure row: metric, resolved_by, variant, form, statistic,
+    statistic_note, cohort, conflict (SV1) plus scope, folded_from, size_bucket, size_adjacent, band_printed,
+    market, pricing, employees, stage, deal_size, rate_period, level and level_split (SV2)."""
+    # Local imports: figures stamps rows through this module, and this module reads figures' resolver.
     from . import figures as fg
+    from . import standard_slices as ss
 
     stored_name = row.get("metric") or ""
-    via, cans = fg.classify_metric_name(None, stored_name, idx, idx.get("fam"))
-    metric = cans[0] if via != "ambiguous_alias" and len(cans) == 1 else ""
-
-    over = (idx.get("map_rows") or {}).get(_lc(stored_name)) or {}
-    if over and over.get("canonical") != metric:
-        over = {}          # an override only speaks for the metric its own map row names
+    slug = row.get("report_slug") or ""
+    scoped = (idx.get("map_scoped") or {}).get((slug, _lc(stored_name)))
+    if scoped:
+        via, metric, over, scope = "name_map", scoped["canonical"], scoped, "report"
+    else:
+        via, cans = fg.classify_metric_name(None, stored_name, idx, idx.get("fam"))
+        metric = cans[0] if via != "ambiguous_alias" and len(cans) == 1 else ""
+        over = (idx.get("map_rows") or {}).get(_lc(stored_name)) or {}
+        if over and over.get("canonical") != metric:
+            over = {}          # an override only speaks for the metric its own map row names
+        scope = "global" if over else ""
     variant, form, cohort = over.get("variant", ""), over.get("form", ""), over.get("cohort", "")
+
+    folded_from = ""
+    fold = (idx.get("folds") or {}).get(metric) if metric else None
+    if fold:
+        folded_from, metric = metric, fold["to"]
+        form = form or fold["form"]
+        variant = variant or fold["variant"]
 
     stored_stat = normalize_statistic(row.get("statistic"))
     note = ""
     if stored_stat in ("p75", "p25"):
-        if (row.get("report_slug") or "", _lc(stored_name)) in (idx.get("pct_ctx") or ()):
+        if (slug, _lc(stored_name)) in (idx.get("pct_ctx") or ()):
             note = "percentile_kept"
         else:
             stored_stat = "top_quartile" if stored_stat == "p75" else "bottom_quartile"
@@ -106,5 +133,14 @@ def standard_view(row: dict, idx: dict) -> dict:
         elif stored_stat != std_stat:
             conflict = (f"name map says {std_stat}, row prints {' '.join(str(row.get('statistic') or '').split())}; "
                         "the printed statistic is kept")
+
+    slices = ss.slice_values(row, idx.get("slices") or {})
+    bucket, adjacent = ss.size_bucket(row.get("band"), row.get("band_basis"))
+    printed = (idx.get("pct_stats") or {}).get((slug, _lc(stored_name)), set())
     return {"metric": metric, "resolved_by": via, "variant": variant, "form": form,
-            "statistic": statistic, "statistic_note": note, "cohort": cohort, "conflict": conflict}
+            "statistic": statistic, "statistic_note": note, "cohort": cohort or slices["cohort"],
+            "conflict": conflict, "scope": scope, "folded_from": folded_from,
+            "size_bucket": bucket, "size_adjacent": adjacent, "band_printed": row.get("band") or "",
+            "market": slices["market"], "pricing": slices["pricing"], "employees": slices["employees"],
+            "stage": slices["stage"], "deal_size": slices["deal_size"], "rate_period": slices["rate_period"],
+            "level": ss.level_for(statistic, note), "level_split": ss.level_split(statistic, printed)}

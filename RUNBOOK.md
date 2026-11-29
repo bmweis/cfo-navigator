@@ -178,7 +178,12 @@ python -m scripts.restore_from_drive --db /data/library.db --yes-replace-live
       the database and upload them again there (preview, then load; a reload is
       idempotent and takes effect on the next lookup). **Export the map before
       you restore an older snapshot** (`Export map as TSV` on the same page, all
-      columns, loads back unchanged) and load that file again after.
+      columns, loads back unchanged) and load that file again after. The same
+      goes for the **Slice map** and **Metric folds** (SV2): both live in
+      `library.db` too, each has its own `Export ... as TSV` button on the same
+      page, and each loads back unchanged. A name-map export carries a
+      `report_slug` column once any row is scoped to a report; keep it, since
+      the load needs it to put those rows back.
 - [ ] If you restored an older snapshot: diff against the step-1 download
       for member saves / contacts / ask history created since the snapshot,
       and re-add anything worth keeping (article re-saves are idempotent —

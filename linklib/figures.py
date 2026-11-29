@@ -404,14 +404,26 @@ SV_ALLOWED = {
     "statistic_std": ("median", "mean", "top_quartile", "bottom_quartile", "p75", "p25", "p90", "p10",
                       "other_percentile", "target"),
     "cohort": ("all", "s1_ipo", "public", "performance_tier"),
+    # SV2 slice dimensions (slice_map). `cohort` above is shared with the name map.
+    "market": ("b2b_saas", "b2c", "non_saas"),
+    "pricing": ("subscription", "per_seat", "usage", "hybrid"),
+    "employees": ("1-50", "51-200", "201-500", "501-1000", "1000+"),
+    "stage": ("early", "growth", "late", "pe_backed", "bootstrapped", "public"),
+    "rate_period": ("monthly", "quarterly", "annual"),
+    "deal_size": ("<$10k", "$10-50k", "$50-100k", "$100k+"),
 }
+# The dimensions a slice_map row may name, in display order. Each reads one kind of stored string:
+# segment (market, pricing, employees, stage, cohort), a non-size band (employees, deal_size), a
+# denominator (rate_period only). linklib.standard_slices does the reading.
+SLICE_DIMENSIONS = ("market", "pricing", "employees", "stage", "cohort", "rate_period", "deal_size")
 SV_VARIANT_MAX = 40
 NAME_MAP_HEADER = ("raw_name", "canonical_metric", "status")
 
 
 def parse_name_map_tsv(text: str) -> tuple[list[dict], list[str]]:
     """(rows, errors) for a metric-name map file: header `raw_name<TAB>canonical_metric<TAB>status`
-    (required) then, optionally and in any order, `variant`, `form`, `statistic_std`, `cohort`. One
+    (required) then, optionally and in any order, `variant`, `form`, `statistic_std`, `cohort` and
+    `report_slug` (SV2: a row that applies to that one report; empty means global). One
     row per line. Format errors only; the checks that need the database are in plan_name_map. The
     same raw name twice with different values is an error; an identical repeat is dropped. Each row
     has an `extras` dict holding exactly the optional columns the header names (so a three-column
@@ -425,10 +437,10 @@ def parse_name_map_tsv(text: str) -> tuple[list[dict], list[str]]:
         return [], ["The file has no rows."]
     head = [c.strip().lower() for c in lines[0][1].split("\t")]
     extra_cols = head[3:]
-    if (head[:3] != list(NAME_MAP_HEADER) or any(c not in SV_COLUMNS for c in extra_cols)
+    if (head[:3] != list(NAME_MAP_HEADER) or any(c not in SV_COLUMNS + ("report_slug",) for c in extra_cols)
             or len(set(extra_cols)) != len(extra_cols)):
         return [], ["The first line must be the header: raw_name, canonical_metric, status (tab-separated), "
-                    "then optionally variant, form, statistic_std, cohort."]
+                    "then optionally variant, form, statistic_std, cohort, report_slug."]
     expected = len(head)
     for i, ln in lines[1:]:
         cells = ln.split("\t")
@@ -439,8 +451,9 @@ def parse_name_map_tsv(text: str) -> tuple[list[dict], list[str]]:
             continue
         raw, canon, status = (c.strip() for c in cells[:3])
         extras = {c: " ".join(v.split()) for c, v in zip(extra_cols, cells[3:])}
-        key = _lc(raw)
-        if not key:
+        slug = extras.pop("report_slug", "")
+        key = (_lc(raw), slug.casefold())
+        if not key[0]:
             errors.append(f"Line {i} has no raw_name.")
             continue
         status = status.lower()
@@ -477,8 +490,8 @@ def parse_name_map_tsv(text: str) -> tuple[list[dict], list[str]]:
                 errors.append(f"Line {i}: {raw!r} appears twice with different values.")
             continue
         seen[key] = val
-        rows.append({"line": i, "raw": raw, "raw_lower": key, "canonical": canon, "status": status,
-                     "extras": extras})
+        rows.append({"line": i, "raw": raw, "raw_lower": key[0], "canonical": canon, "status": status,
+                     "extras": extras, "report_slug": slug})
     if not rows and not errors:
         errors.append("The file has no rows.")
     return rows, errors
@@ -488,22 +501,35 @@ def plan_name_map(lib, rows: list[dict]) -> dict:
     """What loading these rows would do, with every refusal reason. Reads only.
     {"errors": [...], "writes": [...], "new": n, "changed": n, "unchanged": n}. A safe row must
     name a registry canonical (matched ignoring case, stored in the registry's spelling); a short
-    alias is refused, and so is a raw name that is already an alias or canonical of a different
-    metric. Any error means nothing should be written. A write is (raw_lower, canonical, status)
-    for a row from a file with no standard-view columns (those columns stay as stored), else
-    (raw_lower, canonical, status, variant, form, statistic_std, cohort); a row whose only
+    alias is refused, and so is a GLOBAL raw name that is already an alias or canonical of a
+    different metric. A report-scoped row (SV2) skips that alias refusal, since its whole purpose is
+    a generic name ("growth rate") that means something else in one report, but its report_slug must
+    be a loaded report. A write is (raw_name_lower, canonical_metric, status) for a global row from a
+    file with no standard-view columns (those columns stay as stored), (..., variant, form,
+    statistic_std, cohort) for a global row from a file that carries them, and always
+    (..., variant, form, statistic_std, cohort, report_slug) for a scoped row; a row whose only
     difference is a standard-view column counts as changed."""
     idx = _load_metric_index(lib)
+    has_scope = _name_map_has_scope(lib)
     existing = {}
     for r in lib.conn.execute("SELECT * FROM metric_name_map"):
         d = dict(r)
-        existing[d["raw_name_lower"]] = (d["canonical_metric"] or "", d["status"],
-                                         *(d.get(c) or "" for c in SV_COLUMNS))
+        existing[(d["raw_name_lower"], (d.get("report_slug") or "") if has_scope else "")] = (
+            d["canonical_metric"] or "", d["status"], *(d.get(c) or "" for c in SV_COLUMNS))
+    slugs = {r["report_slug"].casefold(): r["report_slug"]
+             for r in lib.conn.execute("SELECT report_slug FROM benchmark_reports")}
     errors: list[str] = []
     writes: list[tuple] = []
     counts = {"new": 0, "changed": 0, "unchanged": 0}
     for r in rows:
         canonical = ""
+        slug = (r.get("report_slug") or "").strip()
+        if slug:
+            real = slugs.get(slug.casefold())
+            if real is None:
+                errors.append(f"Line {r['line']}: report_slug {slug!r} is not a loaded report.")
+                continue
+            slug = real
         if r["status"] == "safe":
             c = idx["canon"].get(r["canonical"].casefold())
             if c is None:
@@ -514,15 +540,15 @@ def plan_name_map(lib, rows: list[dict]) -> dict:
                 continue
             canonical = c
             owners = idx["claims"].get(r["raw_lower"], set())
-            if idx["canon"].get(r["raw_lower"], canonical) != canonical:
+            if not slug and idx["canon"].get(r["raw_lower"], canonical) != canonical:
                 errors.append(f"Line {r['line']}: {r['raw']!r} is already the canonical name "
                               f"{idx['canon'][r['raw_lower']]!r}, not {canonical!r}.")
                 continue
-            if owners and owners != {canonical}:
+            if not slug and owners and owners != {canonical}:
                 errors.append(f"Line {r['line']}: {r['raw']!r} is already an alias of "
                               + ", ".join(repr(o) for o in sorted(owners)) + f", not {canonical!r}; the alias is not overwritten.")
                 continue
-        old = existing.get(r["raw_lower"])
+        old = existing.get((r["raw_lower"], slug))
         extras = r.get("extras") or {}
         # Columns the file does not carry keep what is stored; columns it carries replace it.
         merged = tuple(extras[c] if c in extras else (old[2 + k] if old else "")
@@ -535,21 +561,33 @@ def plan_name_map(lib, rows: list[dict]) -> dict:
             continue
         else:
             counts["changed"] += 1
-        if extras:
+        if slug:
+            writes.append((r["raw_lower"], canonical, r["status"], *merged, slug))
+        elif extras:
             writes.append((r["raw_lower"], canonical, r["status"], *merged))
         else:
             writes.append((r["raw_lower"], canonical, r["status"]))
     return {"errors": errors, "writes": writes, **counts}
 
 
+def _name_map_has_scope(lib) -> bool:
+    """True when metric_name_map has the SV2 report_slug column (a read-only database opened before the
+    migration does not)."""
+    return any(c[1] == "report_slug" for c in lib.conn.execute("PRAGMA table_info(metric_name_map)"))
+
+
 def export_name_map_tsv(lib) -> str:
     """Every metric_name_map row, all columns, in the upload format, so the file loads back unchanged
-    (0 new, 0 changed). Always carries the four standard-view columns."""
-    cols = ["raw_name_lower", "canonical_metric", "status", *SV_COLUMNS]
+    (0 new, 0 changed). Always carries the four standard-view columns. The report_slug column (SV2) is
+    added only when at least one report-scoped row exists, so a map with none keeps the SV1 header."""
+    rows = [dict(r) for r in lib.conn.execute("SELECT * FROM metric_name_map ORDER BY raw_name_lower")]
+    scoped = _name_map_has_scope(lib) and any(r.get("report_slug") for r in rows)
+    if scoped:
+        rows.sort(key=lambda r: (r["raw_name_lower"], r.get("report_slug") or ""))
+    cols = ["raw_name_lower", "canonical_metric", "status", *SV_COLUMNS] + (["report_slug"] if scoped else [])
     clean = lambda v: " ".join(str(v or "").split())
-    out = ["\t".join(NAME_MAP_HEADER + SV_COLUMNS)]
-    for r in lib.conn.execute("SELECT * FROM metric_name_map ORDER BY raw_name_lower"):
-        d = dict(r)
+    out = ["\t".join(NAME_MAP_HEADER + SV_COLUMNS + (("report_slug",) if scoped else ()))]
+    for d in rows:
         out.append("\t".join(clean(d.get(c)) for c in cols))
     return "\n".join(out) + "\n"
 
@@ -632,6 +670,9 @@ def resolve_landings(lib) -> dict[str, dict]:
 
 # --- metric resolution (B1) ----------------------------------------------------
 
+_PULSE_STATS = frozenset({"p90", "p75", "top_quartile", "p25", "bottom_quartile", "p10"})
+
+
 def _load_metric_index(lib) -> dict:
     """canonical (lowercase) -> display name; alias (lowercase) -> set of
     canonical names. Aliases come from metric_aliases AND from each registry
@@ -657,26 +698,49 @@ def _load_metric_index(lib) -> dict:
             claims.setdefault(a, set()).add(r["canonical_metric"])
     mapped: dict[str, set[str]] = {}
     map_rows: dict[str, dict] = {}      # raw name (lowercase) -> its standard-view overrides (safe rows only)
+    map_scoped: dict[tuple[str, str], dict] = {}   # (report_slug, raw lowercase) -> the same, for a row scoped to one report
     where = "WHERE status = 'safe' AND canonical_metric IS NOT NULL AND canonical_metric <> ''"
     try:
         found = list(lib.conn.execute(
-            f"SELECT raw_name_lower, canonical_metric, {', '.join(SV_COLUMNS)} FROM metric_name_map {where}"))
-    except sqlite3.OperationalError:    # a read-only database not yet migrated to SV1: no overrides
-        found = list(lib.conn.execute(f"SELECT raw_name_lower, canonical_metric FROM metric_name_map {where}"))
+            f"SELECT raw_name_lower, canonical_metric, {', '.join(SV_COLUMNS)}, report_slug FROM metric_name_map {where}"))
+    except sqlite3.OperationalError:    # a read-only database not yet migrated to SV2: no scoped rows
+        try:
+            found = list(lib.conn.execute(
+                f"SELECT raw_name_lower, canonical_metric, {', '.join(SV_COLUMNS)} FROM metric_name_map {where}"))
+        except sqlite3.OperationalError:    # not yet migrated to SV1 either: no overrides
+            found = list(lib.conn.execute(f"SELECT raw_name_lower, canonical_metric FROM metric_name_map {where}"))
     for r in found:
         raw = r["raw_name_lower"].casefold()
-        mapped.setdefault(r["canonical_metric"], set()).add(raw)
         keys = r.keys()
-        map_rows[raw] = {"canonical": r["canonical_metric"], **{c: (r[c] or "") if c in keys else "" for c in SV_COLUMNS}}
-    idx = {"canon": canon, "card": card, "claims": claims, "mapped": mapped, "map_rows": map_rows}
-    # (report_slug, lower-cased stored metric name) pairs where that report prints a p90 or p10 for the
-    # metric. standard_view reads p75/p25 as quartiles only outside these. One small read-only query.
+        entry = {"canonical": r["canonical_metric"], **{c: (r[c] or "") if c in keys else "" for c in SV_COLUMNS}}
+        slug = (r["report_slug"] or "") if "report_slug" in keys else ""
+        if slug:
+            # A scoped row speaks for one report's rows only. It never joins `mapped`, so it never changes
+            # how a name resolves for a lookup (find_figures) in any other report.
+            map_scoped[(slug, raw)] = entry
+            continue
+        mapped.setdefault(r["canonical_metric"], set()).add(raw)
+        map_rows[raw] = entry
+    idx = {"canon": canon, "card": card, "claims": claims, "mapped": mapped, "map_rows": map_rows,
+           "map_scoped": map_scoped}
+    # (report_slug, lower-cased stored metric name) -> the percentile-ish statistics that report prints for
+    # the metric (p90, p75, top_quartile, p25, bottom_quartile, p10). standard_view reads p75/p25 as quartiles
+    # only when no p90/p10 is printed, and the pulse level_split reads the pairs. One small read-only query.
     from .standard_view import normalize_statistic
     ctx: set[tuple[str, str]] = set()
+    pct_stats: dict[tuple[str, str], set[str]] = {}
     for r in lib.conn.execute("SELECT DISTINCT report_slug, metric, statistic FROM benchmark_figures"):
-        if normalize_statistic(r["statistic"]) in ("p90", "p10"):
-            ctx.add((r["report_slug"] or "", " ".join(str(r["metric"] or "").split()).casefold()))
+        st = normalize_statistic(r["statistic"])
+        if st in _PULSE_STATS:
+            k = (r["report_slug"] or "", " ".join(str(r["metric"] or "").split()).casefold())
+            pct_stats.setdefault(k, set()).add(st)
+            if st in ("p90", "p10"):
+                ctx.add(k)
     idx["pct_ctx"] = ctx
+    idx["pct_stats"] = pct_stats
+    from .standard_slices import load_slices, load_folds
+    idx["slices"] = load_slices(lib)
+    idx["folds"] = load_folds(lib)
     idx["fam"] = family_index(idx)      # name_key -> canonicals; built once with the index (standard_view reads it)
     return idx
 
