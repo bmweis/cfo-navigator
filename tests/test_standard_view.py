@@ -360,7 +360,8 @@ def test_audit_writes_standard_view_csv_and_a_summary_total(tmp_path):
     with open(out / "standard_view.csv", newline="", encoding="utf-8") as f:
         rd = csv.DictReader(f)
         assert rd.fieldnames == ["report_slug", "rows", "stamped", "residue", "conflicts", "percentile_kept",
-                                 "pct_stamped", "residue_samples", "conflict_samples"]
+                                 "pct_stamped", "residue_samples", "conflict_samples", "with_size_bucket", "straddling",
+                                "with_any_slice", "folded"]
         rows = {r["report_slug"]: r for r in rd}
     eb = rows["eb-2099"]
     assert (eb["rows"], eb["stamped"], eb["residue"], eb["conflicts"]) == ("6", "3", "3", "1")
@@ -370,7 +371,7 @@ def test_audit_writes_standard_view_csv_and_a_summary_total(tmp_path):
     assert (rows["ssc-2099"]["stamped"], rows["ssc-2099"]["residue"], rows["ssc-2099"]["pct_stamped"]) == ("1", "0", "100.0")
     summary = (out / "summary.txt").read_text()
     assert "Standard view: stamped 4, residue 3, conflicts 1 (of 7 rows)" in summary
-    assert "editions, standard_view (.csv)" in summary
+    assert "editions, standard_view, segments (.csv)" in summary
 
 
 # --- p75 / p25 context rule (Brian's decision, 2026-11-28) -------------------------------------------------
