@@ -356,6 +356,41 @@ def test_migration_keeps_every_existing_row_and_the_new_key_allows_a_scoped_twin
     again.close()
 
 
+def test_migration_keeps_all_249_production_shaped_rows_and_every_column_value(tmp_path):
+    """249 SV1-era rows, with variant, form, statistic_std and cohort set on different subsets."""
+    path = str(tmp_path / "old.db")
+    lb = Library(path)
+    lb.close()
+    want = {}
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        "DROP TABLE metric_name_map;"
+        "CREATE TABLE metric_name_map (raw_name_lower TEXT PRIMARY KEY, canonical_metric TEXT, "
+        "status TEXT NOT NULL DEFAULT '', variant TEXT, form TEXT, statistic_std TEXT, cohort TEXT);")
+    for i in range(249):
+        decision = i % 11 == 0
+        row = (f"raw label {i:03d}", None if decision else f"Metric {i % 17}", "decision" if decision else "safe",
+               f"v{i}" if i % 3 == 0 else None, "retention" if i % 4 == 0 else None,
+               "median" if i % 7 == 0 else None, "public" if i % 5 == 0 else None)
+        conn.execute("INSERT INTO metric_name_map VALUES (?,?,?,?,?,?,?)", row)
+        want[row[0]] = row
+    conn.commit()
+    conn.close()
+    assert len(want) == 249
+    lb = Library(path)
+    got = {r["raw_name_lower"]: r for r in lb.conn.execute("SELECT * FROM metric_name_map")}
+    assert len(got) == 249 and set(got) == set(want)
+    for k, w in want.items():
+        g = got[k]
+        assert (g["canonical_metric"], g["status"], g["variant"], g["form"], g["statistic_std"], g["cohort"]) == w[1:], k
+        assert g["report_slug"] == ""
+    assert sum(1 for w in want.values() if w[3]) == 83 and sum(1 for w in want.values() if w[6]) == 50   # the shape is really mixed
+    lb.close()
+    again = Library(path)                                                                       # and the next boot changes nothing
+    assert again.conn.execute("SELECT COUNT(*) FROM metric_name_map").fetchone()[0] == 249
+    again.close()
+
+
 def test_an_unmigrated_read_only_database_still_loads_the_index(tmp_path):
     path = str(tmp_path / "old.db")
     lb = Library(path)
