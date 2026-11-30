@@ -101,10 +101,10 @@ def test_shift_line_names_the_segment_when_there_is_one():
                     value=str(val), value_num=float(val), unit="%", match="exact", cited_source="", series="Example Mostly",
                     band_context=False, n="10", band_basis="none", gaps=[], basis_group="", other_basis=False, period_gap=0, canonical_metric="",
                     also_printed_in=[], link="", page="")
-    rows = [mk("nov", "LTM to 2025-11-15", 78, "public, top 10 median", 1, "2025"), mk("may", "as of 2026-05-09", 73, "public, top 10 median", 2, "2026")]
+    rows = [mk("nov", "LTM to 2025-05-15", 78, "public, top 10 median", 1, "2025"), mk("may", "as of 2026-05-09", 73, "public, top 10 median", 2, "2026")]
     out = compute_shifts(rows)
     assert out["shifts"] and "public, top 10 median" in out["shifts"][0]["line"]
-    assert "about 6 months" in out["shifts"][0]["line"]
+    assert "1-year span" in out["shifts"][0]["line"]
 
 
 class _Cite:

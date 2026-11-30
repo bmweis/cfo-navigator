@@ -415,12 +415,17 @@ SV_ALLOWED = {
     "employees": ("1-50", "51-200", "201-500", "501-1000", "1000+"),
     "stage": ("early", "growth", "late", "pe_backed", "bootstrapped", "public"),
     "rate_period": ("monthly", "quarterly", "annual"),
+    # SV4.1: what a printed denominator divides by, read from the denominator string. Used ONLY to decide which rows may
+    # pair into a shift (pair_key); a figure is never converted. A partial map is safe: see _merge_mapped_denominators.
+    "denominator": ("pct_prior_arr", "pct_prior_mrr", "pct_prior_revenue", "pct_revenue", "pct_arr", "pct_headcount",
+                    "months", "ratio", "dollars", "dollars_per_fte", "count", "points"),
     "deal_size": ("<$10k", "$10-50k", "$50-100k", "$100k+"),
 }
 # The dimensions a slice_map row may name, in display order. Each reads one kind of stored string:
 # segment (market, pricing, employees, stage, cohort), a non-size band (employees, deal_size), a
-# denominator (rate_period only). linklib.standard_slices does the reading.
-SLICE_DIMENSIONS = ("market", "pricing", "employees", "stage", "cohort", "rate_period", "deal_size", "ai_role", "entity")
+# denominator (rate_period and denominator). linklib.standard_slices does the reading.
+SLICE_DIMENSIONS = ("market", "pricing", "employees", "stage", "cohort", "rate_period", "deal_size", "ai_role", "entity",
+                    "denominator")
 SV_VARIANT_MAX = 40
 NAME_MAP_HEADER = ("raw_name", "canonical_metric", "status")
 
@@ -1386,9 +1391,33 @@ def period_end_month(period) -> int | None:
     return y * 12 + month
 
 
+# SV4.1: a shift line needs at least this many months between the period ends of its two figures. Respondents change
+# from one edition to the next, so a short move is more likely a different set of companies than a real shift. Applied
+# only when BOTH periods name a month, quarter, half or date (period_is_precise); a bare year ("2025", "CY-24", "FY24")
+# is read as December by period_end_month, which cannot honestly measure a span, so such a pair keeps today's behavior.
+MIN_SHIFT_SPAN_MONTHS = 9
+SPAN_UNDER_REASON = f"span under {MIN_SHIFT_SPAN_MONTHS} months"
+_PRECISE_PERIOD = re.compile(r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\bQ[1-4]\b|"
+                             r"(?<![A-Za-z0-9])[12]H(?![A-Za-z])|\bH[12]\b|(?<!\d)(?:19|20)\d{2}-\d{2}(?!\d)", re.I)
+
+
+def period_is_precise(period) -> bool:
+    """True when a data period names a month, quarter, half or ISO date, so its end month is measured, not assumed."""
+    return period_end_month(period) is not None and bool(_PRECISE_PERIOD.search(str(period or "")))
+
+
+def span_months(a: dict, b: dict) -> int | None:
+    """Months between the period ends of two figures (b minus a), or None when either period is not precise enough to measure."""
+    if not (period_is_precise(a.get("data_period")) and period_is_precise(b.get("data_period"))):
+        return None
+    return period_end_month(b["data_period"]) - period_end_month(a["data_period"])
+
+
 def year_back_older(newer: dict, candidates: list[dict]) -> dict | None:
     """The older endpoint for `newer`: among candidates whose period ends earlier, the one closest to 12 months back when
-    any is 9 to 15 months back (on a tie the later one); else the nearest earlier one within 36 months; else None."""
+    any is 9 to 15 months back (on a tie the later one); else the nearest earlier one within 36 months; else None.
+    A candidate measurably closer than MIN_SHIFT_SPAN_MONTHS (9) is never chosen, so the "nearest earlier" fallback is
+    the nearest one at least 9 months back."""
     nm = period_end_month(newer.get("data_period"))
     if nm is None:
         return None
@@ -1396,6 +1425,9 @@ def year_back_older(newer: dict, candidates: list[dict]) -> dict | None:
     for c in candidates:
         cm = period_end_month(c.get("data_period"))
         if cm is not None and cm < nm:
+            sm = span_months(c, newer)
+            if sm is not None and sm < MIN_SHIFT_SPAN_MONTHS:
+                continue
             gaps.append((nm - cm, c))
     about = [(g, c) for g, c in gaps if YEAR_BACK_MIN_MONTHS <= g <= YEAR_BACK_MAX_MONTHS]
     if about:
@@ -1677,6 +1709,9 @@ _UNSTATED_DENOM = re.compile(r"^\W*(?:not\s+stated|unstated|n/?a|none|unknown|no
 _TIER1_NOISE = re.compile(r"\b(?:total|lines?|an?)\b")
 _REVENUES = re.compile(r"\brevenues\b")
 
+# SV4.1: NEW denominator wordings do not go here. They are mapped through the slice map's `denominator` dimension (a
+# printed denominator string -> a standard denominator), which is data an admin loads, not code. This table passed its
+# "more than about ten entries" trigger on 2026-11-27 and stays only as the fallback for a row the map has not placed.
 # Tier 2: explicit, confident equivalents. Each maps a tier-1 key to the key it joins, with the reason.
 # "gaap revenue" = "revenue": the same base, only the accounting basis is spelled out. It is listed only as the
 # WHOLE phrase, so "gaap subscription revenue", "gaap recurring revenue" and "gaap arr" never match (a
@@ -1769,6 +1804,8 @@ def _key_text(i: int, v) -> str:
         if isinstance(v, tuple) and v and v[0] == "std":
             return str(v[1])
         return " ".join(sorted(v)) if isinstance(v, (set, frozenset)) else str(v)
+    if i == 6 and isinstance(v, tuple) and len(v) == 2 and v[0] == "std":
+        return f"{v[1]} (standard)"
     if i == 1 and isinstance(v, tuple) and v and v[0] != "text":
         return f"{v[0]} {v[1]}-{v[2]}"
     return str(v[1] if isinstance(v, tuple) and len(v) == 2 and v[0] == "text" else v) or "(none)"
@@ -2109,6 +2146,15 @@ def _newest_edition_pair(series_rows: list[dict], a: dict, b: dict):
              and 0 < _year_num(r["data_period"]) < _year_num(n["data_period"])]
     if not prior:
         return None
+    # a prior point measurably under MIN_SHIFT_SPAN_MONTHS before the newest point is no endpoint; where several qualify,
+    # the one closest to 12 months back wins (9 to 15 counts), else the most recent
+    prior = [r for r in prior if (span_months(r, n) is None or span_months(r, n) >= MIN_SHIFT_SPAN_MONTHS)]
+    if not prior:
+        return None
+    about = [r for r in prior if span_months(r, n) is not None
+             and YEAR_BACK_MIN_MONTHS <= span_months(r, n) <= YEAR_BACK_MAX_MONTHS]
+    if about:
+        return min(about, key=lambda r: (abs(span_months(r, n) - 12), span_months(r, n))), n
     p = max(prior, key=lambda r: (_year_num(r["data_period"]), _edition_order(r)))
     return p, n
 
@@ -2172,6 +2218,14 @@ def divergence_shifts(shifts: list[dict]) -> list[dict]:
     return out
 
 
+def _denom_slot(r: dict):
+    """The denominator part of a pair key. A row whose printed denominator the slice map placed (std.denominator) is
+    ("std", value); any other row keeps today's `_series_denom` (the formatting-and-synonym group). Two mapped rows pair
+    only when their values match; a mapped and an unmapped row are reconciled by _merge_mapped_denominators."""
+    d = (r.get("std") or {}).get("denominator")
+    return ("std", d) if d else _series_denom(r)
+
+
 _STD_PAIR_SLICES = ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "rate_period")
 
 
@@ -2180,11 +2234,29 @@ def std_stamped(r: dict) -> bool:
     return bool((r.get("std") or {}).get("metric"))
 
 
+_SEG_TAG_DIMS = ("entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role")
+
+
+def key_segment(r: dict, any_slice: bool) -> str:
+    """The segment part of a standard-view key (pair_key and _std_cell_key share it). A row carrying a slice tag (a
+    cohort other than empty or "all", or entity, market, pricing, employees, stage, deal size, AI role) keeps its printed
+    segment: ICONIQ's "Pacesetters" and "Others" share one cohort tag and are two figures, never one conflict. A row
+    with no such tag keeps the older rule (the segment is dropped when only a rate period maps it, and "All" and blank
+    are one), so a figure printed once blank and once as "All" still folds."""
+    if segment_is_all(r.get("segment")):
+        return ""
+    std = r.get("std") or {}
+    tagged = (std.get("cohort") or "") not in ("", "all") or any(std.get(k) for k in _SEG_TAG_DIMS)
+    if tagged or is_company_row(r) or not any_slice:
+        return _seg_key(r.get("segment"))
+    return ""
+
+
 def pair_key(r: dict) -> tuple:
     """The key two rows must share to be paired into one shift series (SV4).
     STAMPED (std.metric set): ("std", standard metric), the band printed (parsed: "$20-50M" and "$20M-$50M" are one), the
     band basis, the raw segment only when no slice maps it (and a single company's own name), the standard statistic,
-    the denominator group, the unit, the basis group, then variant, form, rate period, cohort, entity, market, pricing,
+    the denominator (the slice map's standard denominator when both rows carry one, else the denominator group), the unit, the basis group, then variant, form, rate period, cohort, entity, market, pricing,
     employees, stage, deal size and AI role. A report that RENAMES a metric between editions still pairs, because the
     key reads the standard metric, never the printed name.
     UNSTAMPED: today's key, the printed name's word set (name_key), unchanged.
@@ -2194,15 +2266,77 @@ def pair_key(r: dict) -> tuple:
     if not std_stamped(r):
         return (name_key(r["metric"]) or frozenset({_lc(r["metric"])}), band, bool(r.get("band_context")),
                 _basis_key(r["band_basis"]),
-                _seg_key(r["segment"]), _lc(r["statistic"]), _series_denom(r), _unit_key(r["unit"]),
+                _seg_key(r["segment"]), _lc(r["statistic"]), _denom_slot(r), _unit_key(r["unit"]),
                 r.get("basis_group") or "")
     std = r["std"]
     sl = tuple(std.get(k) or "" for k in _STD_PAIR_SLICES)
     # a single company pairs only with itself; any other row keeps its raw segment only when no slice maps it
-    seg = _seg_key(r["segment"]) if (is_company_row(r) or not (any(sl) or segment_is_all(r.get("segment")))) else ""
+    seg = key_segment(r, any(sl))
     return (("std", std["metric"]), band, bool(r.get("band_context")), _basis_key(r["band_basis"]), seg,
-            _lc(stat_of(r)), _series_denom(r), _unit_key(r["unit"]), r.get("basis_group") or "",
+            _lc(stat_of(r)), _denom_slot(r), _unit_key(r["unit"]), r.get("basis_group") or "",
             std.get("variant") or "", std.get("form") or "") + sl
+
+
+def _merge_mapped_denominators(groups: dict) -> dict:
+    """SV4.1. pair_key puts a mapped row (std.denominator) and an unmapped row in different groups. This puts them back
+    together exactly where today's rule would have paired them, so a PARTIAL map never removes a pair that computes today:
+    an unmapped group whose denominator group equals the group of some mapped row's printed denominator, with every other
+    key part equal, joins that mapped group. Two mapped groups with different standard denominators never merge. When
+    more than one mapped group could take it, the one holding the most rows wins (then the lowest key text), so the
+    outcome never depends on dict order. Returns the groups unchanged when nothing is mapped."""
+    mapped = [k for k in groups if isinstance(k[6], tuple)]
+    if not mapped:
+        return groups
+
+    def rest(k):
+        return k[:6] + k[7:]
+    out = {k: {s: list(v) for s, v in bs.items()} for k, bs in groups.items()}
+    for uk in [k for k in groups if not isinstance(k[6], tuple)]:
+        cands = []
+        for mk in mapped:
+            if rest(mk) != rest(uk):
+                continue
+            if any(_series_denom(r) == uk[6] for rows in groups[mk].values() for r in rows):
+                cands.append(mk)
+        if not cands:
+            continue
+        mk = min(cands, key=lambda k: (-sum(len(v) for v in out[k].values()), str(k)))
+        for s, rows in out.pop(uk).items():
+            out[mk].setdefault(s, []).extend(rows)
+    return out
+
+
+def denominator_blocked_pairs(rows: list[dict]) -> list[dict]:
+    """Pairs of figures from two reports of one publisher series that match on everything but the denominator (after the
+    slice map's standard denominators and the old group rule have both had their say). Read-only audit helper (SV4.1):
+    each item is {metric, series, report_a, report_b, denominator_a, denominator_b, group_a, group_b}, one per pair of
+    figures, with the earlier report first. Classification of these strings into the `denominator` dimension is done from
+    this list."""
+    groups: dict[tuple, dict[str, list[dict]]] = {}
+    for r in rows:
+        if r.get("match") not in ("exact", "adjacent_band") or r.get("other_basis") or r.get("value_num") is None:
+            continue
+        groups.setdefault(pair_key(r), {}).setdefault(_lc(r.get("series") or r["source"]), []).append(r)
+    groups = _merge_mapped_denominators(groups)
+    by_rest: dict[tuple, list[tuple]] = {}
+    for k in groups:
+        by_rest.setdefault(k[:6] + k[7:], []).append(k)
+    out: list[dict] = []
+    for keys in by_rest.values():
+        for i, ka in enumerate(keys):
+            for kb in keys[i + 1:]:
+                for ser in set(groups[ka]) & set(groups[kb]):
+                    for a in groups[ka][ser]:
+                        for b in groups[kb][ser]:
+                            if (a.get("report_slug") or a["report"]) == (b.get("report_slug") or b["report"]):
+                                continue
+                            a, b = sorted((a, b), key=lambda r: (_year_num(r["report_year"]), _year_num(r["data_period"])))
+                            out.append({"metric": b["metric"], "series": a.get("series") or a["source"],
+                                        "report_a": a.get("report_slug") or a["report"], "report_b": b.get("report_slug") or b["report"],
+                                        "denominator_a": a.get("denominator") or "", "denominator_b": b.get("denominator") or "",
+                                        "group_a": denominator_group(a.get("denominator"))[0],
+                                        "group_b": denominator_group(b.get("denominator"))[0]})
+    return out
 
 
 def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list[dict] | None = None) -> dict:
@@ -2270,12 +2404,17 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
     groups: dict[tuple, dict[str, list[dict]]] = {}
     for r in ok:
         groups.setdefault(base(r), {}).setdefault(_lc(r.get("series") or r["source"]), []).append(r)
+    groups = _merge_mapped_denominators(groups)
     shifts: list[dict] = []
     big_moves: list[str] = []
     suppressed = 0
 
     def _emit(a: dict, b: dict, directional: bool, within_report: bool = False, newest: bool = False) -> None:
         nonlocal suppressed
+        sm = span_months(a, b)
+        if sm is not None and sm < MIN_SHIFT_SPAN_MONTHS:
+            _why(SPAN_UNDER_REASON, f"{b['metric']} at {b['band'] or 'no band'}: {_ends(a)} to {_ends(b)} ({sm} months)")
+            return
         thr, kind = shift_rule(b["unit"], b.get("canonical_metric", ""), rules)
         delta = b["value_num"] - a["value_num"]
         if kind == "relative":
@@ -2374,7 +2513,9 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
             newest = (max(series_rows, key=_edition_order).get("report_slug") or max(series_rows, key=_edition_order)["report"]) == nslug
             return _cross(older, n, series_rows, newest=newest)
         earlier = [r for r in series_rows if (period_end_month(r["data_period"]) or nm) < nm]
-        if earlier:
+        if earlier and all((span_months(r, n) is not None and span_months(r, n) < MIN_SHIFT_SPAN_MONTHS) for r in earlier):
+            _why(SPAN_UNDER_REASON, f"{n['metric']} at {n['band'] or 'no band'}: only points under {MIN_SHIFT_SPAN_MONTHS} months before {_ends(n)}")
+        elif earlier:
             _why("no point within 3 years")
         elif any(period_end_month(r["data_period"]) == nm and r is not n for r in series_rows):
             _why("same data period in both editions")
@@ -2931,7 +3072,8 @@ def _std_cell_key(r: dict):
     slices = tuple(std.get(k) or "" for k in ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "rate_period",
                                               "ai_role"))
     # a single company's rows keep the company name: two companies in one cohort are two cells, never one conflict
-    seg = "" if ((any(slices) and not is_company_row(r)) or segment_is_all(r.get("segment"))) else _lc(r.get("segment"))
+    seg = key_segment(r, any(slices))
+    seg = _lc(r.get("segment")) if seg else ""
     basis = "" if size_basis_comparable(r.get("band_basis")) else _basis_key(r.get("band_basis"))
     band = _band_key(r.get("band"))     # the printed band, parsed: "$20M-$50M" and "$20-50M" are one band, $5-6M and $6-7M are not
     return (r.get("report_slug"), std["metric"], std.get("variant") or "", std.get("form") or "", band, basis, slices, seg,

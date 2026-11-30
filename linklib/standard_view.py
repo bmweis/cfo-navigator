@@ -32,7 +32,7 @@ SV2 adds, still additive and read-only:
   Dollar Churn is the churn form of Gross Dollar Retention), `metric` becomes the target and the fold's
   form or variant is set unless a name-map row already set one. The registry entry itself is untouched.
 - size_bucket / size_adjacent / band_printed from the printed band (linklib.standard_slices.size_bucket).
-- market, pricing, employees, stage, deal_size, rate_period (and cohort, after the name map) from the slice map.
+- market, pricing, employees, stage, deal_size, rate_period, denominator (and cohort, after the name map) from the slice map.
 - `level` (the pulse: p90 elite, p75/top quartile strong, median/mean typical, p25/bottom quartile weak,
   p10 lagging) and `level_split` (the same report prints both p75 and p90, or p25 and p10).
 """
@@ -144,6 +144,6 @@ def standard_view(row: dict, idx: dict) -> dict:
             "conflict": conflict, "scope": scope, "folded_from": folded_from,
             "size_bucket": bucket, "size_adjacent": adjacent, "band_printed": row.get("band") or "",
             "market": slices["market"], "pricing": slices["pricing"], "employees": slices["employees"],
-            "stage": slices["stage"], "deal_size": slices["deal_size"], "rate_period": slices["rate_period"],
+            "stage": slices["stage"], "deal_size": slices["deal_size"], "rate_period": slices["rate_period"], "denominator": slices["denominator"],
             "ai_role": slices["ai_role"], "entity": entity,
             "level": ss.level_for(statistic, note), "level_split": ss.level_split(statistic, printed)}

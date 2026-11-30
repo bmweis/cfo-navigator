@@ -10,7 +10,11 @@ SV3's same-cell conflict flag blocks (a report that prints two different values 
 
 Columns of shift_pairs.csv: metric, band, level, change, report_pair, from_value, to_value, line.
 By default pairs are computed under the recency window a plain question gets (`--no-window` for the history view).
-Also written: unpaired.csv (the reasons candidates produced no line, old and new) and summary.txt (printed too).
+Also written: unpaired.csv (the reasons candidates produced no line, old and new, including "span under 9 months": a pair
+whose two periods end less than MIN_SHIFT_SPAN_MONTHS (9) apart is dropped, SV4.1), denominator_splits.csv (every pair of
+figures from two reports of one publisher that match on everything but the printed denominator, with both strings, their
+denominator groups and a count, so the strings can be classified into the slice map's `denominator` dimension) and
+summary.txt (printed too).
 
 Strictly read-only: the database is opened with SQLite `mode=ro` plus `PRAGMA query_only` and the `Library` class
 is never constructed (its constructor writes). `--db` must be an absolute path. The only files written are in
@@ -84,6 +88,7 @@ def build(conn: sqlite3.Connection, out_dir: str, window: bool = True) -> str:
     unpaired_rows: list[tuple] = []
     totals = Counter()
     conflict_blocked = Counter()
+    splits: Counter = Counter()
     for metric in canon:
         res = fg.find_figures(lib, metric, all_editions=True, limit=1_000_000, include_illustrative=False)
         rows = res["rows"]
@@ -96,6 +101,9 @@ def build(conn: sqlite3.Connection, out_dir: str, window: bool = True) -> str:
                 for r in rows:
                     r["shift_window"] = (wb["kept_from"], wb["anchor"])
         stack = fg.load_stack_rows(lib, rows)
+        for sp in fg.denominator_blocked_pairs(rows):
+            splits[(metric, sp["series"], sp["report_a"], sp["report_b"], sp["denominator_a"], sp["denominator_b"],
+                    sp["group_a"], sp["group_b"])] += 1
         new = fg.compute_shifts(rows, rules, stack_rows=stack)
         old_rows = copy.deepcopy(rows)
         for r in old_rows:
@@ -122,17 +130,27 @@ def build(conn: sqlite3.Connection, out_dir: str, window: bool = True) -> str:
     pair_rows.sort(key=lambda t: (t[3], t[0], t[1], t[2], t[4]))
     _write_csv(out_dir, "shift_pairs.csv", ["metric", "band", "level", "change", "report_pair", "from_value", "to_value", "line"], pair_rows)
     _write_csv(out_dir, "unpaired.csv", ["metric", "key", "reason", "count"], unpaired_rows)
+    _write_csv(out_dir, "denominator_splits.csv",
+               ["metric", "series", "report_a", "report_b", "denominator_a", "denominator_b", "group_a", "group_b", "count"],
+               [k + (n,) for k, n in sorted(splits.items(), key=lambda kv: (-kv[1], kv[0]))])
+    short = Counter()
+    for _m, label, reason, n in unpaired_rows:
+        if reason == fg.SPAN_UNDER_REASON:
+            short[label] += n
     by_level: dict[str, Counter] = {}
     for _m, _b, lv, kind, *_rest in pair_rows:
         by_level.setdefault(lv or "(no level)", Counter())[kind] += 1
     lines = [
-        "Shift pair audit (SV4): the standard-view key against the printed-name key",
+        "Shift pair audit (SV4, SV4.1): the standard-view key against the printed-name key",
         f"Registry metrics with stored rows: {totals['metrics_with_rows']} of {len(canon)}; rows looked at: {totals['rows']}",
         f"Pairs gained under the new key: {totals['gained']}",
         f"Pairs lost under the new key: {totals['lost']}",
         f"Pairs unchanged: {totals['unchanged']}",
         f"Cells a same-cell conflict blocks (the report prints two different values for one figure): "
         f"{conflict_blocked['new']} with the new key, {conflict_blocked['old']} with the old key",
+        f"Pairs dropped for a span under {fg.MIN_SHIFT_SPAN_MONTHS} months: {short['new']} (not printed in answers)",
+        f"Pairs of figures blocked only by the printed denominator: {sum(splits.values())} in {len(splits)} distinct string pairs "
+        "(denominator_splits.csv)",
         "By level:",
     ]
     for lv in sorted(by_level):

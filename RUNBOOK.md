@@ -951,5 +951,9 @@ python -m scripts.audit_shift_pairs --db /data/library.db --out-dir /data/shift-
 old printed-name key and the standard-view key, by level, and how many cells a
 same-cell conflict blocks. `shift_pairs.csv` lists every pair with its metric, band,
 level, the two reports and both values; `unpaired.csv` says why candidates produced
-no line. Add `--no-window` to see the history view (earliest to latest edition)
+no line, including "span under 9 months" (a pair whose two periods end less than
+9 months apart is dropped, never printed). `denominator_splits.csv` lists the pairs of
+figures held apart only by how the report printed the denominator, with both strings and
+a count; classify those strings into the slice map's `denominator` dimension and load
+the TSV on `/admin/reader/figures`. Add `--no-window` to see the history view (earliest to latest edition)
 instead of the recency window a plain question gets.
