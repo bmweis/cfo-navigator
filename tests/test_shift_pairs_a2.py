@@ -56,7 +56,7 @@ def _idx(report, year, dp, seg, denom, value, unit="%"):
 
 
 def test_public_index_pairs_across_editions_that_word_the_segment_denominator_and_unit_differently(lib):
-    load_report(lib, "i-25", [_idx("Index Club November 2025 edition", "2025", "LTM to 2025-11-15",
+    load_report(lib, "i-25", [_idx("Index Club November 2025 edition", "2025", "LTM to 2025-05-15",
                                    "public index, top 10 median", "revenue", 78)])
     load_report(lib, "i-26", [_idx("Example Index Club May 2026 edition", "2026", "LTM through May 2026",
                                    "public; top 10 companies", "percent of revenue", 73, unit="percent")])

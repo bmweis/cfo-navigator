@@ -49,7 +49,7 @@ def test_a_band_printed_two_ways_is_one_series(lib):
 
 def test_a_public_index_with_no_size_band_pairs_with_itself(lib):
     load_report(lib, "i-25", [frow(source="Example Index", report="Index Nov 2025", year="2025", metric="Gross Margin",
-                                   band="", basis="none", segment="Top 10", value="78", unit="%", data_period="Nov 2025")])
+                                   band="", basis="none", segment="Top 10", value="78", unit="%", data_period="May 2025")])
     load_report(lib, "i-26", [frow(source="Example Index", report="Index May 2026", year="2026", metric="Gross Margin",
                                    band="", basis="none", segment="Top 10", value="73", unit="%", data_period="May 2026")])
     out = _shifts(lib, "Gross Margin", "$30M")          # a size was asked; the index prints none
