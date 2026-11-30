@@ -27,7 +27,7 @@ FOLD_HEADER = ("from_metric", "to_metric", "form", "variant")
 # Which stored string each dimension reads. A non-size band is a band whose band_basis is not ARR or revenue.
 SOURCES = {
     "market": ("segment",), "pricing": ("segment",), "stage": ("segment",), "cohort": ("segment",),
-    "ai_role": ("segment",), "entity": ("segment",),
+    "ai_role": ("segment",), "entity": ("segment",), "motion": ("segment",),
     "employees": ("band", "segment"), "deal_size": ("band",), "rate_period": ("denominator",), "denominator": ("denominator",),
 }
 
@@ -134,6 +134,17 @@ def slice_values(row: dict, slices: dict) -> dict:
     return out
 
 
+def profile_values(row: dict, slices: dict) -> dict:
+    """{dimension: value} from the row's REPORT PROFILE (SV4.2): the slice_map rows whose raw_name is `@report` and whose
+    report_slug is this row's report. Only dimensions that have one are returned. standard_view lets a row's own tag win
+    and records which dimensions came from here (std.from_profile)."""
+    slug = row.get("report_slug") or ""
+    if not slug or not slices:
+        return {}
+    scoped = slices.get("scoped") or {}
+    return {d: scoped[(d, slug, fg.PROFILE_MARKER)] for d in fg.PROFILE_DIMENSIONS if scoped.get((d, slug, fg.PROFILE_MARKER))}
+
+
 def parse_slice_tsv(text: str) -> tuple[list[dict], list[str]]:
     """(rows, errors) for a slice-map file: header dimension, raw_name, std_value, status (tab-separated),
     then optionally report_slug. Format errors only; plan_slice_map checks report slugs against the database.
@@ -166,6 +177,17 @@ def parse_slice_tsv(text: str) -> tuple[list[dict], list[str]]:
         if not _lc(raw):
             errors.append(f"Line {i} has no raw_name.")
             continue
+        if _lc(raw) == fg.PROFILE_MARKER:
+            # a report profile (SV4.2): tags every row of ONE report; it must name the report and be a real safe value
+            if not slug:
+                errors.append(f"Line {i}: {fg.PROFILE_MARKER} is a report profile and needs a report_slug.")
+                continue
+            if dim not in fg.PROFILE_DIMENSIONS:
+                errors.append(f"Line {i}: a report profile can set {', '.join(fg.PROFILE_DIMENSIONS)}, not {dim}.")
+                continue
+            if status != "safe":
+                errors.append(f"Line {i}: a report profile row must have status safe.")
+                continue
         if status not in STATUSES:
             errors.append(f"Line {i}: status {status!r} is not one of safe, keep_separate, decision.")
             continue
@@ -224,7 +246,8 @@ def plan_slice_map(lib, rows: list[dict]) -> dict:
         else:
             counts["changed"] += 1
         writes.append((r["dimension"], r["raw_lower"], r["value"], r["status"], slug))
-    return {"errors": errors, "writes": writes, **counts}
+    profiles = sum(1 for r in rows if r["raw_lower"] == fg.PROFILE_MARKER)
+    return {"errors": errors, "writes": writes, "profiles": profiles, **counts}
 
 
 DEPRECATED_ALIAS = ("cohort", "single_company")

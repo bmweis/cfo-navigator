@@ -1671,6 +1671,9 @@ CREATE TABLE IF NOT EXISTS benchmark_reports (
     -- editions. Only decides which reports count as editions of one another (figures._family);
     -- it never changes a name Buddy prints. A reload never touches it.
     series_override TEXT NOT NULL DEFAULT '',
+    -- SV4.2: the report's own one-line description of who it surveyed (plain text; target and max in
+    -- Library.SAMPLE_NOTE_TARGET / SAMPLE_NOTE_MAX). Not shown in answers yet; edited on the per-report edit page.
+    sample_note TEXT,
     -- 'benchmark' (a survey that prints figures, the default) or 'reference' (a glossary, a metrics reference, a
     -- template: definitions only). Rows of a reference report never reach a figure table, a model row or a shift
     -- line (figures.find_figures); they stay readable by metric_definition and the digests. Edited on the
@@ -2042,6 +2045,7 @@ class Library:
             "ALTER TABLE benchmark_reports ADD COLUMN year_override TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE benchmark_reports ADD COLUMN series_override TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE benchmark_reports ADD COLUMN kind TEXT NOT NULL DEFAULT 'benchmark'",
+            "ALTER TABLE benchmark_reports ADD COLUMN sample_note TEXT",
             # Standard view (SV1, 2026-11): optional per-name overrides read by linklib.standard_view.
             # Nullable; allowed values live in linklib.figures.SV_ALLOWED. A raw name's override never
             # rewrites a stored figure; it only fills the row's read-time standard view.
@@ -8364,6 +8368,23 @@ class Library:
         return [self.effective_report(dict(r)) for r in rows]
 
     REPORT_KINDS = ("benchmark", "reference")
+
+    SAMPLE_NOTE_TARGET = 120
+    SAMPLE_NOTE_MAX = 200
+
+    def set_report_sample_note(self, report_slug: str, note: str) -> bool:
+        """Save a report's sample note (SV4.2): the report's own one-line description of who it surveyed. Plain text,
+        spacing collapsed, at most SAMPLE_NOTE_MAX characters (a longer one raises ValueError naming the limit and writes
+        nothing; the target is only a counter's nudge). Reads the row back; False for an unknown report."""
+        note = " ".join(str(note or "").split())
+        self._check_text_field_length("Sample note", note, self.SAMPLE_NOTE_MAX)
+        cur = self.conn.execute("UPDATE benchmark_reports SET sample_note = ? WHERE report_slug = ?", (note or None, report_slug))
+        self.conn.commit()
+        if cur.rowcount != 1:
+            return False
+        row = self.conn.execute("SELECT sample_note FROM benchmark_reports WHERE report_slug = ?", (report_slug,)).fetchone()
+        assert row is not None and (row["sample_note"] or "") == note
+        return True
 
     def set_report_kind(self, report_slug: str, kind: str) -> bool:
         """Mark a report 'benchmark' or 'reference' (SV3). Reads the row back; False for an unknown report.

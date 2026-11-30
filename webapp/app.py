@@ -39270,7 +39270,7 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Rows still on the deprecated cohort single_company value: <strong>{alias_n}</strong>.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>dimension</code>, <code>raw_name</code>, <code>std_value</code>, <code>status</code>, tab-separated, then optionally <code>report_slug</code> (empty means global; a report's own row beats the global one for that report only). Dimensions and values: <code>market</code> (b2b_saas, b2c, non_saas, infrastructure), <code>pricing</code> (subscription, per_seat, usage, hybrid), <code>employees</code> (1-50, 51-200, 201-500, 501-1000, 1000+), <code>stage</code> (early, growth, late, pe_backed, bootstrapped, public), <code>cohort</code> (all, s1_ipo, public, performance_tier), <code>rate_period</code> (monthly, quarterly, annual), <code>deal_size</code> (&lt;$10k, $10-50k, $50-100k, $100k+), <code>ai_role</code> (core, supporting) and <code>entity</code> (single_company, illustrative) and <code>denominator</code> (pct_prior_arr, pct_prior_mrr, pct_prior_revenue, pct_revenue, pct_arr, pct_headcount, months, ratio, dollars, dollars_per_fte, count, points). <code>cohort</code> single_company is deprecated: it still works, but a new load must use <code>entity</code>. An illustrative company is never shown. Every pricing value, infrastructure, an AI role and a single company are left out of a plain answer unless the question names them. A raw name is a stored segment (all but rate_period and deal_size), a non-size band (employees, deal_size) or a denominator (rate_period and denominator). A <code>denominator</code> row says what a printed denominator divides by, and only decides which rows may pair into a shift: two rows pair when both carry the same value, a row without one pairs as before, and no figure is ever converted. Status is <code>safe</code>, <code>keep_separate</code> or <code>decision</code> (value left empty); only <code>safe</code> rows are read. Nothing stored is rewritten and a change takes effect on the next lookup. The map lives in the database, so export it before restoring an older backup and load it again after.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>dimension</code>, <code>raw_name</code>, <code>std_value</code>, <code>status</code>, tab-separated, then optionally <code>report_slug</code> (empty means global; a report's own row beats the global one for that report only). Dimensions and values: <code>market</code> (b2b_saas, b2c, non_saas, infrastructure), <code>pricing</code> (subscription, per_seat, usage, hybrid), <code>employees</code> (1-50, 51-200, 201-500, 501-1000, 1000+), <code>stage</code> (early, growth, late, pe_backed, bootstrapped, public), <code>cohort</code> (all, s1_ipo, public, performance_tier), <code>rate_period</code> (monthly, quarterly, annual), <code>deal_size</code> (&lt;$10k, $10-50k, $50-100k, $100k+), <code>ai_role</code> (core, supporting) and <code>entity</code> (single_company, illustrative), <code>motion</code> (slg, plg, hybrid; &ldquo;both&rdquo; in a report means hybrid) and <code>denominator</code> (pct_prior_arr, pct_prior_mrr, pct_prior_revenue, pct_revenue, pct_arr, pct_headcount, months, ratio, dollars, dollars_per_fte, count, points; and the variants that never pair with their plain form: months_gm_adjusted = CAC payback adjusted for gross margin, pct_subscription_revenue = a share of subscription revenue only, pct_prior_revenue_forward = forward (NTM) revenue growth, revenue_per_fte = revenue per employee where dollars_per_fte is ARR per employee, points_fcf, points_ebitda and points_fcf_or_ebitda = a sum such as Rule of 40 by the margin term the report prints, points when it does not say). <code>cohort</code> single_company is deprecated: it still works, but a new load must use <code>entity</code>. An illustrative company is never shown. Every pricing value, infrastructure, an AI role and a single company are left out of a plain answer unless the question names them. A raw name is a stored segment (all but rate_period and deal_size), a non-size band (employees, deal_size) or a denominator (rate_period and denominator). A <code>denominator</code> row says what a printed denominator divides by, and only decides which rows may pair into a shift: two rows pair when both carry the same value, a row without one pairs as before, and no figure is ever converted. <strong>Report profile:</strong> a row whose <code>raw_name</code> is <code>@report</code>, with a <code>report_slug</code>, tags every row of that report on that dimension (any dimension except rate_period and denominator, status safe). It is where a whole-report population goes: the Nasdaq Emerging Cloud Index is all public companies, so <code>cohort, @report, public, safe, bvp-nasdaq-emerging-cloud</code>. A row&rsquo;s own tag always wins over its report&rsquo;s profile. A profile on cohort, entity, market or ai_role leaves the report out of a plain answer like a row tag does, and a question that names the population brings it back; a profile on motion, pricing, employees, stage or deal_size only describes the sample and never leaves it out. Status is <code>safe</code>, <code>keep_separate</code> or <code>decision</code> (value left empty); only <code>safe</code> rows are read. Nothing stored is rewritten and a change takes effect on the next lookup. The map lives in the database, so export it before restoring an older backup and load it again after.</p>
 
 <h2 style="font-size:16px;margin:28px 0 10px;">Metric folds</h2>
 <form method="post" action="/admin/reader/figures/folds-preview" enctype="multipart/form-data"
@@ -39629,6 +39629,8 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
                    "landing_url": rep["landing_url_manual"], "cited_source": rep["cited_source"],
                    "cited_source_metric": rep["cited_source_metric"], "series_override": rep["series_override"],
                    "kind": rep.get("kind") or "benchmark"}
+    v.setdefault("sample_note", rep.get("sample_note") or "")
+    _sn_attrs, _sn_counter = _char_budget(Library.SAMPLE_NOTE_MAX, v["sample_note"], "rf-sample", target=Library.SAMPLE_NOTE_TARGET)
     msg = (_digest_notice(_esc(error)) if error else "") + (_digest_notice(_esc(notice), "info") if notice else "")
     land = landings.get(slug, {"url": "", "how": "none"})
     how = {"manual": "set here", "landing_url": "the stored landing URL", "article": "the linked digest",
@@ -39694,6 +39696,10 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
     <option value="reference"{" selected" if v.get("kind") == "reference" else ""}>Reference (definitions only)</option>
   </select>
   <p style="{hp}">A reference report (a glossary, a metrics reference, a template) never supplies a figure to a table, an answer or a computed change. It stays available for metric definitions and its digest.</p>
+  <label for="rf-sample" style="{lab}">Sample note</label>
+  <input type="text" id="rf-sample" name="sample_note" value="{_esc(v.get("sample_note", ""))}" {_sn_attrs} style="{inp}">
+  {_sn_counter}
+  <p style="{hp}">The report&rsquo;s own one-line description of who it surveyed, for example &ldquo;Public cloud companies in the Nasdaq Emerging Cloud Index.&rdquo; Plain text. Not shown in answers yet.</p>
   <p style="{lab}">Slug</p>
   <p style="margin:0;font-size:15px;"><code>{_esc(slug)}</code></p>
   <p style="{hp}">Can&rsquo;t be edited. The stored figures, the digest link and the next zip load all find this report by its slug.</p>
@@ -39726,9 +39732,18 @@ async def admin_figures_edit_save(request: Request, report_slug: str):
             ("source", "report", "report_year", "landing_url", "cited_source", "cited_source_metric",
              "series_override")}
     kind = str(form.get("kind") or "")
-    err, changed = await run_in_threadpool(lambda: _figures_save_report(request, report_slug, vals))
+    sample_note = " ".join(str(form.get("sample_note") or "").split())
+    try:
+        Library._check_text_field_length("Sample note", sample_note, Library.SAMPLE_NOTE_MAX)
+        note_err = ""
+    except ValueError as e:
+        note_err = str(e)            # checked before any write, so a refused note saves nothing at all
+    if note_err:
+        err, changed = note_err, None
+    else:
+        err, changed = await run_in_threadpool(lambda: _figures_save_report(request, report_slug, vals))
     if err:
-        return await run_in_threadpool(lambda: _figures_edit_page(report_slug, values=dict(vals, kind=kind or "benchmark"), error=err, status=400))
+        return await run_in_threadpool(lambda: _figures_edit_page(report_slug, values=dict(vals, kind=kind or "benchmark", sample_note=sample_note), error=err, status=400))
     if changed is None:
         return await run_in_threadpool(lambda: _figures_edit_page(report_slug))
     if kind:
@@ -39747,6 +39762,20 @@ async def admin_figures_edit_save(request: Request, report_slug: str):
             return False
         if await run_in_threadpool(_set_kind):
             changed = list(changed) + ["Kind"]
+    if changed is not None:
+        def _set_note():
+            lib = _lib()
+            try:
+                cur = lib.get_benchmark_report(report_slug)
+                if cur is not None and (cur.get("sample_note") or "") != sample_note:
+                    lib.set_report_sample_note(report_slug, sample_note)
+                    _log_archive_audit(lib, request, "edit", None, detail=f"benchmark report sample note set: {report_slug}")
+                    return True
+            finally:
+                lib.close()
+            return False
+        if await run_in_threadpool(_set_note):
+            changed = list(changed) + ["Sample note"]
     note = ("Saved. Changed: " + ", ".join(changed) + ".") if changed else "Nothing changed."
     return await run_in_threadpool(lambda: _figures_edit_page(report_slug, notice=note))
 
