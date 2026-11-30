@@ -337,3 +337,16 @@ def test_the_edit_page_refuses_an_over_max_note_saves_nothing_and_names_the_limi
         assert not rep["sample_note"] and rep["source"] == "R Co"          # the whole save was refused, not half of it
     finally:
         lib.close()
+
+
+def test_the_audit_counts_rows_that_inherited_a_profile_tag(lib, tmp_path):
+    import csv
+    from scripts import audit_benchmark_alignment as aud
+    fx.load_report(lib, "pub-index", [nrr("Index 2099", "All", "120", "Index Co"), nrr("Index 2099", "Large", "130", "Index Co")])
+    fx.load_report(lib, "plain", [nrr("Plain 2099", "All", "104", "Plain Co")])
+    _slices(lib, PROFILE_PUBLIC)
+    lib.conn.commit()
+    out = tmp_path / "audit"
+    aud.main(["--db", str(lib.path if hasattr(lib, "path") else tmp_path / "t.db"), "--out-dir", str(out)])
+    rows = {r["report_slug"]: r for r in csv.DictReader(open(out / "standard_view.csv"))}
+    assert rows["pub-index"]["from_profile"] == "2" and rows["plain"]["from_profile"] == "0"

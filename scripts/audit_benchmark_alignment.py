@@ -26,7 +26,7 @@ denominator_top, three samples), canonical.csv, denominators.csv, statistics.csv
 read_from.csv, units.csv, band_basis.csv, bands.csv, duplicates.csv, conflicts.csv (one row
 per conflicting cell: the cell key, then the figure ids, values, pages and read_from of the rows
 that disagree), editions.csv, standard_view.csv (per report: rows, stamped, residue, conflicts, percentile_kept, pct_stamped, up to 5 residue
-and 3 conflict samples, then rows with a size bucket, straddling, with any slice, folded), segments.csv (every distinct
+and 3 conflict samples, then rows with a size bucket, straddling, with any slice, folded, from_profile = rows carrying a tag inherited from the report's profile), segments.csv (every distinct
 stored segment string: rows, reports, top 3 reports, 3 samples; the input to slice-map batches; bands.csv also gains a
 size_bucket column), summary.txt (the same text is printed to stdout).
 """
@@ -270,7 +270,7 @@ def build(conn: sqlite3.Connection, out_dir: str) -> str:
         res_names: Counter = Counter()
         conf_rows: list[tuple[str, str]] = []
         stamped = conflicts = kept = 0
-        bucketed = straddling = sliced = folded = 0
+        bucketed = straddling = sliced = folded = profiled = 0
         for r in rs:
             sv = standard_view(r, idx)
             if sv["statistic_note"] == "percentile_kept":
@@ -283,6 +283,8 @@ def build(conn: sqlite3.Connection, out_dir: str) -> str:
                 sliced += 1
             if sv["folded_from"]:
                 folded += 1
+            if sv.get("from_profile"):
+                profiled += 1          # SV4.2: a tag inherited from the report's profile, not printed on the row
             if sv["scope"] == "report":
                 scoped_rows += 1
             if sv["metric"]:
@@ -297,7 +299,7 @@ def build(conn: sqlite3.Connection, out_dir: str) -> str:
         top_conf = [f"{m} | {c}" for m, c in conf_rows[:3]]
         sv_out.append((slug, len(rs), stamped, residue, conflicts, kept,
                        f"{100.0 * stamped / len(rs):.1f}" if rs else "0.0", ";".join(top_res), ";".join(top_conf),
-                       bucketed, straddling, sliced, folded))
+                       bucketed, straddling, sliced, folded, profiled))
         for k, v in (("rows", len(rs)), ("stamped", stamped), ("residue", residue), ("conflicts", conflicts), ("kept", kept),
                      ("bucketed", bucketed), ("straddling", straddling), ("sliced", sliced), ("folded", folded)):
             sv_tot[k] += v
@@ -305,7 +307,7 @@ def build(conn: sqlite3.Connection, out_dir: str) -> str:
     _write_csv(out_dir, "standard_view.csv",
                ["report_slug", "rows", "stamped", "residue", "conflicts", "percentile_kept", "pct_stamped",
                 "residue_samples", "conflict_samples", "with_size_bucket", "straddling", "with_any_slice",
-                "folded"], sv_out)
+                "folded", "from_profile"], sv_out)
 
     # --- summary.txt ------------------------------------------------------------------------
     L = ["Benchmark alignment audit (read-only)"]

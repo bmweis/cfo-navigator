@@ -367,7 +367,7 @@ def test_audit_writes_standard_view_csv_and_a_summary_total(tmp_path):
         rd = csv.DictReader(f)
         assert rd.fieldnames == ["report_slug", "rows", "stamped", "residue", "conflicts", "percentile_kept",
                                  "pct_stamped", "residue_samples", "conflict_samples", "with_size_bucket", "straddling",
-                                "with_any_slice", "folded"]
+                                "with_any_slice", "folded", "from_profile"]
         rows = {r["report_slug"]: r for r in rd}
     eb = rows["eb-2099"]
     assert (eb["rows"], eb["stamped"], eb["residue"], eb["conflicts"]) == ("6", "3", "3", "1")
