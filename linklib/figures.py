@@ -2234,6 +2234,24 @@ def std_stamped(r: dict) -> bool:
     return bool((r.get("std") or {}).get("metric"))
 
 
+_SEG_TAG_DIMS = ("entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role")
+
+
+def key_segment(r: dict, any_slice: bool) -> str:
+    """The segment part of a standard-view key (pair_key and _std_cell_key share it). A row carrying a slice tag (a
+    cohort other than empty or "all", or entity, market, pricing, employees, stage, deal size, AI role) keeps its printed
+    segment: ICONIQ's "Pacesetters" and "Others" share one cohort tag and are two figures, never one conflict. A row
+    with no such tag keeps the older rule (the segment is dropped when only a rate period maps it, and "All" and blank
+    are one), so a figure printed once blank and once as "All" still folds."""
+    if segment_is_all(r.get("segment")):
+        return ""
+    std = r.get("std") or {}
+    tagged = (std.get("cohort") or "") not in ("", "all") or any(std.get(k) for k in _SEG_TAG_DIMS)
+    if tagged or is_company_row(r) or not any_slice:
+        return _seg_key(r.get("segment"))
+    return ""
+
+
 def pair_key(r: dict) -> tuple:
     """The key two rows must share to be paired into one shift series (SV4).
     STAMPED (std.metric set): ("std", standard metric), the band printed (parsed: "$20-50M" and "$20M-$50M" are one), the
@@ -2253,7 +2271,7 @@ def pair_key(r: dict) -> tuple:
     std = r["std"]
     sl = tuple(std.get(k) or "" for k in _STD_PAIR_SLICES)
     # a single company pairs only with itself; any other row keeps its raw segment only when no slice maps it
-    seg = _seg_key(r["segment"]) if (is_company_row(r) or not (any(sl) or segment_is_all(r.get("segment")))) else ""
+    seg = key_segment(r, any(sl))
     return (("std", std["metric"]), band, bool(r.get("band_context")), _basis_key(r["band_basis"]), seg,
             _lc(stat_of(r)), _denom_slot(r), _unit_key(r["unit"]), r.get("basis_group") or "",
             std.get("variant") or "", std.get("form") or "") + sl
@@ -3054,7 +3072,8 @@ def _std_cell_key(r: dict):
     slices = tuple(std.get(k) or "" for k in ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "rate_period",
                                               "ai_role"))
     # a single company's rows keep the company name: two companies in one cohort are two cells, never one conflict
-    seg = "" if ((any(slices) and not is_company_row(r)) or segment_is_all(r.get("segment"))) else _lc(r.get("segment"))
+    seg = key_segment(r, any(slices))
+    seg = _lc(r.get("segment")) if seg else ""
     basis = "" if size_basis_comparable(r.get("band_basis")) else _basis_key(r.get("band_basis"))
     band = _band_key(r.get("band"))     # the printed band, parsed: "$20M-$50M" and "$20-50M" are one band, $5-6M and $6-7M are not
     return (r.get("report_slug"), std["metric"], std.get("variant") or "", std.get("form") or "", band, basis, slices, seg,
