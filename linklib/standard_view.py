@@ -136,6 +136,8 @@ def standard_view(row: dict, idx: dict) -> dict:
 
     slices = ss.slice_values(row, idx.get("slices") or {})
     bucket, adjacent = ss.size_bucket(row.get("band"), row.get("band_basis"))
+    # cohort=single_company is the deprecated alias of entity=single_company (SV4): it reads as the entity.
+    entity = slices["entity"] or ("single_company" if (cohort or slices["cohort"]) == "single_company" else "")
     printed = (idx.get("pct_stats") or {}).get((slug, _lc(stored_name)), set())
     return {"metric": metric, "resolved_by": via, "variant": variant, "form": form,
             "statistic": statistic, "statistic_note": note, "cohort": cohort or slices["cohort"],
@@ -143,4 +145,5 @@ def standard_view(row: dict, idx: dict) -> dict:
             "size_bucket": bucket, "size_adjacent": adjacent, "band_printed": row.get("band") or "",
             "market": slices["market"], "pricing": slices["pricing"], "employees": slices["employees"],
             "stage": slices["stage"], "deal_size": slices["deal_size"], "rate_period": slices["rate_period"],
+            "ai_role": slices["ai_role"], "entity": entity,
             "level": ss.level_for(statistic, note), "level_split": ss.level_split(statistic, printed)}

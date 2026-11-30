@@ -403,9 +403,14 @@ SV_ALLOWED = {
     "form": ("retention", "churn"),
     "statistic_std": ("median", "mean", "top_quartile", "bottom_quartile", "p75", "p25", "p90", "p10",
                       "other_percentile", "target"),
+    # single_company stays on cohort as a DEPRECATED ALIAS of entity=single_company (SV4): it behaves exactly like it and
+    # is refused for new loads (standard_slices.deprecated_alias_errors).
     "cohort": ("all", "s1_ipo", "public", "performance_tier", "single_company"),
     # SV2 slice dimensions (slice_map). `cohort` above is shared with the name map.
-    "market": ("b2b_saas", "b2c", "non_saas"),
+    "market": ("b2b_saas", "b2c", "non_saas", "infrastructure"),
+    # SV4: AI as a product role (out of the default population), and what kind of entity a row is about.
+    "ai_role": ("core", "supporting"),
+    "entity": ("single_company", "illustrative"),
     "pricing": ("subscription", "per_seat", "usage", "hybrid"),
     "employees": ("1-50", "51-200", "201-500", "501-1000", "1000+"),
     "stage": ("early", "growth", "late", "pe_backed", "bootstrapped", "public"),
@@ -415,7 +420,7 @@ SV_ALLOWED = {
 # The dimensions a slice_map row may name, in display order. Each reads one kind of stored string:
 # segment (market, pricing, employees, stage, cohort), a non-size band (employees, deal_size), a
 # denominator (rate_period only). linklib.standard_slices does the reading.
-SLICE_DIMENSIONS = ("market", "pricing", "employees", "stage", "cohort", "rate_period", "deal_size")
+SLICE_DIMENSIONS = ("market", "pricing", "employees", "stage", "cohort", "rate_period", "deal_size", "ai_role", "entity")
 SV_VARIANT_MAX = 40
 NAME_MAP_HEADER = ("raw_name", "canonical_metric", "status")
 
@@ -952,18 +957,53 @@ def asks_for_tiers(text) -> bool:
     return bool(_TOP_PERFORMER_CUE.search(str(text or "")))
 
 
+# The pulse levels a question can ask for (SV4), next to asks_for_tiers and built on the same top-performer cue: the one
+# place a "which levels did the question name" decision is made. asks_for_tiers itself keeps its meaning (it also keeps the
+# performance-tier POPULATION, which a bottom-quartile question must not pull in).
+_LEVEL_CUES = (
+    ("elite", re.compile(r"\belite\b|top[\s-]*decile|\bp\s?90\b|90th", re.I)),
+    ("strong", re.compile(r"top[\s-]*quartile|upper[\s-]*quartile|\bp\s?75\b|75th|\bstrong(?:est)?\b|best[\s-]*in[\s-]*class|"
+                          r"top[\s-]*performer|high[\s-]*perform|pacesetter|\bleaders?\b", re.I)),
+    ("weak", re.compile(r"bottom[\s-]*quartile|lower[\s-]*quartile|\bp\s?25\b|25th|\bweak(?:est)?\b|\bunderperform|laggards?", re.I)),
+    ("lagging", re.compile(r"bottom[\s-]*decile|\bp\s?10\b|10th|\blagging\b|\bworst\b", re.I)),
+)
+
+
+def asked_levels(text) -> set[str]:
+    """The pulse levels (elite, strong, weak, lagging) the question names; typical is always shown. A bare "quartile" or
+    "percentile" names the strong and weak levels both."""
+    t = str(text or "")
+    out = {lv for lv, rx in _LEVEL_CUES if rx.search(t)}
+    if re.search(r"quartile|percentile|\bquartiles\b", t, re.I) and not out:
+        out |= {"strong", "weak"}
+    return out
+
+
 # --- the default population (SV3) ----------------------------------------------------------------------
 # A plain answer shows the all-company rows: cohort all or empty, no performance tier, no public or IPO cohort, no
 # pricing, stage or other slice. A population the question names is shown instead of left out. Read from the standard
 # view (`row["std"]`); a row with no slice stamp keeps today's segment rule (segment_is_tier). Stored text never changes.
-_OUT_COHORTS = ("public", "s1_ipo", "performance_tier", "single_company")
-# A pricing model leaves the default only when its unit economics run differently. Subscription and per_seat ARE the
-# default population, so those rows stay in.
-_OUT_PRICING = ("usage", "hybrid")
+_OUT_COHORTS = ("public", "s1_ipo", "performance_tier")
+# Every pricing value is out of the default (SV4, reversing SV3's exception for subscription and per_seat): a row only
+# carries a pricing tag because the report split its companies by pricing model, so it is always a subset.
+_OUT_PRICING = ("subscription", "per_seat", "usage", "hybrid")
+# A single company's rows are never a benchmark unless the question names the company, or names a population the row
+# also carries; an illustrative (unnamed or worked-example) company is never shown.
+COMPANY_ROW_CAP = 5
 # Plain words for the one left-out clause, in display order.
 POPULATION_LABELS = {"public": "public", "s1_ipo": "IPO", "performance_tier": "top-performer",
                      "single_company": "single-company", "pricing": "pricing-model", "stage": "company-stage",
-                     "employees": "headcount-band", "deal_size": "deal-size", "market": "non-B2B-SaaS"}
+                     "employees": "headcount-band", "deal_size": "deal-size", "market": "non-B2B-SaaS",
+                     "infrastructure": "infrastructure", "ai_role": "AI-role"}
+
+
+def _pop_label(dim: str, value: str) -> str:
+    """The plain word for one (dimension, value) population in the left-out clause."""
+    if dim in ("cohort", "entity"):
+        return POPULATION_LABELS.get(value, value)
+    if dim == "market" and value == "infrastructure":
+        return POPULATION_LABELS["infrastructure"]
+    return POPULATION_LABELS.get(dim, dim)
 _ASK_POPULATION = (
     (re.compile(r"\bpublic(?:ly)?\b|\blisted compan", re.I), (("cohort", "public"), ("stage", "public"))),
     (re.compile(r"\bipo\b|\bs-?1\b|\bgoing public\b", re.I), (("cohort", "s1_ipo"),)),
@@ -974,15 +1014,22 @@ _ASK_POPULATION = (
     (re.compile(r"\blate[\s-]stage\b", re.I), (("stage", "late"),)),
     (re.compile(r"\busage[\s-]based\b|\bconsumption\b|\bmetered\b", re.I), (("pricing", "usage"),)),
     (re.compile(r"\bper[\s-]seat\b|\bseat[\s-]based\b", re.I), (("pricing", "per_seat"),)),
+    (re.compile(r"\bsubscription[\s-](?:pricing|model|plans?)\b|\bsubscription[\s-]priced\b", re.I), (("pricing", "subscription"),)),
     (re.compile(r"\bhybrid pricing\b|\bhybrid (?:usage|seat)\b", re.I), (("pricing", "hybrid"),)),
     (re.compile(r"\bb2c\b|\bconsumer (?:saas|compan)", re.I), (("market", "b2c"),)),
+    (re.compile(r"\binfrastructure\b|\bmodel (?:providers?|labs?)\b|\bgpu clouds?\b|\bcloud (?:providers?|hosting)\b", re.I),
+     (("market", "infrastructure"),)),
+    (re.compile(r"\bai[\s-]native\b|\bai[\s-]first\b|\bai (?:is )?core\b|\bcore to the product\b", re.I), (("ai_role", "core"),)),
+    (re.compile(r"\bai[\s-]enabled\b|\bai as a feature\b|\bsupporting ai\b|\bai feature", re.I), (("ai_role", "supporting"),)),
 )
 
 
 def row_populations(row: dict) -> list[tuple[str, str]]:
     """The non-default populations a row belongs to, as (dimension, value) pairs read from its standard view: cohort
-    public, IPO, performance tier or single company; a usage or hybrid pricing slice, any stage, employees or deal-size slice; a market that is
-    not B2B SaaS. A row with no stamp is still a tier row when its segment is one (segment_is_tier). [] = default."""
+    public, IPO or performance tier; an entity (a single company or an illustrative one); any pricing slice, an AI role,
+    any stage, employees or deal-size slice; a market that is not B2B SaaS (infrastructure included). A row with no
+    stamp is still a tier row when its segment is one (segment_is_tier). [] = default. cohort=single_company is the
+    deprecated alias of entity=single_company and reads as the entity."""
     std = row.get("std") or {}
     out: list[tuple[str, str]] = []
     cohort = std.get("cohort") or ""
@@ -990,7 +1037,10 @@ def row_populations(row: dict) -> list[tuple[str, str]]:
         out.append(("cohort", cohort))
     elif segment_is_tier(row.get("segment")):
         out.append(("cohort", "performance_tier"))
-    for dim in ("stage", "employees", "deal_size"):
+    entity = std.get("entity") or ("single_company" if cohort == "single_company" else "")
+    if entity:
+        out.append(("entity", entity))
+    for dim in ("stage", "employees", "deal_size", "ai_role"):
         if std.get(dim):
             out.append((dim, std[dim]))
     if std.get("pricing") in _OUT_PRICING:
@@ -998,6 +1048,10 @@ def row_populations(row: dict) -> list[tuple[str, str]]:
     if std.get("market") and std["market"] != "b2b_saas":
         out.append(("market", std["market"]))
     return out
+
+
+def is_company_row(row: dict) -> bool:
+    return ("entity", "single_company") in row_populations(row)
 
 
 def asked_populations(text) -> set[tuple[str, str]]:
@@ -1027,45 +1081,68 @@ def _covered(pops: list[tuple[str, str]], asked: set) -> bool:
 
 def apply_population(rows: list[dict], text) -> dict:
     """Keep the default population (see above), per metric. Returns {"rows", "left_out" (rows), "counts" {label: n},
-    "fail_open" [labels]}.
-    - A single_company row (Atlassian, Stripe as a segment) is never a benchmark: left out unless the question names it,
-      even when nothing else is on file.
+    "fail_open" [labels], "illustrative" (rows)}.
+    - An illustrative company's row (entity illustrative) is never shown, even when asked; it is not in `counts` (the
+      clause says "ask for them by name", which would be wrong for it).
+    - A single_company row is kept when the question names the company, OR when it carries another population (cohort,
+      market, any slice) and the question names all of those ("NRR at IPO" keeps rows tagged s1_ipo + single_company).
+      A company row with no other slice is kept only by name. Rows kept by the second route (no company named) are at most
+      COMPANY_ROW_CAP per metric, newest edition first, then by name; the rest are counted as single-company left out.
     - Per metric, when at least one row is in the default population, every row of another population the question did not
       name is left out. When NONE is (only public figures exist for it), the metric's rows are kept and `fail_open` names
       what they are, so a question is never answered with nothing."""
     asked = asked_populations(text)
-    left: list[dict] = []
     groups: dict = {}
     for r in rows:
         key = (r.get("std") or {}).get("metric") or r.get("canonical_metric") or _lc(r.get("metric"))
         groups.setdefault(key, []).append(r)
     gone: set[int] = set()
+    illus: set[int] = set()
     fail_open: list[str] = []
+
+    def _ok(r: dict) -> bool:
+        pops = row_populations(r)
+        if ("entity", "single_company") in pops:
+            return company_named(r, text) or _covered([p for p in pops if p[0] != "entity"], asked)
+        return _covered(pops, asked)
+
     for grp in groups.values():
         for r in grp:
-            if ("cohort", "single_company") in row_populations(r) and not company_named(r, text):
+            pops = row_populations(r)
+            if ("entity", "illustrative") in pops:
+                illus.add(id(r))
                 gone.add(id(r))
+            elif ("entity", "single_company") in pops and not _ok(r):
+                gone.add(id(r))
+            elif ("entity", "single_company") in pops and not [p for p in pops if p[0] != "entity"] and not company_named(r, text):
+                gone.add(id(r))        # a company row with no other slice is kept only by its name
         live = [r for r in grp if id(r) not in gone]
-        # a single-company row the question names is covered by its own name
-        ok = [r for r in live if _covered(row_populations(r), asked | ({("cohort", "single_company")} if company_named(r, text) else set()))]
+        ok = [r for r in live if _ok(r)]
         if ok:
             okids = {id(x) for x in ok}
             gone |= {id(r) for r in live if id(r) not in okids}
+            # the group route's company rows: newest edition first, then by name, at most COMPANY_ROW_CAP
+            by_group = [r for r in ok if is_company_row(r) and not company_named(r, text)]
+            by_group.sort(key=lambda r: (-_year_num(r.get("report_year")), -_year_num(r.get("data_period")), _lc(r.get("segment")),
+                                         str(r.get("figure_key"))))
+            gone |= {id(r) for r in by_group[COMPANY_ROW_CAP:]}
         elif live:
             for r in live:
                 for d, v in row_populations(r):
-                    lab = POPULATION_LABELS.get(v if d == "cohort" else d, d)
+                    lab = _pop_label(d, v)
                     if lab not in fail_open:
                         fail_open.append(lab)
     counts: dict[str, int] = {}
+    left: list[dict] = []
     for r in rows:
-        if id(r) in gone:
+        if id(r) in gone and id(r) not in illus:
             left.append(r)
             pops = row_populations(r)
-            d, v = pops[0] if pops else ("cohort", "")
-            lab = POPULATION_LABELS.get(v if d == "cohort" else d, d)
+            d, v = ("entity", "single_company") if is_company_row(r) else (pops[0] if pops else ("cohort", ""))
+            lab = _pop_label(d, v)
             counts[lab] = counts.get(lab, 0) + 1
-    return {"rows": [r for r in rows if id(r) not in gone], "left_out": left, "counts": counts, "fail_open": fail_open}
+    return {"rows": [r for r in rows if id(r) not in gone], "left_out": left, "counts": counts, "fail_open": fail_open,
+            "illustrative": [r for r in rows if id(r) in illus]}
 
 
 def population_clause(counts: dict) -> str:
@@ -1681,11 +1758,16 @@ def _series_denom(r: dict) -> str:
 
 
 UNPAIRED_NAMES_PER_REASON = 10
-_KEY_FIELDS = ((0, "metric name"), (1, "band"), (4, "segment"), (5, "statistic"), (6, "denominator"), (7, "unit"))
+_KEY_FIELDS = ((0, "metric name"), (1, "band"), (4, "segment"), (5, "statistic"), (6, "denominator"), (7, "unit"),
+               # a stamped row's standard dimensions (pair_key positions 9+)
+               (9, "variant"), (10, "form"), (11, "cohort"), (12, "entity"), (13, "market"), (14, "pricing"),
+               (15, "employees"), (16, "stage"), (17, "deal size"), (18, "AI role"), (19, "rate period"))
 
 
 def _key_text(i: int, v) -> str:
     if i == 0:
+        if isinstance(v, tuple) and v and v[0] == "std":
+            return str(v[1])
         return " ".join(sorted(v)) if isinstance(v, (set, frozenset)) else str(v)
     if i == 1 and isinstance(v, tuple) and v and v[0] != "text":
         return f"{v[0]} {v[1]}-{v[2]}"
@@ -1707,7 +1789,8 @@ def _single_edition_reason(key: tuple, by_series: dict, groups: dict) -> tuple[s
         other_years = {_year_num(r["report_year"]) for ser, rows in other_series.items() if ser in by_series for r in rows}
         if not other_years - years:
             continue
-        differ = [i for i in range(len(key)) if key[i] != other_key[i]]
+        # a stamped key is longer than an unstamped one (pair_key): compare the positions both have
+        differ = [i for i in range(min(len(key), len(other_key))) if key[i] != other_key[i]]
         if len(differ) == 1 and differ[0] in dict(_KEY_FIELDS):
             i = differ[0]
             ser = sorted(shared)[0]
@@ -2030,6 +2113,98 @@ def _newest_edition_pair(series_rows: list[dict], a: dict, b: dict):
     return p, n
 
 
+def shift_level(r: dict) -> str:
+    """The pulse level of a figure row (SV4): its standard view's level, else the level of its stored statistic read
+    through the same normalizer the standard view uses. "" for a statistic with no level (a target, "other")."""
+    from . import standard_slices as ss, standard_view as sv
+    lv = (r.get("std") or {}).get("level")
+    return lv if lv else ss.level_for(sv.normalize_statistic(r.get("statistic")))
+
+
+_DIVERGENT_LEVELS = ("strong", "weak")
+
+
+def _stat_words(statistic: str) -> str:
+    return " ".join(str(statistic or "").replace("_", " ").split()) or "the other statistic"
+
+
+def divergence_shifts(shifts: list[dict]) -> list[dict]:
+    """One computed divergence line per series, metric, band and pair of periods in which the typical level (median or
+    mean) and the strong or weak level (top or bottom quartile) moved in OPPOSITE directions, both above the metric's
+    shift threshold ("Median rose 4 points while top quartile fell 3 (High Alpha, Q2 2025 to Q2 2026)"). Pairing is
+    always one level to the same level: both lines come from compute_shifts, which never pairs across statistics. The
+    typical line it replaces is marked `covered_by_divergence` (rank_shifts prints the divergence line in its place
+    unless the question asked for the other levels), so the answer is not longer. The line is code, never a model sentence."""
+    groups: dict[tuple, list[dict]] = {}
+    for sh in shifts:
+        if sh.get("level") not in ("typical",) + _DIVERGENT_LEVELS or sh.get("divergence"):
+            continue
+        k = (sh.get("series", ""), name_key(sh["metric"]) or _lc(sh["metric"]), _band_key(sh["band"]), _seg_key(sh.get("segment") or ""),
+             sh["from"].get("report_slug", ""), sh["to"].get("report_slug", ""), str(sh["from"].get("period", "")),
+             str(sh["to"].get("period", "")), bool(sh.get("directional")), sh.get("kind"))
+        groups.setdefault(k, []).append(sh)
+    out: list[dict] = []
+    for grp in groups.values():
+        typ = [x for x in grp if x["level"] == "typical" and not x.get("covered_by_divergence")]
+        if not typ:
+            continue
+        t = sorted(typ, key=lambda x: (_lc(x["statistic"]) != "median", -(x.get("size") or 0)))[0]
+        opp = [x for x in grp if x["level"] in _DIVERGENT_LEVELS and (x["delta"] > 0) != (t["delta"] > 0)
+               and x["delta"] and t["delta"]]
+        if not opp:
+            continue
+        o = max(opp, key=lambda x: (x.get("size") or 0) / (x.get("threshold") or 1))
+        unit_txt = "points" if t["kind"] == "points" else "percent"
+        d1, d2 = ("rose" if t["delta"] > 0 else "fell"), ("rose" if o["delta"] > 0 else "fell")
+        a, b = t["from"], t["to"]
+        seg = f", {t['segment']}" if (t.get("segment") or "").strip() else ""
+        who = t.get("series") or b["source"]
+        stat_t, stat_o = _stat_words(t.get("stat_std") or t["statistic"]), _stat_words(o.get("stat_std") or o["statistic"])
+        line = (f"{t['metric']} at {t['band'] or 'no band'}{seg}: {stat_t} {d1} {_num(t['size'])} {unit_txt} while {stat_o} {d2} "
+                f"{_num(o['size'])} {unit_txt} ({who}, {a.get('period', '')} to {b.get('period', '')}; from {a['value']} to {b['value']} "
+                f"at {stat_t}, {o['from']['value']} to {o['to']['value']} at {stat_o}); "
+                + ("different surveys, directional only" if t.get("directional") else f"one series: {who}")
+                + "; derived from stored reports")
+        t["covered_by_divergence"] = True
+        div = {k: v for k, v in t.items() if k not in ("line", "covered_by_divergence")}
+        div.update({"divergence": True, "line": line, "level": "typical", "other_level": o["level"], "other_statistic": o["statistic"]})
+        out.append(div)
+    return out
+
+
+_STD_PAIR_SLICES = ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "rate_period")
+
+
+def std_stamped(r: dict) -> bool:
+    """A row the standard view resolved to a registry metric (std.metric). Only these pair by the standard key."""
+    return bool((r.get("std") or {}).get("metric"))
+
+
+def pair_key(r: dict) -> tuple:
+    """The key two rows must share to be paired into one shift series (SV4).
+    STAMPED (std.metric set): ("std", standard metric), the band printed (parsed: "$20-50M" and "$20M-$50M" are one), the
+    band basis, the raw segment only when no slice maps it (and a single company's own name), the standard statistic,
+    the denominator group, the unit, the basis group, then variant, form, rate period, cohort, entity, market, pricing,
+    employees, stage, deal size and AI role. A report that RENAMES a metric between editions still pairs, because the
+    key reads the standard metric, never the printed name.
+    UNSTAMPED: today's key, the printed name's word set (name_key), unchanged.
+    A stamped row never pairs with an unstamped one (the first element differs). Positions 0..8 keep the layout
+    _single_edition_reason reads; the standard dimensions follow at 9+."""
+    band = _band_key(r["band"])
+    if not std_stamped(r):
+        return (name_key(r["metric"]) or frozenset({_lc(r["metric"])}), band, bool(r.get("band_context")),
+                _basis_key(r["band_basis"]),
+                _seg_key(r["segment"]), _lc(r["statistic"]), _series_denom(r), _unit_key(r["unit"]),
+                r.get("basis_group") or "")
+    std = r["std"]
+    sl = tuple(std.get(k) or "" for k in _STD_PAIR_SLICES)
+    # a single company pairs only with itself; any other row keeps its raw segment only when no slice maps it
+    seg = _seg_key(r["segment"]) if (is_company_row(r) or not (any(sl) or segment_is_all(r.get("segment")))) else ""
+    return (("std", std["metric"]), band, bool(r.get("band_context")), _basis_key(r["band_basis"]), seg,
+            _lc(stat_of(r)), _series_denom(r), _unit_key(r["unit"]), r.get("basis_group") or "",
+            std.get("variant") or "", std.get("form") or "") + sl
+
+
 def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list[dict] | None = None) -> dict:
     """Denominators pair by `denominator_group` (formatting and one explicit synonym), not by raw string; a pair
     spanning two raw strings prints both on the line. {shifts, suppressed, skipped, unpaired}. `unpaired` counts, by short reason, every candidate that
@@ -2091,10 +2266,7 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
             _why("endpoint is an estimate")
             continue
         ok.append(r)
-    base = lambda r: (name_key(r["metric"]) or frozenset({_lc(r["metric"])}), _band_key(r["band"]), bool(r.get("band_context")),
-                      _basis_key(r["band_basis"]),
-                      _seg_key(r["segment"]), _lc(r["statistic"]), _series_denom(r), _unit_key(r["unit"]),
-                      r.get("basis_group") or "")
+    base = pair_key
     groups: dict[tuple, dict[str, list[dict]]] = {}
     for r in ok:
         groups.setdefault(base(r), {}).setdefault(_lc(r.get("series") or r["source"]), []).append(r)
@@ -2142,7 +2314,8 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                                 "value": a["value"]},
                        "to": {"report_slug": b.get("report_slug", ""), "source": b["source"], "report": b["report"], "year": b["report_year"], "period": b["data_period"],
                               "value": b["value"]},
-                       "newest_edition": newest, "line": line, "_norm": size / thr})
+                       "newest_edition": newest, "line": line, "_norm": size / thr,
+                       "level": shift_level(b), "series": a.get("series") or a["source"], "stat_std": stat_of(b)})
 
     def _cross(a: dict, b: dict, series_rows: list[dict], newest: bool = False) -> tuple[bool, bool]:
         """Pair two editions of one series, judged against the chart-total guard. Returns (made, tried)."""
@@ -2274,6 +2447,7 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                 _why("same data period in both editions")
         elif not made and not tried:
             _why(*_single_edition_reason(key, by_series, groups))
+    shifts.extend(divergence_shifts(shifts))
     shifts.sort(key=lambda s: (-s["_norm"], s["line"]))
     for s in shifts:
         s.pop("_norm", None)
@@ -2316,7 +2490,8 @@ def shift_tier(sh: dict, asked_band: str = "", asked_segment: str = "", text: st
 
 
 def rank_shifts(shifts: list[dict], cap: int, asked_band: str = "", asked_segment: str = "", text: str = "",
-                quartile_asked: bool = False, best: bool = False, wants: dict | None = None) -> tuple[list[dict], dict]:
+                quartile_asked: bool = False, best: bool = False, wants: dict | None = None,
+                levels_asked: set | None = None) -> tuple[list[dict], dict]:
     """(the shifts to print, in the order to print them, and a note dict). The CODE chooses and orders; the model
     prints the first four of the list (the system inserts them; six when lines carried from the earlier answer are merged). Order: tier (headline series, then a named cohort, then other cohorts), median
     before mean before other, then size. A bottom or top quartile shift is left out unless the question asked for a
@@ -2326,9 +2501,22 @@ def rank_shifts(shifts: list[dict], cap: int, asked_band: str = "", asked_segmen
     statistic and counts as its own family, so the newest figure is never the second line of a family that the cap
     cuts (ask_questions id 95: Employees 131 to 99 sat behind 225 to 131 and three other families). The cap itself
     is unchanged; the lowest-ranked older-only line gives way. Returns note {"quartile_left_out": n}."""
+    # SV4 per-level shifts: every pair is one level to the same level. The typical level prints as always. Another
+    # level prints only when the question names it (levels_asked, or the older quartile/best cues); otherwise a
+    # series whose typical and strong (or weak) level moved in opposite directions prints ONE computed divergence line
+    # in place of its typical line (divergence_shifts), so the answer is not longer.
+    other_asked = bool(quartile_asked or best or levels_asked)
     pool, quart = [], 0
     for sh in shifts:
-        if is_quartile_stat(sh.get("statistic")) and not (quartile_asked or best):
+        if other_asked and sh.get("divergence"):
+            continue        # the question asked for the levels themselves: print those lines, not a summary of them
+        if not other_asked and sh.get("covered_by_divergence"):
+            continue        # its divergence line prints in its place
+        lvl = sh.get("level") or ""
+        if levels_asked and lvl in ("elite", "strong", "weak", "lagging") and lvl not in levels_asked and not (quartile_asked or best):
+            quart += 1
+            continue
+        if is_quartile_stat(sh.get("statistic")) and not (quartile_asked or best or levels_asked) and not sh.get("divergence"):
             quart += 1
             continue
         pool.append(sh)
@@ -2352,6 +2540,8 @@ def rank_shifts(shifts: list[dict], cap: int, asked_band: str = "", asked_segmen
         fam = ("expense", line_item) if line_item else (name_key(sh["metric"]) or frozenset({_lc(sh["metric"])}))
         if sh.get("newest_edition"):
             fam = ("newest", fam)
+        if sh.get("level") in ("strong", "weak", "elite", "lagging"):
+            fam = ("level", sh["level"], fam)
         (rest if fam in seen else first).append(sh)
         seen.add(fam)
     return (first + rest)[:cap], {"quartile_left_out": quart, "stat_left_out": stat_gone,
@@ -2738,8 +2928,10 @@ def _std_cell_key(r: dict):
     std = r.get("std") or {}
     if not std.get("metric"):
         return None
-    slices = tuple(std.get(k) or "" for k in ("cohort", "market", "pricing", "employees", "stage", "deal_size", "rate_period"))
-    seg = "" if (any(slices) or segment_is_all(r.get("segment"))) else _lc(r.get("segment"))
+    slices = tuple(std.get(k) or "" for k in ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "rate_period",
+                                              "ai_role"))
+    # a single company's rows keep the company name: two companies in one cohort are two cells, never one conflict
+    seg = "" if ((any(slices) and not is_company_row(r)) or segment_is_all(r.get("segment"))) else _lc(r.get("segment"))
     basis = "" if size_basis_comparable(r.get("band_basis")) else _basis_key(r.get("band_basis"))
     band = _band_key(r.get("band"))     # the printed band, parsed: "$20M-$50M" and "$20-50M" are one band, $5-6M and $6-7M are not
     return (r.get("report_slug"), std["metric"], std.get("variant") or "", std.get("form") or "", band, basis, slices, seg,
@@ -2916,6 +3108,14 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
             notes.append(f"{illustrative_left_out} illustrative rows left out (a worked example company, not survey data).")
 
     rows = [_row_out(r, landings, canon, idx) for r, canon in cand]
+    if not include_illustrative or population_text is not None:
+        # An illustrative company (entity illustrative in the standard view) is never shown to a question, even when asked.
+        std_illus = [r for r in rows if ("entity", "illustrative") in row_populations(r)]
+        if std_illus:
+            gone_ids = {id(x) for x in std_illus}
+            rows = [r for r in rows if id(r) not in gone_ids]
+            illustrative_ids += [r["figure_key"] for r in std_illus]
+            illustrative_left_out = len(illustrative_ids)
     rows, dup_removed, dup_conflicts = dedupe_cells(rows)
     rows, std_dups, std_conflicts = dedupe_std_cells(rows)
     dup_conflicts += std_conflicts
@@ -3137,11 +3337,13 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     wants = statistic_wants(f"{metric} {basis_hint}")
     mark_period_gap(rows)
     rows.sort(key=lambda r: (r["basis_rank"], _MATCH_RANK[r["match"]], r["band_context"],
+                             is_company_row(r),     # a single company's rows after the group's aggregate rows
                              r["period_gap"],       # within a report, the newest data period first (FY2025 before FY2024)
                              statistic_rank(stat_of(r), wants),   # median first, extremes last (a cap cuts the last)
                              -_year_num(r["data_period"]),            # newest data period first across reports
                              _has_sample_size(r),   # then a survey that states its sample before a guide that does not
                              -_year_num(r["report_year"]),
+                             _lc(r["segment"]) if is_company_row(r) else "",     # a company's rows: newest edition first, then by name
                              r["source"], r["report"], r["band_basis"],
                              (parse_band(r["band"]) or {"lo": 0})["lo"], r["statistic"]))
     ctx_rows = [r for r in rows if r["band_context"]]

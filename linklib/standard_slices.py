@@ -27,6 +27,7 @@ FOLD_HEADER = ("from_metric", "to_metric", "form", "variant")
 # Which stored string each dimension reads. A non-size band is a band whose band_basis is not ARR or revenue.
 SOURCES = {
     "market": ("segment",), "pricing": ("segment",), "stage": ("segment",), "cohort": ("segment",),
+    "ai_role": ("segment",), "entity": ("segment",),
     "employees": ("band", "segment"), "deal_size": ("band",), "rate_period": ("denominator",),
 }
 
@@ -224,6 +225,45 @@ def plan_slice_map(lib, rows: list[dict]) -> dict:
             counts["changed"] += 1
         writes.append((r["dimension"], r["raw_lower"], r["value"], r["status"], slug))
     return {"errors": errors, "writes": writes, **counts}
+
+
+DEPRECATED_ALIAS = ("cohort", "single_company")
+
+
+def deprecated_alias_count(lib) -> int:
+    """How many stored slice_map rows are still on the deprecated cohort=single_company alias (SV4). They behave exactly
+    like entity=single_company; the count should read 0 once the replacement batch is loaded."""
+    try:
+        return lib.conn.execute("SELECT COUNT(*) FROM slice_map WHERE dimension = ? AND std_value = ?", DEPRECATED_ALIAS).fetchone()[0]
+    except sqlite3.OperationalError:
+        return 0
+
+
+def deprecated_alias_errors(lib, rows: list[dict]) -> list[str]:
+    """Errors for rows that would NEW-ly write cohort=single_company (SV4). A row already stored with that value and
+    loaded back unchanged (an export round trip) is allowed; a new or changed one is refused, naming `entity`."""
+    try:
+        existing = {(r["dimension"], r["raw_lower"], r["report_slug"] or ""): (r["std_value"] or "")
+                    for r in lib.conn.execute("SELECT dimension, raw_lower, std_value, report_slug FROM slice_map")}
+    except sqlite3.OperationalError:
+        existing = {}
+    errors = []
+    for r in rows:
+        if r["status"] == "safe" and (r["dimension"], r["value"]) == DEPRECATED_ALIAS:
+            key = (r["dimension"], r["raw_lower"], r["report_slug"].strip())
+            if existing.get(key) != r["value"]:
+                errors.append(f"Line {r['line']}: cohort single_company is deprecated. Use dimension entity with "
+                              f"std_value single_company for {r['raw']!r}.")
+    return errors
+
+
+def plan_slice_map_for_load(lib, rows: list[dict]) -> dict:
+    """plan_slice_map plus the deprecated-alias refusal; what the admin preview and load use."""
+    plan = plan_slice_map(lib, rows)
+    errs = deprecated_alias_errors(lib, rows)
+    if errs:
+        plan = {**plan, "errors": plan["errors"] + errs}
+    return plan
 
 
 def export_slice_map_tsv(lib) -> str:

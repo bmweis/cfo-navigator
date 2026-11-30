@@ -1689,7 +1689,7 @@ def shift_log_entry(x: dict) -> dict:
     """One computed shift as stored in prestep_json. The endpoints (from, to) and the identity fields are stored so a
     follow-up can code-render and cite a carried line like a fresh one; a row stored before this has only the first five."""
     out = {"line": x["line"], "kind": x["kind"], "size": x["size"], "threshold": x["threshold"], "directional": x["directional"]}
-    for k in ("metric", "band", "segment", "statistic", "from", "to", "carried"):
+    for k in ("metric", "band", "segment", "statistic", "from", "to", "carried", "level", "divergence"):
         if x.get(k):
             out[k] = x[k]
     return out
@@ -1704,6 +1704,8 @@ def _shift_text_key(sh: dict) -> str:
 def same_shift(a: dict, b: dict) -> bool:
     """The same computed change: same metric family, band and statistic with the same two endpoints. A row stored
     before endpoints were kept falls back to comparing the line text, ignoring case."""
+    if bool(a.get("divergence")) != bool(b.get("divergence")):
+        return False        # a divergence line and the line it summarises are different computed lines
     if a.get("from") and a.get("to") and b.get("from") and b.get("to") and a.get("metric") and b.get("metric"):
         def ep(e: dict) -> tuple:
             return (e.get("report_slug", ""), str(e.get("period", "")), str(e.get("value", "")))
@@ -1790,6 +1792,7 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
     chosen, note = fg.rank_shifts(out["shifts"], MAX_SHIFT_LINES, asked_band=next((x.band for x in bench if x.band), ""),
                                   asked_segment=next((x.segment for x in bench if x.segment), ""), text=ask_text,
                                   quartile_asked=bool(fg.QUARTILE_ASK.search(ask_text)),
+                                  levels_asked=fg.asked_levels(ask_text),
                                   best=bool(fg.statistic_wants(ask_text).get("best")),
                                   wants=fg.statistic_wants(ask_text))
     # A chart whose summed total moved between editions prints one code-rendered note instead of the line changes

@@ -162,11 +162,11 @@ def _size_rank(r: dict) -> tuple:
 
 
 def _hygiene_rank(r: dict) -> tuple:
-    """(estimate, segment) flags, each 0 first. An estimate or forecast row ("2026E") ranks after actual-period rows;
+    """(estimate, segment, company) flags, each 0 first. An estimate or forecast row ("2026E") ranks after actual-period rows;
     a segment-specific row ranks after all-segment rows UNLESS a segment was asked (the prestep stamps segment_asked on
     every row it gathers: then the rows are what was asked and none ranks by segment). Never a drop."""
     seg = 0 if r.get("segment_asked") or fg.segment_is_all(r.get("segment")) else 1
-    return (1 if fg.is_estimate(r) else 0, seg)
+    return (1 if fg.is_estimate(r) else 0, seg, 1 if fg.is_company_row(r) else 0)
 
 
 _LEVEL_ORDER = {"typical": 0, "strong": 1, "elite": 2, "weak": 3, "lagging": 4}
