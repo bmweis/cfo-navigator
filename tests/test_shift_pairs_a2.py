@@ -100,7 +100,8 @@ def test_single_edition_means_one_edition_only_and_the_other_reasons_are_counted
     assert un.get("editions exist but statistic differs", 0) >= 1, un
     assert un.get("editions exist but band differs", 0) >= 1, un
     assert un.get("editions exist but segment differs", 0) >= 1, un
-    assert un.get("editions exist but metric name differs", 0) >= 1, un
+    # SV4: "Workforce size" resolves to the same standard metric as "Employees", so a renamed metric is no longer
+    # a pairing reason; it pairs on the standard view (see tests/test_sv4_standard_shifts.py).
     assert un.get("single edition") is None or un["single edition"] < sum(un.values()), un
 
 

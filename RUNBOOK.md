@@ -934,3 +934,22 @@ add one back temporarily.
 6. When Actions works again, switch the `/admin/checks` flag off.
 
 This section is prose and UI steps only; there are no commands to run.
+
+---
+
+## 11. Check how benchmark shift pairs moved (read-only)
+
+Run this over `railway ssh` after SV4 deploys, and after any slice-map, name-map or
+metric-fold load that changes how rows resolve. It writes nothing to the database;
+the output folder must not exist yet (or be empty).
+
+```bash
+python -m scripts.audit_shift_pairs --db /data/library.db --out-dir /data/shift-pairs-audit-YYYY-MM-DD
+```
+
+`summary.txt` (also printed) gives the pairs gained, lost and unchanged between the
+old printed-name key and the standard-view key, by level, and how many cells a
+same-cell conflict blocks. `shift_pairs.csv` lists every pair with its metric, band,
+level, the two reports and both values; `unpaired.csv` says why candidates produced
+no line. Add `--no-window` to see the history view (earliest to latest edition)
+instead of the recency window a plain question gets.

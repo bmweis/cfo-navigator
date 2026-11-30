@@ -27409,6 +27409,17 @@ _SCRIPT_REGISTRY = [
      "After each figures ingest, and before changing any alias, band or family rule.",
      ["None beyond the database path"],
      ["python -m scripts.audit_benchmark_alignment --db /data/library.db --out-dir /data/alignment-audit-YYYY-MM-DD"]),
+    ("audit_shift_pairs.py", "scripts.audit_shift_pairs", "Reusable diagnostic",
+     "Read-only audit of the benchmark shift pairs: for every registry metric it computes the shift pairs "
+     "twice with the app's own functions, once under the old printed-name key and once under the standard-view "
+     "key (SV4), and marks each pair gained, lost or unchanged, with metric, band, level, the two reports and "
+     "both values. Also counts the cells a same-cell conflict blocks and lists why candidates produced no "
+     "line. Pairs are computed under the recency window a plain question gets (--no-window for the history "
+     "view). Opens the database with mode=ro (never the Library class) and writes only to a new or empty "
+     "output folder.",
+     "After SV4 deploys, and after any slice-map, name-map or metric-fold load that changes how rows resolve.",
+     ["None beyond the database path"],
+     ["python -m scripts.audit_shift_pairs --db /data/library.db --out-dir /data/shift-pairs-audit-YYYY-MM-DD"]),
     ("report_figure_landings.py", "scripts.report_figure_landings", "Reusable diagnostic",
      "Read-only report of how many loaded benchmark reports resolve to a landing URL, by which "
      "rule (set on /admin/reader/figures, stored, linked digest, or digest slug), and which do "
@@ -39090,6 +39101,8 @@ def _figures_page(*, error: str = "", notice: str = "", status: int = 200) -> HT
         ctx = _figures_report_context(lib)
         reports, landings = ctx["reports"], ctx["landings"]
         overview = _fg.metric_shift_overview(lib)
+        from linklib import standard_slices as _ssl
+        alias_n = _ssl.deprecated_alias_count(lib)
         _reg = [dict(r) for r in lib.conn.execute(
             "SELECT canonical_metric, shift_threshold, shift_kind FROM metric_registry ORDER BY canonical_metric")]
     finally:
@@ -39252,9 +39265,10 @@ applySortFilter('figures');
     <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Preview</button>
     <a class="btn btn-ghost" href="/admin/reader/figures/slice-map-export" style="font-size:14px;padding:9px 20px;">Export slice map as TSV</a>
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
+    <span style="font-size:12.5px;color:var(--muted);">Rows still on the deprecated cohort single_company value: <strong>{alias_n}</strong>.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>dimension</code>, <code>raw_name</code>, <code>std_value</code>, <code>status</code>, tab-separated, then optionally <code>report_slug</code> (empty means global; a report's own row beats the global one for that report only). Dimensions and values: <code>market</code> (b2b_saas, b2c, non_saas), <code>pricing</code> (subscription, per_seat, usage, hybrid), <code>employees</code> (1-50, 51-200, 201-500, 501-1000, 1000+), <code>stage</code> (early, growth, late, pe_backed, bootstrapped, public), <code>cohort</code> (all, s1_ipo, public, performance_tier), <code>rate_period</code> (monthly, quarterly, annual) and <code>deal_size</code> (&lt;$10k, $10-50k, $50-100k, $100k+). A raw name is a stored segment (all but rate_period and deal_size), a non-size band (employees, deal_size) or a denominator (rate_period). Status is <code>safe</code>, <code>keep_separate</code> or <code>decision</code> (value left empty); only <code>safe</code> rows are read. Nothing stored is rewritten and a change takes effect on the next lookup. The map lives in the database, so export it before restoring an older backup and load it again after.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>dimension</code>, <code>raw_name</code>, <code>std_value</code>, <code>status</code>, tab-separated, then optionally <code>report_slug</code> (empty means global; a report's own row beats the global one for that report only). Dimensions and values: <code>market</code> (b2b_saas, b2c, non_saas, infrastructure), <code>pricing</code> (subscription, per_seat, usage, hybrid), <code>employees</code> (1-50, 51-200, 201-500, 501-1000, 1000+), <code>stage</code> (early, growth, late, pe_backed, bootstrapped, public), <code>cohort</code> (all, s1_ipo, public, performance_tier), <code>rate_period</code> (monthly, quarterly, annual), <code>deal_size</code> (&lt;$10k, $10-50k, $50-100k, $100k+), <code>ai_role</code> (core, supporting) and <code>entity</code> (single_company, illustrative). <code>cohort</code> single_company is deprecated: it still works, but a new load must use <code>entity</code>. An illustrative company is never shown. Every pricing value, infrastructure, an AI role and a single company are left out of a plain answer unless the question names them. A raw name is a stored segment (all but rate_period and deal_size), a non-size band (employees, deal_size) or a denominator (rate_period). Status is <code>safe</code>, <code>keep_separate</code> or <code>decision</code> (value left empty); only <code>safe</code> rows are read. Nothing stored is rewritten and a change takes effect on the next lookup. The map lives in the database, so export it before restoring an older backup and load it again after.</p>
 
 <h2 style="font-size:16px;margin:28px 0 10px;">Metric folds</h2>
 <form method="post" action="/admin/reader/figures/folds-preview" enctype="multipart/form-data"
@@ -40004,7 +40018,7 @@ _SV_KINDS = {
 def _sv_functions(kind: str):
     from linklib import standard_slices as _ss
     if kind == "slice-map":
-        return _ss.parse_slice_tsv, _ss.plan_slice_map, "apply_slice_map", _ss.export_slice_map_tsv
+        return _ss.parse_slice_tsv, _ss.plan_slice_map_for_load, "apply_slice_map", _ss.export_slice_map_tsv
     return _ss.parse_fold_tsv, _ss.plan_folds, "apply_folds", _ss.export_folds_tsv
 
 

@@ -75,8 +75,9 @@ def test_public_ipo_tier_and_pricing_rows_are_out_by_default(lib):
     assert set(res["population_left_out"]["counts"]) == {"public", "IPO", "top-performer", "pricing-model"}
 
 
-def test_subscription_and_per_seat_pricing_stay_in_the_default_population(lib):
-    """Only usage and hybrid leave the default; subscription and per_seat are what the default already is."""
+def test_every_pricing_value_is_out_of_the_default_population(lib):
+    """SV4 reverses SV3's exception: a row carries a pricing tag only because the report split its companies by pricing
+    model, so subscription and per_seat are subsets too. Each is kept when the question names it."""
     load_slices(lib)
     fx.load_report(lib, "base", [row(value="104")])
     fx.load_report(lib, "sub", [row("Sub", "Sub 2026", seg="Subscription", value="111")])
@@ -84,9 +85,11 @@ def test_subscription_and_per_seat_pricing_stay_in_the_default_population(lib):
     fx.load_report(lib, "use", [row("Use", "Use 2026", seg="Usage-based", value="150")])
     fx.load_report(lib, "hyb", [row("Hyb", "Hyb 2026", seg="Hybrid", value="160")])
     res = fg.find_figures(lib, M, population_text="What is typical net dollar retention?")
-    assert vals(res) == ["104", "111", "112"]
-    assert res["population_left_out"]["counts"] == {"pricing-model": 2}
-    assert vals(fg.find_figures(lib, M, population_text="NRR for hybrid pricing")) == ["104", "111", "112", "160"]
+    assert vals(res) == ["104"]
+    assert res["population_left_out"]["counts"] == {"pricing-model": 4}
+    assert vals(fg.find_figures(lib, M, population_text="NRR for hybrid pricing")) == ["104", "160"]
+    assert vals(fg.find_figures(lib, M, population_text="NRR for per-seat pricing")) == ["104", "112"]
+    assert vals(fg.find_figures(lib, M, population_text="NRR for subscription pricing")) == ["104", "111"]
 
 
 def test_a_named_population_is_kept_and_the_rest_stay_out(lib):
