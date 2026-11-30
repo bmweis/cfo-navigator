@@ -114,7 +114,7 @@ def test_an_estimate_endpoint_is_never_a_shift(lib):
 
 
 def test_quartile_shifts_are_not_printed_unless_asked_and_the_median_headline_leads(lib):
-    for slug, y, dp, med, p25 in (("ix-a", 2025, "November 2025", "78", "50"), ("ix-b", 2026, "May 2026", "73", "70")):
+    for slug, y, dp, med, p25 in (("ix-a", 2025, "May 2025", "78", "50"), ("ix-b", 2026, "May 2026", "73", "70")):
         load_report(lib, slug, [_gm("Example Index", f"Example Index {y}", y, med, dp),
                                 _gm("Example Index", f"Example Index {y}", y, p25, dp, stat="p25")])
     for slug, y, dp, v in (("mm-a", 2025, "LTM April 2025", "76"), ("mm-b", 2026, "LTM January 2026", "88")):

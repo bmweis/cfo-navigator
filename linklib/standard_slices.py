@@ -28,7 +28,7 @@ FOLD_HEADER = ("from_metric", "to_metric", "form", "variant")
 SOURCES = {
     "market": ("segment",), "pricing": ("segment",), "stage": ("segment",), "cohort": ("segment",),
     "ai_role": ("segment",), "entity": ("segment",),
-    "employees": ("band", "segment"), "deal_size": ("band",), "rate_period": ("denominator",),
+    "employees": ("band", "segment"), "deal_size": ("band",), "rate_period": ("denominator",), "denominator": ("denominator",),
 }
 
 # --- size bucket -----------------------------------------------------------------------------------
