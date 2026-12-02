@@ -149,7 +149,7 @@ def _band_text(r: dict) -> str:
 
 
 def _edition_rank(r: dict) -> tuple:
-    return (-fg._year_num(r.get("report_year")), -fg._year_num(r.get("data_period")))
+    return (-fg._year_num(r.get("report_year")), -fg.period_year(r.get("data_period")))
 
 
 def _size_rank(r: dict) -> tuple:
@@ -521,7 +521,7 @@ def count_rows(rows: list[dict]) -> list[dict]:
         if fg.row_table_kind(r) != "headcount_count" or not fg.is_total_fte_row(r) or _is_delta(r) or r.get("value_num") is None \
                 or _not_a_count(r):
             continue
-        k = (fg._edition_key(r), fg._band_key(r.get("band")), fg._year_num(r.get("data_period")),
+        k = (fg._edition_key(r), fg._band_key(r.get("band")), fg.period_year(r.get("data_period")),
              (r.get("statistic") or "").strip().lower(), fg._denom_key(r.get("denominator")))
         groups.setdefault(k, []).append(r)
     return [_prefer(g) for g in groups.values()]
@@ -555,9 +555,9 @@ def _function_name(r: dict) -> str:
 def _find_total(share: dict, totals: list[dict]):
     """The same edition's total headcount for a share's band and period (a republisher's share matches its
     original's). Same statistic first, then the median; None when there is no total for that band and period."""
-    k = (fg._edition_key(share), fg._band_key(share.get("band")), fg._year_num(share.get("data_period")))
+    k = (fg._edition_key(share), fg._band_key(share.get("band")), fg.period_year(share.get("data_period")))
     cands = [t for t in totals
-             if (fg._edition_key(t), fg._band_key(t.get("band")), fg._year_num(t.get("data_period"))) == k
+             if (fg._edition_key(t), fg._band_key(t.get("band")), fg.period_year(t.get("data_period"))) == k
              and (t.get("report_slug") == share.get("report_slug") or share.get("cited_source") or t.get("cited_source"))]
     if not cands:
         return None
@@ -576,7 +576,7 @@ def build_mix(rows: list[dict], cite) -> tuple[str, dict]:
                and not _is_delta(r) and not fg.mix_function_ok(r)]
     cols: dict[tuple, list[dict]] = {}
     for r in share:
-        cols.setdefault((fg._edition_key(r), fg._band_key(r.get("band")), fg._year_num(r.get("data_period"))), []).append(r)
+        cols.setdefault((fg._edition_key(r), fg._band_key(r.get("band")), fg.period_year(r.get("data_period"))), []).append(r)
 
     def col_rank(item):
         k, rs = item

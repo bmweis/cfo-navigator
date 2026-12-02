@@ -33,6 +33,9 @@ SV2 adds, still additive and read-only:
   form or variant is set unless a name-map row already set one. The registry entry itself is untouched.
 - size_bucket / size_adjacent / band_printed from the printed band (linklib.standard_slices.size_bucket).
 - market, pricing, employees, stage, deal_size, rate_period, denominator (and cohort, after the name map) from the slice map.
+SV4.2 adds report profiles: a slice_map row with raw_name `@report` and a report_slug tags every row of that report on
+one dimension. A row's OWN tag (slice map or name map) wins; a profile value fills only a dimension the row left empty and
+the dimension is listed in `from_profile`, so the admin and the audit can tell a printed tag from an inherited one.
 - `level` (the pulse: p90 elite, p75/top quartile strong, median/mean typical, p25/bottom quartile weak,
   p10 lagging) and `level_split` (the same report prints both p75 and p90, or p25 and p10).
 """
@@ -91,7 +94,8 @@ def normalize_statistic(stored) -> str:
 def standard_view(row: dict, idx: dict) -> dict:
     """The standard view of one stored figure row: metric, resolved_by, variant, form, statistic,
     statistic_note, cohort, conflict (SV1) plus scope, folded_from, size_bucket, size_adjacent, band_printed,
-    market, pricing, employees, stage, deal_size, rate_period, level and level_split (SV2)."""
+    market, pricing, employees, stage, deal_size, rate_period, level and level_split (SV2), and motion plus
+    from_profile (SV4.2: the dimensions a report profile filled in because the row's own tag was empty)."""
     # Local imports: figures stamps rows through this module, and this module reads figures' resolver.
     from . import figures as fg
     from . import standard_slices as ss
@@ -135,6 +139,13 @@ def standard_view(row: dict, idx: dict) -> dict:
                         "the printed statistic is kept")
 
     slices = ss.slice_values(row, idx.get("slices") or {})
+    # SV4.2: the report's profile fills only what the row left empty. A name-map cohort is the row's own tag too.
+    from_profile: list[str] = []
+    for dim, val in ss.profile_values(row, idx.get("slices") or {}).items():
+        own = (cohort or slices["cohort"]) if dim == "cohort" else slices[dim]
+        if not own:
+            slices[dim] = val
+            from_profile.append(dim)
     bucket, adjacent = ss.size_bucket(row.get("band"), row.get("band_basis"))
     # cohort=single_company is the deprecated alias of entity=single_company (SV4): it reads as the entity.
     entity = slices["entity"] or ("single_company" if (cohort or slices["cohort"]) == "single_company" else "")
@@ -145,5 +156,5 @@ def standard_view(row: dict, idx: dict) -> dict:
             "size_bucket": bucket, "size_adjacent": adjacent, "band_printed": row.get("band") or "",
             "market": slices["market"], "pricing": slices["pricing"], "employees": slices["employees"],
             "stage": slices["stage"], "deal_size": slices["deal_size"], "rate_period": slices["rate_period"], "denominator": slices["denominator"],
-            "ai_role": slices["ai_role"], "entity": entity,
+            "ai_role": slices["ai_role"], "entity": entity, "motion": slices["motion"], "from_profile": from_profile,
             "level": ss.level_for(statistic, note), "level_split": ss.level_split(statistic, printed)}

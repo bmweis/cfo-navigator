@@ -418,14 +418,30 @@ SV_ALLOWED = {
     # SV4.1: what a printed denominator divides by, read from the denominator string. Used ONLY to decide which rows may
     # pair into a shift (pair_key); a figure is never converted. A partial map is safe: see _merge_mapped_denominators.
     "denominator": ("pct_prior_arr", "pct_prior_mrr", "pct_prior_revenue", "pct_revenue", "pct_arr", "pct_headcount",
-                    "months", "ratio", "dollars", "dollars_per_fte", "count", "points"),
+                    "months", "ratio", "dollars", "dollars_per_fte", "count", "points",
+                    # SV4.2: variants that must never pair with their plain form. months_gm_adjusted: CAC payback adjusted for
+                    # gross margin. pct_subscription_revenue: a margin or share of subscription revenue only.
+                    # pct_prior_revenue_forward: forward (NTM) revenue growth. revenue_per_fte: revenue, not ARR, per employee
+                    # (dollars_per_fte stays ARR per FTE). points_fcf / points_ebitda / points_fcf_or_ebitda: Rule of 40 and
+                    # similar sums, by the margin term the report prints (points when it does not say).
+                    "months_gm_adjusted", "pct_subscription_revenue", "pct_prior_revenue_forward", "revenue_per_fte",
+                    "points_fcf", "points_ebitda", "points_fcf_or_ebitda"),
     "deal_size": ("<$10k", "$10-50k", "$50-100k", "$100k+"),
+    # SV4.2: the sales motion a split of the sample is about ("both" in a report is hybrid).
+    "motion": ("slg", "plg", "hybrid"),
 }
 # The dimensions a slice_map row may name, in display order. Each reads one kind of stored string:
 # segment (market, pricing, employees, stage, cohort), a non-size band (employees, deal_size), a
 # denominator (rate_period and denominator). linklib.standard_slices does the reading.
 SLICE_DIMENSIONS = ("market", "pricing", "employees", "stage", "cohort", "rate_period", "deal_size", "ai_role", "entity",
-                    "denominator")
+                    "denominator", "motion")
+# SV4.2 report profiles: a slice_map row whose raw_name is PROFILE_MARKER (with a report_slug) tags EVERY row of that
+# report, for the dimensions a whole sample can have. rate_period and denominator describe one row, never a sample.
+PROFILE_MARKER = "@report"
+PROFILE_DIMENSIONS = tuple(d for d in SLICE_DIMENSIONS if d not in ("rate_period", "denominator"))
+# A profile EXCLUDES a report from a default answer only on the dimensions that define a different population. On every
+# other dimension it describes the sample and never excludes it.
+PROFILE_EXCLUDING = ("cohort", "entity", "market", "ai_role")
 SV_VARIANT_MAX = 40
 NAME_MAP_HEADER = ("raw_name", "canonical_metric", "status")
 
@@ -999,7 +1015,7 @@ COMPANY_ROW_CAP = 5
 POPULATION_LABELS = {"public": "public", "s1_ipo": "IPO", "performance_tier": "top-performer",
                      "single_company": "single-company", "pricing": "pricing-model", "stage": "company-stage",
                      "employees": "headcount-band", "deal_size": "deal-size", "market": "non-B2B-SaaS",
-                     "infrastructure": "infrastructure", "ai_role": "AI-role"}
+                     "infrastructure": "infrastructure", "ai_role": "AI-role", "motion": "sales-motion"}
 
 
 def _pop_label(dim: str, value: str) -> str:
@@ -1024,6 +1040,9 @@ _ASK_POPULATION = (
     (re.compile(r"\bb2c\b|\bconsumer (?:saas|compan)", re.I), (("market", "b2c"),)),
     (re.compile(r"\binfrastructure\b|\bmodel (?:providers?|labs?)\b|\bgpu clouds?\b|\bcloud (?:providers?|hosting)\b", re.I),
      (("market", "infrastructure"),)),
+    (re.compile(r"\bsales[\s-]led\b|\bslg\b", re.I), (("motion", "slg"),)),
+    (re.compile(r"\bproduct[\s-]led\b|\bplg\b|\bself[\s-]serve\b", re.I), (("motion", "plg"),)),
+    (re.compile(r"\bhybrid (?:motion|go[\s-]to[\s-]market|gtm|sales)\b", re.I), (("motion", "hybrid"),)),
     (re.compile(r"\bai[\s-]native\b|\bai[\s-]first\b|\bai (?:is )?core\b|\bcore to the product\b", re.I), (("ai_role", "core"),)),
     (re.compile(r"\bai[\s-]enabled\b|\bai as a feature\b|\bsupporting ai\b|\bai feature", re.I), (("ai_role", "supporting"),)),
 )
@@ -1045,10 +1064,14 @@ def row_populations(row: dict) -> list[tuple[str, str]]:
     entity = std.get("entity") or ("single_company" if cohort == "single_company" else "")
     if entity:
         out.append(("entity", entity))
-    for dim in ("stage", "employees", "deal_size", "ai_role"):
-        if std.get(dim):
+    # SV4.2: a tag that came from the report's profile (std.from_profile) excludes only on the dimensions that define a
+    # different population; a row's own tag on any dimension keeps the older rule (it is there because the report split).
+    inherited = set(std.get("from_profile") or ())
+    keep = lambda d: d not in inherited or d in PROFILE_EXCLUDING
+    for dim in ("stage", "employees", "deal_size", "ai_role", "motion"):
+        if std.get(dim) and keep(dim):
             out.append((dim, std[dim]))
-    if std.get("pricing") in _OUT_PRICING:
+    if std.get("pricing") in _OUT_PRICING and keep("pricing"):
         out.append(("pricing", std["pricing"]))
     if std.get("market") and std["market"] != "b2b_saas":
         out.append(("market", std["market"]))
@@ -1128,7 +1151,7 @@ def apply_population(rows: list[dict], text) -> dict:
             gone |= {id(r) for r in live if id(r) not in okids}
             # the group route's company rows: newest edition first, then by name, at most COMPANY_ROW_CAP
             by_group = [r for r in ok if is_company_row(r) and not company_named(r, text)]
-            by_group.sort(key=lambda r: (-_year_num(r.get("report_year")), -_year_num(r.get("data_period")), _lc(r.get("segment")),
+            by_group.sort(key=lambda r: (-_year_num(r.get("report_year")), -period_year(r.get("data_period")), _lc(r.get("segment")),
                                          str(r.get("figure_key"))))
             gone |= {id(r) for r in by_group[COMPANY_ROW_CAP:]}
         elif live:
@@ -1310,6 +1333,13 @@ def period_end_year(period) -> int | None:
     return y if y > 0 else None
 
 
+def period_year(period) -> int:
+    """The year a data period ENDS in, -1 when it names none (SV4.2). Use this, not `_year_num`, wherever a data period
+    is ordered, windowed or measured: `_year_num` reads the FIRST year, so "Q2 2024 to Q2 2025" would count as 2024."""
+    y = period_end_year(period)
+    return y if y is not None else -1
+
+
 # The recency window for a plain (no history asked) lookup: the newest ACTUAL period-end year among the rows
 # plus this many years before it. Fewer than WINDOW_MIN_REPORTS reports inside widens it once, by one year.
 PERIOD_WINDOW_BACK = 1
@@ -1372,6 +1402,20 @@ _QUARTER = re.compile(r"\bQ([1-4])\b", re.I)
 _HALF = re.compile(r"(?<![A-Za-z0-9])([12])H(?![A-Za-z])|\bH([12])\b", re.I)
 
 
+# A period printed as a range: "Q2 2024 to Q2 2025", "2024 - Q2 2026", "FY2023-FY2024", "2010-1H21", "Jan to Mar 2025".
+# An ISO date ("2026-05-09") is not a range: its hyphen is followed by two digits and another hyphen, never a year or a letter.
+_RANGE_SEP = re.compile(r"\s+(?:to|through|thru|until)\s+|\s*[\u2013\u2014]\s*|\s+-\s+|(?<=\d)-(?=(?:[A-Za-z]|[12][HQh]|\d[HQhq]|(?:19|20)\d{2}(?!\d)))", re.I)
+
+
+def period_end_part(period) -> str:
+    """The text of a data period's END: the part after its last range separator, or the whole text when it is not a
+    range. "Q2 2024 to Q2 2025" is "Q2 2025"; "Q2 2024 to 2025" is "2025" (a bare year); "2026-05-09" is a date, so it is
+    returned whole. Span text, the 9-month floor and the month a period ends in all read this, never the start."""
+    text = str(period or "")
+    parts = _RANGE_SEP.split(text)
+    return parts[-1].strip() if len(parts) > 1 else text
+
+
 def period_end_month(period) -> int | None:
     """Months since year 0 of the month a data period ENDS in (year*12 + month), None when it names no year. The month
     comes from the last ISO date, month name, quarter or half the text names ("Q1 2026" is March, "2H25" December);
@@ -1379,7 +1423,7 @@ def period_end_month(period) -> int | None:
     y = period_end_year(period)
     if y is None:
         return None
-    text = str(period or "")
+    text = period_end_part(period)       # a range is dated by its end ("Q2 2024 to 2025" ends in a bare year, read as December)
     iso = _period_months(text)
     if iso is not None and iso // 12 == y:
         return iso
@@ -1403,7 +1447,7 @@ _PRECISE_PERIOD = re.compile(r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|
 
 def period_is_precise(period) -> bool:
     """True when a data period names a month, quarter, half or ISO date, so its end month is measured, not assumed."""
-    return period_end_month(period) is not None and bool(_PRECISE_PERIOD.search(str(period or "")))
+    return period_end_month(period) is not None and bool(_PRECISE_PERIOD.search(period_end_part(period)))
 
 
 def span_months(a: dict, b: dict) -> int | None:
@@ -1448,11 +1492,11 @@ def mark_period_gap(rows: list[dict]) -> None:
     ("FY2025" before "FY2024"); across reports every report's newest period ties."""
     newest: dict[str, int] = {}
     for r in rows:
-        y = _year_num(r.get("data_period"))
+        y = period_year(r.get("data_period"))
         if y > 0:
             newest[r["report_slug"]] = max(newest.get(r["report_slug"], -1), y)
     for r in rows:
-        y = _year_num(r.get("data_period"))
+        y = period_year(r.get("data_period"))
         r["period_gap"] = (newest[r["report_slug"]] - y) if (y > 0 and r["report_slug"] in newest) else 0
 
 
@@ -1898,7 +1942,7 @@ def _endpoint_outliers(shifts: list[dict], ok: list[dict], rules: dict | None) -
             others = [r for r in ok
                       if _lc(r.get("series") or r["source"]) != _lc(ep.get("series") or ep["source"])
                       and (name_key(r["metric"]) or frozenset({_lc(r["metric"])})) == (name_key(ep["metric"]) or frozenset({_lc(ep["metric"])}))
-                      and _year_num(r["data_period"]) == _year_num(ep["data_period"]) > 0
+                      and period_year(r["data_period"]) == period_year(ep["data_period"]) > 0
                       and _basis_key(r["band_basis"]) == _basis_key(ep["band_basis"])
                       and _lc(r["statistic"]) == _lc(ep["statistic"])
                       and _unit_key(r["unit"]) == _unit_key(ep["unit"])
@@ -1977,7 +2021,7 @@ def _within_report_pair(series_rows: list[dict]):
     for rep_rows in by_rep.values():
         years: dict[int, dict] = {}
         for r in rep_rows:
-            y = _year_num(r["data_period"])
+            y = period_year(r["data_period"])
             if y > 0:
                 years.setdefault(y, r)
         if len(years) < 2:
@@ -2034,7 +2078,7 @@ def _edition_month(r: dict) -> int:
 
 
 def _edition_order(r: dict) -> tuple:
-    return (_year_num(r.get("report_year")), _edition_month(r), _year_num(r.get("data_period")), str(r.get("report_slug") or ""))
+    return (_year_num(r.get("report_year")), _edition_month(r), period_year(r.get("data_period")), str(r.get("report_slug") or ""))
 
 
 def _stack_series_key(r: dict) -> tuple:
@@ -2138,12 +2182,12 @@ def _newest_edition_pair(series_rows: list[dict], a: dict, b: dict):
     slug = newest.get("report_slug") or newest["report"]
     if slug in {a.get("report_slug") or a["report"], b.get("report_slug") or b["report"]}:
         return None
-    same = [r for r in series_rows if (r.get("report_slug") or r["report"]) == slug and _year_num(r["data_period"]) > 0]
+    same = [r for r in series_rows if (r.get("report_slug") or r["report"]) == slug and period_year(r["data_period"]) > 0]
     if not same:
         return None
-    n = max(same, key=lambda r: _year_num(r["data_period"]))
+    n = max(same, key=lambda r: period_year(r["data_period"]))
     prior = [r for r in series_rows if (r.get("report_slug") or r["report"]) != slug
-             and 0 < _year_num(r["data_period"]) < _year_num(n["data_period"])]
+             and 0 < period_year(r["data_period"]) < period_year(n["data_period"])]
     if not prior:
         return None
     # a prior point measurably under MIN_SHIFT_SPAN_MONTHS before the newest point is no endpoint; where several qualify,
@@ -2155,7 +2199,7 @@ def _newest_edition_pair(series_rows: list[dict], a: dict, b: dict):
              and YEAR_BACK_MIN_MONTHS <= span_months(r, n) <= YEAR_BACK_MAX_MONTHS]
     if about:
         return min(about, key=lambda r: (abs(span_months(r, n) - 12), span_months(r, n))), n
-    p = max(prior, key=lambda r: (_year_num(r["data_period"]), _edition_order(r)))
+    p = max(prior, key=lambda r: (period_year(r["data_period"]), _edition_order(r)))
     return p, n
 
 
@@ -2226,7 +2270,7 @@ def _denom_slot(r: dict):
     return ("std", d) if d else _series_denom(r)
 
 
-_STD_PAIR_SLICES = ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "rate_period")
+_STD_PAIR_SLICES = ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "rate_period", "motion")
 
 
 def std_stamped(r: dict) -> bool:
@@ -2234,7 +2278,7 @@ def std_stamped(r: dict) -> bool:
     return bool((r.get("std") or {}).get("metric"))
 
 
-_SEG_TAG_DIMS = ("entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role")
+_SEG_TAG_DIMS = ("entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "motion")
 
 
 def key_segment(r: dict, any_slice: bool) -> str:
@@ -2246,7 +2290,9 @@ def key_segment(r: dict, any_slice: bool) -> str:
     if segment_is_all(r.get("segment")):
         return ""
     std = r.get("std") or {}
-    tagged = (std.get("cohort") or "") not in ("", "all") or any(std.get(k) for k in _SEG_TAG_DIMS)
+    inherited = set(std.get("from_profile") or ())     # a report-profile tag is on every row: it never makes a row "tagged"
+    tagged = (((std.get("cohort") or "") not in ("", "all") and "cohort" not in inherited)
+              or any(std.get(k) for k in _SEG_TAG_DIMS if k not in inherited))
     if tagged or is_company_row(r) or not any_slice:
         return _seg_key(r.get("segment"))
     return ""
@@ -2330,7 +2376,7 @@ def denominator_blocked_pairs(rows: list[dict]) -> list[dict]:
                         for b in groups[kb][ser]:
                             if (a.get("report_slug") or a["report"]) == (b.get("report_slug") or b["report"]):
                                 continue
-                            a, b = sorted((a, b), key=lambda r: (_year_num(r["report_year"]), _year_num(r["data_period"])))
+                            a, b = sorted((a, b), key=lambda r: (_year_num(r["report_year"]), period_year(r["data_period"])))
                             out.append({"metric": b["metric"], "series": a.get("series") or a["source"],
                                         "report_a": a.get("report_slug") or a["report"], "report_b": b.get("report_slug") or b["report"],
                                         "denominator_a": a.get("denominator") or "", "denominator_b": b.get("denominator") or "",
@@ -2441,7 +2487,7 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                     if within_report else f"one series: {a['series'] or a['source']}"))
                 + _basis_text_note(a, b)
                 + "; derived from stored reports")
-        yrs = max(_year_num(b["data_period"]) - _year_num(a["data_period"]), 1)
+        yrs = max(period_year(b["data_period"]) - period_year(a["data_period"]), 1)
         if kind == "points" and size / yrs > SHIFT_OUTLIER_POINTS_PER_YEAR:
             big_moves.append(f"large move: {b['metric']} at {b['band'] or 'no band'} ({b['statistic'] or 'statistic not stated'}), "
                              f"{_num(size)} points over {yrs} year{'s' if yrs != 1 else ''}, {_ends(a)} to {_ends(b)}; "
@@ -2478,12 +2524,12 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
             per_rep: dict[str, dict] = {}
             for r2 in after:
                 cur2 = per_rep.get(r2.get("report_slug") or "")
-                if cur2 is None or _year_num(r2["data_period"]) > _year_num(cur2["data_period"]):
+                if cur2 is None or period_year(r2["data_period"]) > period_year(cur2["data_period"]):
                     per_rep[r2.get("report_slug") or ""] = r2
             if len(per_rep) >= 2:
                 pair = sorted(per_rep.values(), key=_edition_order)
                 a2, b2 = pair[0], pair[-1]
-                if _year_num(b2["data_period"]) > _year_num(a2["data_period"]) or _year_num(b2["data_period"]) <= 0:
+                if period_year(b2["data_period"]) > period_year(a2["data_period"]) or period_year(b2["data_period"]) <= 0:
                     made_ = True
                     _emit(a2, b2, False)
             return made_, tried_
@@ -2547,14 +2593,14 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                 if y <= 0:
                     continue
                 cur = by_ed.get(y)
-                if (cur is None or _year_num(r["data_period"]) > _year_num(cur["data_period"])
-                        or (_year_num(r["data_period"]) == _year_num(cur["data_period"]) and _edition_order(r) > _edition_order(cur))):
+                if (cur is None or period_year(r["data_period"]) > period_year(cur["data_period"])
+                        or (period_year(r["data_period"]) == period_year(cur["data_period"]) and _edition_order(r) > _edition_order(cur))):
                     by_ed[y] = r        # two editions in one year with the same data year: the later edition
             if len(by_ed) < 2:
                 continue
             ys = sorted(by_ed)
             a, b = by_ed[ys[0]], by_ed[ys[-1]]
-            ya, yb = _year_num(a["data_period"]), _year_num(b["data_period"])
+            ya, yb = period_year(a["data_period"]), period_year(b["data_period"])
             if ya > 0 and yb > 0 and yb <= ya:
                 _why("same data period in both editions")
                 tried = True
@@ -2578,11 +2624,11 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                 else:
                     _why("endpoint outside the recency window")
                 continue
-            newest = sorted((max(v, key=lambda x: (_year_num(x["data_period"]), _year_num(x["report_year"])))
+            newest = sorted((max(v, key=lambda x: (period_year(x["data_period"]), _year_num(x["report_year"])))
                              for v in by_series.values()),
-                            key=lambda x: (_year_num(x["data_period"]), _year_num(x["report_year"])))
+                            key=lambda x: (period_year(x["data_period"]), _year_num(x["report_year"])))
             a, b = newest[-2], newest[-1]
-            if _year_num(a["data_period"]) < _year_num(b["data_period"]):
+            if period_year(a["data_period"]) < period_year(b["data_period"]):
                 _emit(a, b, True)
             else:
                 _why("same data period in both editions")
@@ -2836,7 +2882,7 @@ def span_text(a: dict, b: dict) -> str:
         if n < 12:
             return f"a span of about {n} month{'s' if n != 1 else ''}"
         return f"a {round(n / 12)}-year span"
-    ya, yb = _year_num(a.get("data_period")), _year_num(b.get("data_period"))
+    ya, yb = period_year(a.get("data_period")), period_year(b.get("data_period"))
     return f"a {yb - ya}-year span" if ya > 0 and yb > ya else ""
 
 
@@ -2972,14 +3018,14 @@ def derive_headcount_counts(rows: list[dict], cap: int = 12) -> list[str]:
             continue
         if _lc(r.get("data_period")).startswith("change"):
             continue
-        k = (_edition_key(r), _band_key(r["band"]), _year_num(r["data_period"]))
+        k = (_edition_key(r), _band_key(r["band"]), period_year(r["data_period"]))
         totals.setdefault(k, []).append(r)
     lines: list[str] = []
     seen: set = set()
     for r in rows:
         if r.get("value_num") is None or row_table_kind(r) != "headcount_share" or is_total_fte_row(r):
             continue
-        k = (_edition_key(r), _band_key(r["band"]), _year_num(r["data_period"]))
+        k = (_edition_key(r), _band_key(r["band"]), period_year(r["data_period"]))
         # A share from another report of the same publisher is not that report's total; only a republisher's row
         # (it cites its original) is matched across reports.
         cands = [x for x in (totals.get(k) or []) if x.get("report_slug") == r.get("report_slug") or r.get("cited_source")]
@@ -3070,7 +3116,7 @@ def _std_cell_key(r: dict):
     if not std.get("metric"):
         return None
     slices = tuple(std.get(k) or "" for k in ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "rate_period",
-                                              "ai_role"))
+                                              "ai_role", "motion"))
     # a single company's rows keep the company name: two companies in one cohort are two cells, never one conflict
     seg = key_segment(r, any(slices))
     seg = _lc(r.get("segment")) if seg else ""
@@ -3482,7 +3528,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
                              is_company_row(r),     # a single company's rows after the group's aggregate rows
                              r["period_gap"],       # within a report, the newest data period first (FY2025 before FY2024)
                              statistic_rank(stat_of(r), wants),   # median first, extremes last (a cap cuts the last)
-                             -_year_num(r["data_period"]),            # newest data period first across reports
+                             -period_year(r["data_period"]),            # newest data period first across reports
                              _has_sample_size(r),   # then a survey that states its sample before a guide that does not
                              -_year_num(r["report_year"]),
                              _lc(r["segment"]) if is_company_row(r) else "",     # a company's rows: newest edition first, then by name

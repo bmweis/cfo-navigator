@@ -712,7 +712,7 @@ def _original_anchor(rows: list[dict], share: list[int], a: dict):
         r = rows[j]
         if r.get("cited_source") or r["report_slug"] == a["report_slug"]:
             continue
-        if (fg._band_key(r["band"]), fg._year_num(r["data_period"])) != (fg._band_key(a["band"]), fg._year_num(a["data_period"])):
+        if (fg._band_key(r["band"]), fg.period_year(r["data_period"])) != (fg._band_key(a["band"]), fg.period_year(a["data_period"])):
             continue            # the statistic may differ: a reprint says "share" where the original says "mean"
         if _norm(r["source"]) and _norm(r["source"]) in cs and str(r.get("report_year") or "") in cs:
             return j
@@ -742,11 +742,11 @@ def mix_units(rows: list[dict]) -> list[list[int]]:
         orig = _original_anchor(rows, share, a)
         if orig is not None:
             a = rows[orig]
-        key = (a["report_slug"], fg._band_key(a["band"]), fg._year_num(a["data_period"]), _norm(a["statistic"]))
+        key = (a["report_slug"], fg._band_key(a["band"]), fg.period_year(a["data_period"]), _norm(a["statistic"]))
         unit, funcs = [], set()
         for j in share:
             r = rows[j]
-            if (r["report_slug"], fg._band_key(r["band"]), fg._year_num(r["data_period"]), _norm(r["statistic"])) != key:
+            if (r["report_slug"], fg._band_key(r["band"]), fg.period_year(r["data_period"]), _norm(r["statistic"])) != key:
                 continue
             fk = fg.function_key(fg.share_function(r))
             if fk in funcs:
@@ -764,8 +764,8 @@ def mix_units(rows: list[dict]) -> list[list[int]]:
                     break
                 if r["report_slug"] != rep["report_slug"] or j in unit:
                     continue
-                if (fg._band_key(r["band"]), fg._year_num(r["data_period"]), _norm(r["statistic"])) != \
-                        (fg._band_key(rep["band"]), fg._year_num(rep["data_period"]), _norm(rep["statistic"])):
+                if (fg._band_key(r["band"]), fg.period_year(r["data_period"]), _norm(r["statistic"])) != \
+                        (fg._band_key(rep["band"]), fg.period_year(rep["data_period"]), _norm(rep["statistic"])):
                     continue
                 fk = fg.function_key(fg.share_function(r))
                 if fk not in funcs:
@@ -959,7 +959,7 @@ def _spend_rank(r: dict, ask: dict | None = None) -> tuple:
         fk = (0, int(r.get("figure_key")))
     except (TypeError, ValueError):
         fk = (1, str(r.get("figure_key")))
-    return (fg._MATCH_RANK[r["match"]], bool(r.get("band_context")), width, stat, -fg._year_num(r.get("data_period")),
+    return (fg._MATCH_RANK[r["match"]], bool(r.get("band_context")), width, stat, -fg.period_year(r.get("data_period")),
             -fg._year_num(r.get("report_year")), r["source"], fk)
 
 
@@ -981,10 +981,10 @@ def shape_for_tables(rows: list[dict], band: str = "") -> tuple[set, list[dict]]
     for r in share:
         k = fg._edition_key(r)
         if k[1] == newest[k[0]]:
-            latest_period[k] = max(latest_period.get(k, -1), fg._year_num(r.get("data_period")))
+            latest_period[k] = max(latest_period.get(k, -1), fg.period_year(r.get("data_period")))
     for r in share:
         k = fg._edition_key(r)
-        if k[1] != newest[k[0]] or fg._year_num(r.get("data_period")) != latest_period.get(k, -1):
+        if k[1] != newest[k[0]] or fg.period_year(r.get("data_period")) != latest_period.get(k, -1):
             keep.discard(id(r))
             drop.append(r)
     by_line: dict[tuple, list[dict]] = {}
@@ -1144,7 +1144,7 @@ def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool
     fg.mark_period_gap(rows)
     rows.sort(key=lambda r: (r.get("basis_rank", 0), fg._MATCH_RANK[r["match"]], r.get("band_context", False),
                              r.get("period_gap", 0), fg.statistic_rank(fg.stat_of(r), wants),
-                             -fg._year_num(r.get("data_period")), fg._has_sample_size(r),
+                             -fg.period_year(r.get("data_period")), fg._has_sample_size(r),
                              -fg._year_num(r.get("report_year")), r["source"]))
     # Noise rule: exact and adjacent-band rows are always sent. Less-close rows (another
     # segment, statistic, basis or a related metric) are sent only when nothing closer
@@ -1818,7 +1818,7 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
 def _order_note(picked: list[dict]) -> str:
     """The order table rows follow: newest data period first, then the more recent publisher."""
     seen: list[str] = []
-    for r in sorted(picked, key=lambda r: (-fg._year_num(r.get("data_period")), -fg._year_num(r.get("report_year")))):
+    for r in sorted(picked, key=lambda r: (-fg.period_year(r.get("data_period")), -fg._year_num(r.get("report_year")))):
         label = f"{r['source']} {r['report_year']} ({r['data_period']})" if r.get("data_period") else f"{r['source']} {r['report_year']}"
         if label not in seen:
             seen.append(label)

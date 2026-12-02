@@ -233,7 +233,7 @@ def test_the_stamped_fields_are_exactly_these_for_sv1_and_sv2(lib):
     sv1 = {"metric", "resolved_by", "variant", "form", "statistic", "statistic_note", "cohort", "conflict"}
     sv2 = {"scope", "folded_from", "size_bucket", "size_adjacent", "band_printed", "market", "pricing",
            "employees", "stage", "deal_size", "rate_period", "level", "level_split"}
-    sv4 = {"ai_role", "entity", "denominator"}
+    sv4 = {"ai_role", "entity", "denominator", "motion", "from_profile"}      # motion and from_profile: SV4.2
     assert set(sv) == sv1 | sv2 | sv4
 
 
@@ -367,7 +367,7 @@ def test_audit_writes_standard_view_csv_and_a_summary_total(tmp_path):
         rd = csv.DictReader(f)
         assert rd.fieldnames == ["report_slug", "rows", "stamped", "residue", "conflicts", "percentile_kept",
                                  "pct_stamped", "residue_samples", "conflict_samples", "with_size_bucket", "straddling",
-                                "with_any_slice", "folded"]
+                                "with_any_slice", "folded", "from_profile"]
         rows = {r["report_slug"]: r for r in rd}
     eb = rows["eb-2099"]
     assert (eb["rows"], eb["stamped"], eb["residue"], eb["conflicts"]) == ("6", "3", "3", "1")
