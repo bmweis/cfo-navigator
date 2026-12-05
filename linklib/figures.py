@@ -1768,11 +1768,34 @@ def _num(x: float) -> str:
     return f"{x:.1f}".rstrip("0").rstrip(".")
 
 
+def report_cite_name(r: dict) -> str:
+    """How a reader sees a report cited. A report with an admin display name ("KeyBanc Private SaaS Survey 2025")
+    is cited by that name alone: the provider and year are already in it. A report still under the name the file
+    printed keeps "<Source>, <Report> (<year>)", since a bare "2026 Startup Benchmarks Report" names no publisher."""
+    if r.get("report_named") and (r.get("report") or "").strip():
+        return str(r["report"]).strip()
+    who = (r.get("source") or "").strip()
+    title = ", ".join(x for x in (who, r.get("report") or "") if x) or (r.get("report") or "")
+    if r.get("report_year"):
+        title += f" ({r['report_year']})"
+    return title
+
+
+def report_cite_label(r: dict) -> dict:
+    """The citation_label dict for a report: the display name alone (no source prefix, no year suffix, the year is in
+    the name) when the report has one, else the Chicago-style label built from source, title and year."""
+    if r.get("report_named") and (r.get("report") or "").strip():
+        return {"org": "", "work": " ".join(str(r["report"]).split()), "year": "", "kind": "report"}
+    from .citation_label import make_label
+    return make_label(source=r.get("source"), title=r.get("report"), year=r.get("report_year"),
+                      url=r.get("link") or "", kind="report")
+
+
 def _ends(r: dict) -> str:
     """"<publisher>, <report>, <period>" with the publisher named once: a report title that already starts with the
     publisher's name is not preceded by it again. Display only."""
     src, rep = str(r["source"] or "").strip(), str(r["report"] or "").strip()
-    who = rep if (src and rep.lower().startswith(src.lower())) else f"{src}, {rep}".strip(", ")
+    who = rep if (r.get("report_named") or (src and rep.lower().startswith(src.lower()))) else f"{src}, {rep}".strip(", ")
     return who + (f", {r['data_period']}" if r["data_period"] else "")
 
 
@@ -2810,6 +2833,7 @@ def apply_report_overrides(lib, rows: list[dict]) -> None:
         if rep:
             row["source"], row["report"], row["report_year"] = rep["source"], rep["report"], rep["report_year"]
             row["series_override"] = rep["series_override"]  # read by _family; never shown
+            row["report_named"] = bool((rep["report_override"] or "").strip())  # read by report_cite_*; never shown
 
 
 def _fts_metric_rows(lib, text: str, cap: int = 400) -> list[dict]:
@@ -2831,6 +2855,7 @@ def _row_out(r: dict, landings: dict, canonical: str, idx: dict | None = None) -
     land = landings.get(r["report_slug"], {"url": "", "how": "none"})
     out = {
         "series_override": r.get("series_override", ""),  # internal: read by _family, removed before find_figures returns
+        "report_named": bool(r.get("report_named")),  # the report has an admin display name (provider + title + year)
         "figure_key": r["id"], "report_slug": r["report_slug"], "source": r["source"], "report": r["report"],
         "report_year": r["report_year"], "data_period": r["data_period"],
         "band_basis": r["band_basis"], "band": r["band"], "segment": r["segment"],
