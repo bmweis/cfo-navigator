@@ -512,6 +512,25 @@ def causal_article_problems(text: str) -> list[dict]:
     return out
 
 
+# A hedged guess about WHO a report's companies are or WHAT its figures reflect ("almost certainly reflect enterprise
+# AI-native companies"). No report states it, so the answer may not. Flag only, any sentence, cited or not. Known false
+# positive: a sentence quoting a source that itself says "presumably"; "almost certainly" in a plain statement about a
+# stored figure's definition.
+_SPECULATIVE_POPULATION = re.compile(r"\b(?:almost certainly|presumably|probably reflects?|likely reflects?)\b", re.I)
+
+
+def speculative_population_problems(text: str) -> list[dict]:
+    out: list[dict] = []
+    for line in (text or "").split("\n"):
+        if line.lstrip().startswith("|"):
+            continue
+        for sent in _SENTENCE.split(line):
+            m = _SPECULATIVE_POPULATION.search(sent)
+            if m:
+                out.append({"phrase": "speculative inference about a population (" + m.group(0).lower() + ")", "snippet": sent.strip()[:200]})
+    return out
+
+
 def band_opener_problems(text: str, question: str | None) -> list[dict]:
     """Flag-only: the first sentence names a dollar size band and the question named none."""
     if question is None or re.search(r"\$\s?\d", question):
@@ -527,7 +546,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
                          + left_out_cell_problems(text) + table_order_problems(text) + function_share_problems(text, rows) + mix_prose_problems(text, rows) + inference_problems(text) + draft_leak_problems(text) + no_change_claim_problems(text, shifts)
-                         + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + band_opener_problems(text, question))
+                         + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):

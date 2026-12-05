@@ -1178,6 +1178,65 @@ def apply_population(rows: list[dict], text) -> dict:
             "illustrative": [r for r in rows if id(r) in illus]}
 
 
+# --- segment groups (2026-12) ----------------------------------------------------------------------------
+# A report that prints an all-company row for a band and ALSO splits it by some segment (solution type, region,
+# financing...) puts both in the candidate set. The segment rows are a subset the question did not ask about, so they
+# stay out of the general table unless the question names the segment or its group. A report that prints only segment
+# rows for a band keeps them. Stored text never changes; the rows left out are counted in the left-out clause.
+SEGMENT_GROUPS = (
+    # (label for the clause, segment names the group holds, words in a question that name the group)
+    ("solution-type", frozenset({"horizontal", "vertical", "other"}),
+     re.compile(r"\bvertical\b|\bhorizontal\b|\bsolution[\s-]type\b|\bvertical[\s-]saas\b", re.I)),
+    ("region", frozenset({"north america", "us", "u.s.", "europe", "emea", "apac", "asia", "latam", "rest of world", "row", "international"}),
+     re.compile(r"\bregion|\bnorth america\b|\bu\.?s\.?\b|\bunited states\b|\beurope|\bemea\b|\bapac\b|\basia\b|\blatam\b|\binternational\b", re.I)),
+    ("financing", frozenset({"venture-backed", "vc-backed", "pe-backed", "bootstrapped", "self-funded", "funded", "unfunded"}),
+     re.compile(r"\bfinanc|\bfunded\b|\bvc[\s-]backed\b|\bventure[\s-]backed\b|\bpe[\s-]backed\b|\bbootstrapped\b", re.I)),
+)
+SEGMENT_OTHER_LABEL = "segment"
+
+
+def segment_group_of(segment) -> tuple[str, "re.Pattern | None"]:
+    """(group label, question cue) for a printed segment; an unlisted segment is its own ("segment", None) group, named
+    only by its own text."""
+    seg = _lc(segment)
+    for label, names, cue in SEGMENT_GROUPS:
+        if seg in names:
+            return label, cue
+    return SEGMENT_OTHER_LABEL, None
+
+
+def _segment_named(row: dict, text) -> bool:
+    """True when the question names the row's segment: its own text as a whole word, or the cue of its group."""
+    label, cue = segment_group_of(row.get("segment"))
+    t = str(text or "")
+    if cue is not None and cue.search(t):
+        return True
+    return company_named(row, t)
+
+
+def apply_segment_groups(rows: list[dict], text) -> dict:
+    """Leave out a report's segment rows for a band when the same report prints an all-company row for that metric and band,
+    unless the question names the segment or its group. Rows that belong to a population (tier, AI role, pricing...) are
+    apply_population's job and are never touched here. Returns {"rows", "left_out", "counts" {group label: n}}."""
+    groups: dict[tuple, list[dict]] = {}
+    for r in rows:
+        key = (r.get("report_slug"), (r.get("std") or {}).get("metric") or r.get("canonical_metric") or _lc(r.get("metric")),
+               _band_key(r.get("band")), _lc(r.get("data_period")))
+        groups.setdefault(key, []).append(r)
+    gone: set[int] = set()
+    counts: dict[str, int] = {}
+    for grp in groups.values():
+        if not any(segment_is_all(r.get("segment")) and not row_populations(r) for r in grp):
+            continue
+        for r in grp:
+            if segment_is_all(r.get("segment")) or row_populations(r) or _segment_named(r, text):
+                continue
+            gone.add(id(r))
+            label = segment_group_of(r.get("segment"))[0]
+            counts[label] = counts.get(label, 0) + 1
+    return {"rows": [r for r in rows if id(r) not in gone], "left_out": [r for r in rows if id(r) in gone], "counts": counts}
+
+
 def population_clause(counts: dict) -> str:
     """The one left-out clause: "Public, IPO and top-performer figures left out: 74. Ask for them by name." "" when none."""
     n = sum(counts.values())
@@ -2248,7 +2307,8 @@ def _break_shift(brk: tuple, series_label: str, band: str, denom: str) -> dict:
             f"{_num(x['total'])} to {_num(y['total'])}{unit} between the {_edition_label(ra)} and {_edition_label(rb)} "
             f"editions{pg}. Line changes are not computed across these editions; derived from stored reports")
     ends = lambda r: {"report_slug": r.get("report_slug", ""), "source": r.get("source", ""), "report": r.get("report", ""),
-                      "year": r.get("report_year", ""), "period": r.get("data_period", ""), "value": _num(x["total"] if r is ra else y["total"])}
+                      "year": r.get("report_year", ""), "period": r.get("data_period", ""), "value": _num(x["total"] if r is ra else y["total"]),
+                      "report_named": bool(r.get("report_named"))}
     return {"metric": "spend totals", "band": band, "segment": ra.get("segment", ""), "statistic": "", "unit": "percent",
             "kind": "break", "break": True, "threshold": STACK_BREAK_POINTS, "delta": round(y["total"] - x["total"], 4),
             "size": round(abs(y["total"] - x["total"]), 4), "directional": False, "from": ends(ra), "to": ends(rb), "line": line}
@@ -2576,9 +2636,9 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                        "metric_from": a["metric"], "line_item_differs": _lc(a["metric"]) != _lc(b["metric"]),
                        "threshold": thr, "delta": round(delta, 4), "size": round(size, 4), "directional": directional,
                        "from": {"report_slug": a.get("report_slug", ""), "source": a["source"], "report": a["report"], "year": a["report_year"], "period": a["data_period"],
-                                "value": a["value"]},
+                                "value": a["value"], "report_named": bool(a.get("report_named"))},
                        "to": {"report_slug": b.get("report_slug", ""), "source": b["source"], "report": b["report"], "year": b["report_year"], "period": b["data_period"],
-                              "value": b["value"]},
+                              "value": b["value"], "report_named": bool(b.get("report_named"))},
                        "newest_edition": newest, "line": line, "_norm": size / thr,
                        "level": shift_level(b), "series": a.get("series") or a["source"], "stat_std": stat_of(b)})
 
@@ -3421,6 +3481,11 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
         pop = apply_population(rows, population_text)
         rows = pop["rows"]
         pop_out = {"counts": pop["counts"], "n": len(pop["left_out"]), "fail_open": pop["fail_open"]}
+        seg = apply_segment_groups(rows, population_text)
+        rows = seg["rows"]
+        for lab, n in seg["counts"].items():                # one left-out clause carries both (population_clause)
+            pop_out["counts"][lab] = pop_out["counts"].get(lab, 0) + n
+        pop_out["n"] += len(seg["left_out"])
         if pop["fail_open"]:
             notes.append("Only " + ", ".join(pop["fail_open"]) + " figures are stored for this metric, so they are shown "
                          "and must be labelled as that population, not as the typical company.")

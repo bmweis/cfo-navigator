@@ -5,6 +5,8 @@ reports print, never as a number the code computes. Order of preference:
 
 1. SAME REPORT FIRST. A report that prints two or more AI roles (core, supporting, none) for one metric, band,
    statistic and denominator is one split; the same cell's all-company row rides with it when the report prints one.
+   Every report that prints a split for the metric is shown, up to AI_SPREAD_MAX_REPORTS, newest edition first; a
+   report's cells stay together, so rows from two reports are never interleaved. Each row keeps its own basis.
 2. CROSS-REPORT only for a metric no report splits itself. One report's AI-native row is then set beside another
    report's non-AI, AI-enabled or all-company row, only when both are the same metric, denominator family and
    statistic, in the same size band (or both unbanded), and both survived the window. It is labelled "directional,
@@ -21,6 +23,8 @@ ROLES = ("core", "supporting", "none")
 ORDER = ("core", "supporting", "none", "all")
 LABELS = {"core": "AI-native", "supporting": "AI-enabled", "none": "Non-AI", "all": "All companies"}
 CROSS_LABEL = "directional, two reports"
+AI_SPREAD_MAX_REPORTS = 3      # same-report splits shown from at most this many reports, newest edition first
+AI_SPREAD_UNITS_PER_REPORT = 3  # cells (band, statistic) one report keeps whole in the capped row set
 
 
 def _role(r: dict) -> str:
@@ -37,7 +41,7 @@ def _cell(r: dict) -> tuple:
 
 
 def _year(r: dict) -> tuple:
-    return (-fg.period_year(r.get("data_period")), -fg._year_num(r.get("report_year")))
+    return (-fg.period_year(r.get("data_period")), -fg._year_num(r.get("report_year")), -(fg.period_end_month(r.get("data_period")) or 0))
 
 
 def cells(rows: list[dict]) -> list[dict]:
@@ -64,7 +68,7 @@ def cells(rows: list[dict]) -> list[dict]:
                 cand = sorted([r for r in rr if (_role(r) == role if role != "all" else _is_all_row(r))], key=_year)
                 if cand:
                     picked.append((role, cand[0]))
-            out.append({"kind": "same", "key": key, "rows": picked})
+            out.append({"kind": "same", "key": key, "rows": picked, "slug": slug})
             split_metrics.add(key[0])
     # 2. cross report: only for a metric no report splits
     for key, grp in by_cell.items():
@@ -82,7 +86,13 @@ def cells(rows: list[dict]) -> list[dict]:
                 break
         if pair:
             out.append({"kind": "cross", "key": key, "rows": [("core", ai[0]), pair]})
-    out.sort(key=lambda c: (c["kind"] != "same", min(_year(r) for _, r in c["rows"]), str(c["key"])))
+    # Same-report cells keep each report together, reports newest edition first; only the first AI_SPREAD_MAX_REPORTS show.
+    rank = {}
+    for c in sorted((c for c in out if c["kind"] == "same"), key=lambda c: (min(_year(r) for _, r in c["rows"]), str(c["slug"]))):
+        rank.setdefault(c["slug"], len(rank))
+    out = [c for c in out if c["kind"] != "same" or rank[c["slug"]] < AI_SPREAD_MAX_REPORTS]
+    out.sort(key=lambda c: (c["kind"] != "same", rank.get(c.get("slug"), 0), fg.band_sort_key(c["rows"][0][1].get("band")),
+                            min(_year(r) for _, r in c["rows"]), str(c["key"])))
     return out
 
 
@@ -101,4 +111,11 @@ def spread_rows(rows: list[dict]) -> list[dict]:
 def split_units(rows: list[dict]) -> list[list[int]]:
     """Indexes (into `rows`) of each same-report split, for pick_rows to keep whole."""
     pos = {id(r): i for i, r in enumerate(rows)}
-    return [[pos[id(r)] for _, r in c["rows"] if id(r) in pos] for c in cells(rows) if c["kind"] == "same"]
+    kept: dict = {}
+    out: list[list[int]] = []
+    for c in cells(rows):
+        if c["kind"] != "same" or kept.get(c["slug"], 0) >= AI_SPREAD_UNITS_PER_REPORT:
+            continue
+        kept[c["slug"]] = kept.get(c["slug"], 0) + 1
+        out.append([pos[id(r)] for _, r in c["rows"] if id(r) in pos])
+    return out
