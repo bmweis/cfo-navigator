@@ -91,6 +91,10 @@ is a mistake. Log in as admin, open `/admin/library-backup` and click
 > file; the post-restore article count and the pre-restore copy are your check. For the first live rehearsal,
 > pick a time nobody is saving anything.
 
+### Undoing a deleted benchmark report
+
+Deleting a report (Benchmark figures, the report's edit page, then Delete) cannot be undone from the app. To get one back, either load the figures zip again (the report and its figures return; scoped slice map rows do not, so load the slice map TSV again too) or restore a Drive snapshot made before the delete (Path A or C below; every change since that backup is lost). The "Recent deletes" table at the bottom of `/admin/reader/figures` and `figures-audit.jsonl` beside the database show what was removed.
+
 ### Path B — the app is down or won't boot
 
 If the DB is so broken the app crashes on boot (rare — the schema script is

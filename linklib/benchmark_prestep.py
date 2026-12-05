@@ -39,7 +39,6 @@ from dataclasses import dataclass, field
 from . import figures as fg
 from . import table_render
 from .answer_rules import shape_rules, table_placeholder_note
-from .citation_label import make_label
 
 _log = logging.getLogger(__name__)
 
@@ -588,12 +587,9 @@ def _row_identity(r: dict) -> tuple:
 
 
 def _doc_title(r: dict) -> str:
-    """"<Source>, <Report> (<year>)", built only from the row's own fields."""
-    who = (r["source"] or "").strip()
-    title = ", ".join(x for x in (who, r["report"]) if x) or r["report"]
-    if r["report_year"]:
-        title += f" ({r['report_year']})"
-    return title
+    """The report's display name alone when it has one, else "<Source>, <Report> (<year>)"; built only from the
+    row's own fields (figures.report_cite_name)."""
+    return fg.report_cite_name(r)
 
 
 def _figure_docs(rows: list[dict], budget: int, reports: dict, included: set | None = None) -> tuple[list[dict], int]:
@@ -647,8 +643,7 @@ def _figure_docs(rows: list[dict], budget: int, reports: dict, included: set | N
         body = "\n".join(lines)
         used += len(body)
         sent = {"title": title, "url": link, "type": "library", "figures": True, "identity": list(ident),
-                "label": make_label(source=head["source"], title=head["report"], year=head["report_year"],
-                                    url=link, kind="report")}
+                "label": fg.report_cite_label(dict(head, link=link))}
         if rep.get("article_id") and link:
             sent["article_id"] = rep["article_id"]
         docs.append({"title": title, "body": body, "sent": sent, "rows": kept, "keys": kept_keys})
@@ -1881,7 +1876,7 @@ def unsent_report_source(lib):
             return None
         link = (state["landings"].get(slug) or {}).get("url", "")
         return {"title": _doc_title(row), "url": link, "type": "library", "figures": True,
-                "label": make_label(source=row["source"], title=row["report"], year=row["report_year"], url=link, kind="report")}
+                "label": fg.report_cite_label(dict(row, link=link))}
     return extra
 
 

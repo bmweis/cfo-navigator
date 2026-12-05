@@ -1786,6 +1786,23 @@ CREATE TABLE IF NOT EXISTS metric_fold (
     form        TEXT,
     variant     TEXT
 );
+
+-- benchmark_report_deletes: one durable row per deleted benchmark report (who, when, what, how much went).
+-- archive_audit_log is not used: its item_id is an articles.id and a row is skipped when the admin has no users
+-- row. Written in the same transaction as the delete. Nothing reads it but the "Recent deletes" table on
+-- /admin/reader/figures. A restore to an older backup drops newer rows, like every table in this file.
+CREATE TABLE IF NOT EXISTS benchmark_report_deletes (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    deleted_at        TEXT NOT NULL,
+    deleted_by        TEXT NOT NULL DEFAULT '',
+    report_slug       TEXT NOT NULL,
+    report_name       TEXT NOT NULL DEFAULT '',
+    source            TEXT NOT NULL DEFAULT '',
+    figures_removed   INTEGER NOT NULL DEFAULT 0,
+    slice_rows_removed INTEGER NOT NULL DEFAULT 0,
+    name_map_rows_left INTEGER NOT NULL DEFAULT 0,
+    digest_article_id INTEGER
+);
 """
 
 # Indexes that reference a column added via the ALTER TABLE migration list in
@@ -8422,6 +8439,84 @@ class Library:
         if self.conn.execute("SELECT COUNT(*) FROM benchmark_reports").fetchone()[0]:
             self.set_setting("report_kinds_seeded", "1")     # an empty table (fresh DB) is not "seeded": loads come later
         return slugs
+
+    # --- Deleting a report ---------------------------------------------------------------------------------
+    def report_delete_blast_radius(self, report_slug: str) -> dict | None:
+        """Everything that keys on this report's slug, for the delete confirm step. None for an unknown report.
+        `figures` and `slice_rows` go with the report; `name_map_rows` (metric_name_map rows scoped to the slug) and
+        the linked digest article stay (reported, never guessed at)."""
+        rep = self.get_benchmark_report(report_slug)
+        if rep is None:
+            return None
+        figures = self.conn.execute("SELECT COUNT(*) FROM benchmark_figures WHERE report_slug = ?", (report_slug,)).fetchone()[0]
+        slice_rows = [dict(r) for r in self.conn.execute(
+            "SELECT dimension, raw_lower, std_value, status FROM slice_map WHERE report_slug = ? ORDER BY dimension, raw_lower",
+            (report_slug,))]
+        name_map = self.conn.execute("SELECT COUNT(*) FROM metric_name_map WHERE report_slug = ?", (report_slug,)).fetchone()[0]
+        digest = None
+        if rep.get("article_id"):
+            a = self.conn.execute("SELECT id, title FROM articles WHERE id = ?", (rep["article_id"],)).fetchone()
+            if a:
+                digest = {"id": a["id"], "title": a["title"]}
+        return {"report": rep, "figures": figures, "slice_rows": slice_rows, "name_map_rows": name_map, "digest": digest}
+
+    def delete_benchmark_report(self, report_slug: str, typed_slug: str, deleted_by: str = "") -> dict:
+        """Deletes one report: its benchmark_reports row, its benchmark_figures rows (the FTS rows go with them by
+        trigger) and the slice_map rows scoped to the slug, then writes one benchmark_report_deletes row, all in ONE
+        transaction. Global slice_map rows (report_slug '') are never touched; scoped metric_name_map rows and a linked
+        digest article are left alone. Refuses (ValueError, nothing written) unless typed_slug equals the slug exactly,
+        and for an unknown report. Reads the result back; returns the counts removed."""
+        if (typed_slug or "").strip() != report_slug or not report_slug:
+            raise ValueError("The slug you typed does not match. Nothing was deleted.")
+        if self.conn.in_transaction:
+            self.conn.commit()
+        radius = self.report_delete_blast_radius(report_slug)
+        if radius is None:
+            raise ValueError("That report is not loaded.")
+        rep = radius["report"]
+        try:
+            n_fig = self.conn.execute("DELETE FROM benchmark_figures WHERE report_slug = ?", (report_slug,)).rowcount
+            n_slice = self.conn.execute("DELETE FROM slice_map WHERE report_slug = ?", (report_slug,)).rowcount
+            n_rep = self.conn.execute("DELETE FROM benchmark_reports WHERE report_slug = ?", (report_slug,)).rowcount
+            if n_rep != 1:
+                raise RuntimeError("The report row was not deleted.")
+            self.conn.execute(
+                """INSERT INTO benchmark_report_deletes (deleted_at, deleted_by, report_slug, report_name, source,
+                       figures_removed, slice_rows_removed, name_map_rows_left, digest_article_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (_now(), deleted_by or "", report_slug, rep["report"], rep["source"], n_fig, n_slice,
+                 radius["name_map_rows"], (radius["digest"] or {}).get("id")))
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        left = (self.conn.execute("SELECT COUNT(*) FROM benchmark_reports WHERE report_slug = ?", (report_slug,)).fetchone()[0]
+                + self.conn.execute("SELECT COUNT(*) FROM benchmark_figures WHERE report_slug = ?", (report_slug,)).fetchone()[0]
+                + self.conn.execute("SELECT COUNT(*) FROM slice_map WHERE report_slug = ?", (report_slug,)).fetchone()[0])
+        assert left == 0, "read-back: rows remain after delete"
+        return {"figures": n_fig, "slice_rows": n_slice, "name_map_rows_left": radius["name_map_rows"]}
+
+    def list_report_deletes(self, limit: int = 25) -> list[dict]:
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM benchmark_report_deletes ORDER BY id DESC LIMIT ?", (limit,))]
+
+    def apply_report_meta(self, changes: list[dict]) -> None:
+        """Writes planned metadata changes (each {"slug", plus only the keys that change: report_override,
+        series_override, sample_note, kind}) in one transaction, all or none. The planner has validated every value."""
+        try:
+            for c in changes:
+                sets = {k: v for k, v in c.items() if k in ("report_override", "series_override", "sample_note", "kind")}
+                if not sets:
+                    continue
+                cur = self.conn.execute(
+                    f"UPDATE benchmark_reports SET {', '.join(k + ' = ?' for k in sets)} WHERE report_slug = ?",
+                    (*sets.values(), c["slug"]))
+                if cur.rowcount != 1:
+                    raise RuntimeError(f"Unknown report {c['slug']}")
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
 
     def get_benchmark_report(self, report_slug: str) -> dict | None:
         for r in self.list_benchmark_reports():
