@@ -156,7 +156,9 @@ def register_library_tools(mcp: FastMCP, lib_factory: Callable[[], Library],
         try:
             q = query.strip()
             if not q:
-                hits = lib.search("", limit=limit)
+                from linklib.figures import reference_article_ids
+                ref_ids = reference_article_ids(lib)
+                hits = [h for h in lib.search("", limit=limit + len(ref_ids)) if h.get("id") not in ref_ids][:limit]
             else:
                 from linklib.agent import retrieve
                 hits, _embed_tokens, _embed_cost = retrieve(lib, q, max_sources=limit)

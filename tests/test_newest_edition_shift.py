@@ -58,25 +58,3 @@ def test_ae_headcount_row_stays_out_of_the_total_headcount_table():
 def _sp(**kw):
     from test_table_render import _spend_row
     return _spend_row(**kw)
-
-
-def test_ranges_count_a_publisher_once_and_never_pool_unbounded_bands():
-    from linklib import table_render as tr
-    rows = [_sp(figure_key=1, source="Example Capital", report_year="2026", value="35", band="$20M-$30M"),
-            _sp(figure_key=2, source="Example Capital", report_year="2024", value="60", band="$20M-$30M"),   # same publisher, older edition
-            _sp(figure_key=3, source="Sample Survey Co", report_year="2025", value="45", band="$20M-$30M"),
-            _sp(figure_key=4, source="Example Index", report_year="2025", value="10", band="<$100M"),
-            _sp(figure_key=5, source="Example Big", report_year="2025", value="90", band="$100M and above")]
-    cites = {r["figure_key"]: i for i, r in enumerate(rows, 1)}
-    md, meta = tr.build_spend(rows, lambda r: cites[r["figure_key"]])
-    rng = [l for l in md.split("\n") if l.startswith("- S&M")]
-    assert len(rng) == 1, rng
-    assert "35% to 45% (2 sources)" in rng[0], rng[0]            # 60 is Example Capital's older edition, not a third source
-    assert "10" not in rng[0].split("sources")[0] and "90" not in rng[0]
-
-
-def test_bands_comparable_requires_bounded_bands():
-    assert fg.bands_comparable("$20M-$50M", "$25M-$50M") is True
-    assert fg.bands_comparable("<$100M", "$20M-$50M") is False
-    assert fg.bands_comparable("$50M+", "$100M+") is False
-    assert fg.bands_comparable("$50M+", "$50M+") is True

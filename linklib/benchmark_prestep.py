@@ -859,6 +859,17 @@ def _report_round_robin(rows: list[dict]) -> list[int]:
     return out
 
 
+AI_SPREAD_UNITS_MAX = 3      # same-report AI splits kept whole per part (about 3 rows each)
+
+
+def ai_spread_units(rows: list[dict]) -> list[list[int]]:
+    """Indexes of each same-report AI split, grouped by report, metric, band and statistic: only a group that prints
+    two or more AI roles (core, supporting, none) is a split. Its all-company row of the same cell rides with it.
+    Newest report first, at most AI_SPREAD_UNITS_MAX units."""
+    from . import ai_spread as sp
+    return [u for u in sp.split_units(rows)][:AI_SPREAD_UNITS_MAX]
+
+
 def pick_rows(rows: list[dict], cap: int, band: str = "") -> list[dict]:
     """At most `cap` rows from rows already sorted best first (basis group, match, band,
     sample, newest year). Before the rest is filled, the best row of every publisher and of
@@ -887,6 +898,13 @@ def pick_rows(rows: list[dict], cap: int, band: str = "") -> list[dict]:
         chosen += new
         extra += max(len(new) - 1, 0)
     cap = cap + extra
+    # An AI split a report prints (AI-native next to adopted-AI or non-AI for one metric and band) is kept together,
+    # like a mix: the spread is the answer, and a cap must never keep one side of it. Only reached when the question
+    # named an AI group (apply_population leaves AI-role rows out otherwise).
+    for unit in ai_spread_units(rows):
+        new = [i for i in unit if i not in chosen]
+        chosen += new
+        cap += len(new)
     # The publisher floor: the best-ranked row (rows are sorted best first, newest data period first) of each
     # publisher's NEWEST edition inside the rows given. Older editions of a publisher never take a floor slot.
     newest_ed: dict[str, int] = {}
@@ -954,7 +972,7 @@ def _spend_rank(r: dict, ask: dict | None = None) -> tuple:
         fk = (0, int(r.get("figure_key")))
     except (TypeError, ValueError):
         fk = (1, str(r.get("figure_key")))
-    return (fg._MATCH_RANK[r["match"]], bool(r.get("band_context")), width, stat, -fg.period_year(r.get("data_period")),
+    return (fg._MATCH_RANK[r["match"]], bool(r.get("band_context")), width, fg.is_estimate(r), stat, -fg.period_year(r.get("data_period")),
             -fg._year_num(r.get("report_year")), r["source"], fk)
 
 
@@ -1138,6 +1156,7 @@ def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool
     wants = fg.statistic_wants(sub.text)
     fg.mark_period_gap(rows)
     rows.sort(key=lambda r: (r.get("basis_rank", 0), fg._MATCH_RANK[r["match"]], r.get("band_context", False),
+                             fg.is_estimate(r),      # an actual before a plan or expectation
                              r.get("period_gap", 0), fg.statistic_rank(fg.stat_of(r), wants),
                              -fg.period_year(r.get("data_period")), fg._has_sample_size(r),
                              -fg._year_num(r.get("report_year")), r["source"]))

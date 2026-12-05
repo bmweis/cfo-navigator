@@ -122,28 +122,13 @@ def test_a_target_row_is_labelled_target_not_median():
     assert "| target |" in md and "median" not in md
 
 
-def test_range_is_computed_from_sent_points_each_endpoint_cited_and_bases_never_merge():
+def test_no_ranges_block_is_ever_built():
+    """Brian removed the "Ranges across the sent points" block (2026-12): points are shown side by side, never as a low-high line."""
     rows = [_spend_row(figure_key=1, source="Example Capital", report_year="2026", value="35"),
-            _spend_row(figure_key=2, source="Sample Survey Co", report_year="2025", value="55", band="$20M-$50M"),
-            _spend_row(figure_key=3, source="Example Index", report_year="2024", value="42"),
-            # another basis and another statistic: never inside the revenue-median range
-            _spend_row(figure_key=4, source="Example OV", report_year="2024", value="90", basis_group="arr", denominator="percent of ARR"),
-            _spend_row(figure_key=5, source="Example P75", report_year="2024", value="99", statistic="p75")]
-    cites = {"Example Capital": 1, "Sample Survey Co": 2, "Example Index": 3, "Example OV": 4, "Example P75": 5}
-    md, meta = tr.build_spend(rows, lambda r: cites[r["source"]])
-    rng = [l for l in md.split("\n") if l.startswith("- S&M, median, percent of revenue")]
-    assert len(rng) == 1 and meta["ranges"] == 1
-    assert "35% to 55% (3 sources)" in rng[0]
-    assert "Low: Example Capital 2026, FY2025 [1]" in rng[0] and "High: Sample Survey Co 2025, FY2025 [2]" in rng[0]
-    assert "90" not in rng[0] and "99" not in rng[0]
-
-
-def test_no_range_with_fewer_than_two_points():
-    r = frow(source="Example Capital", report="Example Capital 2026", year="2026", metric="S&M % of Revenue", band="$20M-$30M",
-             value="30", unit="percent", denominator="percent of revenue", statistic="median")
-    r.update(figure_key=1, report_slug="x", match="exact", gaps=[], series="Example Capital", also_printed_in=[], basis_group="revenue")
-    md, meta = tr.build_spend([r], lambda _r: 1)
-    assert meta["ranges"] == 0 and "Ranges" not in md
+            _spend_row(figure_key=2, source="Sample Survey Co", report_year="2025", value="55"),
+            _spend_row(figure_key=3, source="Example Index", report_year="2024", value="42")]
+    md, meta = tr.build_spend(rows, lambda r: 1)
+    assert "Ranges" not in md and "ranges" not in meta and "sources)" not in md
 
 
 def test_adjacent_band_is_labelled():

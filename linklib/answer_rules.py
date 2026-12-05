@@ -27,6 +27,13 @@ HARD_RULES = (
     "- No cause without a cited statement of it. Say why something changed only when a cited source says so, "
     "and name that source. Good: \"Example Benchmarks says the dip followed hiring freezes [2].\" Bad: "
     "\"almost entirely driven by headcount restraint.\" when no source says so.\n"
+    "- No arithmetic across reports or rows. The only difference a reader sees is one a report prints or a COMPUTED SHIFTS "
+    "line. Never write \"diverge by 12 points\", \"113% minus 101%\", \"8 points higher\" or \"a gap of N\" between two "
+    "reports' figures; state each figure on its own. Good: \"AI-native 132% and adopted-AI 108% (Example Benchmarks, 2025) "
+    "[1].\" Bad: \"the two groups diverge by 24 points\".\n"
+    "- A cause or reading from an article is the article's, never yours. Quote it only with its source named, and never write "
+    "\"consistent with\", \"suggests that\", \"may reflect\" or \"driven by\" as your own conclusion. Good: \"Example Review "
+    "attributes the gap to pricing changes [2].\" Bad: \"consistent with methodological variation\".\n"
     "- Every number you work out yourself is labelled and shows both inputs in the same sentence. Good: "
     "\"down 70 (derived, not in report: 112 in 2024 to 42 in 2025)\". Bad: \"down roughly 70 from 2024 and "
     "about 42% below 2022\". A change is a number you work out too. Good: \"226 to 165, a drop of 61 (derived, "
@@ -38,7 +45,10 @@ HARD_RULES = (
     "- No advice and no prediction unless the question asks for one. Never write \"expect\", \"you should\", "
     "\"would likely\", \"will likely\" or \"likely to\". Good: end on what the data says and what it does "
     "not cover. Bad: \"Expect to sit toward the high end.\" or \"A sales-led company would likely show more.\"\n"
-    "- The first sentence says in plain words what company size and period the figures cover. Never quote an "
+    "- The first sentence says in plain words what population and period the figures cover. When the question named no size, "
+    "never open on a size band: lead with the population, the newest figures or the spread. Good: \"Median NRR for AI-native "
+    "companies was 132% for 2024 (Example Benchmarks, 2025) [1].\" Bad: \"For companies at $20M-$50M ARR, ...\" when the question "
+    "named no size. When a size was named, say it. Never quote an "
     "internal metric label or a lookup note. Good: \"For companies at $20M-$30M ARR, the newest data is from "
     "2025.\" Bad: \"No stored figure matches 'Headcount: Total' ...\" Exception: on a question about change, growth, "
     "a trend or which line grows fastest, when the notes carry COMPUTED SHIFTS lines, the first sentence says the band "
@@ -113,6 +123,9 @@ ANSWER_RULES = (
     "before them and never twice. Good: \"S&M is down 19 points (computed above). R&D and G&A have no computed "
     "change.\" then, after the lines, \"No report prints a growth rate for this band; the lines above are computed "
     "from stored editions.\" Bad: \"No per-line change exists in the archive.\" when an S&M line was computed.\n"
+    "- Actuals before plans. A plan, estimate or expectation (\"CY-26\" planned growth, a forward figure) is never the figure "
+    "you give for a period; give the actual. The system writes one \"Plans and expectations\" line under the table for plans, "
+    "so do not repeat them in a sentence as the answer.\n"
     "- Lead with the newest period sent. When a figure for a newer period was sent, never give an older period's figure "
     "for the same line item as the answer. Good: \"Gross margin was 81% in FY2025 (Example Capital, 2026) [1].\" Bad: "
     "\"79% in FY2024\" when FY2025 was sent.\n"
@@ -175,6 +188,10 @@ SHAPE_RULES = (
 
 
 # Added to the lookup notes when the system builds the spend and/or margins table (linklib.table_render).
+AI_SPREAD_RULE = (" The AI spread table puts each AI group's own figure side by side (AI-native, AI-enabled, non-AI, all "
+                  "companies). State the figures; never compute or write a gap between groups, and never say why one is higher. "
+                  "A row marked directional, two reports comes from two different reports: say so in one clause.")
+
 MIX_PROSE_RULE = (" The headcount mix table carries every function's share and, where a total exists, its Derived people column: "
                   "write no function share or count in a sentence (no \"20% sales\"), and never say the table cannot show a "
                   "figure it shows. Never describe the mix table's columns, editions, statistics or sources in a sentence (the system "
@@ -183,10 +200,10 @@ MIX_PROSE_RULE = (" The headcount mix table carries every function's share and, 
 
 
 def table_placeholder_note(kinds: list[str]) -> str:
-    names = {"headcount": "the total headcount table ({{table:headcount}})", "mix": "the headcount mix table ({{table:mix}})",
+    names = {"ai_spread": "the AI spread table ({{table:ai_spread}})", "headcount": "the total headcount table ({{table:headcount}})", "mix": "the headcount mix table ({{table:mix}})",
              "spend": "the spend table ({{table:spend}})", "margins": "the margins table ({{table:margins}})"}
     built = " and ".join(names[k] for k in kinds if k in names)
-    mix = MIX_PROSE_RULE if "mix" in kinds else ""
+    mix = (MIX_PROSE_RULE if "mix" in kinds else "") + (AI_SPREAD_RULE if "ai_spread" in kinds else "")
     return (f"TABLES THE SYSTEM BUILDS: {built}.{mix} The system builds each from the stored rows and puts it where you write its "
             "placeholder. Write the placeholder on a line of its own, once, where the table belongs. Do not write those rows "
             "as a table or a list yourself and do not repeat a table's rows in a sentence; use sentences for the headline "
@@ -196,6 +213,7 @@ def table_placeholder_note(kinds: list[str]) -> str:
 
 def shape_rules(kinds: list[str]) -> str:
     """SHAPE_RULES with the spend and margins instructions replaced by placeholders when the system builds them."""
+    kinds = [k for k in kinds if k != "ai_spread"]      # the spread has its own note (table_placeholder_note); the org/spend shape ignores it
     if not kinds:
         return SHAPE_RULES
     start = SHAPE_RULES.find("  (b) Spend.")
