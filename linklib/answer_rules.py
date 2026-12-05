@@ -53,6 +53,9 @@ HARD_RULES = (
     "2025.\" Bad: \"No stored figure matches 'Headcount: Total' ...\" Exception: on a question about change, growth, "
     "a trend or which line grows fastest, when the notes carry COMPUTED SHIFTS lines, the first sentence says the band "
     "and period and that the computed changes follow, with no number in it, and the lines come directly under it.\n"
+    "- Never infer who a report's companies are beyond what the report states. Say what the report says its sample is (its "
+    "name for the group, its size, its period) and stop. Good: \"Emergence prints 132% for AI-native companies.\" Bad: \"These "
+    "figures almost certainly reflect enterprise AI-native companies.\" (no report states that).\n"
 )
 
 ANSWER_RULES = (
