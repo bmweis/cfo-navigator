@@ -590,7 +590,13 @@ def retrieve(lib: Library, question: str, max_sources: int = 8, *, embedded=_UNS
     being unavailable, or the embedding call failing, both degrade silently
     to FTS5-only, the same best-effort contract as the follow-up rewrite.
     """
-    fts_hits = lib.search(_safe_fts_query(question), limit=max_sources * 2)
+    from .figures import reference_article_ids
+    ref_ids = reference_article_ids(lib)       # a reference report's digest or extract is never retrieved
+
+    def _ok(hits: list[dict]) -> list[dict]:
+        return [h for h in hits if h.get("id") not in ref_ids] if ref_ids else hits
+
+    fts_hits = _ok(lib.search(_safe_fts_query(question), limit=max_sources * 2 + len(ref_ids)))
 
     if not lib.vector_search_available():
         return fts_hits[:max_sources], 0, 0.0
@@ -603,7 +609,7 @@ def retrieve(lib: Library, question: str, max_sources: int = 8, *, embedded=_UNS
     if embedded is None or not embedded.vectors:
         return fts_hits[:max_sources], 0, 0.0
 
-    vec_hits = lib.vector_search(embedded.vectors[0], limit=max_sources * 2)
+    vec_hits = _ok(lib.vector_search(embedded.vectors[0], limit=max_sources * 2 + len(ref_ids)))
     merged = _rrf_merge([fts_hits, vec_hits], limit=max_sources)
     return merged, embedded.input_tokens, embedded.cost_usd
 
@@ -1266,7 +1272,7 @@ def answer_question(
             _log.exception("answer strip failed; answer left as written")
         try:
             from .answer_lint import lint_answer
-            lint = lint_answer(text, shifts=list(shifts_all),
+            lint = lint_answer(text, shifts=list(shifts_all), question=question,
                                rows=[r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])])
             if dropped_markers:
                 lint.append({"phrase": "marker with no source",

@@ -463,11 +463,68 @@ def no_change_claim_problems(text: str, shifts: list | None) -> list[dict]:
     return out
 
 
-def lint_answer(text: str, shifts: list | None = None, rows: list | None = None) -> list[dict]:
+# Arithmetic the answer does itself across reports or rows ("diverge by 12 points, 113% minus 101%", "8 points higher"):
+# the only differences a reader may see are figures a report prints and the COMPUTED SHIFTS lines the code worked out,
+# each over one series. Flag only. A sentence whose number equals a computed shift's size is the allowed form. Known
+# false positive: a report's own printed difference quoted as "12 points higher" (cite it and name the report).
+_CROSS_ARITH = re.compile(
+    r"\d[\d.,]*\s*%?\s+minus\s+\$?\d"
+    r"|\bdiverg\w*\s+by\s+(?:about\s+|roughly\s+)?\d"
+    r"|\bgap\s+of\s+(?:about\s+|roughly\s+)?\d"
+    r"|\b\d[\d.,]*\s*(?:percentage\s+points?|points?|pts|pp)\s+(?:higher|lower|above|below|more|less|apart|wider|narrower|ahead|behind)\b"
+    r"|\b\d[\d.,]*\s*%\s+(?:higher|lower|above|below|more|less)\s+than\b", re.I)
+
+
+def cross_arithmetic_problems(text: str, shifts: list | None) -> list[dict]:
+    out: list[dict] = []
+    for sent in _SENTENCE.split(text or ""):
+        if sent.lstrip().startswith("|"):
+            continue
+        for m in _CROSS_ARITH.finditer(sent):
+            nums = [float(x.replace(",", "").rstrip(".")) for x in _CHANGE_NUM.findall(m.group(0)) if x.replace(",", "").rstrip(".")]
+            if nums and any(abs(n - float(x.get("size", -1))) < 0.1 for n in nums for x in (shifts or [])):
+                continue
+            out.append({"phrase": "arithmetic across reports", "snippet": sent.strip()[:200]})
+            break
+    return out
+
+
+# A cause or reading taken from an article and stated as the answer's own ("consistent with methodological variation",
+# "suggests that"). A sentence that cites a source and says whose view it is ("X says", "according to") is the allowed form.
+# Flag only. Known false positive: a figure sentence that cites a report and happens to say "consistent with" about two
+# printed numbers.
+_CAUSAL_HEDGE = re.compile(r"\b(?:consistent with|suggests? that|suggesting that|which suggests|may reflect|might reflect|could reflect"
+                           r"|likely reflects?|attributable to|points? to|driven by|due to)\b", re.I)
+_ATTRIBUTED = re.compile(r"\b(?:says|said|writes|wrote|argues|argued|states|stated|notes|noted|according to|reports? that|"
+                         r"explains?|attributes?)\b", re.I)
+
+
+def causal_article_problems(text: str) -> list[dict]:
+    out: list[dict] = []
+    for sent in _SENTENCE.split(text or ""):
+        if sent.lstrip().startswith("|") or not _MARKER.search(sent):
+            continue
+        if _CAUSAL_HEDGE.search(sent) and not _ATTRIBUTED.search(sent):
+            out.append({"phrase": "cause from an article without attribution", "snippet": sent.strip()[:200]})
+    return out
+
+
+def band_opener_problems(text: str, question: str | None) -> list[dict]:
+    """Flag-only: the first sentence names a dollar size band and the question named none."""
+    if question is None or re.search(r"\$\s?\d", question):
+        return []
+    first = next((x.strip() for x in _SENTENCE.split(text or "") if x.strip()), "")
+    if first and not first.startswith("|") and _BAND_TEXT.search(first):
+        return [{"phrase": "opens on a size band the question did not name", "snippet": first[:200]}]
+    return []
+
+
+def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None) -> list[dict]:
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
-                         + left_out_cell_problems(text) + table_order_problems(text) + function_share_problems(text, rows) + mix_prose_problems(text, rows) + inference_problems(text) + draft_leak_problems(text) + no_change_claim_problems(text, shifts))
+                         + left_out_cell_problems(text) + table_order_problems(text) + function_share_problems(text, rows) + mix_prose_problems(text, rows) + inference_problems(text) + draft_leak_problems(text) + no_change_claim_problems(text, shifts)
+                         + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + band_opener_problems(text, question))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):

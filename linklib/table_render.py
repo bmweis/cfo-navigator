@@ -13,9 +13,10 @@ from __future__ import annotations
 
 import re
 
+from . import ai_spread as sp
 from . import figures as fg
 
-KINDS = ("headcount", "mix", "spend", "margins")
+KINDS = ("ai_spread", "headcount", "mix", "spend", "margins")
 PLACEHOLDER = re.compile(r"\{\{\s*table\s*:\s*([A-Za-z_]+)\s*\}\}")
 _PARTIAL_TAIL = re.compile(r"\{\{[^}]*$")
 SPEND_ROW_CAP = 16
@@ -254,52 +255,6 @@ def _publisher(r: dict) -> str:
     return str(r.get("series") or r.get("family_key") or r.get("source") or "").strip().lower()
 
 
-def _ranges(rows: list[dict], cite) -> list[str]:
-    """One short line per line item, basis, statistic and band class: the low and high of the sent points, each
-    endpoint named with its source. Points pool only when their bands are the same size class
-    (figures.bands_comparable: an unbounded or upper-bound-only band never pools with a bounded one) and the
-    statistic and basis match. A source is a publisher family, counted once (its newest edition); at least two
-    sources; no target rows."""
-    groups: dict[tuple, list[dict]] = {}
-    for r in rows:
-        if _is_target(r) or r.get("value_num") is None or r.get("match") not in ("exact", "adjacent_band"):
-            continue
-        if r.get("band_context") or not (r.get("band") or "").strip():
-            continue
-        bkey = _basis_text(r) if r.get("basis_group") else (fg.denominator_group(r.get("denominator"))[0] or _basis_text(r))
-        groups.setdefault((_item_of(r)[1], bkey, statistic_text(r).lower()), []).append(r)
-    lines: list[str] = []
-    for key in sorted(groups, key=lambda k: (_item_of(groups[k][0])[0], k[1], k[2])):
-        clusters: list[list[dict]] = []
-        for p in sorted(groups[key], key=row_order_key):
-            for c in clusters:
-                if fg.bands_comparable(c[0].get("band"), p.get("band")):
-                    c.append(p)
-                    break
-            else:
-                clusters.append([p])
-        for pts in clusters:
-            seen: set = set()
-            uniq = []
-            for p in sorted(pts, key=lambda x: (_edition_rank(x), row_order_key(x))):      # a publisher's newest edition first
-                k2 = _publisher(p)
-                if k2 not in seen:
-                    seen.add(k2)
-                    uniq.append(p)
-            if len(uniq) < 2:
-                continue
-            lo = min(uniq, key=lambda p: p["value_num"])
-            hi = max(uniq, key=lambda p: p["value_num"])
-            if lo["value_num"] == hi["value_num"]:
-                continue
-            item, stat = key[0], key[2]
-            basis = _basis_text(uniq[0])
-            band = _band_text(pts[0]) if len(clusters) > 1 else ""
-            lines.append(f"- {item}{', ' + band if band else ''}, {stat}, {basis}: {value_text(lo)} to {value_text(hi)} "
-                         f"({len(uniq)} sources). Low: {_report_text(lo, cite(lo))}. High: {_report_text(hi, cite(hi))}.")
-    return lines
-
-
 def _dropped(rows: list[dict], kept: list[dict]) -> list[dict]:
     keep = {id(r) for r in kept}
     return [{"figure_key": r.get("figure_key"), "report": r.get("report_slug"), "metric": _cell(r.get("metric")),
@@ -393,10 +348,7 @@ def build_metric_table(rows: list[dict], cite) -> tuple[str, dict]:
     md = f"**{' and '.join(names)}**\n\n" + _table(head, body)
     if one_basis:
         md += "\n\n" + _basis_line(shown)
-    rng = _ranges(shown, cite)
-    if rng:
-        md += "\n\nRanges across the sent points:\n" + "\n".join(rng)
-    return md, {"rows": len(shown), "capped": capped, "ranges": len(rng), "dropped": _dropped(rows, kept),
+    return md, {"rows": len(shown), "capped": capped, "dropped": _dropped(rows, kept),
                 "periods": [r.get("data_period") for r in shown]}
 
 
@@ -412,7 +364,7 @@ def build_spend(rows: list[dict], cite) -> tuple[str, dict]:
         md1, i1 = _build_expense_table(exp, cite)
         md2, i2 = build_metric_table(other, cite)
         return md1 + "\n\n" + md2, {"rows": i1["rows"] + i2["rows"], "capped": i1["capped"] + i2["capped"],
-                                    "ranges": i1["ranges"] + i2["ranges"], "dropped": i1["dropped"] + i2["dropped"],
+                                    "dropped": i1["dropped"] + i2["dropped"],
                                     "periods": i1["periods"] + i2["periods"]}
     return _build_expense_table(exp, cite)
 
@@ -430,11 +382,70 @@ def _build_expense_table(rows: list[dict], cite) -> tuple[str, dict]:
     body = [[_item_of(r)[1], _band_text(r), statistic_text(r), value_text(r), _basis_text(r), _report_text(r, cite(r))]
             for r in shown]
     md = f"**{head_txt}**\n\n" + _table(["Line item", "Band", "Statistic", "Value", "Basis", "Report and period"], body)
-    rng = _ranges(shown, cite)
-    if rng:
-        md += "\n\nRanges across the sent points:\n" + "\n".join(rng)
-    return md, {"rows": len(shown), "capped": capped, "ranges": len(rng), "dropped": _dropped(rows, kept),
+    return md, {"rows": len(shown), "capped": capped, "dropped": _dropped(rows, kept),
                 "periods": [r.get("data_period") for r in shown]}
+
+
+def build_ai_spread(rows: list[dict], cite) -> tuple[str, dict]:
+    """The "AI spread" table: each AI group's own figure side by side, the groups in the order AI-native, AI-enabled,
+    non-AI, all companies. Same-report cells first, then (only for a metric no report splits) cross-report pairs, each
+    labelled "directional, two reports". Never computes a gap: the table shows the figures the reports print."""
+    cells = sp.cells(rows)
+    shown: list[dict] = []
+    body: list[list[str]] = []
+    metrics = []
+    for c in cells:
+        for _, r in c["rows"]:
+            m = canonical_display(((r.get("std") or {}).get("metric")) or r.get("canonical_metric") or r.get("metric"))
+            if m not in metrics:
+                metrics.append(m)
+    multi = len(metrics) > 1
+    banded = any((r.get("band") or "").strip() for c in cells for _, r in c["rows"])
+    cross = False
+    for c in cells:
+        cross = cross or c["kind"] == "cross"
+        for role, r in c["rows"]:
+            shown.append(r)
+            m = canonical_display(((r.get("std") or {}).get("metric")) or r.get("canonical_metric") or r.get("metric"))
+            label = sp.LABELS[role] + (" (directional, two reports)" if c["kind"] == "cross" else "")
+            body.append(([m] if multi else []) + ([_band_text(r)] if banded else [])
+                        + [label, value_text(r), statistic_text(r), _report_text(r, cite(r)), _basis_text(r)])
+    head = (["Metric"] if multi else []) + (["Band"] if banded else []) + ["Group", "Value", "Statistic", "Report and period", "Basis"]
+    md = "**AI spread**\n\n" + _table(head, body)
+    if cross:
+        md += ("\n\nRows marked directional, two reports come from two different reports (no report prints the split itself); "
+               "they are not one survey's comparison.")
+    return md, {"rows": len(shown), "capped": 0, "cells": len(cells), "cross": sum(1 for c in cells if c["kind"] == "cross"),
+                "dropped": [], "periods": [r.get("data_period") for r in shown]}
+
+
+PLANS_CAP = 6
+
+
+def split_plans(rows: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(rows for the table, plans for the plans line). A plan, estimate or expectation never takes an actual's place: when
+    the same report prints an actual for the same line item and band, its plan rows leave the table for the plans line.
+    A plan with no actual beside it in its report stays in the table (labelled as an estimate there), as before."""
+    actual = {(r.get("report_slug"), _item_of(r)[1], fg._band_key(r.get("band"))) for r in rows if not fg.is_estimate(r)}
+    keep, plans = [], []
+    for r in rows:
+        if fg.is_estimate(r) and (r.get("report_slug"), _item_of(r)[1], fg._band_key(r.get("band"))) in actual:
+            plans.append(r)
+        else:
+            keep.append(r)
+    return keep, plans
+
+
+def plans_line(plans: list[dict], cite) -> str:
+    """"Plans and expectations (not actuals): ..." one line under the table naming each plan row with its report and
+    period. Never feeds a shift line. "" when there are none."""
+    if not plans:
+        return ""
+    shown = sorted(plans, key=lambda r: (_item_of(r)[0], -fg.period_year(r.get("data_period")), str(r.get("figure_key"))))[:PLANS_CAP]
+    parts = [f"{_item_of(r)[1]}{', ' + _band_text(r) if _band_text(r) else ''}, {statistic_text(r)} {value_text(r)}, {_report_text(r, cite(r))}"
+             for r in shown]
+    more = len(plans) - len(shown)
+    return "Plans and expectations (not actuals): " + "; ".join(parts) + (f"; {more} more not shown" if more > 0 else "") + "."
 
 
 def margin_sort_key(r: dict) -> tuple:
@@ -482,7 +493,7 @@ def build_margins(rows: list[dict], cite) -> tuple[str, dict]:
         body.append(row)
     note = "\n\n" + ORDER_NOTE
     return ("**Margins**\n\n" + _table(head, body) + note,
-            {"rows": len(shown), "capped": capped, "ranges": 0, "dropped": _dropped(rows, kept), "periods": [r.get("data_period") for r in shown], "sort": "public first, band upper then lower edge, newest edition first, gross before other margins"})
+            {"rows": len(shown), "capped": capped, "dropped": _dropped(rows, kept), "periods": [r.get("data_period") for r in shown], "sort": "public first, band upper then lower edge, newest edition first, gross before other margins"})
 
 
 # --- headcount counts and headcount mix --------------------------------------------------------------
@@ -538,7 +549,7 @@ def build_headcount(rows: list[dict], cite) -> tuple[str, dict]:
         names = "; ".join(f"{_cell(r.get('source'))} {_cell(r.get('report_year'))} ({_cell(r.get('data_period'))}, {statistic_text(r)})"
                           for r in out[:4])
         md += f"\n\nNot shown, not a headcount count: {names}."
-    return md, {"rows": len(shown), "capped": capped, "ranges": 0, "excluded": len(out),
+    return md, {"rows": len(shown), "capped": capped, "excluded": len(out),
                 "periods": [r.get("data_period") for r in shown]}
 
 
@@ -617,7 +628,7 @@ def build_mix(rows: list[dict], cite) -> tuple[str, dict]:
         col_data.append((head_row, picked))
 
     if not col_data:
-        return "", {"rows": 0, "capped": 0, "ranges": 0}
+        return "", {"rows": 0, "capped": 0}
 
     # the derived column: the first value column with a matching total
     derived_idx, derived_total = None, None
@@ -689,7 +700,7 @@ def build_mix(rows: list[dict], cite) -> tuple[str, dict]:
         out_notes.append("Not shown, the data does not name the function: " + "; ".join(sorted({_cell(r.get("metric")) for r in unnamed})[:6]))
     if out_notes:
         md += "\n\n" + ". ".join(out_notes) + "."
-    return md, {"rows": len(forder), "capped": 0, "ranges": 0, "columns": len(col_data), "derived": derived_idx is not None,
+    return md, {"rows": len(forder), "capped": 0, "columns": len(col_data), "derived": derived_idx is not None,
                 "periods": [r.get("data_period") for _hr, picked in col_data for r in picked.values()]
                            + ([derived_total.get("data_period")] if derived_idx is not None else []),
                 "allowed_extra": allowed_extra, "not_shown": len(older) + len(extra_cols), "unnamed": len(unnamed)}
@@ -705,6 +716,11 @@ def is_margin_row(r: dict) -> bool:
 
 
 def rows_for(kind: str, rows: list[dict]) -> list[dict]:
+    if kind == "ai_spread":
+        return sp.spread_rows(rows)
+    taken = {id(r) for r in sp.spread_rows(rows)}      # the spread replaces the general table for the rows it shows
+    if taken:
+        rows = [r for r in rows if id(r) not in taken]
     if kind == "margins":
         return [r for r in rows if is_margin_row(r)]
     if kind == "headcount":
@@ -722,7 +738,8 @@ _BUILD = {}
 
 
 def _builder(kind: str):
-    return {"headcount": build_headcount, "mix": build_mix, "spend": build_spend, "margins": build_margins}[kind]
+    return {"ai_spread": build_ai_spread, "headcount": build_headcount, "mix": build_mix, "spend": build_spend,
+            "margins": build_margins}[kind]
 
 
 def not_in_any_table(rows: list[dict]) -> list[dict]:
@@ -748,7 +765,16 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None) 
             use, gone = fg.apply_statistic_intent(use, wants)
             if gone:
                 info["stat_left_out"] = gone      # quartile, extreme, "other" and target rows a typical question did not ask for
+        plans: list[dict] = []
+        if kind in ("spend", "margins"):
+            use, plans = split_plans(use)
+        if not use and plans:
+            use, plans = plans, []              # nothing but plans: the table shows them, labelled as estimates
         md, meta = _builder(kind)(use, lambda r, _c=cite: _c(r))
+        pl = plans_line(plans, cite)
+        if pl:
+            md += "\n\n" + pl
+            info["plans_line"] = info.get("plans_line", 0) + len(plans)
         info["rendered"][kind] = {k: v for k, v in meta.items() if k not in ("allowed_extra", "dropped", "periods")}
         # The data periods of the rows this table really printed (read by the period note, not shown in the admin row).
         info.setdefault("periods", []).extend(str(x) for x in (meta.get("periods") or []) if x)

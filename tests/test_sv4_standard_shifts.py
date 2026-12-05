@@ -258,8 +258,9 @@ def test_ai_role_is_out_by_default_and_kept_when_named(lib):
     fx.load_report(lib, "core", [nrr("Beta 2026", "AI-native companies", "140", src="Beta")])
     fx.load_report(lib, "sup", [nrr("Gamma 2026", "AI-enabled companies", "120", src="Gamma")])
     assert [r["value"] for r in fg.find_figures(lib, NRR, population_text="typical NRR")["rows"]] == ["104"]
-    assert sorted(r["value"] for r in fg.find_figures(lib, NRR, population_text="NRR for AI-native companies")["rows"]) == ["104", "140"]
-    assert sorted(r["value"] for r in fg.find_figures(lib, NRR, population_text="NRR for AI as a feature")["rows"]) == ["104", "120"]
+    # 2026-12: naming an AI group brings the comparison groups of the split too (the AI spread), so both questions keep all three.
+    assert sorted(r["value"] for r in fg.find_figures(lib, NRR, population_text="NRR for AI-native companies")["rows"]) == ["104", "120", "140"]
+    assert sorted(r["value"] for r in fg.find_figures(lib, NRR, population_text="NRR for AI as a feature")["rows"]) == ["104", "120", "140"]
 
 
 # --- 5. entity ----------------------------------------------------------------------------------------------------
@@ -386,7 +387,7 @@ def test_entity_and_ai_role_load_through_the_preview_and_the_figures_page_shows_
     c.post("/login", data={"username": "admin", "password": "adminpass"}, follow_redirects=False)
     page = c.get("/admin/reader/figures").text
     assert "deprecated cohort single_company value: <strong>1</strong>" in page
-    assert "<code>ai_role</code> (core, supporting)" in page and "infrastructure" in page
+    assert "<code>ai_role</code> (core, supporting, none = non-AI)" in page and "infrastructure" in page
     bad = c.post("/admin/reader/figures/slice-map-preview",
                  files={"tsv": ("s.tsv", "dimension\traw_name\tstd_value\tstatus\ncohort\tStripe\tsingle_company\tsafe\n", "text/tab-separated-values")})
     assert bad.status_code == 400 and "entity" in bad.text

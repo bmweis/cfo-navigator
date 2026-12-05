@@ -409,7 +409,7 @@ SV_ALLOWED = {
     # SV2 slice dimensions (slice_map). `cohort` above is shared with the name map.
     "market": ("b2b_saas", "b2c", "non_saas", "infrastructure"),
     # SV4: AI as a product role (out of the default population), and what kind of entity a row is about.
-    "ai_role": ("core", "supporting"),
+    "ai_role": ("core", "supporting", "none"),
     "entity": ("single_company", "illustrative"),
     "pricing": ("subscription", "per_seat", "usage", "hybrid"),
     "employees": ("1-50", "51-200", "201-500", "501-1000", "1000+"),
@@ -1044,7 +1044,9 @@ _ASK_POPULATION = (
     (re.compile(r"\bproduct[\s-]led\b|\bplg\b|\bself[\s-]serve\b", re.I), (("motion", "plg"),)),
     (re.compile(r"\bhybrid (?:motion|go[\s-]to[\s-]market|gtm|sales)\b", re.I), (("motion", "hybrid"),)),
     (re.compile(r"\bai[\s-]native\b|\bai[\s-]first\b|\bai (?:is )?core\b|\bcore to the product\b", re.I), (("ai_role", "core"),)),
-    (re.compile(r"\bai[\s-]enabled\b|\bai as a feature\b|\bsupporting ai\b|\bai feature", re.I), (("ai_role", "supporting"),)),
+    (re.compile(r"\bai[\s-]enabled\b|\bai as a feature\b|\bsupporting ai\b|\bai feature|\badopt(?:ed|ing) ai\b", re.I), (("ai_role", "supporting"),)),
+    (re.compile(r"\bnon[\s-]?ai\b|\btraditional (?:saas|software|compan)|\blegacy (?:saas|software|compan)|\bno ai\b|\bwithout ai\b|\bpre[\s-]?ai\b", re.I),
+     (("ai_role", "none"),)),
 )
 
 
@@ -1094,6 +1096,9 @@ def asked_populations(text) -> set[tuple[str, str]]:
             out.update(pairs)
     if names_non_size_basis(t):
         out.update((("employees", "*"), ("deal_size", "*")))
+    if any(d == "ai_role" for d, _ in out):
+        # An AI group named (or "vs" one): the comparison groups of the same split are asked for too (the AI spread).
+        out.add(("ai_role", "*"))
     return out
 
 
@@ -1346,26 +1351,74 @@ PERIOD_WINDOW_BACK = 1
 WINDOW_MIN_REPORTS = 3
 
 
+# A report's NEWEST edition of a series (a publisher family, for the metric asked) is never dropped as "older data" while
+# its figures are current enough to be what the publisher last said: its rows stay when their period ends within this
+# many months of the window's anchor. (Emergence's 2025 edition prints CY-24 data for AI-native retention; the newer
+# 2026 edition prints none, so for that metric the 2025 edition is the newest there is.) An older edition of a series,
+# or a newest edition past this age, follows the plain window.
+NEWEST_EDITION_GRACE_MONTHS = 24
+
+
+def _metric_key(r: dict):
+    return (r.get("std") or {}).get("metric") or r.get("canonical_metric") or name_key(r.get("metric")) or _lc(r.get("metric"))
+
+
+def _newest_edition_ids(rows: list[dict]) -> set[int]:
+    """ids (id()) of the rows that belong to the newest edition of their series FOR THEIR METRIC: an edition counts
+    only for the metrics it prints, so a newer edition without this metric does not push an older one out."""
+    ed = report_editions(rows)
+    best: dict[tuple, tuple] = {}
+    for r in rows:
+        k = (_family(r), _metric_key(r))
+        e = ed[r.get("report_slug") or r.get("report")]
+        if k not in best or e > best[k]:
+            best[k] = e
+    return {id(r) for r in rows if ed[r.get("report_slug") or r.get("report")] == best[(_family(r), _metric_key(r))]}
+
+
+def _grace_ids(rows: list[dict], anchor_month: int | None) -> set[int]:
+    if anchor_month is None:
+        return set()
+    newest = _newest_edition_ids(rows)
+    out: set[int] = set()
+    for r in rows:
+        if id(r) not in newest or is_estimate(r):
+            continue
+        m = period_end_month(r.get("data_period"))
+        if m is not None and anchor_month - m <= NEWEST_EDITION_GRACE_MONTHS:
+            out.add(id(r))
+    return out
+
+
+def _anchor_month(rows: list[dict]) -> int | None:
+    ms = [period_end_month(r.get("data_period")) for r in rows if not is_estimate(r)]
+    ms = [m for m in ms if m is not None]
+    return max(ms) if ms else None
+
+
 def period_window_bounds(rows: list[dict]) -> dict | None:
     """The window `apply_period_window` would use for these rows, whether or not it drops anything: {anchor, back,
     kept_from, widened}, None when no row has a readable actual period (no anchor, no window). The shift lines reuse
-    this so they follow the same window as the table above them."""
+    this so they follow the same window as the table above them. (The newest-edition grace is a keep rule of the
+    window, not part of its bounds: shift endpoints still need the plain window.)"""
     years = [(r, period_end_year(r.get("data_period"))) for r in rows]
     actual = [y for r, y in years if y is not None and not is_estimate(r)]
     if not actual:
         return None
     anchor = max(actual)
     back, widened = PERIOD_WINDOW_BACK, False
-    kept = _window_keep(years, anchor, back)
+    grace = _grace_ids(rows, _anchor_month(rows))
+    kept = _window_keep(years, anchor, back, grace)
     if len(_window_reports(kept)) < WINDOW_MIN_REPORTS and len(kept) < len(rows):
         back, widened = back + 1, True
     return {"anchor": anchor, "back": back, "kept_from": anchor - back, "widened": widened}
 
 
-def _window_keep(years: list, anchor: int, back: int) -> list[dict]:
+def _window_keep(years: list, anchor: int, back: int, grace: set | None = None) -> list[dict]:
     # A row whose period names no year is left out here: the part has readable periods (there is an anchor), so an
     # undated row ("historical") must not crowd dated ones. With no readable period at all there is no window.
-    return [r for r, y in years if y is not None and (is_estimate(r) or y >= anchor - back)]
+    grace = grace or set()
+    return [r for r, y in years if y is not None and (is_estimate(r) or y >= anchor - back or id(r) in grace)]
 
 
 def _window_reports(kept: list[dict]) -> set:
@@ -1374,8 +1427,9 @@ def _window_reports(kept: list[dict]) -> set:
 
 def apply_period_window(rows: list[dict]) -> tuple[list[dict], dict | None]:
     """(rows inside the recency window, info). Anchor = the newest period-end year among rows that are not
-    estimates; kept = anchor and `PERIOD_WINDOW_BACK` years before it. An estimate belongs to the newest
-    edition (the caller only windows newest-edition rows), so it is kept whatever its year. When the part has a
+    estimates; kept = anchor and `PERIOD_WINDOW_BACK` years before it, plus the newest edition of each series for
+    its metric while its period ends within NEWEST_EDITION_GRACE_MONTHS of the anchor. An estimate belongs to the
+    newest edition (the caller only windows newest-edition rows), so it is kept whatever its year. When the part has a
     readable period, a row whose period names no year is left out (counted in left_out), so an undated row cannot
     crowd dated ones; with no readable actual year there is no anchor and nothing is dropped (info None).
     When fewer than WINDOW_MIN_REPORTS reports are inside, the window widens once by a year.
@@ -1384,7 +1438,7 @@ def apply_period_window(rows: list[dict]) -> tuple[list[dict], dict | None]:
     if b is None:
         return rows, None
     years = [(r, period_end_year(r.get("data_period"))) for r in rows]
-    kept = _window_keep(years, b["anchor"], b["back"])
+    kept = _window_keep(years, b["anchor"], b["back"], _grace_ids(rows, _anchor_month(rows)))
     if len(kept) == len(rows):
         return rows, None
     return kept, {"anchor": b["anchor"], "kept_from": b["kept_from"], "left_out": len(rows) - len(kept), "widened": b["widened"]}
@@ -1901,26 +1955,6 @@ def _bands_overlap(a, b) -> bool:
     return narrow == 0 or (hi - lo) >= 0.5 * narrow
 
 
-def bands_comparable(a, b) -> bool:
-    """Two printed bands that are the same size class, for pooling points into one range. Stricter than
-    _bands_overlap: both must be bounded (a lower and an upper edge) and readable, and overlap by at least half of the
-    narrower band. "<$100M" and "$50M+" never pool with a bounded band. Unreadable bands pool only when the text
-    is identical."""
-    pa, pb = parse_band(a), parse_band(b)
-    if pa is None or pb is None:
-        return _lc(a) == _lc(b)
-    if pa["kind"] != pb["kind"]:
-        return False
-    if pa["hi"] == float("inf") or pb["hi"] == float("inf"):
-        return _band_key(a) == _band_key(b)
-    if pa["lo"] <= 0 or pb["lo"] <= 0:      # "<$100M" style: an upper bound only, not a size class
-        return _band_key(a) == _band_key(b)
-    lo, hi = max(pa["lo"], pb["lo"]), min(pa["hi"], pb["hi"])
-    if hi <= lo:
-        return False
-    return (hi - lo) >= 0.5 * min(pa["hi"] - pa["lo"], pb["hi"] - pb["lo"])
-
-
 def _endpoint_outliers(shifts: list[dict], ok: list[dict], rules: dict | None) -> list[str]:
     """Flag-only. For each computed shift inside one publisher's series, an endpoint that differs from
     every OTHER publisher's value for the same metric, period year, band basis, band and statistic by
@@ -2037,10 +2071,21 @@ _ESTIMATE = re.compile(r"\b(?:estimates?|estimated|forecasts?|forecasted|targets
                        r"|\b(?:19|20)\d{2}\s?[ep]\b|\b[ep]\s?(?:19|20)\d{2}\b", re.I)
 
 
+_EXPECTATION_NOTE = re.compile(r"\brespondent expectations?\b|\bexpectations?\b", re.I)
+_PLAN_TEXT = re.compile(r"\b(?:expected|expectations?|ntm|forward|next[\s-]12[\s-]months?|next[\s-]twelve[\s-]months?)\b", re.I)
+
+
 def is_estimate(r: dict) -> bool:
-    """A row whose data period (or metric name) says it is an estimate, forecast, target, plan or budget
-    ("2026E", "2026 estimate", "2023 targets"). Never an endpoint of a shift: actual to estimate is not a change."""
-    return bool(_ESTIMATE.search(str(r.get("data_period") or "")) or _ESTIMATE.search(str(r.get("metric") or "")))
+    """A row that is a plan, estimate, forecast, target, budget or expectation rather than an actual: its data period
+    or metric name says so ("2026E", "2026 estimate", "2023 targets"), its denominator or note speaks of what is
+    expected or forward (NTM), or its standard denominator is forward revenue growth (pct_prior_revenue_forward).
+    One detector: the window, shifts, the pick order, the tables and the plans line all read it. Never an endpoint of
+    a shift: actual to estimate is not a change."""
+    if _ESTIMATE.search(str(r.get("data_period") or "")) or _ESTIMATE.search(str(r.get("metric") or "")):
+        return True
+    if (r.get("std") or {}).get("denominator") == "pct_prior_revenue_forward":
+        return True
+    return bool(_PLAN_TEXT.search(str(r.get("denominator") or "")) or _EXPECTATION_NOTE.search(str(r.get("note") or "")))
 
 
 # --- cross-edition chart-total guard -------------------------------------------------------------------------
@@ -3176,6 +3221,31 @@ def reference_slugs(lib) -> set[str]:
         return set()
 
 
+def reference_article_ids(lib) -> set[int]:
+    """ids of the digest and extract articles that belong to a report marked kind='reference': they contribute nothing
+    to Buddy or MCP retrieval (a reference report holds definitions or conference recaps, never figures to cite). Links
+    are exact, never guessed: the report's own article_id; a digest whose ?digest=<slug> parameter IS the report's slug;
+    an article carrying the digest tag whose source IS the report's title (the rule the loader uses to link a digest).
+    A digest with none of these links is not found, and the PR names how to link one."""
+    from .db import DIGEST_TAG
+    try:
+        refs = lib.conn.execute("SELECT report_slug, report, article_id FROM benchmark_reports WHERE kind = 'reference'").fetchall()
+    except Exception:
+        return set()
+    if not refs:
+        return set()
+    slugs = {r["report_slug"] for r in refs}
+    titles = {_lc(r["report"]) for r in refs if (r["report"] or "").strip()}
+    out = {r["article_id"] for r in refs if r["article_id"]}
+    for a in lib.conn.execute("SELECT id, url, source, tags_json FROM articles WHERE url LIKE '%digest=%' OR tags_json LIKE ?",
+                              (f'%"{DIGEST_TAG}"%',)):
+        if _digest_slug_of(a["url"]) in slugs:
+            out.add(a["id"])
+        elif f'"{DIGEST_TAG}"' in (a["tags_json"] or "") and _lc(a["source"]) in titles:
+            out.add(a["id"])
+    return out
+
+
 def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year=None,
                  basis=None, denominator=None, all_editions: bool = False,
                  limit: int = DEFAULT_LIMIT, include_illustrative: bool = False,
@@ -3525,6 +3595,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     wants = statistic_wants(f"{metric} {basis_hint}")
     mark_period_gap(rows)
     rows.sort(key=lambda r: (r["basis_rank"], _MATCH_RANK[r["match"]], r["band_context"],
+                             is_estimate(r),        # an actual before a plan or expectation, whatever their periods (a plan never takes an actual's slot)
                              is_company_row(r),     # a single company's rows after the group's aggregate rows
                              r["period_gap"],       # within a report, the newest data period first (FY2025 before FY2024)
                              statistic_rank(stat_of(r), wants),   # median first, extremes last (a cap cuts the last)
