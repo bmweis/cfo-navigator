@@ -472,7 +472,10 @@ _CROSS_ARITH = re.compile(
     r"|\bdiverg\w*\s+by\s+(?:about\s+|roughly\s+)?\d"
     r"|\bgap\s+of\s+(?:about\s+|roughly\s+)?\d"
     r"|\b\d[\d.,]*\s*(?:percentage\s+points?|points?|pts|pp)\s+(?:higher|lower|above|below|more|less|apart|wider|narrower|ahead|behind)\b"
-    r"|\b\d[\d.,]*\s*%\s+(?:higher|lower|above|below|more|less)\s+than\b", re.I)
+    , re.I)
+# "N% higher than X" is a derived change; DERIVED_CHANGE already flags it when unlabeled, so it is not double-flagged here
+# unless the sentence also compares two reports by name ("than Example Capital's").
+_CROSS_PCT = re.compile(r"\b\d[\d.,]*\s*%\s+(?:higher|lower|above|below|more|less)\s+than\s+(?!last\b|prior\b|the\s+(?:prior|previous)\b|a\s+year\b)", re.I)
 
 
 def cross_arithmetic_problems(text: str, shifts: list | None) -> list[dict]:
@@ -480,7 +483,7 @@ def cross_arithmetic_problems(text: str, shifts: list | None) -> list[dict]:
     for sent in _SENTENCE.split(text or ""):
         if sent.lstrip().startswith("|"):
             continue
-        for m in _CROSS_ARITH.finditer(sent):
+        for m in list(_CROSS_ARITH.finditer(sent)) + ([] if DERIVED_CHANGE.search(sent) else list(_CROSS_PCT.finditer(sent))):
             nums = [float(x.replace(",", "").rstrip(".")) for x in _CHANGE_NUM.findall(m.group(0)) if x.replace(",", "").rstrip(".")]
             if nums and any(abs(n - float(x.get("size", -1))) < 0.1 for n in nums for x in (shifts or [])):
                 continue

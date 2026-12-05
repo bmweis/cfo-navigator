@@ -1377,15 +1377,27 @@ def _newest_edition_ids(rows: list[dict]) -> set[int]:
 
 
 def _grace_ids(rows: list[dict], anchor_month: int | None) -> set[int]:
+    """Rows kept by the newest-edition grace: the rows of an edition's NEWEST data period, when that edition is the
+    newest of its series for its metric and its newest period ends within NEWEST_EDITION_GRACE_MONTHS of the anchor.
+    Its older history periods (a "Q2 2022 to Q2 2023" row inside a 2025 edition) follow the plain window."""
     if anchor_month is None:
         return set()
     newest = _newest_edition_ids(rows)
+    top: dict[tuple, int] = {}
+    for r in rows:
+        if id(r) in newest and not is_estimate(r):
+            m = period_end_month(r.get("data_period"))
+            if m is not None:
+                k = (_family(r), _metric_key(r))
+                top[k] = max(top.get(k, m), m)
     out: set[int] = set()
     for r in rows:
         if id(r) not in newest or is_estimate(r):
             continue
-        m = period_end_month(r.get("data_period"))
-        if m is not None and anchor_month - m <= NEWEST_EDITION_GRACE_MONTHS:
+        k = (_family(r), _metric_key(r))
+        y, m = period_end_year(r.get("data_period")), period_end_month(r.get("data_period"))
+        if k in top and m is not None and y == top[k] // 12 - (1 if top[k] % 12 == 0 else 0) \
+                and anchor_month - top[k] <= NEWEST_EDITION_GRACE_MONTHS:
             out.add(id(r))
     return out
 

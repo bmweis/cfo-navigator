@@ -41,7 +41,7 @@ def seed(lib):
             ("jc-2026", "Jurassic", "2026"): [("FY2025", "21"), ("FY2024", "19")],
             ("bm-2026", "Bench", "2026"): [("CY-24", "22")], ("cm-2025", "Chart", "2025"): [("H1 2024", "23")],
             ("kb-2026", "Key", "2026"): [("2026E", "25")],
-            ("bs-2021", "Bessemer", "2021"): [("2021", "115")], ("em-2023", "Emergence", "2023"): [("2023", "30")]}
+            ("bs-2021", "Bessemer", "2021"): [("2021", "115")], ("em-2023", "Emergence", "2023"): [("2022", "30")]}   # 2022 ends 30 months before Q2 2025: past the newest-edition grace
     for (slug, src, yr), pts in plan.items():
         fx.load_report(lib, slug, [fx.frow(metric=M, band="$20M-$50M", denominator="percent year over year",
                                            data_period=p, value=v, unit="%", source=src, report=f"{src} {yr}", year=yr)
@@ -58,7 +58,7 @@ def test_plain_lookup_keeps_current_period_plus_one_year(lib):
     got = periods(res)
     assert "Q2 2024 to Q2 2025" in got and "Q2 2023 to Q2 2024" in got and "FY2025" in got and "FY2024" in got
     assert "CY-24" in got and "H1 2024" in got and "2026E" in got            # estimate of the newest edition kept
-    assert not got & {"Q2 2022 to Q2 2023", "Q2 2020 to Q2 2021", "2021", "2023"}
+    assert not got & {"Q2 2022 to Q2 2023", "Q2 2020 to Q2 2021", "2021", "2022"}
     assert res["period_window"]["anchor"] == 2025 and res["period_window"]["kept_from"] == 2024
     assert res["period_window"]["left_out"] == 4 and not res["period_window"]["widened"]
 
@@ -101,7 +101,7 @@ def test_unparseable_periods_are_kept_when_no_row_is_dated(lib):
 
 def test_widens_once_when_fewer_than_three_reports(lib):
     fx.seed_registry(lib)
-    for slug, per in [("a", "FY2025"), ("b", "FY2025"), ("c", "FY2024"), ("d", "FY2023"), ("e", "FY2021")]:
+    for slug, per in [("a", "FY2025"), ("b", "FY2025"), ("c", "FY2024"), ("d", "FY2022"), ("e", "FY2021")]:
         fx.load_report(lib, slug, [fx.frow(metric=M, band="$20M-$50M", denominator="percent year over year", data_period=per,
                                            value="20", unit="%", source=slug, report=slug.upper() + " 2025", year="2025")])
     pw = fg.find_figures(lib, M, band="$20M-$50M", period_window=True)["period_window"]
@@ -109,7 +109,7 @@ def test_widens_once_when_fewer_than_three_reports(lib):
     # only two reports inside the window -> widens by one year, once
     lib2 = lib
     fx.seed_registry(lib2)
-    for slug, per in [("f", "FY2025"), ("g", "FY2024"), ("h", "FY2023"), ("i", "FY2022")]:
+    for slug, per in [("f", "Q2 2025"), ("g", "Q2 2024"), ("h", "Q1 2023"), ("i", "Q2 2022")]:
         fx.load_report(lib2, slug, [fx.frow(metric="Gross margin", band="$20M-$50M", denominator="revenue", data_period=per,
                                             value="70", unit="%", source=slug, report=slug.upper() + " 2025", year="2025")])
     pw2 = fg.find_figures(lib2, "Gross margin", band="$20M-$50M", period_window=True)["period_window"]
