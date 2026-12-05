@@ -246,6 +246,15 @@ def cached_static_check(key: str, compute):
     return result
 
 
+def reset_checks_cache() -> None:
+    """Drops the cached admin-badge failing-checks count so the next render recomputes it. Called after an admin
+    action that changes what a live check reads (a deleted benchmark report changes the figure counts the
+    "Figures loaded match their manifests" check compares)."""
+    global _checks_cache
+    with _checks_cache_lock:
+        _checks_cache = None
+
+
 def reset_static_check_cache() -> None:
     """Clears the static-source check cache. See the module comment above —
     this is for a test proving a planted change is picked up fresh, never

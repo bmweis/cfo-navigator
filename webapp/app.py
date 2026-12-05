@@ -28149,7 +28149,7 @@ _TABLE_GROUPS: list[tuple[str, list[str]]] = [
                             "dedupe_decisions", "article_embeddings", "ask_questions", "ask_feedback",
                             "content_refetch_log", "url_correction_log",
                             "feed_sections", "feeds"]),
-    ("Benchmark figures", ["benchmark_reports", "benchmark_figures", "benchmark_figures_fts",
+    ("Benchmark figures", ["benchmark_reports", "benchmark_report_deletes", "benchmark_figures", "benchmark_figures_fts",
                            "metric_registry", "metric_aliases", "metric_name_map", "slice_map", "metric_fold"]),
     ("Site utilities and system", ["settings", "contacts", "contact_audit_log", "archive_audit_log",
                                   "email_failures", "backup_log", "integrity_check_log", "job_run_log",
@@ -39107,8 +39107,29 @@ def _figures_page(*, error: str = "", notice: str = "", status: int = 200) -> HT
         alias_n = _ssl.deprecated_alias_count(lib)
         _reg = [dict(r) for r in lib.conn.execute(
             "SELECT canonical_metric, shift_threshold, shift_kind FROM metric_registry ORDER BY canonical_metric")]
+        _deletes = lib.list_report_deletes(25)
     finally:
         lib.close()
+    if _deletes:
+        _drows = "".join(
+            f'<tr><td style="padding:8px 12px;font-size:13px;white-space:nowrap;">{_esc((d["deleted_at"] or "")[:16].replace("T", " "))}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;">{_esc(d["deleted_by"] or "unknown")}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;overflow-wrap:anywhere;">{_esc(d["report_slug"])}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;">{_esc(d["report_name"])}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;white-space:nowrap;">{d["figures_removed"]:,}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;white-space:nowrap;">{d["slice_rows_removed"]:,}</td></tr>'
+            for d in _deletes)
+        deletes_section = (
+            '<h2 style="font-size:16px;margin:32px 0 10px;">Recent deletes</h2>'
+            '<p style="font-size:13px;color:var(--muted);margin:0 0 10px;max-width:900px;">The last 25 reports deleted from the edit page. '
+            'A restore to an older backup drops newer rows here; the audit line in <code>figures-audit.jsonl</code> beside the database stays.</p>'
+            f'<div class="table-frame" style="overflow-x:auto;overflow-y:hidden;"><table style="width:100%;min-width:{_TABLE_FLOOR_MEDIUM}px;">'
+            f'<thead><tr style="background:var(--accent-light);"><th style="{_FIGURES_TH}width:{_COL_WIDTH_DATE + 40}px;">Deleted (UTC)</th>'
+            f'<th style="{_FIGURES_TH}width:{_COL_WIDTH_STATUS + 20}px;">By</th><th style="{_FIGURES_TH}min-width:200px;">Slug</th>'
+            f'<th style="{_FIGURES_TH}min-width:220px;">Report</th><th style="{_FIGURES_TH}width:100px;">Figures</th>'
+            f'<th style="{_FIGURES_TH}width:120px;">Slice rows</th></tr></thead><tbody>{_drows}</tbody></table></div>')
+    else:
+        deletes_section = ""
     msg = (_digest_notice(_esc(error)) if error else "") + (_digest_notice(notice, "info") if notice else "")
 
     report_rows = "".join(_figures_row_html(r, ctx) for r in sorted(reports, key=lambda r: ctx["rank"][r["report_slug"]]))
@@ -39217,6 +39238,19 @@ applySortFilter('figures');
 <p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;max-width:900px;">{summary["reports"]:,} reports, {summary["figures"]:,} figures, {summary["metrics"]:,} distinct metric names. {summary["null_value_num"]:,} {"figure has" if summary["null_value_num"] == 1 else "figures have"} a value that is not a plain number. Metric registry: {summary["registry"]:,} metrics, {summary["aliases"]:,} aliases. Metric name map: {"empty" if not summary["name_map"] else format(summary["name_map"], ",") + " rows"} (only <code>safe</code> rows resolve a name).</p>
 {reports_table}
 
+<h2 style="font-size:16px;margin:28px 0 10px;">Report names</h2>
+<form method="post" action="/admin/reader/figures/report-meta-preview" enctype="multipart/form-data"
+      style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
+  <label for="report-meta-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Report names (TSV)</label>
+  <input type="file" id="report-meta-tsv" name="tsv" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="max-width:100%;margin:0 0 14px;">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+    <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Preview</button>
+    <a class="btn btn-ghost" href="/admin/reader/figures/report-meta-export" style="font-size:14px;padding:9px 20px;">Export report names as TSV</a>
+    <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
+  </div>
+</form>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>report_slug</code>, <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, tab-separated; other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Buddy cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
+
 <h2 style="font-size:16px;margin:28px 0 10px;">Shift thresholds</h2>
 {shift_section}
 <h2 style="font-size:16px;margin:28px 0 10px;">Landing URLs</h2>
@@ -39295,6 +39329,7 @@ applySortFilter('figures');
   <li><strong>Registry seed:</strong> three tab-separated columns per line: the canonical metric, its card URL, and a <code>Contains:</code> line whose comma-separated terms become aliases (anything from <code>sources:</code> on is dropped).</li>
   <li>The check &ldquo;Figures loaded match their manifests&rdquo; on <a href="/admin/checks">Checks</a> fails if a report is short or missing, for example after a restore to an older backup. Load the zip again to fix it.</li>
 </ul>
+{deletes_section}
 </div>"""
     return HTMLResponse(_page("Benchmark figures—Admin", "Admin", body, authed=True), status_code=status)
 
@@ -39706,12 +39741,237 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:22px;">
     <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Save</button>
     <a href="/admin/reader/figures" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;">Cancel</a>
+    <a href="/admin/reader/figures/{_esc(slug)}/delete" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;margin-left:auto;">Delete this report&hellip;</a>
   </div>
 </form>
 <p style="font-size:12.5px;color:var(--muted);margin:14px 0 0;">Source, title and year edits are kept when the figures zip is loaded again; the stored figures are never rewritten.</p>
 </div>
 </div>"""
     return HTMLResponse(_page(f"{rep['report']}\u2014Admin", "Admin", body, authed=True), status_code=status)
+
+
+def _figures_delete_page(slug: str, *, error: str = "", status: int = 200) -> HTMLResponse:
+    """The delete confirm step: what goes, what stays, and the slug to type."""
+    lib = _lib()
+    try:
+        radius = lib.report_delete_blast_radius(slug)
+    finally:
+        lib.close()
+    if radius is None:
+        return HTMLResponse(_page("Report not found\u2014Admin", "Admin",
+                                  '<div class="page page-standard"><p><a href="/admin/reader/figures">&larr; Benchmark figures</a></p>'
+                                  '<h1>Report not found</h1><p>That report is not loaded, so there is nothing to delete.</p></div>',
+                                  authed=True), status_code=404)
+    rep = radius["report"]
+    slice_rows = radius["slice_rows"]
+    slice_list = ("<ul style=\"margin:6px 0 0;padding-left:20px;font-size:13px;\">"
+                  + "".join(f"<li>{_esc(r['dimension'])}: <code>{_esc(r['raw_lower'])}</code> &rarr; {_esc(r['std_value'] or 'no value')} ({_esc(r['status'] or 'no status')})</li>"
+                            for r in slice_rows[:40])
+                  + (f"<li>and {len(slice_rows) - 40} more</li>" if len(slice_rows) > 40 else "") + "</ul>") if slice_rows else ""
+    digest = radius["digest"]
+    stays = []
+    if digest:
+        stays.append(f"The linked digest article stays in the Archive: &ldquo;{_esc(digest['title'])}&rdquo; (article {digest['id']}). Delete it from the Reader if you want it gone.")
+    if radius["name_map_rows"]:
+        stays.append(f"{radius['name_map_rows']:,} metric name map row{'s' if radius['name_map_rows'] != 1 else ''} scoped to this slug stay. They do nothing without the report, and apply again if the report is loaded again.")
+    stays.append("Global slice map and name map rows (no report slug) are never touched.")
+    msg = _digest_notice(_esc(error)) if error else ""
+    body = f"""<div class="page page-standard">
+<p style="margin:0 0 4px;"><a href="/admin/reader/figures/{_esc(slug)}/edit" style="font-size:13px;color:var(--muted);">&larr; {_esc(rep["report"])}</a></p>
+<h1>Delete this report?</h1>
+<div style="max-width:900px;margin:0 auto;">
+{msg}
+<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;">
+  <p style="margin:0 0 4px;font-size:15px;"><strong>{_esc(rep["report"])}</strong> <span style="color:var(--muted);">({_esc(rep["source"] or "no source")}, <code>{_esc(slug)}</code>)</span></p>
+  <p style="margin:14px 0 4px;font-size:13px;font-weight:600;">What goes</p>
+  <ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.6;">
+    <li>The report record.</li>
+    <li>{radius["figures"]:,} stored figure{"s" if radius["figures"] != 1 else ""}.</li>
+    <li>{len(slice_rows):,} slice map row{"s" if len(slice_rows) != 1 else ""} scoped to this slug.{slice_list}</li>
+  </ul>
+  <p style="margin:14px 0 4px;font-size:13px;font-weight:600;">What stays</p>
+  <ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.6;">{"".join(f"<li>{t}</li>" for t in stays)}</ul>
+  <p style="margin:16px 0 0;font-size:14px;"><strong>This can&rsquo;t be undone except by restoring a backup or reloading the zip.</strong> One record of the delete is kept at the bottom of the Benchmark figures page.</p>
+  <form method="post" action="/admin/reader/figures/{_esc(slug)}/delete" style="margin-top:16px;">
+    <label for="del-slug" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Type the slug <code>{_esc(slug)}</code> to confirm</label>
+    <input type="text" id="del-slug" name="typed_slug" autocomplete="off" autocapitalize="off" spellcheck="false" required
+           style="width:100%;box-sizing:border-box;min-width:0;font-size:15px;padding:9px 10px;">
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px;">
+      <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Delete report</button>
+      <a href="/admin/reader/figures/{_esc(slug)}/edit" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;">Cancel</a>
+    </div>
+  </form>
+</div>
+</div>
+</div>"""
+    return HTMLResponse(_page("Delete report\u2014Admin", "Admin", body, authed=True), status_code=status)
+
+
+@app.get("/admin/reader/figures/{report_slug}/delete", response_class=HTMLResponse)
+async def admin_figures_delete_confirm(request: Request, report_slug: str):
+    gate = _digest_gate(request, post=False)
+    if gate is not None:
+        return gate
+    return await run_in_threadpool(lambda: _figures_delete_page(report_slug))
+
+
+@app.post("/admin/reader/figures/{report_slug}/delete", response_class=HTMLResponse)
+async def admin_figures_delete(request: Request, report_slug: str):
+    """Deletes one report after the admin types its slug. Admin session only (the save token is refused), one
+    report at a time, never a bulk action. One transaction, one benchmark_report_deletes row, one figures-audit line."""
+    _digest_gate(request, post=True)
+    from linklib import figures as _fg
+    form = await request.form()
+    typed = str(form.get("typed_slug") or "")
+    username = (_current_claims(request) or {}).get("username", "") or ""
+
+    def _work():
+        lib = _lib()
+        try:
+            return lib.delete_benchmark_report(report_slug, typed, deleted_by=username)
+        finally:
+            lib.close()
+    try:
+        out = await run_in_threadpool(_work)
+    except ValueError as exc:
+        err = str(exc)
+        return await run_in_threadpool(lambda: _figures_delete_page(report_slug, error=err, status=400))
+    _fg.append_audit(DB_PATH, {"event": "report_delete", "user": username, "report_slug": report_slug, **out})
+    from webapp import tasks as _tasks
+    _tasks.reset_checks_cache()      # "Figures loaded match their manifests" reads the figure counts
+    backup.maybe_backup(DB_PATH)
+    return _figures_page(notice=_esc(
+        f"Deleted {report_slug}: {out['figures']:,} figures and {out['slice_rows']:,} slice map rows removed."))
+
+
+# --- Report metadata loader: display name, series, sample note, kind (linklib/report_meta.py). Preview writes
+# nothing; load re-parses and re-plans against the current database, all or none in one transaction. -----------
+
+def _meta_preview_page(plan: dict, tsv_text: str) -> HTMLResponse:
+    css = "padding:10px 12px;font-size:13px;vertical-align:top;"
+    body_rows = []
+    for r in plan["rows"]:
+        if r["status"] == "error":
+            cell = f'<span style="color:var(--alert);font-weight:600;">Error</span><div style="font-size:12px;color:var(--alert);margin-top:2px;">{_esc(r["error"])}</div>'
+        elif r["status"] == "changed":
+            cell = "<strong>Changed</strong>" + "".join(
+                f'<div style="font-size:12px;margin-top:4px;"><span style="color:var(--muted);">{_esc(lab)}:</span> {_esc(old)} &rarr; <strong>{_esc(new)}</strong></div>'
+                for lab, old, new in r["changes"]) + "".join(
+                f'<div style="font-size:12px;color:var(--caution);margin-top:2px;">{_esc(a)}</div>' for a in r.get("amber", []))
+        else:
+            cell = '<span style="color:var(--muted);">Unchanged</span>'
+        body_rows.append(f'<tr><td style="{css}overflow-wrap:anywhere;">{_esc(r["slug"])}</td><td style="{css}">{cell}</td></tr>')
+    warns = "".join(_digest_notice(_esc(w), "info") for w in plan["warnings"])
+    if plan["errors"]:
+        action = _digest_notice("<strong>Nothing can be loaded until these are fixed:</strong><ul style=\"margin:8px 0 0;padding-left:20px;\">"
+                                + "".join(f"<li>{_esc(e)}</li>" for e in plan["errors"]) + "</ul>")
+    elif plan["new"]:
+        action = f"""<form method="post" action="/admin/reader/figures/report-meta-load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+  <textarea name="tsv_text" hidden>{_esc(tsv_text)}</textarea>
+  <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Load {plan["new"]} change{"s" if plan["new"] != 1 else ""}</button>
+  <span style="font-size:12.5px;color:var(--muted);">All or none are written in one step. A series warning does not block the load.</span>
+</form>"""
+    else:
+        action = '<p style="font-size:13.5px;color:var(--muted);margin:16px 0 0;">Nothing would change.</p>'
+    summary = (f"{len(plan['rows'])} row{'s' if len(plan['rows']) != 1 else ''}: {plan['new']} changed, "
+               f"{plan['unchanged']} unchanged, {plan['bad']} with errors. Nothing has been written.")
+    body = f"""<div class="page page-standard">
+<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<h1>Preview report names</h1>
+<p style="color:var(--muted);margin:0 0 16px;">{_esc(summary)}</p>
+{warns}
+{_ADMIN_SCROLL_HINT_HTML}
+<div class="table-frame" style="overflow-x:auto;overflow-y:hidden;" id="cmp-scroll-wrap">
+<table style="width:100%;min-width:{_TABLE_FLOOR_NARROW}px;">
+<thead><tr style="background:var(--accent-light);"><th style="{_FIGURES_TH}min-width:{_COL_WIDTH_NAME}px;">Report slug</th><th style="{_FIGURES_TH}min-width:260px;">What happens</th></tr></thead>
+<tbody>{"".join(body_rows)}</tbody>
+</table>
+</div>
+<script>{_ADMIN_SCROLL_HINT_JS}
+initAdminScrollHint();
+</script>
+{action}
+</div>"""
+    return HTMLResponse(_page("Preview report names\u2014Admin", "Admin", body, authed=True),
+                        status_code=400 if plan["errors"] else 200)
+
+
+@app.get("/admin/reader/figures/report-meta-export")
+async def admin_figures_meta_export(request: Request):
+    gate = _digest_gate(request, post=False)
+    if gate is not None:
+        return gate
+    from linklib import report_meta as _rm
+
+    def _work():
+        lib = _lib()
+        try:
+            return _rm.export_meta_tsv(lib)
+        finally:
+            lib.close()
+    text = await run_in_threadpool(_work)
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return Response(text, media_type="text/tab-separated-values; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="report-names-{day}.tsv"'})
+
+
+@app.post("/admin/reader/figures/report-meta-preview", response_class=HTMLResponse)
+async def admin_figures_meta_preview(request: Request):
+    _digest_gate(request, post=True)
+    from linklib import report_meta as _rm
+    form = await request.form(max_part_size=_DIGESTS_FORM_MAX_BYTES)
+    data = _figures_upload_bytes(form, "tsv")
+    if not data:
+        return _figures_page(error="Choose a report names TSV file.", status=400)
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return _figures_page(error="The file is not UTF-8 text. Nothing was written.", status=400)
+    rows, errors = _rm.parse_meta_tsv(text)
+    if errors:
+        return _figures_page(error="Nothing was written. " + " ".join(errors), status=400)
+
+    def _work():
+        lib = _lib()
+        try:
+            return _rm.plan_meta(lib, rows)
+        finally:
+            lib.close()
+    plan = await run_in_threadpool(_work)
+    return _meta_preview_page(plan, text)
+
+
+@app.post("/admin/reader/figures/report-meta-load", response_class=HTMLResponse)
+async def admin_figures_meta_load(request: Request):
+    """Re-parses and re-plans against the current database (never trusts the preview) and writes all or none."""
+    _digest_gate(request, post=True)
+    from linklib import figures as _fg
+    from linklib import report_meta as _rm
+    form = await request.form(max_part_size=_DIGESTS_FORM_MAX_BYTES)
+    rows, errors = _rm.parse_meta_tsv(str(form.get("tsv_text") or ""))
+    if errors:
+        return _figures_page(error="Nothing was written. " + " ".join(errors), status=400)
+    username = (_current_claims(request) or {}).get("username", "") or ""
+
+    def _work():
+        lib = _lib()
+        try:
+            plan = _rm.plan_meta(lib, rows)
+            if plan["errors"]:
+                return plan
+            lib.apply_report_meta(plan["writes"])
+            _log_archive_audit(lib, request, "edit", None, detail=f"report names load: {plan['new']} changed, {plan['unchanged']} unchanged")
+            return plan
+        finally:
+            lib.close()
+    plan = await run_in_threadpool(_work)
+    if plan["errors"]:
+        return _figures_page(error="Nothing was written. " + " ".join(plan["errors"]), status=400)
+    _fg.append_audit(DB_PATH, {"event": "report_meta_load", "user": username, "changed": plan["new"],
+                               "unchanged": plan["unchanged"], "slugs": [w["slug"] for w in plan["writes"]]})
+    if plan["new"]:
+        backup.maybe_backup(DB_PATH)
+    return _figures_page(notice=_esc(f"Report names loaded: {plan['new']} changed, {plan['unchanged']} unchanged."))
 
 
 @app.get("/admin/reader/figures/{report_slug}/edit", response_class=HTMLResponse)
