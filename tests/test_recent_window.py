@@ -127,8 +127,13 @@ def test_a_since_lookup_through_the_prestep_includes_the_older_edition(lib):
     assert any("2011" in d["sent"]["title"] for d in sub2.docs)
 
 
+# These two tests are about the window and the row cap, so the question names the fixture's segments (a report that
+# prints an All row has its unasked segment rows left out since 2026-12-05, see tests/test_spread_citations_segments_829.py).
+SEG_TEXT = "S&M for sales-led and PLG"
+
+
 def test_the_log_says_what_was_left_out(lib):
-    sub = bp.Sub(intent="benchmark", text="S&M", metrics=[METRIC], band="$20-$30M", year="all")
+    sub = bp.Sub(intent="benchmark", text=SEG_TEXT, metrics=[METRIC], band="$20-$30M", year="all")
     bp.lookup(lib, sub, "standard", _reports(lib))
     ps = bp.Prestep(active=True, subs=[sub])
     entry = ps.log()["subs"][0]
@@ -174,9 +179,9 @@ def test_allocate_caps_a_single_big_part_gets_the_part_cap():
 def test_before_and_after_input_size_on_the_id_31_shape(lib):
     """The figures block, in characters (4 characters is about one token), at the old cap of 150
     rows and the new part cap. Standard tier, same fixture."""
-    sub_old = bp.Sub(intent="benchmark", text="S&M", metrics=[METRIC], band="$20-$30M", year="all", history="full")
+    sub_old = bp.Sub(intent="benchmark", text=SEG_TEXT, metrics=[METRIC], band="$20-$30M", year="all", history="full")
     bp.lookup(lib, sub_old, "deep", _reports(lib), row_cap=150)
-    sub_new = bp.Sub(intent="benchmark", text="S&M", metrics=[METRIC], band="$20-$30M", year="all")
+    sub_new = bp.Sub(intent="benchmark", text=SEG_TEXT, metrics=[METRIC], band="$20-$30M", year="all")
     bp.lookup(lib, sub_new, "deep", _reports(lib))
     old = sum(len(d["body"]) for d in sub_old.docs)
     new = sum(len(d["body"]) for d in sub_new.docs)
