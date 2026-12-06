@@ -1116,6 +1116,11 @@ def answer_question(
                 exclude_reprints=bool(prestep.active))
             if prestep.active and prestep.subs:
                 prestep.subs[0].library_hits = len(lib_hits)
+    if use_library and prestep.active:
+        try:
+            lib_hits, sub_hits = _bp.apply_digest_window(lib, prestep, lib_hits, sub_hits)
+        except Exception:
+            _log.exception("digest window failed; digests left as retrieved")
     if use_feed and opml_path:
         feed_items = retrieve_feed(retrieval_question, opml_path, max_items=settings["max_feed"])
     if web_armed and opml_path and web_provider == "exa":
