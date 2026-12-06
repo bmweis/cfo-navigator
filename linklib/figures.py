@@ -3324,16 +3324,16 @@ def reference_article_ids(lib) -> set[int]:
     to Buddy or MCP retrieval (a reference report holds definitions or conference recaps, never figures to cite). Links
     are exact, never guessed: the report's own article_id; a digest whose ?digest=<slug> parameter IS the report's slug;
     an article carrying the digest tag whose source IS the report's title (the rule the loader uses to link a digest).
-    A digest with none of these links is not found, and the PR names how to link one. Also includes the articles a loaded
-    report lists as reprints of itself (reprint_article_ids), so a newsletter that republished a report's figures is
-    never retrieved in place of the report."""
+    A digest with none of these links is not found, and the PR names how to link one. Reprints are NOT here: a reprint
+    is a real saved article and stays findable everywhere except Buddy's retrieval on a turn where the figures layer
+    ran (see reprint_article_ids and agent.retrieve(exclude_reprints=True))."""
     from .db import DIGEST_TAG
     try:
         refs = lib.conn.execute("SELECT report_slug, report, article_id FROM benchmark_reports WHERE kind = 'reference'").fetchall()
     except Exception:
-        return reprint_article_ids(lib)
+        return set()
     if not refs:
-        return reprint_article_ids(lib)
+        return set()
     slugs = {r["report_slug"] for r in refs}
     titles = {_lc(r["report"]) for r in refs if (r["report"] or "").strip()}
     out = {r["article_id"] for r in refs if r["article_id"]}
@@ -3343,14 +3343,14 @@ def reference_article_ids(lib) -> set[int]:
             out.add(a["id"])
         elif f'"{DIGEST_TAG}"' in (a["tags_json"] or "") and _lc(a["source"]) in titles:
             out.add(a["id"])
-    out |= reprint_article_ids(lib)
     return out
 
 
 def reprint_article_ids(lib) -> set[int]:
     """ids of the articles whose address is listed in a loaded report's reprint_urls (a newsletter that republished the
     report's figures). Matched through Library.get_article_by_url, so http/https, www and a trailing slash all match. An
-    address with no saved article matches nothing. Retrieval leaves these out so the answer quotes the report itself."""
+    address with no saved article matches nothing. Only Buddy's retrieval leaves these out, and only on a turn where the
+    figures layer ran, so the answer quotes the report itself; search_archive, /read and every other search still find them."""
     try:
         rows = lib.conn.execute("SELECT reprint_urls FROM benchmark_reports WHERE reprint_urls <> ''").fetchall()
     except Exception:

@@ -105,9 +105,9 @@ def _seed_reprint(lib, with_urls):
 
 def test_an_article_listed_as_a_reprint_is_not_retrieved(lib):
     _seed_reprint(lib, with_urls=True)
-    hits, _, _ = agent.retrieve(lib, "quokka zebra retention churn", embedded=None)
+    hits, _, _ = agent.retrieve(lib, "quokka zebra retention churn", embedded=None, exclude_reprints=True)
     assert "The churn wave" not in {h["title"] for h in hits}
-    assert len(fg.reference_article_ids(lib)) == 1
+    assert len(fg.reprint_article_ids(lib)) == 1
 
 
 def test_without_reprint_urls_the_same_article_is_retrieved(lib):
@@ -187,3 +187,53 @@ def test_an_all_company_row_still_frames_the_band(lib):
     res = fg.find_figures(lib, "ARR growth", band="$10M-$20M", default_window=True, period_window=True,
                           population_text="What is typical ARR growth for a $10M-$20M company?")
     assert any(r["band_context"] for r in res["rows"])
+
+
+def test_reprint_is_left_out_only_when_buddy_asks_for_it_and_search_archive_still_finds_it(lib):
+    """The reprint is a real saved article: only Buddy's retrieval on a figures-layer turn skips it."""
+    _seed_reprint(lib, with_urls=True)
+    # what Buddy passes on a turn where the benchmark figures layer ran (prestep.active)
+    buddy, _, _ = agent.retrieve(lib, "quokka zebra retention churn", embedded=None, exclude_reprints=True)
+    assert "The churn wave" not in {h["title"] for h in buddy}
+    # MCP search_archive calls retrieve() with no flag, and /read and the other searches never filter reprints
+    archive, _, _ = agent.retrieve(lib, "quokka zebra retention churn", embedded=None)
+    assert "The churn wave" in {h["title"] for h in archive}
+    assert "The churn wave" in {h["title"] for h in lib.search("quokka zebra")}
+    assert fg.reference_article_ids(lib) == set()          # reprints are not "reference" articles
+    assert len(fg.reprint_article_ids(lib)) == 1
+
+
+def test_search_archive_tool_returns_the_reprint(lib, monkeypatch):
+    import inspect
+    from webapp import mcp_library
+    src = inspect.getsource(mcp_library)
+    assert "exclude_reprints" not in src and "reprint_article_ids" not in src      # the MCP search never asks for the exclusion
+    _seed_reprint(lib, with_urls=True)
+    hits, _, _ = agent.retrieve(lib, "quokka zebra retention churn", max_sources=8, embedded=None)   # the call search_archive makes
+    assert "The churn wave" in {h["title"] for h in hits}
+
+
+def test_answer_question_passes_exclude_reprints_only_when_the_prestep_ran():
+    import inspect
+    src = inspect.getsource(agent.answer_question)
+    assert "exclude_reprints=bool(prestep.active)" in src and "exclude_reprints=prestep.active" in src
+
+
+# --- 2b. the production High Alpha growth pair, grouped through the slice-map denominator value ----------------
+
+def test_the_production_high_alpha_growth_pair_prints_the_short_basis_note(lib):
+    from tests import test_sv41_denominator_span as sv
+    rows, err = fg.parse_registry_tsv(sv.REG)
+    assert not err
+    lib.seed_metric_registry(rows)
+    D25, D26 = sv.D25, sv.D26
+    assert D25 == "percent of prior-year ARR" and D26 == "percent change in ARR, Q2 2026 vs Q2 2025"
+    sv.map_denoms(lib, (D25, "pct_prior_arr"), (D26, "pct_prior_arr"))          # how production groups them
+    fx.load_report(lib, "ha25", [sv.g("High Alpha 2025", 2025, "Q2 2024 to Q2 2025", 31, D25)])
+    fx.load_report(lib, "ha26", [sv.g("High Alpha 2026", 2026, "Q2 2025 to Q2 2026", 40, D26)])
+    out = sv.shifts(lib)
+    assert len(out["shifts"]) == 1, out.get("unpaired_groups")
+    line = out["shifts"][0]["line"]
+    assert (f"basis worded differently: '{D25}' (Q2 2024 to Q2 2025), '{D26}' (Q2 2025 to Q2 2026)" in line), line
+    assert "stated basis" not in line
+    assert line.count(D25) == 1 and line.count(D26) == 1
