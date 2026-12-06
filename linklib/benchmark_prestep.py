@@ -207,6 +207,8 @@ class Prestep:
     table_kinds: list = field(default_factory=list)          # which tables the code builds this turn: "spend", "margins"
     period_note: dict = field(default_factory=dict)          # the 2020 to 2022 site note: shown or not, the periods that triggered it (admin row)
     tables: dict = field(default_factory=dict)               # what the renderer did: rendered / fallback / selfcheck (admin row)
+    digests_left_out: int = 0                                # digest articles left out of retrieval: their report edition is outside the window
+    digests_unmapped: int = 0                                # retrieved digests that map to no report (kept, counted)
 
     def log(self) -> dict:
         if not self.active and not self.split_fallback:
@@ -236,6 +238,7 @@ class Prestep:
             "shifts_suppressed": self.shifts_suppressed, "shifts_skipped": self.shifts_skipped,
             "shifts_unpaired": self.shifts_unpaired, "shifts_unpaired_groups": self.shifts_unpaired_groups, "shifts_outliers": self.shifts_outliers,
             "table_rows_shaped": self.table_rows_shaped, "tables": self.tables, "period_note": self.period_note,
+            "digests_left_out": self.digests_left_out, "digests_unmapped": self.digests_unmapped,
             "left_out_detail": dict(sorted(self.left_out_detail.items(), key=lambda kv: -kv[1])),
             "extra_cost_usd": round(self.cost_usd, 6), "est_extra_usd": round(self.est_extra_usd, 6),
             "remaining_usd": None if self.remaining_usd is None else round(self.remaining_usd, 4),
@@ -556,8 +559,8 @@ def estimate_extra_usd(model: str, tier: str, settings: dict, n_subs: int, with_
 # --- step 4: lookup and formatting -----------------------------------------------
 
 def _row_line(r: dict) -> str:
-    parts = [r["band"] or "no band", r["band_basis"] or "basis not stated", r["segment"] or "all segments",
-             r["statistic"] or "statistic not stated"]
+    stat = fg.STAT_NOT_PRINTED_TEXT if fg.statistic_not_printed(r) else (r["statistic"] or "statistic not stated")
+    parts = [r["band"] or "no band", r["band_basis"] or "basis not stated", r["segment"] or "all segments", stat]
     if r["denominator"]:
         parts.append(f"per {r['denominator']}")
     parts.append(f"value {r['value']}{' ' + r['unit'] if r['unit'] else ''}")
@@ -1242,6 +1245,33 @@ def older_data_clause(subs: list[Sub]) -> str:
         return ""
     n = main.window_left_out
     return f"Older data (before {main.window_from}) left out: {n} figure{'s' if n != 1 else ''}."
+
+
+_OLDER_CLAUSE = re.compile(r"(Older data \(before (\d+)\) left out: )(\d+) figures?\.")
+
+
+def apply_digest_window(lib, ps: Prestep, lib_hits: list[dict], sub_hits: list[list[dict]]) -> tuple[list[dict], list[list[dict]]]:
+    """On a turn where the figures layer ran, leave out a digest article whose report edition falls outside the turn's
+    recency window (the first windowed part's window), the same way the figures were windowed. A digest that maps to no
+    report stays in and is counted (ps.digests_unmapped). The count joins the "Older data" clause:
+    "... left out: 77 figures and 2 digests." Returns the filtered (lib_hits, sub_hits)."""
+    main = next((s for s in ps.subs if s.window_from and s.window_left_out), None)
+    if not ps.active or main is None:
+        return lib_hits, sub_hits
+    keep = {r.get("report_slug") for s in ps.subs for r in (s.candidates or [])}
+    out_all, info = fg.apply_digest_window(lib, lib_hits, main.window_from, keep)
+    ps.digests_unmapped = info["unmapped"]
+    if not info["left_out"]:
+        return lib_hits, sub_hits
+    ok = {h.get("id") for h in out_all}
+    ps.digests_left_out = info["left_out"]
+    sub_hits = [[h for h in hits if h.get("id") in ok] for hits in sub_hits]
+    n = info["left_out"]
+    word = f"{n} digest{'s' if n != 1 else ''}"
+    if _OLDER_CLAUSE.search(ps.plan_text or ""):
+        ps.plan_text = _OLDER_CLAUSE.sub(
+            lambda m: f"{m.group(1)}{m.group(3)} figure{'s' if m.group(3) != '1' else ''} and {word}.", ps.plan_text, count=1)
+    return out_all, sub_hits
 
 
 def population_left_out_clause(subs: list[Sub]) -> str:

@@ -135,6 +135,8 @@ def statistic_text(r: dict) -> str:
     Report and period cell."""
     if _stat_is_target(r) or (r.get("std") or {}).get("statistic") == "target":
         return "target"
+    if fg.statistic_not_printed(r):
+        return fg.STAT_NOT_PRINTED_TEXT
     return statistic_display(fg.stat_of(r)) or "not stated"
 
 
@@ -424,7 +426,7 @@ def build_ai_spread(rows: list[dict], cite, layout: str | None = None) -> tuple[
 
     def row_cells(c: dict, role: str, r: dict, with_report: bool) -> list[str]:
         m = canonical_display(((r.get("std") or {}).get("metric")) or r.get("canonical_metric") or r.get("metric"))
-        label = sp.LABELS[role] + (" (directional, two reports)" if c["kind"] == "cross" else "")
+        label = sp.group_label(role, r) + (" (directional, two reports)" if c["kind"] == "cross" else "")
         per = _cell(r.get("data_period"))
         return (([_report_text(r, cite(r))] if with_report else [])
                 + ([m] if multi else []) + ([_band_text(r)] if banded else [])

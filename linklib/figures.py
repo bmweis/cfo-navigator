@@ -1255,6 +1255,24 @@ def stat_of(row: dict) -> str:
     return s if s and s != "other_percentile" else (row.get("statistic") or "")
 
 
+STAT_NOT_PRINTED_TEXT = "statistic not printed"
+_NOTE_STAT_NOT_PRINTED = re.compile(
+    r"statistic[^.;]{0,40}\b(?:not|isn['\u2019]?t|is not|never)\s+(?:been\s+)?(?:printed|stated|shown|given)"
+    r"|\b(?:chart|figure|table)?\s*title\s+(?:is\s+|was\s+)?(?:cut\s*off|truncated|missing)", re.I)
+
+
+def statistic_not_printed(row: dict) -> bool:
+    """True when the report does not say which statistic a figure is: the stored statistic is "other" (and the
+    standard view could not fill it in), or the row's own note says the statistic is not printed or the chart title is
+    cut off. Such a figure is quoted only as "statistic not printed", never as a typical, median or percentile value.
+    A target or plan is a different case (it says what it is) and is not "not printed"."""
+    if re.search(r"\b(?:targets?|plan|goal)\b", str(row.get("statistic") or ""), re.I):
+        return False
+    if _NOTE_STAT_NOT_PRINTED.search(str(row.get("note") or "")):
+        return True
+    return (stat_of(row) or "").strip().lower() == "other"
+
+
 # --- editions ------------------------------------------------------------------
 
 _YEAR_IN_NAME = re.compile(r"\b(?:19|20)\d{2}\b")
@@ -3365,6 +3383,80 @@ def reprint_article_ids(lib) -> set[int]:
             if art:
                 out.add(art["id"] if isinstance(art, dict) else art.id)
     return out
+
+
+def digest_report_map(lib) -> dict[int, dict]:
+    """{article id: {"slug", "year"}} for every digest article that maps to a loaded report, by the same exact links
+    reference_article_ids uses: the report's own article_id, a ?digest=<slug> that IS the report's slug, or a digest-tagged
+    article whose source IS the report's title. `year` is the report's edition year: the newest actual period-end year its
+    figures print, else its edition year (year_override first). A digest with none of these links is not in the map."""
+    from .db import DIGEST_TAG
+    try:
+        reps = lib.conn.execute("SELECT report_slug, report, report_year, year_override, article_id FROM benchmark_reports").fetchall()
+    except Exception:
+        return {}
+    by_slug = {r["report_slug"]: r for r in reps}
+    by_title = {_lc(r["report"]): r for r in reps if (r["report"] or "").strip()}
+    years: dict[str, int] = {}
+    for f in lib.conn.execute("SELECT report_slug, data_period, statistic, note, metric FROM benchmark_figures"):
+        y = period_end_year(f["data_period"])
+        if y is not None and not is_estimate(dict(f)):
+            years[f["report_slug"]] = max(years.get(f["report_slug"], 0), y)
+
+    def info(rep) -> dict:
+        slug = rep["report_slug"]
+        y = years.get(slug) or _year_num(rep["year_override"] or rep["report_year"])
+        return {"slug": slug, "year": y if y and y > 0 else 0}
+
+    out: dict[int, dict] = {}
+    for r in reps:
+        if r["article_id"]:
+            out[r["article_id"]] = info(r)
+    for a in lib.conn.execute("SELECT id, url, source, tags_json FROM articles WHERE url LIKE '%digest=%' OR tags_json LIKE ?",
+                              (f'%"{DIGEST_TAG}"%',)):
+        if a["id"] in out:
+            continue
+        rep = by_slug.get(_digest_slug_of(a["url"]))
+        if rep is None and f'"{DIGEST_TAG}"' in (a["tags_json"] or ""):
+            rep = by_title.get(_lc(a["source"]))
+        if rep is not None:
+            out[a["id"]] = info(rep)
+    return out
+
+
+def apply_digest_window(lib, hits: list[dict], window_from: int, keep_slugs=()) -> tuple[list[dict], dict]:
+    """(hits without the digests whose report edition is older than the turn's window, {"left_out", "unmapped"}).
+    A digest is left out when it maps to a report whose edition year (see digest_report_map) is before `window_from`
+    and none of that report's figures survived the figure window (`keep_slugs`). A digest that maps to no report stays
+    in and is counted as "unmapped". Pure over the hits it is given; nothing is stored or deleted."""
+    from .db import DIGEST_TAG
+    info = {"left_out": 0, "unmapped": 0}
+    if not hits or not window_from:
+        return hits, info
+    ids = [h.get("id") for h in hits if h.get("id") is not None]
+    if not ids:
+        return hits, info
+    dmap = digest_report_map(lib)
+    marks = ",".join("?" for _ in ids)
+    digest_ids = {r["id"] for r in lib.conn.execute(
+        f"SELECT id, url, tags_json FROM articles WHERE id IN ({marks}) AND (url LIKE '%digest=%' OR tags_json LIKE ?)",
+        (*ids, f'%"{DIGEST_TAG}"%'))}
+    keep = set(keep_slugs or ())
+    kept: list[dict] = []
+    for h in hits:
+        hid = h.get("id")
+        if hid not in digest_ids:
+            kept.append(h)
+            continue
+        m = dmap.get(hid)
+        if m is None:
+            info["unmapped"] += 1
+            kept.append(h)
+        elif m["year"] and m["year"] < window_from and m["slug"] not in keep:
+            info["left_out"] += 1
+        else:
+            kept.append(h)
+    return kept, info
 
 
 def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year=None,

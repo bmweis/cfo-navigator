@@ -150,6 +150,9 @@ ANSWER_RULES = (
     "- Cost of revenue (COGS) and gross margin are separate rows. Never work one out from the other, in a sentence or a "
     "table: no \"100 minus gross margin\". When a report prints only gross margin, give it as printed and write \"not "
     "printed\" for COGS. Good: \"COGS: not printed. Gross margin: 74% [2].\" Bad: \"COGS is about 26% (100 minus gross margin).\"\n"
+    "- A figure marked \"statistic not printed\" does not say whether it is a median, mean or percentile. Quote it only with "
+    "those words beside it, never as a typical, median or percentile value. Good: \"ICONIQ prints 104% for the <$50M band "
+    "(statistic not printed) [3].\" Bad: \"ICONIQ reports 104% for the <$50M band.\"\n"
     "- A figure from an illustrative or worked-example company is not a benchmark. Never present one as one. "
     "Answer from survey data or authored content, or say none is on file.\n"
     "\nRules for numbers and claims (every turn):\n"
@@ -201,7 +204,11 @@ SHAPE_RULES = (
 # Added to the lookup notes when the system builds the spend and/or margins table (linklib.table_render).
 AI_SPREAD_RULE = (" The AI spread table puts each AI group's own figure side by side (AI-native, AI-enabled, non-AI, all "
                   "companies). State the figures; never compute or write a gap between groups, and never say why one is higher. "
-                  "A row marked directional, two reports comes from two different reports: say so in one clause.")
+                  "A row marked directional, two reports comes from two different reports: say so in one clause. Open with the spread: "
+                  "the first sentence states the same-report gaps the table shows, newest report first, each with its own basis "
+                  "and the report's own group labels, before any all-company or single-band statement. Good: \"Example Capital "
+                  "2025 prints 132% net revenue retention for AI-native and 108% for AI-enabled companies [1].\" Bad: \"Median NRR "
+                  "covers all ARR bands without separation by size.\"")
 
 MIX_PROSE_RULE = (" The headcount mix table carries every function's share and, where a total exists, its Derived people column: "
                   "write no function share or count in a sentence (no \"20% sales\"), and never say the table cannot show a "

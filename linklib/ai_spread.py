@@ -17,6 +17,8 @@ Pure functions over the rows `find_figures` returns (each carries `std`); no dat
 on values. Rows with no AI role and no all-company segment are never part of a spread."""
 from __future__ import annotations
 
+import re
+
 from . import figures as fg
 
 ROLES = ("core", "supporting", "none")
@@ -25,6 +27,21 @@ LABELS = {"core": "AI-native", "supporting": "AI-enabled", "none": "Non-AI", "al
 CROSS_LABEL = "directional, two reports"
 AI_SPREAD_MAX_REPORTS = 3      # same-report splits shown from at most this many reports, newest edition first
 AI_SPREAD_UNITS_PER_REPORT = 3  # cells (band, statistic) one report keeps whole in the capped row set
+
+
+def _norm_label(text) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).split())
+
+
+def group_label(role: str, r: dict) -> str:
+    """The Group cell: the standard label, then the report's own printed label in parentheses when it differs
+    ("AI-native (AI-native/enabled)", "Non-AI (AI-interested)"); one label when they match. The all-company row prints its
+    standard label only (its printed segment is "All" or blank)."""
+    std = LABELS[role]
+    printed = str(r.get("segment") or "").strip()
+    if role == "all" or not printed or _norm_label(printed) == _norm_label(std):
+        return std
+    return f"{std} ({printed})"
 
 
 def _role(r: dict) -> str:
