@@ -154,8 +154,9 @@ def test_no_size_asked_changes_nothing(lib):
 
 def test_prestep_sends_the_context_rows_labelled(lib):
     body = _body(_plan(lib))
-    assert "band not stated or does not apply" in body
-    assert "Bootstrapped" in body and "Equity-backed" in body
+    # A context row frames the asked band, so it is an all-company row; financing segments the question did not name
+    # are left out (cleanup after 829), not sent as context.
+    assert "Bootstrapped" not in body and "Equity-backed" not in body
     ps = _plan(lib)
     assert ps.subs[0].match_mix.get("exact", 0) >= 10
 
