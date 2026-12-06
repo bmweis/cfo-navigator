@@ -50,8 +50,17 @@ def seed_emergence(lib):
 
 
 def spread_block(md: str) -> str:
-    """Only the AI spread table and its note (the general table for the other rows follows it)."""
-    return md.split("**AI spread**")[1].split("\n\n**")[0] if "**AI spread**" in md else ""
+    """Only the AI spread (its report headings, tables and note); the general table for the other rows follows it."""
+    if "**AI spread**" not in md:
+        return ""
+    parts = md.split("**AI spread**")[1].split("\n\n**")
+    keep = [parts[0]]
+    for part in parts[1:]:
+        head = next((ln for ln in part.split("\n") if ln.startswith("|")), "")
+        if "Group |" not in head:
+            break
+        keep.append(part)
+    return "\n\n**".join(keep)
 
 
 def find(lib, **kw):
@@ -108,7 +117,7 @@ def test_replay_the_emergence_pair_arrives_as_an_ai_spread(lib):
     md, info = tr.render_tables("{{table:ai_spread}}", rows, lambda r: 1)
     assert "**AI spread**" in md and "132" in md and "108" in md
     assert md.index("AI-native") < md.index("AI-enabled")
-    assert "Group | Value | Statistic | Report and period | Basis" in md.replace("| ", "| ")
+    assert "Group | Value | Statistic | Period | Basis" in md      # one small table per report (2026-12-05)
     assert "directional, two reports" not in md          # a same-report split is not cross-report
 
 

@@ -386,13 +386,32 @@ def _build_expense_table(rows: list[dict], cite) -> tuple[str, dict]:
                 "periods": [r.get("data_period") for r in shown]}
 
 
-def build_ai_spread(rows: list[dict], cite) -> tuple[str, dict]:
+AI_SPREAD_LAYOUT = "per_report"      # "per_report": one small table under each report's name; "single": one table, Report first
+
+
+def _spread_cells_by_report(cells: list[dict]) -> list[tuple[str, list[dict]]]:
+    """[(report slug, its cells)] in table order; a cross-report cell has no single report and goes last, as its own group."""
+    order: list[str] = []
+    by: dict[str, list[dict]] = {}
+    for c in cells:
+        slug = c.get("slug") if c["kind"] == "same" else "\x00cross"
+        if slug not in by:
+            by[slug] = []
+            order.append(slug)
+        by[slug].append(c)
+    return [(k, by[k]) for k in order]
+
+
+def build_ai_spread(rows: list[dict], cite, layout: str | None = None) -> tuple[str, dict]:
     """The "AI spread" table: each AI group's own figure side by side, the groups in the order AI-native, AI-enabled,
-    non-AI, all companies. Same-report cells first, then (only for a metric no report splits) cross-report pairs, each
-    labelled "directional, two reports". Never computes a gap: the table shows the figures the reports print."""
+    non-AI, all companies. Every report that prints the split for the metric shows it (up to AI_SPREAD_MAX_REPORTS, newest
+    edition first), each report's cells together and each row with its own basis (a monthly-revenue retention is never
+    set under an ARR basis). Same-report cells first, then (only for a metric no report splits) cross-report pairs, each
+    labelled "directional, two reports". Never computes a gap: the table shows the figures the reports print.
+    layout "per_report": a small table under each report's name; "single": one table with Report as the first column."""
+    layout = layout or AI_SPREAD_LAYOUT
     cells = sp.cells(rows)
     shown: list[dict] = []
-    body: list[list[str]] = []
     metrics = []
     for c in cells:
         for _, r in c["rows"]:
@@ -401,21 +420,47 @@ def build_ai_spread(rows: list[dict], cite) -> tuple[str, dict]:
                 metrics.append(m)
     multi = len(metrics) > 1
     banded = any((r.get("band") or "").strip() for c in cells for _, r in c["rows"])
-    cross = False
-    for c in cells:
-        cross = cross or c["kind"] == "cross"
-        for role, r in c["rows"]:
-            shown.append(r)
-            m = canonical_display(((r.get("std") or {}).get("metric")) or r.get("canonical_metric") or r.get("metric"))
-            label = sp.LABELS[role] + (" (directional, two reports)" if c["kind"] == "cross" else "")
-            body.append(([m] if multi else []) + ([_band_text(r)] if banded else [])
-                        + [label, value_text(r), statistic_text(r), _report_text(r, cite(r)), _basis_text(r)])
-    head = (["Metric"] if multi else []) + (["Band"] if banded else []) + ["Group", "Value", "Statistic", "Report and period", "Basis"]
-    md = "**AI spread**\n\n" + _table(head, body)
+    cross = any(c["kind"] == "cross" for c in cells)
+
+    def row_cells(c: dict, role: str, r: dict, with_report: bool) -> list[str]:
+        m = canonical_display(((r.get("std") or {}).get("metric")) or r.get("canonical_metric") or r.get("metric"))
+        label = sp.LABELS[role] + (" (directional, two reports)" if c["kind"] == "cross" else "")
+        per = _cell(r.get("data_period"))
+        return (([_report_text(r, cite(r))] if with_report else [])
+                + ([m] if multi else []) + ([_band_text(r)] if banded else [])
+                + [label, value_text(r), statistic_text(r)] + ([] if with_report else [per or "not stated"]) + [_basis_text(r)])
+
+    parts: list[str] = []
+    if layout == "single":
+        body: list[list[str]] = []
+        for c in cells:
+            for role, r in c["rows"]:
+                shown.append(r)
+                body.append(row_cells(c, role, r, True))
+        head = ["Report and period"] + (["Metric"] if multi else []) + (["Band"] if banded else []) + ["Group", "Value", "Statistic", "Basis"]
+        md = "**AI spread**\n\n" + _table(head, body)
+    else:
+        for slug, grp in _spread_cells_by_report(cells):
+            body = []
+            for c in grp:
+                for role, r in c["rows"]:
+                    shown.append(r)
+                    body.append(row_cells(c, role, r, False))
+            first = grp[0]["rows"][0][1]
+            if slug == "\x00cross":
+                title = "Across two reports"
+            else:
+                title = fg.report_cite_name(first)          # the one citation format (display name alone when it has one)
+                n = cite(first)
+                title += f" [{n}]" if n else ""
+            head = (["Metric"] if multi else []) + (["Band"] if banded else []) + ["Group", "Value", "Statistic", "Period", "Basis"]
+            parts.append(f"**{title}**\n\n" + _table(head, body))
+        md = "**AI spread**\n\n" + "\n\n".join(parts)
     if cross:
         md += ("\n\nRows marked directional, two reports come from two different reports (no report prints the split itself); "
                "they are not one survey's comparison.")
     return md, {"rows": len(shown), "capped": 0, "cells": len(cells), "cross": sum(1 for c in cells if c["kind"] == "cross"),
+                "reports": len({c.get("slug") for c in cells if c["kind"] == "same"}),
                 "dropped": [], "periods": [r.get("data_period") for r in shown]}
 
 
@@ -877,7 +922,7 @@ def cite_shifts(text: str, shifts: list[dict], cite) -> tuple[str, int]:
         for end in ("from", "to"):
             e = sh.get(end) or {}
             row = {"report_slug": e.get("report_slug", ""), "source": e.get("source", ""), "report": e.get("report", ""),
-                   "report_year": e.get("year", "")}
+                   "report_year": e.get("year", ""), "report_named": bool(e.get("report_named"))}
             n = cite(row) if row["report_slug"] else None
             if n and f"[{n}]" not in marks:
                 marks.append(f"[{n}]")
@@ -905,7 +950,7 @@ def shift_line(sh: dict, cite) -> str:
     for end in ("from", "to"):
         e = sh.get(end) or {}
         row = {"report_slug": e.get("report_slug", ""), "source": e.get("source", ""), "report": e.get("report", ""),
-               "report_year": e.get("year", "")}
+               "report_year": e.get("year", ""), "report_named": bool(e.get("report_named"))}
         n = cite(row) if row["report_slug"] else None
         if n and f"[{n}]" not in marks:
             marks.append(f"[{n}]")

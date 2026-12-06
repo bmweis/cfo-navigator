@@ -859,15 +859,14 @@ def _report_round_robin(rows: list[dict]) -> list[int]:
     return out
 
 
-AI_SPREAD_UNITS_MAX = 3      # same-report AI splits kept whole per part (about 3 rows each)
 
 
 def ai_spread_units(rows: list[dict]) -> list[list[int]]:
     """Indexes of each same-report AI split, grouped by report, metric, band and statistic: only a group that prints
     two or more AI roles (core, supporting, none) is a split. Its all-company row of the same cell rides with it.
-    Newest report first, at most AI_SPREAD_UNITS_MAX units."""
+    Newest report first, at most AI_SPREAD_MAX_REPORTS reports and AI_SPREAD_UNITS_PER_REPORT cells each."""
     from . import ai_spread as sp
-    return [u for u in sp.split_units(rows)][:AI_SPREAD_UNITS_MAX]
+    return sp.split_units(rows)       # AI_SPREAD_MAX_REPORTS reports, AI_SPREAD_UNITS_PER_REPORT cells each (ai_spread.py)
 
 
 def pick_rows(rows: list[dict], cap: int, band: str = "") -> list[dict]:
