@@ -66,7 +66,7 @@ def _run(monkeypatch, tmp_path, prior_context, prestep=None):
         return SimpleNamespace(content=[SimpleNamespace(type="text", text="ok")], stop_reason="end_turn",
                                usage=SimpleNamespace(input_tokens=10, output_tokens=5))
     monkeypatch.setattr(agent, "_get_client", lambda: SimpleNamespace(messages=SimpleNamespace(create=create)))
-    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8: ([], 0, 0.0))
+    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8, **_kw: ([], 0, 0.0))
     monkeypatch.setattr(agent, "_rewrite_followup", lambda h, q, prior=None: None)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     import importlib.util
@@ -227,7 +227,7 @@ def _answer(monkeypatch, tmp_path, prior_context, model_text, prestep=None):
         return SimpleNamespace(content=[SimpleNamespace(type="text", text=model_text)], stop_reason="end_turn",
                                usage=SimpleNamespace(input_tokens=10, output_tokens=5))
     monkeypatch.setattr(agent, "_get_client", lambda: SimpleNamespace(messages=SimpleNamespace(create=create)))
-    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8: ([], 0, 0.0))
+    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8, **_kw: ([], 0, 0.0))
     monkeypatch.setattr(agent, "_rewrite_followup", lambda h, q, prior=None: None)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     import importlib.util

@@ -133,7 +133,7 @@ def test_retrieve_exa_passes_include_domains_from_opml(monkeypatch):
 # --- answer_question: Exa cost folds into cost_usd on every return path -----
 
 def _fake_lib_retrieve(monkeypatch):
-    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8: ([], 0, 0.0))
+    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8, **_kw: ([], 0, 0.0))
 
 
 def test_answer_question_folds_exa_cost_when_anthropic_key_missing(monkeypatch):

@@ -89,7 +89,7 @@ def test_answer_question_hands_the_prior_context_to_the_rewriter(monkeypatch):
         got["prior"] = prior
         return agent.RewriteResult(text="rewritten", input_tokens=1, output_tokens=1, cost_usd=0.0)
     monkeypatch.setattr(agent, "_rewrite_followup", fake_rewrite)
-    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8: ([], 0, 0.0))
+    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8, **_kw: ([], 0, 0.0))
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     ans = agent.answer_question(None, "Which of those lines is growing fastest?", use_web=False,
                                 history=HIST, prior_context=agent.prior_turn_context(TURNS))

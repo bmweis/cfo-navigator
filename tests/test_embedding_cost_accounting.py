@@ -77,7 +77,7 @@ def test_answer_question_folds_embed_cost_into_turn_total(monkeypatch):
     cost that retrieve() reports, the same way it already includes the
     follow-up rewrite's cost — pinning agent.py's call-site wiring, not
     retrieve() itself (see test_hybrid_retrieval.py for that)."""
-    def fake_retrieve(lib, question, max_sources=8):
+    def fake_retrieve(lib, question, max_sources=8, **_kw):
         return [], 7, 0.0000005
     monkeypatch.setattr(agent, "retrieve", fake_retrieve)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
