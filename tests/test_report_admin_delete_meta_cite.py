@@ -144,7 +144,7 @@ def test_load_writes_only_nonblank_cells_and_dash_clears(env):
     reps = {x["report_slug"]: x for x in appmod._lib().list_benchmark_reports()}
     assert reps["alpha-2024"]["report"] == "Alpha SaaS Benchmarks 2024" and reps["alpha-2024"]["report_override"] == "Alpha SaaS Benchmarks 2024"
     assert reps["alpha-2024"]["sample_note"] in (None, "") and reps["alpha-2024"]["kind"] == "benchmark"   # blank left alone
-    assert reps["alpha-2023"]["report_override"] == ""        # equals the loaded name: no override stored
+    assert reps["alpha-2023"]["report_override"] == "Alpha SaaS Benchmarks 2023"   # the loaded name given again is a confirmed display name
     assert reps["alpha-2023"]["sample_note"] == "Private B2B" and reps["alpha-2023"]["kind"] == "reference"
     clear = HEAD + "alpha-2024\t-\t-\t\t\nalpha-2023\t\t\t-\t\n"
     c.post("/admin/reader/figures/report-meta-load", data={"tsv_text": clear})
@@ -170,8 +170,8 @@ def test_series_split_warning_names_the_editions_left_behind(env):
 def test_export_round_trips_as_all_unchanged(env):
     appmod, c = env
     tsv = c.get("/admin/reader/figures/report-meta-export").text
-    assert tsv.splitlines()[0] == HEAD.strip()
-    assert "Private Company Survey" in tsv                    # a legacy name with no year still round-trips
+    assert tsv.splitlines()[0] == HEAD.strip() + "\treprint_urls\tcurrent_name"
+    assert "Private Company Survey" in tsv                    # a legacy name with no year still shows (current_name) and round-trips
     plan = _plan(appmod, tsv)
     assert plan["errors"] == [] and plan["new"] == 0 and plan["unchanged"] == 3
 

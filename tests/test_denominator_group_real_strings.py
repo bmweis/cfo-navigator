@@ -46,7 +46,7 @@ def test_retention_starting_arr_spellings_are_one_group(a, b):
 def test_retention_spellings_pair_across_editions(lib):
     out = _shifts(lib, "Net dollar retention", "beginning cohort ARR", "starting ARR")
     assert out["shifts"], out["unpaired_groups"]
-    assert "stated basis" in out["shifts"][0]["line"]
+    assert "basis worded differently" in out["shifts"][0]["line"]
 
 
 @pytest.mark.parametrize("other", ["prior-period ARR", "prior ARR", "average BOP and EOP ARR", "starting ARR, annualized",

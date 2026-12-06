@@ -39709,6 +39709,11 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
   <label for="rf-report" style="{lab}">Report title</label>
   <input type="text" id="rf-report" name="report" value="{_esc(v["report"])}" maxlength="300" required style="{inp}">
   <p style="{hp}">Used in citations and in the Sources list.{_loaded("report", "Report title")}</p>
+  <input type="hidden" name="confirm_name_form" value="1">
+  <label style="display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;font-size:13.5px;">
+    <input type="checkbox" name="confirm_name" value="1"{" checked" if (rep.get("report_override") or "").strip() else ""} style="margin-top:3px;">
+    <span>This title is the display name. Buddy then cites the report by this title alone, with no source in front of it.</span></label>
+  <p style="{hp}">A title you change above is always a display name. Tick this when the title the file loaded with is already the name you want shown.</p>
   <label for="rf-year" style="{lab}">Year</label>
   <input type="text" id="rf-year" name="report_year" value="{_esc(v["report_year"])}" maxlength="4" inputmode="numeric" style="{inp}max-width:160px;">
   <p style="{hp}">Four digits. Buddy uses it to pick the newest edition and to build the recent window.{_loaded("report_year", "Year")}</p>
@@ -39721,6 +39726,9 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
   <label for="rf-citedm" style="{lab}">Only for metrics containing</label>
   <input type="text" id="rf-citedm" name="cited_source_metric" value="{_esc(v["cited_source_metric"])}" maxlength="120" style="{inp}">
   <p style="{hp}">Optional. If only some of this report&rsquo;s metrics are reprinted, type a word from their names, for example headcount. Blank means every metric.</p>
+  <p style="{lab}">Reprint addresses</p>
+  <p style="margin:0;font-size:14px;overflow-wrap:anywhere;">{_esc((rep.get("reprint_urls") or "").replace("|", chr(10))).replace(chr(10), "<br>") or "None"}</p>
+  <p style="{hp}">Articles that republished this report&rsquo;s figures. Buddy leaves them out of its sources so it quotes the report. Set with the reprint_urls column in the report names file (separate several with |). Not editable here.</p>
   <label for="rf-series" style="{lab}">Same series as</label>
   <input type="text" id="rf-series" name="series_override" value="{_esc(v.get("series_override", ""))}" maxlength="120" list="rf-series-list" autocomplete="off" style="{inp}">
   <datalist id="rf-series-list">{fam_opts}</datalist>
@@ -39991,6 +39999,8 @@ async def admin_figures_edit_save(request: Request, report_slug: str):
     vals = {k: str(form.get(k) or "") for k in
             ("source", "report", "report_year", "landing_url", "cited_source", "cited_source_metric",
              "series_override")}
+    if form.get("confirm_name_form"):
+        vals["confirm_name"] = str(form.get("confirm_name") or "") == "1"
     kind = str(form.get("kind") or "")
     sample_note = " ".join(str(form.get("sample_note") or "").split())
     try:

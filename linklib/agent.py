@@ -596,6 +596,8 @@ def retrieve(lib: Library, question: str, max_sources: int = 8, *, embedded=_UNS
     def _ok(hits: list[dict]) -> list[dict]:
         return [h for h in hits if h.get("id") not in ref_ids] if ref_ids else hits
 
+    if ref_ids:
+        _log.info("retrieval leaves out %d reference or reprint article(s)", len(ref_ids))
     fts_hits = _ok(lib.search(_safe_fts_query(question), limit=max_sources * 2 + len(ref_ids)))
 
     if not lib.vector_search_available():
@@ -1284,6 +1286,14 @@ def answer_question(
             lint = []
         # The spend and margins tables are built last, from the rows that were really sent, so the strip and the
         # lint above only ever see what the model wrote. A failure leaves the text as written.
+        if prestep.active and prestep.table_kinds:
+            # Code draws the tables for this turn, so a table the model wrote would duplicate them.
+            try:
+                from .answer_strip import strip_model_tables
+                text, tstrip = strip_model_tables(text)
+                stripped = list(stripped) + tstrip
+            except Exception:
+                _log.exception("model table strip failed; answer left as written")
         if (prestep.active and prestep.table_kinds) or shifts_all:
             try:
                 from . import table_render as _tr

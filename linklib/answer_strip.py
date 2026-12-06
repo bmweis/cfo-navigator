@@ -133,3 +133,31 @@ def drop_left_out_without_table(text: str) -> tuple[str, list[dict]]:
         return text, []
     clean = re.sub(r"\n{3,}", "\n\n", "\n".join(l for l in lines if not _LEFT_OUT_LINE.match(l))).strip()
     return clean, [{"sentence": g.strip()[:200], "pattern": "left-out line with no figures table", "action": "removed"} for g in gone]
+
+
+def strip_model_tables(text: str) -> tuple[str, list[dict]]:
+    """Remove every markdown table the model wrote. The caller runs it only when code renders the tables for the turn
+    ({{table:...}} placeholders or appended tables), so a table the model drew would duplicate them and could mix plan
+    rows into actuals. A table is a run of two or more consecutive lines that start with "|". Recorded like every other
+    strip. (clean text, record)."""
+    if not text:
+        return text or "", []
+    lines = text.split("\n")
+    out: list[str] = []
+    record: list[dict] = []
+    i = 0
+    while i < len(lines):
+        if lines[i].lstrip().startswith("|"):
+            j = i
+            while j < len(lines) and lines[j].lstrip().startswith("|"):
+                j += 1
+            if j - i >= 2:
+                record.append({"sentence": lines[i].strip()[:200], "pattern": "table written by the model",
+                               "action": "removed", "rows": j - i})
+                i = j
+                continue
+        out.append(lines[i])
+        i += 1
+    if not record:
+        return text, []
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip(), record

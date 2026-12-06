@@ -1671,6 +1671,10 @@ CREATE TABLE IF NOT EXISTS benchmark_reports (
     -- editions. Only decides which reports count as editions of one another (figures._family);
     -- it never changes a name Buddy prints. A reload never touches it.
     series_override TEXT NOT NULL DEFAULT '',
+    -- Addresses of articles that reprint this report (a newsletter that republished its figures), separated by "|".
+    -- Retrieval leaves those articles out so the answer quotes the report, not the reprint. Set through the report
+    -- metadata TSV; a reload never touches it.
+    reprint_urls TEXT NOT NULL DEFAULT '',
     -- SV4.2: the report's own one-line description of who it surveyed (plain text; target and max in
     -- Library.SAMPLE_NOTE_TARGET / SAMPLE_NOTE_MAX). Not shown in answers yet; edited on the per-report edit page.
     sample_note TEXT,
@@ -2063,6 +2067,7 @@ class Library:
             "ALTER TABLE benchmark_reports ADD COLUMN series_override TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE benchmark_reports ADD COLUMN kind TEXT NOT NULL DEFAULT 'benchmark'",
             "ALTER TABLE benchmark_reports ADD COLUMN sample_note TEXT",
+            "ALTER TABLE benchmark_reports ADD COLUMN reprint_urls TEXT NOT NULL DEFAULT ''",
             # Standard view (SV1, 2026-11): optional per-name overrides read by linklib.standard_view.
             # Nullable; allowed values live in linklib.figures.SV_ALLOWED. A raw name's override never
             # rewrites a stored figure; it only fills the row's read-time standard view.
@@ -8505,7 +8510,7 @@ class Library:
         series_override, sample_note, kind}) in one transaction, all or none. The planner has validated every value."""
         try:
             for c in changes:
-                sets = {k: v for k, v in c.items() if k in ("report_override", "series_override", "sample_note", "kind")}
+                sets = {k: v for k, v in c.items() if k in ("report_override", "series_override", "sample_note", "kind", "reprint_urls")}
                 if not sets:
                     continue
                 cur = self.conn.execute(
@@ -8541,7 +8546,8 @@ class Library:
                 "cited_source_metric": cur["cited_source_metric"], "series_override": cur["series_override"]}
 
     def _prepare_report_edit(self, cur: dict, *, source: str, report: str, report_year: str, landing_url: str,
-                             cited_source: str, cited_source_metric: str, series_override: str | None) -> tuple[dict, list[str]]:
+                             cited_source: str, cited_source_metric: str, series_override: str | None,
+                             confirm_name: bool | None = None) -> tuple[dict, list[str]]:
         """Validates one report's edit and returns (columns to write, labels of what changed). Writes nothing.
         Raises ValueError for a bad value."""
         clean = lambda v: " ".join((v or "").split())
@@ -8566,8 +8572,17 @@ class Library:
         if len(series_override) > 120:
             raise ValueError("The \u201cSame series as\u201d text is too long.")
         ov = lambda new, loaded: "" if new == clean(loaded) else new
+        # The title equal to the loaded name is stored as the display name when the admin confirms it (the edit page's
+        # checkbox), or when it already was one (an edit of another field never undoes it). Otherwise it is no override.
+        loaded_title, cur_override = clean(cur["report_loaded"]), clean(cur.get("report_override"))
+        if report != loaded_title:
+            report_ov = report
+        elif confirm_name is None:
+            report_ov = loaded_title if cur_override == loaded_title else ""
+        else:
+            report_ov = loaded_title if confirm_name else ""
         new_vals = {"source_override": ov(source, cur["source_loaded"]),
-                    "report_override": ov(report, cur["report_loaded"]),
+                    "report_override": report_ov,
                     "year_override": ov(report_year, cur["report_year_loaded"]),
                     "landing_url_manual": url, "cited_source": cited_source,
                     "cited_source_metric": cited_source_metric, "series_override": series_override}
@@ -8575,6 +8590,8 @@ class Library:
                   "landing_url_manual": "Landing URL", "cited_source": "Republished from",
                   "cited_source_metric": "Only for metrics containing", "series_override": "Same series as"}
         changed = [labels[k] for k, v in new_vals.items() if (cur.get(k) or "") != v]
+        if "Report title" in changed and new_vals["report_override"] == loaded_title and loaded_title:
+            changed[changed.index("Report title")] = "Display name confirmed"
         return new_vals, changed
 
     def _write_report_edit(self, report_slug: str, new_vals: dict) -> None:
@@ -8584,7 +8601,7 @@ class Library:
 
     def save_benchmark_report_edit(self, report_slug: str, *, source: str, report: str, report_year: str,
                                    landing_url: str, cited_source: str, cited_source_metric: str,
-                                   series_override: str | None = None) -> list[str] | None:
+                                   series_override: str | None = None, confirm_name: bool | None = None) -> list[str] | None:
         """Save one report's edit in one transaction. THE write path: the per-report edit page, the inline editor
         and bulk edit all end here. source/report/report_year are the values the admin sees; each is stored as an
         override only when it differs from what the CSV said, so clearing a box or typing the original back returns
@@ -8596,7 +8613,8 @@ class Library:
             return None
         new_vals, changed = self._prepare_report_edit(
             cur, source=source, report=report, report_year=report_year, landing_url=landing_url,
-            cited_source=cited_source, cited_source_metric=cited_source_metric, series_override=series_override)
+            cited_source=cited_source, cited_source_metric=cited_source_metric, series_override=series_override,
+            confirm_name=confirm_name)
         if changed:
             self._write_report_edit(report_slug, new_vals)
             self.conn.commit()
