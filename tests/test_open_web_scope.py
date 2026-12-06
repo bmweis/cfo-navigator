@@ -41,7 +41,7 @@ def exa_calls(monkeypatch):
     calls = []
     monkeypatch.setenv("EXA_API_KEY", "k")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)   # stop after retrieval
-    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8: ([], 0, 0.0))
+    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8, **_kw: ([], 0, 0.0))
     monkeypatch.setattr(agent, "retrieve_feed", lambda q, opml, max_items=5: [])
     monkeypatch.setattr("linklib.sources.preferred_domains",
                         lambda opml_path=None: ("trusted-a.com", "trusted-b.com"))
@@ -121,7 +121,7 @@ class _Msg:
 def _native_tool(monkeypatch, tmp_path, **kw):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "fake")
     monkeypatch.delenv("EXA_API_KEY", raising=False)
-    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8: ([], 0, 0.0))
+    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8, **_kw: ([], 0, 0.0))
     monkeypatch.setattr(agent, "retrieve_feed", lambda q, opml, max_items=5: [])
     captured = {}
 

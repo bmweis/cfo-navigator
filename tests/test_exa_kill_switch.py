@@ -90,7 +90,7 @@ def test_web_provider_tolerates_lib_none(monkeypatch):
 # --- answer_question: exactly one mechanism runs per turn -------------------
 
 def _fake_lib_retrieve(monkeypatch):
-    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8: ([], 0, 0.0))
+    monkeypatch.setattr(agent, "retrieve", lambda lib, q, max_sources=8, **_kw: ([], 0, 0.0))
 
 
 class _FakeUsage:

@@ -531,6 +531,37 @@ def speculative_population_problems(text: str) -> list[dict]:
     return out
 
 
+_LEAD_PCT = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s?%")
+
+
+def plan_in_lead_problems(text: str, rows: list | None) -> list[dict]:
+    """Flag-only: the lead paragraph quotes a percent that matches a plan or estimate row (2026E, a CY-26 plan) and no
+    actual row sent for the turn, so a plan is read as the newest result. Known false positive: a lead that quotes
+    the plan on purpose and says so; a figure that happens to equal both a plan and an actual is not flagged."""
+    if not rows:
+        return []
+    from . import figures as fg
+    plan_vals: set[float] = set()
+    actual_vals: set[float] = set()
+    for r in rows:
+        v = r.get("value_num")
+        if v is None:
+            try:
+                v = float(re.sub(r"[^\d.]", "", str(r.get("value") or "")))
+            except ValueError:
+                continue
+        (plan_vals if fg.is_estimate(r) else actual_vals).add(v)
+    lead = next((l.strip() for l in (text or "").split("\n")
+                 if l.strip() and not l.lstrip().startswith(("|", "#", "{{"))), "")
+    out: list[dict] = []
+    for m in _LEAD_PCT.finditer(lead):
+        v = float(m.group(1))
+        if v in plan_vals and v not in actual_vals:
+            out.append({"phrase": "lead quotes a plan or estimate figure", "snippet": lead[:200]})
+            break
+    return out
+
+
 def band_opener_problems(text: str, question: str | None) -> list[dict]:
     """Flag-only: the first sentence names a dollar size band and the question named none."""
     if question is None or re.search(r"\$\s?\d", question):
@@ -546,7 +577,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
                          + left_out_cell_problems(text) + table_order_problems(text) + function_share_problems(text, rows) + mix_prose_problems(text, rows) + inference_problems(text) + draft_leak_problems(text) + no_change_claim_problems(text, shifts)
-                         + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question))
+                         + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question) + plan_in_lead_problems(text, rows))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):

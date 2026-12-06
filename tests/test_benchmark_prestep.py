@@ -226,7 +226,7 @@ def test_each_subquery_gets_the_tiers_full_library_cap(lib, monkeypatch):
     c = _client(monkeypatch)
     seen = []
 
-    def fake_retrieve(lib_, question, max_sources=8, *, embedded=agent._UNSET):
+    def fake_retrieve(lib_, question, max_sources=8, *, embedded=agent._UNSET, **_kw):
         seen.append((question, max_sources))
         return [], 0, 0.0
     monkeypatch.setattr(agent, "retrieve", fake_retrieve)
@@ -245,7 +245,7 @@ def test_each_subquery_keeps_its_own_character_budget(lib, monkeypatch):
     big = lambda tag, i: {"id": hash((tag, i)) % 10**6, "title": f"{tag} {i}", "url": f"https://x.example.test/{tag}{i}",
                           "summary": "", "content": "w" * 5000}
 
-    def fake_retrieve(lib_, question, max_sources=8, *, embedded=agent._UNSET):
+    def fake_retrieve(lib_, question, max_sources=8, *, embedded=agent._UNSET, **_kw):
         tag = question.split()[0]
         return [big(tag, i) for i in range(max_sources)], 0, 0.0
     monkeypatch.setattr(agent, "retrieve", fake_retrieve)

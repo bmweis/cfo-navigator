@@ -2133,7 +2133,8 @@ def _basis_text_note(a: dict, b: dict) -> str:
     da, db_ = str(a.get("denominator") or "").strip(), str(b.get("denominator") or "").strip()
     if not da or not db_ or _lc(da) == _lc(db_) or not _series_denom(a):
         return ""
-    return f"; stated basis: '{da}' in {_ends(a)}, '{db_}' in {_ends(b)}"
+    # The line already names both endpoints (report and period), so the note repeats only the two wordings.
+    return f"; basis worded differently: '{da}' ({a.get('data_period') or 'period not stated'}), '{db_}' ({b.get('data_period') or 'period not stated'})"
 
 
 def _within_report_pair(series_rows: list[dict]):
@@ -3323,7 +3324,9 @@ def reference_article_ids(lib) -> set[int]:
     to Buddy or MCP retrieval (a reference report holds definitions or conference recaps, never figures to cite). Links
     are exact, never guessed: the report's own article_id; a digest whose ?digest=<slug> parameter IS the report's slug;
     an article carrying the digest tag whose source IS the report's title (the rule the loader uses to link a digest).
-    A digest with none of these links is not found, and the PR names how to link one."""
+    A digest with none of these links is not found, and the PR names how to link one. Reprints are NOT here: a reprint
+    is a real saved article and stays findable everywhere except Buddy's retrieval on a turn where the figures layer
+    ran (see reprint_article_ids and agent.retrieve(exclude_reprints=True))."""
     from .db import DIGEST_TAG
     try:
         refs = lib.conn.execute("SELECT report_slug, report, article_id FROM benchmark_reports WHERE kind = 'reference'").fetchall()
@@ -3340,6 +3343,27 @@ def reference_article_ids(lib) -> set[int]:
             out.add(a["id"])
         elif f'"{DIGEST_TAG}"' in (a["tags_json"] or "") and _lc(a["source"]) in titles:
             out.add(a["id"])
+    return out
+
+
+def reprint_article_ids(lib) -> set[int]:
+    """ids of the articles whose address is listed in a loaded report's reprint_urls (a newsletter that republished the
+    report's figures). Matched through Library.get_article_by_url, so http/https, www and a trailing slash all match. An
+    address with no saved article matches nothing. Only Buddy's retrieval leaves these out, and only on a turn where the
+    figures layer ran, so the answer quotes the report itself; search_archive, /read and every other search still find them."""
+    try:
+        rows = lib.conn.execute("SELECT reprint_urls FROM benchmark_reports WHERE reprint_urls <> ''").fetchall()
+    except Exception:
+        return set()
+    out: set[int] = set()
+    for r in rows:
+        for url in (r["reprint_urls"] or "").split("|"):
+            url = url.strip()
+            if not url:
+                continue
+            art = lib.get_article_by_url(url)
+            if art:
+                out.add(art["id"] if isinstance(art, dict) else art.id)
     return out
 
 
@@ -3599,6 +3623,14 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
             unplaced += len(g) - len(ok)
             for r, b in placed:
                 if b is None or b["kind"] != pb["kind"]:
+                    if population_text is not None and not (segment and str(segment).strip()) \
+                            and not segment_is_all(r.get("segment")) and not _segment_named(r, population_text):
+                        # A context row only frames the asked band, so it is an all-company row. A segment row (a
+                        # financing, region or solution-type split) the question did not name is left out and counted.
+                        lab = segment_group_of(r.get("segment"))[0]
+                        pop_out["counts"][lab] = pop_out["counts"].get(lab, 0) + 1
+                        pop_out["n"] += 1
+                        continue
                     r["band_context"] = True
                     shown = (r["band"] or "").strip() or "no band"
                     seg = (r["segment"] or "").strip()

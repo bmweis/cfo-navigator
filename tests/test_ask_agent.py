@@ -204,7 +204,7 @@ def _capture_retrieval(monkeypatch):
     """Stub retrieve() and record the question it was called with."""
     seen = {}
 
-    def fake_retrieve(lib, question, max_sources=8):
+    def fake_retrieve(lib, question, max_sources=8, **_kw):
         seen["question"] = question
         return [], 0, 0.0
 

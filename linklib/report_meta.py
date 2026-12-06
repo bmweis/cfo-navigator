@@ -1,9 +1,14 @@
-"""Report metadata TSV loader: display name, series, sample note and kind for many benchmark reports at once.
+"""Report metadata TSV loader: display name, series, sample note, kind and reprint URLs for many benchmark reports at once.
 
-Columns (tab-separated, header row required): report_slug, display_name, series, sample_note, kind. Extra columns are
+Columns (tab-separated, header row required): report_slug, display_name, series, sample_note, kind, reprint_urls (articles that reprint
+the report, separated by |). Extra columns are
 ignored, so a review copy with notes still loads. A blank cell leaves the field unchanged; a cell holding exactly "-"
 clears it. display_name is stored as report_override, series as series_override (both the same fields the per-report
 edit page writes). Parse and plan write nothing; Library.apply_report_meta writes a plan all or none.
+
+A display_name equal to the name the file loaded with is stored too (a confirmation: the report then counts as named
+and is cited by that name alone). An export leaves display_name blank for a report with no display name stored, so it
+still loads back as unchanged; the extra current_name column shows the name.
 
 display_name must end in a four-digit year, or a month and year ("May 2026"): provider + title + year, one name for
 every edition of a series. A display_name equal to the report's current name is never validated again, so an export
@@ -20,7 +25,7 @@ from .db import Library
 
 CLEAR = "-"
 KINDS = Library.REPORT_KINDS
-META_COLUMNS = ("report_slug", "display_name", "series", "sample_note", "kind")
+META_COLUMNS = ("report_slug", "display_name", "series", "sample_note", "kind", "reprint_urls")
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
 _NAME_END = re.compile(rf"(?:\b{_MONTH}\s+)?(?:19|20)\d{{2}}$", re.I)
 
@@ -63,7 +68,8 @@ def parse_meta_tsv(text: str) -> tuple[list[dict], list[str]]:
 
 def _fields_of(rep: dict) -> dict:
     return {"display_name": rep["report"], "series": rep.get("series_override") or "",
-            "sample_note": _clean(rep.get("sample_note")), "kind": rep.get("kind") or "benchmark"}
+            "sample_note": _clean(rep.get("sample_note")), "kind": rep.get("kind") or "benchmark",
+            "reprint_urls": _clean(rep.get("reprint_urls"))}
 
 
 def plan_meta(lib, rows: list[dict]) -> dict:
@@ -95,18 +101,25 @@ def plan_meta(lib, rows: list[dict]) -> dict:
         # display name
         v = row.get("display_name")
         if v:
+            loaded = _clean(rep.get("report_loaded"))
+            cur_override = _clean(rep.get("report_override"))
             if v == CLEAR:
-                v = _clean(rep.get("report_loaded"))     # clears the override: back to the name the file loaded with
-            v = _clean(v)
-            if v != cur["display_name"]:
-                if len(v) > 300:
-                    bad.append("display_name is over 300 characters")
-                elif not name_has_year(v) and v != _clean(rep.get("report_loaded")):
-                    bad.append("display_name must end in a four-digit year, or a month and year, for example \u201cKeyBanc Private SaaS Survey 2025\u201d")
-                else:
-                    loaded = _clean(rep.get("report_loaded"))
-                    change["report_override"] = "" if v == loaded else v
-                    entry["changes"].append(("Display name", cur["display_name"], v))
+                if cur_override:                          # back to the name the file loaded with, cited with its source
+                    change["report_override"] = ""
+                    entry["changes"].append(("Display name", cur["display_name"], loaded + " (cleared: cited with its source again)"))
+            else:
+                v = _clean(v)
+                # The name the file loaded with, given again as the display name, is a confirmation: it is stored, so
+                # the report counts as named and is cited by that name alone.
+                confirm = v == loaded and not cur_override
+                if v != cur["display_name"] or confirm:
+                    if len(v) > 300:
+                        bad.append("display_name is over 300 characters")
+                    elif not name_has_year(v) and (confirm or v != loaded):
+                        bad.append("display_name must end in a four-digit year, or a month and year, for example \u201cKeyBanc Private SaaS Survey 2025\u201d")
+                    else:
+                        change["report_override"] = v
+                        entry["changes"].append(("Display name confirmed" if confirm else "Display name", cur["display_name"], v))
         # series
         v = row.get("series")
         if v:
@@ -137,6 +150,20 @@ def plan_meta(lib, rows: list[dict]) -> dict:
             elif v != cur["kind"]:
                 change["kind"] = v
                 entry["changes"].append(("Kind", cur["kind"], v))
+        # reprint URLs
+        v = row.get("reprint_urls")
+        if v:
+            if v == CLEAR:
+                urls = ""
+            else:
+                parts = [_clean(u) for u in v.split("|") if _clean(u)]
+                badu = [u for u in parts if not re.match(r"^https?://\S+$", u, re.I)]
+                if badu:
+                    bad.append(f"reprint_urls must be web addresses starting with http:// or https://, separated by |; not “{badu[0]}”")
+                urls = "|".join(dict.fromkeys(parts))
+            if not bad and urls != cur["reprint_urls"]:
+                change["reprint_urls"] = urls
+                entry["changes"].append(("Reprint URLs", cur["reprint_urls"] or "(none)", urls or "(none)"))
         if bad:
             entry["status"], entry["error"] = "error", "; ".join(bad)
             errors.extend(f"Line {row['line']} ({slug}): {b}." for b in bad)
@@ -191,9 +218,13 @@ def series_split_warnings(reports: list[dict], new_state: dict[str, dict]) -> li
 
 
 def export_meta_tsv(lib) -> str:
-    """Every report in the five load columns, current values, so the file loads back as all unchanged."""
-    lines = ["\t".join(META_COLUMNS)]
+    """Every report in the load columns, so the file loads back as all unchanged. A report with no display name stored
+    has a blank display_name cell (blank leaves it alone; giving the loaded name again would confirm it) and its
+    current name in the extra current_name column, which the loader ignores."""
+    lines = ["\t".join(META_COLUMNS + ("current_name",))]
     for r in lib.list_benchmark_reports():
         f = _fields_of(r)
-        lines.append("\t".join([r["report_slug"], f["display_name"], f["series"], f["sample_note"], f["kind"]]))
+        named = bool(_clean(r.get("report_override")))
+        lines.append("\t".join([r["report_slug"], f["display_name"] if named else "", f["series"], f["sample_note"],
+                                f["kind"], f["reprint_urls"], f["display_name"]]))
     return "\n".join(lines) + "\n"

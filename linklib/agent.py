@@ -578,8 +578,8 @@ def _rrf_merge(ranked_lists: list[list[dict]], limit: int, k: int = RRF_K) -> li
 _UNSET = object()
 
 
-def retrieve(lib: Library, question: str, max_sources: int = 8, *, embedded=_UNSET
-            ) -> tuple[list[dict], int, float]:
+def retrieve(lib: Library, question: str, max_sources: int = 8, *, embedded=_UNSET,
+             exclude_reprints: bool = False) -> tuple[list[dict], int, float]:
     """Hybrid library retrieval: FTS5 keyword search plus vector semantic
     search (sqlite-vec), merged by reciprocal rank fusion. Each path fetches
     2x max_sources candidates so the merge has room to actually blend rank
@@ -590,12 +590,16 @@ def retrieve(lib: Library, question: str, max_sources: int = 8, *, embedded=_UNS
     being unavailable, or the embedding call failing, both degrade silently
     to FTS5-only, the same best-effort contract as the follow-up rewrite.
     """
-    from .figures import reference_article_ids
+    from .figures import reference_article_ids, reprint_article_ids
     ref_ids = reference_article_ids(lib)       # a reference report's digest or extract is never retrieved
+    if exclude_reprints:                       # Buddy only, and only when the figures layer ran for the question
+        ref_ids = ref_ids | reprint_article_ids(lib)
 
     def _ok(hits: list[dict]) -> list[dict]:
         return [h for h in hits if h.get("id") not in ref_ids] if ref_ids else hits
 
+    if ref_ids:
+        _log.info("retrieval leaves out %d reference or reprint article(s)", len(ref_ids))
     fts_hits = _ok(lib.search(_safe_fts_query(question), limit=max_sources * 2 + len(ref_ids)))
 
     if not lib.vector_search_available():
@@ -1099,7 +1103,7 @@ def answer_question(
     if use_library:
         if split_used:
             sub_hits, embed_in, embed_cost = _retrieve_per_sub(
-                lib, prestep.subs, settings["max_library"])
+                lib, prestep.subs, settings["max_library"], exclude_reprints=prestep.active)
             seen_ids: set = set()
             for hits in sub_hits:
                 for h in hits:
@@ -1108,7 +1112,8 @@ def answer_question(
                         lib_hits.append(h)
         else:
             lib_hits, embed_in, embed_cost = retrieve(
-                lib, retrieval_question, max_sources=settings["max_library"])
+                lib, retrieval_question, max_sources=settings["max_library"],
+                exclude_reprints=bool(prestep.active))
             if prestep.active and prestep.subs:
                 prestep.subs[0].library_hits = len(lib_hits)
     if use_feed and opml_path:
@@ -1284,6 +1289,14 @@ def answer_question(
             lint = []
         # The spend and margins tables are built last, from the rows that were really sent, so the strip and the
         # lint above only ever see what the model wrote. A failure leaves the text as written.
+        if prestep.active and prestep.table_kinds:
+            # Code draws the tables for this turn, so a table the model wrote would duplicate them.
+            try:
+                from .answer_strip import strip_model_tables
+                text, tstrip = strip_model_tables(text)
+                stripped = list(stripped) + tstrip
+            except Exception:
+                _log.exception("model table strip failed; answer left as written")
         if (prestep.active and prestep.table_kinds) or shifts_all:
             try:
                 from . import table_render as _tr
@@ -1366,7 +1379,7 @@ def trim_to_full_sentence(text: str) -> str:
     return t[:cut].rstrip()
 
 
-def _retrieve_per_sub(lib: Library, subs, max_sources: int) -> tuple[list[list[dict]], int, float]:
+def _retrieve_per_sub(lib: Library, subs, max_sources: int, *, exclude_reprints: bool = False) -> tuple[list[list[dict]], int, float]:
     """Library retrieval for each sub-query, each with the tier's FULL cap
     (nothing is divided across them). The query embeddings, the only network
     part, run in parallel on a small bounded pool; the SQLite searches then run
@@ -1389,7 +1402,8 @@ def _retrieve_per_sub(lib: Library, subs, max_sources: int) -> tuple[list[list[d
     tin = 0
     tcost = 0.0
     for text, emb in zip(texts, embedded):
-        hits, i, c = retrieve(lib, text, max_sources=max_sources, embedded=emb)
+        hits, i, c = retrieve(lib, text, max_sources=max_sources, embedded=emb,
+                              exclude_reprints=exclude_reprints)
         out.append(hits)
         tin += i
         tcost += c
