@@ -166,6 +166,18 @@ def render_answer_markdown(text: str, cites: list[dict] | None = None, scope: st
             out.append(tbl[0])
             i = tbl[1]
             continue
+        if t == ":::chart":
+            k = i + 1
+            while k < len(lines) and lines[k].strip() != ":::":
+                k += 1
+            if k < len(lines):
+                from linklib import chart_render as _cr
+                spec = _cr.parse_block("\n".join(lines[i + 1:k]))
+                if spec:
+                    flush_para(); close_list()
+                    out.append(_cr.svg(spec))
+                    i = k + 1
+                    continue
         ab = ABOUT_OPEN.match(t)
         if ab:
             k = i + 1
