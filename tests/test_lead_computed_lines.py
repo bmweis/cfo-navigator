@@ -39,8 +39,9 @@ def test_no_flag_without_computed_shifts_either_way():
 
 def test_rules_lead_with_a_scope_sentence_then_the_lines_and_caveat_goes_after():
     full = answer_rules.HARD_RULES + answer_rules.ANSWER_RULES
-    assert "the first sentence says the band and period and that the computed changes follow, with no number in it" in full
-    assert "always after the lines, never before them and never twice" in full
+    # Redesign (2026-12): the computed lines sit under "See the numbers"; the bottom line states the biggest change in words.
+    assert "the bottom line states the biggest computed change in words, with the numbers from that line" in full
+    assert "after the figures, never twice" in full
     assert "Bad: \"No per-line change exists in the archive.\"" in full
 
 
