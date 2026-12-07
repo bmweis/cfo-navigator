@@ -39305,7 +39305,7 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>report_slug</code>, <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, tab-separated; other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Buddy cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>report_slug</code>, <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, tab-separated (optional: <code>reprint_urls</code>, <code>short_name</code>, the name chart rows use); other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Buddy cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
 
 <h2 style="font-size:16px;margin:28px 0 10px;">Shift thresholds</h2>
 {shift_section}
@@ -39721,6 +39721,7 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
                    "cited_source_metric": rep["cited_source_metric"], "series_override": rep["series_override"],
                    "kind": rep.get("kind") or "benchmark"}
     v.setdefault("sample_note", rep.get("sample_note") or "")
+    v.setdefault("short_name", rep.get("short_name") or "")
     _sn_attrs, _sn_counter = _char_budget(Library.SAMPLE_NOTE_MAX, v["sample_note"], "rf-sample", target=Library.SAMPLE_NOTE_TARGET)
     msg = (_digest_notice(_esc(error)) if error else "") + (_digest_notice(_esc(notice), "info") if notice else "")
     land = landings.get(slug, {"url": "", "how": "none"})
@@ -39795,6 +39796,9 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
     <option value="reference"{" selected" if v.get("kind") == "reference" else ""}>Reference (definitions only)</option>
   </select>
   <p style="{hp}">A reference report (a glossary, a metrics reference, a template) never supplies a figure to a table, an answer or a computed change. It stays available for metric definitions and its digest.</p>
+  <label for="rf-short" style="{lab}">Short name</label>
+  <input type="text" id="rf-short" name="short_name" value="{_esc(v.get("short_name", ""))}" maxlength="{Library.SHORT_NAME_MAX}" style="{inp}max-width:260px;">
+  <p style="{hp}">Chart row labels use this, for example KeyBanc. Blank uses the source when it is {Library.SHORT_NAME_MAX - 10} characters or fewer, else the display name without its year. Never used in a citation.</p>
   <label for="rf-sample" style="{lab}">Sample note</label>
   <input type="text" id="rf-sample" name="sample_note" value="{_esc(v.get("sample_note", ""))}" {_sn_attrs} style="{inp}">
   {_sn_counter}
@@ -40059,8 +40063,11 @@ async def admin_figures_edit_save(request: Request, report_slug: str):
         vals["confirm_name"] = str(form.get("confirm_name") or "") == "1"
     kind = str(form.get("kind") or "")
     sample_note = " ".join(str(form.get("sample_note") or "").split())
+    short_name = " ".join(str(form.get("short_name") or "").split())
     try:
         Library._check_text_field_length("Sample note", sample_note, Library.SAMPLE_NOTE_MAX)
+        if len(short_name) > Library.SHORT_NAME_MAX:
+            raise ValueError(f"Short name is {len(short_name)} characters; the limit is {Library.SHORT_NAME_MAX}.")
         note_err = ""
     except ValueError as e:
         note_err = str(e)            # checked before any write, so a refused note saves nothing at all
@@ -40069,7 +40076,7 @@ async def admin_figures_edit_save(request: Request, report_slug: str):
     else:
         err, changed = await run_in_threadpool(lambda: _figures_save_report(request, report_slug, vals))
     if err:
-        return await run_in_threadpool(lambda: _figures_edit_page(report_slug, values=dict(vals, kind=kind or "benchmark", sample_note=sample_note), error=err, status=400))
+        return await run_in_threadpool(lambda: _figures_edit_page(report_slug, values=dict(vals, kind=kind or "benchmark", sample_note=sample_note, short_name=short_name), error=err, status=400))
     if changed is None:
         return await run_in_threadpool(lambda: _figures_edit_page(report_slug))
     if kind:
@@ -40102,6 +40109,20 @@ async def admin_figures_edit_save(request: Request, report_slug: str):
             return False
         if await run_in_threadpool(_set_note):
             changed = list(changed) + ["Sample note"]
+    if changed is not None:
+        def _set_short():
+            lib = _lib()
+            try:
+                cur = lib.get_benchmark_report(report_slug)
+                if cur is not None and (cur.get("short_name") or "") != short_name:
+                    lib.set_report_short_name(report_slug, short_name)
+                    _log_archive_audit(lib, request, "edit", None, detail=f"benchmark report short name set: {report_slug}")
+                    return True
+            finally:
+                lib.close()
+            return False
+        if await run_in_threadpool(_set_short):
+            changed = list(changed) + ["Short name"]
     note = ("Saved. Changed: " + ", ".join(changed) + ".") if changed else "Nothing changed."
     return await run_in_threadpool(lambda: _figures_edit_page(report_slug, notice=note))
 

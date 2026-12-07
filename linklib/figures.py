@@ -2941,6 +2941,7 @@ def apply_report_overrides(lib, rows: list[dict]) -> None:
         if not rep:
             continue
         row["sample_note"] = rep.get("sample_note") or ""    # shown in the "About these reports" block; never in a figure cell
+        row["short_name"] = rep.get("short_name") or ""      # a chart row label only; never a citation
         if rep["source_override"] or rep["report_override"] or rep["year_override"] or rep["series_override"]:
             row["source"], row["report"], row["report_year"] = rep["source"], rep["report"], rep["report_year"]
             row["series_override"] = rep["series_override"]  # read by _family; never shown
@@ -2969,6 +2970,7 @@ def _row_out(r: dict, landings: dict, canonical: str, idx: dict | None = None) -
         "report_named": bool(r.get("report_named")),  # the report has an admin display name (provider + title + year)
         "figure_key": r["id"], "report_slug": r["report_slug"], "source": r["source"], "report": r["report"],
         "report_year": r["report_year"], "data_period": r["data_period"],
+        "short_name": r.get("short_name") or "",        # the report's short chart name (chart row labels only)
         "sample_note": r.get("sample_note") or "",      # the report's own one-line sample description (apply_report_overrides sets it on the raw row)
         "band_basis": r["band_basis"], "band": r["band"], "segment": r["segment"],
         "metric": r["metric"], "canonical_metric": canonical, "denominator": r["denominator"],
@@ -3103,6 +3105,43 @@ _HEAD_DENOM = re.compile(r"\b(?:headcount|head count|employees?|ftes?|staff)\b")
 
 
 _INCLUDING_HEAD = re.compile(r"\b(?:including|incl\.?|inclusive of)\s+(?:total\s+)?(?:headcount|head count|personnel)(?:\s+costs?)?")
+
+
+# --- direction: which end of a metric is good (2026-12-08) ----------------------------------------------------------
+# Every chart puts the good end on the right. "lower" metrics (CAC payback, churn, burn multiple) run their axis from
+# high on the left to low on the right and map p25 to Good; "neutral" metrics (spend lines as a percent of revenue,
+# headcount shares, absolute sizes) have no good end and their levels read Low, Typical, High. Anything else is "higher".
+_DIR_LOWER = re.compile(r"churn|payback|burn multiple|cac ratio|per \$1 (?:of )?new arr|months to recover|sales cycle|\bdso\b|"
+                        r"days sales|\bramp\b|capital consumption|customer acquisition cost|^cac$|net burn|gross burn", re.I)
+_DIR_NEUTRAL = re.compile(r"expenses? as a|operating expense|\bopex\b|headcount|\bspend\b|"
+                          r"^(?:arr|mrr|acv|tcv|arpa|revenue|bookings|billings|deferred revenue|contracted arr|net new arr|"
+                          r"revenue run rate|gross profit)(?:\s*\(.*\))?$", re.I)
+
+
+def metric_direction(row_or_name) -> str:
+    """"lower", "higher" or "neutral" for a figure row (or a metric name). Default "higher"."""
+    if isinstance(row_or_name, dict):
+        r = row_or_name
+        name = ((r.get("std") or {}).get("metric") or r.get("canonical_metric") or r.get("metric") or "")
+        raw = str(r.get("metric") or "")
+        try:
+            kind = row_table_kind(r)
+        except Exception:
+            kind = ""
+        if kind in ("headcount_share", "headcount_count"):
+            return "neutral"
+        if kind == "spend_share" and expense_line_of(raw, r.get("denominator") or "", r.get("unit") or ""):
+            return "neutral"
+        names = [str(name), raw]
+    else:
+        names = [str(row_or_name or "")]
+    for n in names:
+        if n and _DIR_LOWER.search(n):
+            return "lower"
+    for n in names:
+        if n and _DIR_NEUTRAL.search(n.strip()):
+            return "neutral"
+    return "higher"
 
 
 def row_table_kind(row: dict) -> str:

@@ -1675,6 +1675,9 @@ CREATE TABLE IF NOT EXISTS benchmark_reports (
     -- Retrieval leaves those articles out so the answer quotes the report, not the reprint. Set through the report
     -- metadata TSV; a reload never touches it.
     reprint_urls TEXT NOT NULL DEFAULT '',
+    -- A short name for chart row labels ("KeyBanc"); blank falls back to the source when it is 20 characters or fewer, else
+    -- the display name without its year. At most SHORT_NAME_MAX characters. Never used in a citation. A reload never touches it.
+    short_name TEXT NOT NULL DEFAULT '',
     -- SV4.2: the report's own one-line description of who it surveyed (plain text; target and max in
     -- Library.SAMPLE_NOTE_TARGET / SAMPLE_NOTE_MAX). Not shown in answers yet; edited on the per-report edit page.
     sample_note TEXT,
@@ -2068,6 +2071,7 @@ class Library:
             "ALTER TABLE benchmark_reports ADD COLUMN kind TEXT NOT NULL DEFAULT 'benchmark'",
             "ALTER TABLE benchmark_reports ADD COLUMN sample_note TEXT",
             "ALTER TABLE benchmark_reports ADD COLUMN reprint_urls TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE benchmark_reports ADD COLUMN short_name TEXT NOT NULL DEFAULT ''",
             # Standard view (SV1, 2026-11): optional per-name overrides read by linklib.standard_view.
             # Nullable; allowed values live in linklib.figures.SV_ALLOWED. A raw name's override never
             # rewrites a stored figure; it only fills the row's read-time standard view.
@@ -8408,6 +8412,22 @@ class Library:
         assert row is not None and (row["sample_note"] or "") == note
         return True
 
+    SHORT_NAME_MAX = 30
+
+    def set_report_short_name(self, report_slug: str, name: str) -> bool:
+        """Save a report's short chart name (plain text, spacing collapsed, at most SHORT_NAME_MAX characters; a longer one
+        raises ValueError and writes nothing). Blank clears it. Reads the row back; False for an unknown report."""
+        name = " ".join(str(name or "").split())
+        if len(name) > self.SHORT_NAME_MAX:
+            raise ValueError(f"Short name is {len(name)} characters; the limit is {self.SHORT_NAME_MAX}.")
+        cur = self.conn.execute("UPDATE benchmark_reports SET short_name = ? WHERE report_slug = ?", (name, report_slug))
+        self.conn.commit()
+        if cur.rowcount != 1:
+            return False
+        row = self.conn.execute("SELECT short_name FROM benchmark_reports WHERE report_slug = ?", (report_slug,)).fetchone()
+        assert row is not None and row["short_name"] == name
+        return True
+
     def set_report_kind(self, report_slug: str, kind: str) -> bool:
         """Mark a report 'benchmark' or 'reference' (SV3). Reads the row back; False for an unknown report.
         Raises ValueError for any other kind."""
@@ -8510,7 +8530,7 @@ class Library:
         series_override, sample_note, kind}) in one transaction, all or none. The planner has validated every value."""
         try:
             for c in changes:
-                sets = {k: v for k, v in c.items() if k in ("report_override", "series_override", "sample_note", "kind", "reprint_urls")}
+                sets = {k: v for k, v in c.items() if k in ("report_override", "series_override", "sample_note", "kind", "reprint_urls", "short_name")}
                 if not sets:
                     continue
                 cur = self.conn.execute(

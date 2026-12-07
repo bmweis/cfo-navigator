@@ -167,8 +167,9 @@ ANSWER_RULES = (
     "one table. Good: three separate rows, each with its own band and report. Bad: a \"typical cost stack\" that "
     "adds medians from different reports or bands.\n"
     "- Say nothing about the future or about years the data does not cover. Good: \"The 2025 edition is the "
-    "newest on file.\" Bad: \"Likely similar or slightly lower next year.\" Do not claim a market shift that "
-    "no source states.\n"
+    "newest on file.\" Bad: \"Likely similar or slightly lower next year.\" Do not claim a market shift the "
+    "figures do not show. Never write a sentence saying that no source states, gives or explains a cause or reason; "
+    "when you have no cause, say nothing about causes and state the change itself.\n"
     "- Give no recommendation unless the question asks for one. Good: end with what the numbers say and what is "
     "missing. Bad: \"Sitting below the median means you are behind.\"\n"
     "- When two publishers disagree, show both with their dates. Do not average them or pick one.\n"
@@ -227,9 +228,13 @@ ANSWER_SHAPE = (
     "(\"26% to 40% in the latest surveys\") only when both ends are figures you were sent, each named in the next part; never an "
     "average, never a range you work out, never a gap between groups.\n"
     "2. Who says what: two or three sentences, newest report first, each figure with its report, period and a citation.\n"
-    "3. What's changing: one sentence written only from the COMPUTED SHIFTS lines in the notes. Leave this part out when there "
-    "are none.\n"
-    "Four to six sentences in all.\n")
+    "3. What's changing: one sentence that states the change itself, written only from the COMPUTED SHIFTS lines in the notes "
+    "(Good: \"High Alpha's median rose from 31% to 40% in a year.\" Bad: \"No source states a cause for the shift.\"). Leave this "
+    "part out when there are none.\n"
+    "Four to six sentences in all. In prose say \"bottom quartile\" and \"top quartile\", or \"weak\" and \"good\"; never "
+    "write \"p10\", \"p25\", \"p75\" or \"p90\". Where a lower figure is the stronger one (CAC payback, churn, burn multiple, "
+    "CAC ratio), say so in a clause: shorter or lower is better there. Articles (blogs, newsletters) come after the reports: "
+    "at most one cited article sentence, after the report figures, about the asked metric only, and never first.\n")
 
 CHART_NOTE = (
     "THE SYSTEM ADDS, BELOW YOUR TEXT: one chart, a \"See the numbers\" block (the tables, plan figures, computed shift lines and "

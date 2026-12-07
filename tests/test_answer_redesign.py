@@ -253,10 +253,10 @@ def test_range_geometry_matches_the_reference_row():
     svg = cr.svg(spec)
     assert svg.startswith('<svg viewBox="0 0 330 168"')
     # Benchmarkit row: bar y 90, dot r 7 with a 2px white ring, gray bar and dot; High Alpha row navy.
-    assert '<circle cx="81.8" cy="90" r="7" fill="#5F5E5A" stroke="#ffffff" stroke-width="2"/>' in svg
+    assert '<circle cx="72.6" cy="90" r="7" fill="#5F5E5A" stroke="#ffffff" stroke-width="2"/>' in svg
     assert 'stroke="#888780" stroke-width="6" stroke-linecap="round"' in svg and 'stroke="#002975" stroke-width="6"' in svg
-    assert '<circle cx="121.6" cy="30" r="7" fill="#002975"' in svg
-    assert '<circle cx="56.3" cy="150" r="7" fill="#B4B2A9"' in svg          # median-only row: single light dot
+    assert '<circle cx="107.4" cy="30" r="7" fill="#002975"' in svg
+    assert '<circle cx="50.3" cy="150" r="7" fill="#B4B2A9"' in svg          # median-only row: single light dot
     assert any(t[4] == "17%" and t[2] == "start" and t[3] == "12" for t in _texts(svg))
 
 
@@ -473,9 +473,9 @@ def test_a_pair_row_grows_when_a_label_moves_under_its_dot_so_it_never_touches_t
 
 def test_the_rows_in_the_screenshots_no_longer_overlap():
     svg = cr.svg(cr.ai_spec(NRR))
-    texts = re.findall(r'<text x="([\d.]+)" y="([\d.]+)"', svg)
+    texts = re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="start" font-size="12" style="fill:var\(--ink,#1a1a1a\)">', svg)
     labels = [(x, float(y)) for x, y in texts if float(x) == 0.0]
-    under = [float(y) for x, y in texts if float(x) != 0.0]
+    under = [float(y) for x, y in re.findall(r'<text x="([\d.]+)" y="([\d.]+)"', svg) if (x, float(y)) not in labels]
     for y in under:
         nxt = [ly for _x, ly in labels if ly > y]
         if nxt:

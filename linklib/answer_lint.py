@@ -694,13 +694,42 @@ def bottom_line_problems(text: str, rows: list | None, shifts: list | None = Non
     return out
 
 
-def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None) -> list[dict]:
+_STAT_SHORTHAND = re.compile(r"\bp(?:10|25|75|90)\b", re.I)
+
+
+def statistic_shorthand_problems(text: str) -> list[dict]:
+    """Prose says "bottom quartile" or "weak", never "p25". Table rows and the "statistic not printed" lines are left alone."""
+    out = []
+    for line in (text or "").split("\n"):
+        if line.strip().startswith("|"):
+            continue
+        for sent in _SENTENCE.split(line):
+            if _STAT_SHORTHAND.search(sent):
+                out.append({"phrase": "statistic shorthand", "snippet": sent.strip()[:200]})
+    return out
+
+
+def article_lead_problems(text: str, report_numbers: set | None) -> list[dict]:
+    """A benchmark answer opens with the reports. Flags a first cited sentence in the first paragraph whose citations are all
+    sources that are not one of the reports (an article). Flag only."""
+    if not report_numbers:
+        return []
+    for sent in _SENTENCE.split(_first_paragraph(text)):
+        nums = [int(n) for n in re.findall(r"\[(\d{1,3})\]", sent)]
+        if nums:
+            return [] if any(n in report_numbers for n in nums) else [{"phrase": "article leads", "snippet": sent.strip()[:200]}]
+    return []
+
+
+def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None,
+                report_numbers: set | None = None) -> list[dict]:
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
                          + left_out_cell_problems(text) + table_order_problems(text) + function_share_problems(text, rows) + mix_prose_problems(text, rows) + inference_problems(text) + draft_leak_problems(text) + no_change_claim_problems(text, shifts)
                          + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question) + plan_in_lead_problems(text, rows) + unprinted_statistic_problems(text, rows) + spread_lead_problems(text, rows)
-                         + (lead_without_figure_problems(text) if rows else []) + bottom_line_problems(text, rows, shifts))
+                         + (lead_without_figure_problems(text) if rows else []) + bottom_line_problems(text, rows, shifts)
+                         + statistic_shorthand_problems(text) + article_lead_problems(text, report_numbers))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):

@@ -44,11 +44,13 @@ def report_names(rows: list[dict], cite) -> list[tuple[int, str]]:
     return sorted(seen.items())
 
 
-def sources_block(rows: list[dict], cite) -> str:
-    items = report_names(rows, cite)
+def sources_block(rows: list[dict], cite, only: set | None = None) -> str:
+    """One line naming each cited report. `only` (a set of report slugs) limits it to reports the answer really cites: in the
+    prose, the chart or either collapse. A report that was sent to the model but cited nowhere is not listed."""
+    items = report_names([r for r in rows if only is None or r.get("report_slug") in only], cite)
     if not items:
         return ""
-    return ":::srcline\n" + " · ".join(f"[{n}] {name}" for n, name in items) + "\n:::"
+    return ":::srcline\n" + " \u00b7 ".join(f"[{n}] {name}" for n, name in items) + "\n:::"
 
 
 def see_title(n_reports: int = 0, plans: bool = False, left_out: bool = False) -> str:
@@ -56,17 +58,33 @@ def see_title(n_reports: int = 0, plans: bool = False, left_out: bool = False) -
     return SEE_TITLE
 
 
+_MARKER = re.compile(r"\[(\d{1,3})\]")
+
+
 def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, max_shift_lines: int = tr.SHIFT_LINES,
                           note: str = "") -> tuple[str, dict]:
-    """(answer text, tinfo) for a turn with a chart. `note` is the site's 2020 to 2022 note text ("" for none)."""
+    """(answer text, tinfo) for a benchmark turn: the shape runs whenever the figures layer ran, chart or not. `note` is the
+    site's 2020 to 2022 note text ("" for none)."""
     from . import period_note as pn
     rows = list(ps.table_rows)
+    chart = getattr(ps, "chart", None)
     bands = {b for b in ((getattr(s, "band", "") or "").strip() for s in getattr(ps, "subs", []) or []) if b}
     band = next(iter(bands)) if len(bands) == 1 else ""
     prose = clean_model_text(text, list(ps.see_clauses))
-    tables_md, tinfo = tr.render_tables("", rows, cite, wants=wants, band=band)     # "" puts every table at the end, in order
+    tables_md, tinfo = tr.render_tables("", rows, cite, wants=wants, band=band, keep_cited=True)     # "" puts every table at the end, in order
     tinfo["fallback"] = []                                                           # the tables are meant to go in the block
+    printed = tinfo.pop("_cited_rows", [])
     about = tinfo.pop("about", "")
+    shown_shifts = list(shifts or [])[:max_shift_lines]
+    shift_chart = chart_render.shift_spec(shown_shifts) if shown_shifts else None
+    # The reports the answer cites: the prose's markers, the charts and every table row printed in the collapse.
+    cited_slugs = {r.get("report_slug") for r in printed}
+    for spec in (chart, shift_chart):
+        cited_slugs.update(x for x in ((spec or {}).get("slugs") or []) if x)
+    marker_n = {int(m) for m in _MARKER.findall(prose)}
+    cited_slugs.update(r.get("report_slug") for r in rows if cite(r) in marker_n)
+    cite_n = {r.get("report_slug"): cite(r) for r in rows if r.get("report_slug") in cited_slugs and cite(r)}
+    about = tr.about_block([r for r in rows if r.get("report_slug") in cited_slugs], cite_n) or about
     shift_md, sinfo = tr.render_shifts("{{shifts}}", shifts, cite, max_lines=max_shift_lines)
     shift_md, n_cited = tr.cite_shifts(shift_md, shifts, cite)
     if sinfo.get("lines"):
@@ -76,20 +94,27 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     body = [b for b in (tables_md.strip(),) if b]
     if shift_md.strip():
         body.append("**Changes between editions**\n\n" + shift_md.strip())
+    if chart and chart.get("balance"):
+        body.append(chart["balance"])
     body.extend(c for c in ps.see_clauses if c)
     see = "\n\n".join(body)
     trig = pn.triggering_periods(list(tinfo.get("periods") or []), getattr(ps, "shifts", None))
     see, pinfo = pn.apply_note(see, note, trig)
     ps.period_note = pinfo
-    n_reports = len(report_names(rows, cite))
-    title = see_title(n_reports, bool(tinfo.get("plans_line")), bool(ps.see_clauses))
-    parts = [prose, chart_render.block(ps.chart)]
+    title = see_title(len(cited_slugs), bool(tinfo.get("plans_line")), bool(ps.see_clauses))
+    parts = [prose]
+    if chart:
+        parts.append(chart_render.block(chart))
+    if shift_chart:
+        parts.append(chart_render.block(shift_chart))
     if see.strip():
         parts.append(f"::: {title}\n{see}\n:::")
     if about:
         parts.append(about)
-    src = sources_block(rows, cite)
+    src = sources_block(rows, cite, cited_slugs)
     if src:
         parts.append(src)
-    tinfo["chart"] = ps.chart.get("kind")
+    tinfo["chart"] = chart.get("kind") if chart else ""
+    if shift_chart:
+        tinfo["shift_chart"] = True
     return "\n\n".join(p for p in parts if p), tinfo
