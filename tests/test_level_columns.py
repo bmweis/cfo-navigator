@@ -62,21 +62,25 @@ def test_top_quartile_and_p75_are_the_same_good_level_with_no_label():
     assert body[0][1] == "111%"
 
 
-def test_an_empty_level_column_is_dropped_and_the_note_names_the_missing_levels():
+def test_an_empty_level_column_is_dropped_and_the_note_says_only_typical():
     md = build([row(1, stat="median", value="40")])
     head, _ = table(md)
     assert head == ["Band", "Typical", "Report and period"]
-    assert "*No weak, good or better figures in these reports.*" in md
+    assert "*Only typical figures in these reports.*" in md
 
 
-def test_the_note_names_only_what_is_missing():
+def test_no_note_when_other_levels_are_missing():
     md = build([row(1, stat="p25", value="15"), row(2, stat="median", value="40"), row(3, stat="p75", value="100")])
-    assert "*No better figures in these reports.*" in md
-
-
-def test_the_note_is_left_off_when_only_typical_is_missing():
+    assert "figures in these reports" not in md
     md = build([row(1, stat="p25", value="15"), row(2, stat="p75", value="100"), row(3, stat="p90", value="150")])
     assert "figures in these reports" not in md
+
+
+def test_no_note_names_best_in_class():
+    md = build([row(1, stat="median", value="40")])
+    assert "best in class" not in md.lower()
+    md = build([row(1, stat="p25", value="15"), row(2, stat="median", value="40")])
+    assert "best in class" not in md.lower() and "figures in these reports" not in md
 
 
 def test_cells_with_no_figure_show_a_dash_and_two_reports_are_two_rows():

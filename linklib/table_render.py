@@ -360,8 +360,6 @@ _LEVEL_OF_STAT = {"p25": (0, ""), "bottom_quartile": (0, ""), "lower_quartile": 
                   "median": (1, ""), "mean": (1, "mean"),
                   "p75": (2, ""), "top_quartile": (2, ""), "upper_quartile": (2, ""),
                   "p90": (3, ""), "top_decile": (3, "")}
-# The dropped-columns note is left off when this is the only level missing (Brian's call, 2026-12-06).
-NOTE_SILENT_WHEN_ONLY_MISSING = ("typical",)
 
 
 def _is_top_tier(r: dict) -> bool:
@@ -442,10 +440,8 @@ def _or_list(words: list[str]) -> str:
 
 
 def _levels_note(present: list[int]) -> str:
-    missing = [LEVEL_NAMES[i].lower() for i in range(4) if i not in present]
-    if not missing or tuple(missing) == NOTE_SILENT_WHEN_ONLY_MISSING:
-        return ""
-    return f"*No {_or_list(missing)} figures in these reports.*"
+    """One note, only when Typical is the only level column left (Brian, 2026-12-07). Never names a missing level."""
+    return "*Only typical figures in these reports.*" if present == [1] else ""
 
 
 def level_table(shown: list[dict], lead_head: list[str], tail_head: list[str], lead, tail, cite) -> tuple[str, list[dict]]:
