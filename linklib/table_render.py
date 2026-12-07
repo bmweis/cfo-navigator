@@ -965,7 +965,6 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, 
     present = kinds_present(rows)
     done: set = set()
     cited: list[dict] = []      # every row a table printed (for the "About these reports" block)
-    pulse_rows: list[dict] = []
 
     def one(kind: str) -> str:
         # The mix builder needs the sent totals too (for the derived people column); it picks its own share rows.
@@ -981,8 +980,6 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, 
             use, plans = plans, []              # nothing but plans: the table shows them, labelled as estimates
         md, meta = _builder(kind)(use, lambda r, _c=cite: _c(r))
         cited.extend(use)
-        if kind == "spend":
-            pulse_rows.extend(r for r in use if not _is_expense_row(r))
         pl = plans_line(plans, cite)
         if pl:
             md += "\n\n" + pl
@@ -1019,12 +1016,6 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, 
             info["fallback"].append(f"missing placeholder: {kind} table appended")
             out = out.rstrip() + "\n\n" + one(kind) + "\n"
     out = re.sub(r"\n{3,}", "\n\n", out).strip()
-    line, why = pulse_line(pulse_rows, band, cite)
-    if line:
-        out = line + "\n\n" + out
-        info["pulse"] = line
-    elif band and pulse_rows:
-        info["pulse_skipped"] = why
     cite_n = {r.get("report_slug"): cite(r) for r in cited if cite(r)}
     about = about_block(cited, cite_n)
     if about:
@@ -1035,46 +1026,10 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, 
     return out, info
 
 
-# --- pulse line and "About these reports" ---------------------------------------------------------------------------
+# --- "About these reports" ---------------------------------------------------------------------------
 
 def _metric_id(r: dict):
     return (r.get("std") or {}).get("metric") or fg.name_key(r.get("metric") or "") or str(r.get("metric") or "").lower()
-
-
-def pulse_line(rows: list[dict], band: str, cite) -> tuple[str, str]:
-    """(line, why not). One sentence above the tables for a question that named a size band: the newest report that prints
-    that band, with its own level figures, cited. Newest is the latest data period end, then the latest edition. Never a
-    range across reports. No line when no band was asked, the band has no actual figures, the rows are more than one
-    metric, or the report prints no level for it. A "statistic not printed" figure, an estimate and a target never feed it.
-    `rows` are the percent rows that are not expense lines."""
-    if not band:
-        return "", "no band asked"
-    pool = [r for r in rows if r.get("match") == "exact" and not r.get("band_context") and (r.get("band") or "").strip()
-            and not fg.statistic_not_printed(r) and not fg.is_estimate(r) and not _stat_is_target(r)]
-    if not pool:
-        return "", "no figure for the asked band"
-    if len({_metric_id(r) for r in pool}) > 1:
-        return "", "more than one metric"
-    def newest_key(r: dict) -> tuple:
-        return (-fg.period_year(r.get("data_period")), -(fg.period_end_month(r.get("data_period")) or 0)) + _edition_rank(r)
-    top = min(pool, key=newest_key)
-    same = [r for r in pool if r.get("report_slug") == top.get("report_slug") and r.get("data_period") == top.get("data_period")
-            and fg._band_key(r.get("band")) == fg._band_key(top.get("band"))]
-    cells: dict[int, str] = {}
-    for r in sorted(same, key=lambda r: fg.statistic_rank(fg.stat_of(r))):
-        i, label = level_of(r)
-        if i is None or i in cells or (i != _BEST and not fg.segment_is_all(r.get("segment"))):
-            continue
-        cells[i] = _level_cell(r, label)
-    if not cells:
-        return "", "no level printed"
-    names = ("weak", "typical", "good", "better", "best in class")
-    n = cite(top)
-    per = _cell(top.get("data_period"))
-    who = fg.report_cite_name(top) + (f", {per}" if per else "")
-    line = (f"At {_band_text(top)} ({who}): " + ", ".join(f"{names[i]} {cells[i]}" for i in sorted(cells))
-            + (f" [{n}]" if n else "") + ".")
-    return line, ""
 
 
 def about_block(reports: list[dict], cite_n: dict) -> str:
@@ -1182,8 +1137,7 @@ _DERIVED_SUFFIX = "; derived from stored reports"
 def shift_line(sh: dict, cite) -> str:
     """One computed shift as a sentence: the exact computed text, the [n] of both endpoint reports, the derived tag."""
     base = str(sh.get("line", "")).strip()
-    if base.endswith(_DERIVED_SUFFIX):
-        base = base[: -len(_DERIVED_SUFFIX)]
+    base = re.sub(r"\s*[;(]\s*derived from stored reports\s*\)?\s*\.?\s*$", "", base, flags=re.I)   # the tag is added once, below
     marks = []
     for end in ("from", "to"):
         e = sh.get(end) or {}

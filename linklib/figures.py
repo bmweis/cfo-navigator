@@ -1514,6 +1514,36 @@ def _window_reports(kept: list[dict]) -> set:
     return {r.get("report_slug") or r.get("report") for r in kept if period_end_year(r.get("data_period")) is not None}
 
 
+LONG_RUN_YEARS = 2        # a period whose years span more than this ("data 2013-Q2 2025") is a long-run scorecard, not current data
+_YEAR4 = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
+
+
+def period_span_years(period) -> int:
+    """Years between the earliest and latest four-digit year a data period names: "Q2 2024 to Q2 2025" is 1,
+    "2025 scorecard (data 2013-Q2 2025)" is 12, "CY-24" and a bare year are 0."""
+    ys = [int(y) for y in _YEAR4.findall(str(period or ""))]
+    return max(ys) - min(ys) if ys else 0
+
+
+def is_long_run(row: dict) -> bool:
+    """A row whose period spans more than LONG_RUN_YEARS years: a multi-year scorecard. It stays out of default tables,
+    charts and shifts and appears only when history, a year or every edition was asked."""
+    return period_span_years(row.get("data_period")) > LONG_RUN_YEARS
+
+
+def grace_report_names(rows: list[dict], kept: list[dict], kept_from: int) -> list[str]:
+    """Display names ("Emergence 2025") of the reports whose rows are shown from a period before the window only
+    because they are the newest edition of their series (the grace rule). Newest first, each once."""
+    names: dict[str, tuple] = {}
+    for r in kept:
+        y = period_end_year(r.get("data_period"))
+        if y is not None and y < kept_from and not is_estimate(r):
+            nm = " ".join(x for x in (str(r.get("source") or "").strip(), str(r.get("report_year") or "").strip()) if x)
+            if nm:
+                names.setdefault(nm, (-(_year_num(r.get("report_year")) or 0), nm))
+    return [n for n, _ in sorted(names.items(), key=lambda kv: kv[1])]
+
+
 def apply_period_window(rows: list[dict]) -> tuple[list[dict], dict | None]:
     """(rows inside the recency window, info). Anchor = the newest period-end year among rows that are not
     estimates; kept = anchor and `PERIOD_WINDOW_BACK` years before it, plus the newest edition of each series for
@@ -1530,7 +1560,8 @@ def apply_period_window(rows: list[dict]) -> tuple[list[dict], dict | None]:
     kept = _window_keep(years, b["anchor"], b["back"], _grace_ids(rows, _anchor_month(rows)))
     if len(kept) == len(rows):
         return rows, None
-    return kept, {"anchor": b["anchor"], "kept_from": b["kept_from"], "left_out": len(rows) - len(kept), "widened": b["widened"]}
+    return kept, {"anchor": b["anchor"], "kept_from": b["kept_from"], "left_out": len(rows) - len(kept), "widened": b["widened"],
+                  "grace_reports": grace_report_names(rows, kept, b["kept_from"])}
 
 
 # --- shift endpoints: about a year back -----------------------------------------------------------------------
@@ -2565,6 +2596,7 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
     `stack_rows` (load_stack_rows) lets a cross-edition pair of one spend chart's lines be judged against the chart's
     summed total (stack_break): a total that moved more than STACK_BREAK_POINTS between consecutive editions blocks
     every line of that chart across the break, and `breaks` carries one code-rendered note per publisher and band."""
+    rows = [r for r in rows if not is_long_run(r)]      # a multi-year scorecard is never an endpoint of a change
     skipped: list[str] = []
     break_shifts: dict[tuple, dict] = {}
     break_warnings: list[str] = []
@@ -2937,6 +2969,7 @@ def _row_out(r: dict, landings: dict, canonical: str, idx: dict | None = None) -
         "report_named": bool(r.get("report_named")),  # the report has an admin display name (provider + title + year)
         "figure_key": r["id"], "report_slug": r["report_slug"], "source": r["source"], "report": r["report"],
         "report_year": r["report_year"], "data_period": r["data_period"],
+        "sample_note": r.get("sample_note") or "",      # the report's own one-line sample description (apply_report_overrides sets it on the raw row)
         "band_basis": r["band_basis"], "band": r["band"], "segment": r["segment"],
         "metric": r["metric"], "canonical_metric": canonical, "denominator": r["denominator"],
         "statistic": r["statistic"], "value": r["value"], "value_num": r["value_num"],
@@ -3438,9 +3471,15 @@ def apply_digest_window(lib, hits: list[dict], window_from: int, keep_slugs=()) 
         return hits, info
     dmap = digest_report_map(lib)
     marks = ",".join("?" for _ in ids)
-    digest_ids = {r["id"] for r in lib.conn.execute(
-        f"SELECT id, url, tags_json FROM articles WHERE id IN ({marks}) AND (url LIKE '%digest=%' OR tags_json LIKE ?)",
-        (*ids, f'%"{DIGEST_TAG}"%'))}
+    digest_rows = list(lib.conn.execute(
+        f"SELECT id, url, tags_json, title, source FROM articles WHERE id IN ({marks}) AND (url LIKE '%digest=%' OR tags_json LIKE ?)",
+        (*ids, f'%"{DIGEST_TAG}"%')))
+    digest_ids = {r["id"] for r in digest_rows}
+    title_year = {}
+    for r in digest_rows:
+        ys = [int(y) for y in _YEAR4.findall(f"{r['title'] or ''} {r['source'] or ''}")]
+        if ys:
+            title_year[r["id"]] = max(ys)
     keep = set(keep_slugs or ())
     kept: list[dict] = []
     for h in hits:
@@ -3450,8 +3489,15 @@ def apply_digest_window(lib, hits: list[dict], window_from: int, keep_slugs=()) 
             continue
         m = dmap.get(hid)
         if m is None:
-            info["unmapped"] += 1
-            kept.append(h)
+            # No link to a loaded report: its edition year is read from its own title or source ("... Report 2023"). A
+            # digest that names a year before the window is left out like a mapped one; one that names none stays in
+            # and is counted as unmapped.
+            ty = title_year.get(hid)
+            if ty and ty < window_from:
+                info["left_out"] += 1
+            else:
+                info["unmapped"] += 1
+                kept.append(h)
         elif m["year"] and m["year"] < window_from and m["slug"] not in keep:
             info["left_out"] += 1
         else:
@@ -3814,7 +3860,13 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     # filters, so a dropped row can never set the anchor, and before the sort and every cap, so old rows cannot
     # crowd newer ones out. Off when history, a named year or all editions was asked.
     period_info = None
+    long_run_out = 0
     if period_window and not all_editions and not (year is not None and str(year).strip()):
+        # A multi-year scorecard is not current data: out of a default lookup (and counted), back in when history,
+        # a year or every edition is asked.
+        n0 = len(rows)
+        rows = [r for r in rows if not is_long_run(r)]
+        long_run_out = n0 - len(rows)
         rows, period_info = apply_period_window(rows)
 
     # Newest edition first, always: when a cap cuts rows it cuts the oldest.
@@ -3863,7 +3915,8 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     return {"rows": rows, "resolution": resolution, "notes": notes, "groups": groups_out, "total_matching": total,
             "returned": len(rows), "truncated": truncated, "unplaced_bands": unplaced,
             "illustrative_left_out": illustrative_left_out, "illustrative_ids": illustrative_ids,
-            "period_window": period_info, "std_duplicates": std_dups, "population_left_out": pop_out}
+            "period_window": period_info, "std_duplicates": std_dups, "population_left_out": pop_out,
+            "long_run_left_out": long_run_out}
 
 
 # --- coverage ------------------------------------------------------------------

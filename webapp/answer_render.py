@@ -99,6 +99,7 @@ def _table_cells(t: str) -> list[str]:
 
 NIL_CELL = "\u2014"
 NIL_ATTR = ' class="ask-nil"'
+SEE_TITLE = "See the numbers"
 ABOUT_OPEN = re.compile(r"^:::\s+(\S.*)$")      # "::: About these reports (3)" opens a collapsed block, a line ":::" closes it
 
 
@@ -158,6 +159,7 @@ def render_answer_markdown(text: str, cites: list[dict] | None = None, scope: st
 
     lines = [move_row_markers(x) for x in (text or "").split("\n")]
     i = 0
+    shaped = False
     while i < len(lines):
         t = _INVISIBLE.sub("", lines[i]).strip() if not lines[i].strip().startswith("|") else lines[i].strip()
         tbl = _try_table(lines, i, cites, scope) if t.startswith("|") else None
@@ -166,6 +168,26 @@ def render_answer_markdown(text: str, cites: list[dict] | None = None, scope: st
             out.append(tbl[0])
             i = tbl[1]
             continue
+        if t in (":::chart", ":::srcline"):
+            k = i + 1
+            while k < len(lines) and lines[k].strip() != ":::":
+                k += 1
+            if k < len(lines):
+                body = "\n".join(lines[i + 1:k])
+                if t == ":::chart":
+                    from linklib import chart_render as _cr
+                    spec = _cr.parse_block(body)
+                    if spec:
+                        flush_para(); close_list()
+                        out.append(_cr.chart_html(spec))
+                        shaped = True
+                        i = k + 1
+                        continue
+                else:
+                    flush_para(); close_list()
+                    out.append('<p class="ask-srcline">' + _esc(" ".join(body.split())) + "</p>")
+                    i = k + 1
+                    continue
         ab = ABOUT_OPEN.match(t)
         if ab:
             k = i + 1
@@ -175,6 +197,8 @@ def render_answer_markdown(text: str, cites: list[dict] | None = None, scope: st
                 flush_para(); close_list()
                 inner = render_answer_markdown("\n".join(lines[i + 1:k]), cites, scope)
                 out.append(f'<details class="ask-src-disc ask-about"><summary>{_esc(ab.group(1))}</summary>{inner}</details>')
+                if ab.group(1).startswith(SEE_TITLE):
+                    shaped = True
                 i = k + 1
                 continue
         i += 1
@@ -202,6 +226,13 @@ def render_answer_markdown(text: str, cites: list[dict] | None = None, scope: st
             close_list()
             para.append(_inline(t, cites, scope))
     flush_para(); close_list()
+    if shaped:
+        # The new answer shape (a chart or a "See the numbers" block): the first paragraph is the bottom line, and the
+        # whole answer sits in .ask-sh so the shape's sizes apply to it and to no older answer.
+        k = next((n for n, h in enumerate(out) if h.startswith("<p>")), None)
+        if k is not None:
+            out[k] = '<p class="ask-bl">' + out[k][3:]
+        return '<div class="ask-sh">' + "".join(out) + "</div>"
     return "".join(out)
 
 

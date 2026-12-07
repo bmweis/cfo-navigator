@@ -88,6 +88,7 @@ _CORAL_TEXT_MIN_PX = 18
 #     (webapp/app.py:2922).
 AUX_COLORS = {
     # Neutrals / surfaces used inline (close kin of the neutral tokens)
+    "#888780", "#5f5e5a", "#b4b2a9",   # Buddy answer charts: bar, dot and light-dot grays (BRAND.md, Charts in Buddy answers)
     "#5a5248",  # feed-card summary text
     "#fdfcfa",  # GER benchmark table alt-row stripe
     "#fbfaf6",  # GER projected-quarter input background
@@ -698,6 +699,9 @@ SELECT_CARET_ALLOWLIST: dict[str, str] = {
     "u25b2": "Sort direction in the Reader feeds table header (ascending). It marks a sorted column, "
              "not an expandable box or a dropdown, so neither shared shape fits.",
     "u25bc": "Sort direction in the Reader feeds table header (descending). Same reason as u25b2.",
+    ".ask-sh details.ask-about>summary::before": "The new answer shape's footer links (\"See the numbers\", \"About these reports\") use a "
+                                                 "right chevron that turns down when open, at Brian's direction (BRAND.md, Charts in Buddy answers).",
+    ".ask-sh details.ask-about[open]>summary::before": "Open state of the footer chevron above.",
 }
 
 _SEL_CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
@@ -759,6 +763,8 @@ def select_caret_problems(src: str) -> list[str]:
         if re.search(r"border-(?:right|bottom|top|left)\s*:", body) and re.search(r"rotate\(\s*-?45deg", body) \
                 and sel not in SELECT_CARET_ALLOWLIST:
             problems.append(f"rule '...{sel[-50:]}' draws a border chevron (near line {line})")
+        if sel in SELECT_CARET_ALLOWLIST:
+            continue
         if any(c in sel for c in _IND_CARET_SELECTORS) or "summary::before" in sel:
             if "--indicator-triangle-img" in body and "--indicator-size" in body:
                 if sel.startswith(".disclosure-caret"):

@@ -22,7 +22,8 @@ def _system(benchmark_rules):
 # the $20-$30M turn ran no lookup and was answered without them.
 EVERY_TURN = {
     "lead with sentences, publisher and year inside": ["3 to 5 sentences", "publisher and year inside the sentence"],
-    "at most one small table, six rows": ["one small table per topic", "no more than two tables", "Six rows at most"],
+    # The model no longer writes tables on a lookup turn (code renders them), so "one small table per topic" is retired.
+    "tables are the system's, not the model's": ["Never write a table"],
     "one line on what is missing": ["what the data does not cover"],
     "no practical read, advice, commentary, multiples": ["No \"practical read\"", "investor multiples"],
     "no illustrative figures as benchmarks": ["illustrative or worked-example company is not a benchmark"],

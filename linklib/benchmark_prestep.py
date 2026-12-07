@@ -38,7 +38,8 @@ from dataclasses import dataclass, field
 
 from . import figures as fg
 from . import table_render
-from .answer_rules import shape_rules, table_placeholder_note
+from . import chart_render
+from .answer_rules import ANSWER_SHAPE, CHART_NOTE, shape_rules, table_placeholder_note
 
 _log = logging.getLogger(__name__)
 
@@ -158,6 +159,8 @@ class Sub:
     window_left_out: int = 0             # figures the recency window left out (a plain lookup only)
     window_from: int = 0                 # the earliest year the window kept (lowest across this part's lookups)
     window_widened: bool = False
+    window_grace: list = field(default_factory=list)     # reports shown from before window_from only as the newest edition of their series
+    long_run_left_out: int = 0           # multi-year scorecard figures a default lookup left out
     population_left_out: dict = field(default_factory=dict)   # {population label: rows} the default-population rule left out (SV3)
     std_duplicates: int = 0              # rows folded into another by the standard-view dedupe (SV3)
     shift_window: tuple | None = None    # (kept_from, anchor) of the window this part's table used; None when no window applied
@@ -205,6 +208,8 @@ class Prestep:
     stat_wants: dict = field(default_factory=dict, repr=False)  # statistic intent of the question (figures.statistic_wants); the tables read it
     table_rows: list = field(default_factory=list, repr=False)   # rows really sent in the figures documents (the code-built tables read these)
     table_kinds: list = field(default_factory=list)          # which tables the code builds this turn: "spend", "margins"
+    chart: dict | None = field(default=None, repr=False)     # the one chart for this turn (chart_render.build_chart), or None
+    see_clauses: list = field(default_factory=list)          # lines "See the numbers" ends with when there is a chart: older data, population, left out
     period_note: dict = field(default_factory=dict)          # the 2020 to 2022 site note: shown or not, the periods that triggered it (admin row)
     tables: dict = field(default_factory=dict)               # what the renderer did: rendered / fallback / selfcheck (admin row)
     digests_left_out: int = 0                                # digest articles left out of retrieval: their report edition is outside the window
@@ -229,6 +234,7 @@ class Prestep:
                       "rows_capped": s.capped_rows + s.fetch_cut, "history": s.history,
                       "editions_left_out": next((n for n in s.notes if n.startswith(WINDOW_NOTE_PREFIX)), ""),
                       "window_left_out": s.window_left_out, "window_from": s.window_from, "window_widened": s.window_widened,
+                      "window_grace": s.window_grace, "long_run_left_out": s.long_run_left_out,
                       "population_left_out": s.population_left_out, "std_duplicates": s.std_duplicates,
                       "illustrative_left_out": s.illustrative_left_out, "segment_dropped": s.segment_dropped,
                       "documents": s.documents,
@@ -1121,11 +1127,13 @@ def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool
         for lab, n in (pop.get("counts") or {}).items():
             sub.population_left_out[lab] = sub.population_left_out.get(lab, 0) + n
         sub.std_duplicates += res.get("std_duplicates", 0)
+        sub.long_run_left_out += res.get("long_run_left_out", 0)
         pw = res.get("period_window")
         if pw:
             sub.window_left_out += pw["left_out"]
             sub.window_from = pw["kept_from"] if not sub.window_from else min(sub.window_from, pw["kept_from"])
             sub.window_widened = sub.window_widened or pw["widened"]
+            sub.window_grace += [g for g in pw.get("grace_reports", []) if g not in sub.window_grace]
         sub.fetch_cut += max(res["total_matching"] - res["returned"], 0)
         sub.illustrative_ids |= set(res.get("illustrative_ids", ()))
         sub.illustrative_left_out = len(sub.illustrative_ids)
@@ -1152,6 +1160,7 @@ def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool
             sub.window_left_out += pw["left_out"]
             sub.window_from = pw["kept_from"]
             sub.window_widened = sub.window_widened or pw["widened"]
+            sub.window_grace = list(pw.get("grace_reports", []))
     # Closest match first, then newest edition first across ALL the sub-query's metrics. Always
     # newest first, change over time included: oldest first let a long run of old editions use up
     # the cap and the character budget before the newest ones (the 2025 rows never reached the model).
@@ -1237,14 +1246,26 @@ def status_notes(candidates: list[dict], also_stored: list[dict], sent: set) -> 
 LEFT_OUT_LINE_REPORTS = 4
 
 
+def _join_names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
 def older_data_clause(subs: list[Sub]) -> str:
-    """The one short clause for rows the recency window left out, for the first windowed part only: "Older data (before 2025) left out: 31 figures."
-    No per-report list. "" when the window left nothing out (or history was asked, which turns it off)."""
+    """The short clause for rows a plain lookup left out: "Older data (before 2025) left out: 31 figures. Shown from older
+    periods: the newest edition of Emergence 2025." (the second sentence only when the grace rule kept an older period of a
+    series' newest edition), then "12 long-run scorecard figures left out." for multi-year scorecards. First windowed part
+    only for the window. "" when nothing was left out (or history was asked, which turns the window off)."""
     main = next((s for s in subs if s.window_from and s.window_left_out), None)   # the first part that was windowed
-    if main is None:
-        return ""
-    n = main.window_left_out
-    return f"Older data (before {main.window_from}) left out: {n} figure{'s' if n != 1 else ''}."
+    out: list[str] = []
+    if main is not None:
+        n = main.window_left_out
+        out.append(f"Older data (before {main.window_from}) left out: {n} figure{'s' if n != 1 else ''}.")
+        if main.window_grace:
+            out.append(f"Shown from older periods: the newest edition of {_join_names(main.window_grace)}.")
+    lr = sum(s.long_run_left_out for s in subs)
+    if lr:
+        out.append(f"{lr} long-run scorecard figure{'s' if lr != 1 else ''} left out.")
+    return " ".join(out)
 
 
 _OLDER_CLAUSE = re.compile(r"(Older data \(before (\d+)\) left out: )(\d+) figures?\.")
@@ -1668,6 +1689,11 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     ps.table_rows = list(uniq_rows.values())
     ps.stat_wants = fg.statistic_wants(" ".join(getattr(x, "text", "") or "" for x in todo))
     ps.table_kinds = table_render.kinds_present(ps.table_rows)
+    _bands = {b for b in ((getattr(x, "band", "") or "").strip() for x in todo) if b}
+    kinds_set = set(ps.table_kinds)
+    if ps.table_rows and (kinds_set == {"ai_spread"} or kinds_set <= {"spend"}):
+        # One chart, only for a one-metric level answer (range) or the AI spread (paired dots); never for several metrics.
+        ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "", tuple(ps.table_kinds))
     ps.left_out_detail = {}
     for s in todo:
         for t, c in s.left_out_by_report.items():
@@ -1700,20 +1726,29 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     closing = left_out_line([ps.left_out_detail]) if ps.left_out_detail else ""
     older = older_data_clause(todo)
     pop_clause = population_left_out_clause(todo)
-    if pop_clause:
-        plan.append("Population clause (one short sentence, copy it as written, once, at the very end after any closing line; "
-                    "do not list the left-out figures and do not mention it anywhere else):\n" + pop_clause)
-    if older:
-        plan.append("Older-data clause (one short sentence, copy it as written, once, at the very end after any closing line; "
-                    "do not list the older reports and do not mention it anywhere else):\n" + older)
-    if closing:
-        plan.append("Closing line for the end of the answer (never inside a table; copy it as written, once, after the last "
-                    "table or paragraph, and add nothing about left-out rows anywhere else):\n" + closing)
+    if ps.chart:
+        # Code puts these lines at the end of "See the numbers"; the model is not asked to copy them.
+        ps.see_clauses = [x for x in (older, pop_clause, closing) if x]
+    else:
+        if pop_clause:
+            plan.append("Population clause (one short sentence, copy it as written, once, at the very end after any closing line; "
+                        "do not list the left-out figures and do not mention it anywhere else):\n" + pop_clause)
+        if older:
+            plan.append("Older-data clause (one short sentence, copy it as written, once, at the very end after any closing line; "
+                        "do not list the older reports and do not mention it anywhere else):\n" + older)
+        if closing:
+            plan.append("Closing line for the end of the answer (never inside a table; copy it as written, once, after the last "
+                        "table or paragraph, and add nothing about left-out rows anywhere else):\n" + closing)
     shape_used = any(m in fg.SHAPE_LABELS for s in ps.subs for m in s.metrics)
-    if shape_used:
-        plan.append(shape_rules(ps.table_kinds))
-    if ps.table_kinds:
-        plan.append(table_placeholder_note(ps.table_kinds))
+    if ps.chart:
+        plan.append(ANSWER_SHAPE + CHART_NOTE)
+    else:
+        if shape_used:
+            plan.append(shape_rules(ps.table_kinds))      # the org structure and spend profile shape has its own sections
+        elif ps.table_rows:
+            plan.append(ANSWER_SHAPE)
+        if ps.table_kinds:
+            plan.append(table_placeholder_note(ps.table_kinds))
     ps.plan_text = "\n".join(
         ([("BENCHMARK LOOKUP NOTES:\n" + "\n".join(lines))] if lines else [])
         + (["\n".join(plan)] if plan else [])

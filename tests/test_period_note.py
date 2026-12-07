@@ -167,7 +167,7 @@ def test_live_js_renderer_shows_the_note_and_matches_the_python_twin(lib, monkey
     src = pathlib.Path(appmod.__file__).read_text()
     i = src.index("function escapeHtml(s) {{")
     j = src.index("// Below-answer list")
-    js = src[i:j].replace("{{", "{").replace("}}", "}").replace("\\\\", "\\")
+    js = src[i:j].replace("{{", "{").replace("}}", "}").replace("\\\\", "\\").replace("{_ASK_CHART_JS}", __import__("linklib.chart_render", fromlist=["CHART_JS"]).CHART_JS)
     cites = [{"url": c.get("url", ""), "title": c.get("title", "")} for c in ans.citations]
     script = tmp_path / "md.js"
     script.write_text("var CITES=" + json.dumps(cites) + ";\nvar CITE_SCOPE='';\n" + js +

@@ -2196,6 +2196,21 @@ details[open] > summary .disclosure-caret{transform:rotate(90deg);}
 .ask-src-disc>summary::-webkit-details-marker{display:none;}
 .ask-src-disc>summary::before{margin:0 3px 0 2px;}
 .ask-src-disc[open]>summary::before{transform:rotate(90deg);}
+/* New answer shape (chart or "See the numbers"): BRAND.md "Charts in Buddy answers". The whole answer sits in .ask-sh, so
+   none of this touches an older stored answer. */
+.ask-sh p{font-size:14px;font-weight:400;line-height:1.6;margin:0 0 12px;}
+.ask-sh p.ask-bl{font-size:15px;font-weight:500;color:var(--ink);}
+.ask-sh .ask-chart{margin-bottom:14px;}
+.ask-sh details.ask-about{margin:0 0 8px;border-top:0;padding-top:0;}
+.ask-sh :not(.ask-about)+details.ask-about{margin-top:14px;border-top:.5px solid var(--line);padding-top:10px;}
+.ask-sh details.ask-about>summary{min-height:0;padding:2px 0;font-size:13px;font-weight:400;color:var(--navy);gap:6px;align-items:flex-start;line-height:1.5;}
+.ask-sh details.ask-about>summary::before{box-sizing:content-box;width:6px!important;height:6px!important;margin:4px 5px 0 2px;background:none;border-right:1.5px solid var(--navy);border-bottom:1.5px solid var(--navy);transform:rotate(-45deg);}
+.ask-sh details.ask-about[open]>summary::before{transform:rotate(45deg);margin-top:1px;}
+.ask-sh p.ask-srcline{font-size:12px;color:var(--ink-soft);line-height:1.5;margin:2px 0 0;}
+.ask-chart{max-width:420px;margin:14px 0 0;text-align:left;}
+.ask-chart-title{font-size:13px;font-weight:500;color:var(--ink);line-height:1.4;}
+.ask-chart-key{font-size:12px;color:var(--ink-soft);line-height:1.4;margin:8px 0 10px;}
+.ask-chart svg{overflow:visible;max-width:330px;}   /* 1:1, so text never scales up */
 .ask-src-list{list-style:none;margin:0;padding:4px 0 2px;display:flex;flex-direction:column;gap:9px;}
 .ask-src-row{display:grid;grid-template-columns:2.4em 1.5em minmax(0,1fr);column-gap:6px;font-size:13px;line-height:1.45;scroll-margin-top:96px;border-radius:6px;}
 .ask-src-row:target,.ask-src-row.ask-src-hit{background:var(--seafoam-wash);}
@@ -2573,6 +2588,9 @@ _ASK_CITE_JS = """(function(){
     el.focus({preventScroll: true});
   });
 })();"""
+
+from linklib import chart_render as _chart_render
+_ASK_CHART_JS = _chart_render.CHART_JS
 
 _CHAR_BUDGET_JS = """(function(){
   function len(v){ return Array.from((v || '').replace(/\\r\\n/g, '\\n')).length; }
@@ -25523,9 +25541,10 @@ function moveRowMarkers(line) {{
   if (!m) return line;
   return m[1] + ' ' + m[2].trim() + ' |';
 }}
+{_ASK_CHART_JS}
 function mdToHtml(raw) {{
   var lines = (raw || '').split('\\n').map(moveRowMarkers);
-  var html = [], para = [], listType = null;
+  var html = [], para = [], listType = null, shaped = false;
   function closeList() {{ if (listType) {{ html.push('</' + listType + '>'); listType = null; }} }}
   function flushPara() {{ if (para.length) {{ html.push('<p>' + para.join('<br>') + '</p>'); para = []; }} }}
   for (var li = 0; li < lines.length; li++) {{
@@ -25535,6 +25554,20 @@ function mdToHtml(raw) {{
       var tb = tryTable(lines, li);
       if (tb) {{ flushPara(); closeList(); html.push(tb.html); li = tb.next - 1; continue; }}
     }}
+    if (t === ':::chart' || t === ':::srcline') {{
+      var ck = li + 1;
+      while (ck < lines.length && lines[ck].trim() !== ':::') ck++;
+      if (ck < lines.length) {{
+        var cbody = lines.slice(li + 1, ck).join('\\n');
+        if (t === ':::chart') {{
+          var cspec = askChartParse(cbody);
+          if (cspec) {{ flushPara(); closeList(); html.push(askChartHtml(cspec)); shaped = true; li = ck; continue; }}
+        }} else {{
+          flushPara(); closeList(); html.push('<p class="ask-srcline">' + escapeHtml(cbody.split(/\\s+/).filter(Boolean).join(' ')) + '</p>');
+          li = ck; continue;
+        }}
+      }}
+    }}
     var ab = t.match(/^:::\\s+(\\S.*)$/);
     if (ab) {{
       var kk = li + 1;
@@ -25542,6 +25575,7 @@ function mdToHtml(raw) {{
       if (kk < lines.length) {{
         flushPara(); closeList();
         html.push('<details class="ask-src-disc ask-about"><summary>' + escapeHtml(ab[1]) + '</summary>' + mdToHtml(lines.slice(li + 1, kk).join('\\n')) + '</details>');
+        if (ab[1].indexOf('See the numbers') === 0) shaped = true;
         li = kk; continue;
       }}
     }}
@@ -25572,6 +25606,13 @@ function mdToHtml(raw) {{
     }}
   }}
   flushPara(); closeList();
+  if (shaped) {{
+    // The new answer shape: the first paragraph is the bottom line; the whole answer sits in .ask-sh (twin of answer_render).
+    for (var hk = 0; hk < html.length; hk++) {{
+      if (html[hk].indexOf('<p>') === 0) {{ html[hk] = '<p class="ask-bl">' + html[hk].slice(3); break; }}
+    }}
+    return '<div class="ask-sh">' + html.join('') + '</div>';
+  }}
   return html.join('');
 }}
 // Below-answer list: only the sources the answer actually cited, numbered to

@@ -89,8 +89,10 @@ def test_planted_rogue_indicator_is_flagged(planted, needle):
     assert any(needle in p for p in problems), problems
 
 
-def test_documented_sort_arrows_are_the_only_allowed_glyphs():
-    assert set(brand_check.SELECT_CARET_ALLOWLIST) == {"u25b2", "u25bc"}
+def test_documented_exceptions_are_the_only_allowed_indicators():
+    # The two sort arrows, and the footer chevron of the new answer shape (BRAND.md, Charts in Buddy answers).
+    assert set(brand_check.SELECT_CARET_ALLOWLIST) == {"u25b2", "u25bc", ".ask-sh details.ask-about>summary::before",
+                                                       ".ask-sh details.ask-about[open]>summary::before"}
     assert all(v.strip() for v in brand_check.SELECT_CARET_ALLOWLIST.values())
     assert brand_check.select_caret_problems(SHARED + "\nx = '\\u25B2'") == []
 

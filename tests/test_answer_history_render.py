@@ -155,7 +155,7 @@ def test_server_twin_matches_live_js(text, scope, tmp_path):
     src = pathlib.Path(appmod.__file__).read_text()
     i = src.index("function escapeHtml(s) {{")
     j = src.index("// Below-answer list")
-    js = src[i:j].replace("{{", "{").replace("}}", "}").replace("\\\\", "\\")
+    js = src[i:j].replace("{{", "{").replace("}}", "}").replace("\\\\", "\\").replace("{_ASK_CHART_JS}", __import__("linklib.chart_render", fromlist=["CHART_JS"]).CHART_JS)
     cites = [{"url": c["url"], "title": c["title"]} for c in CITES]
     script = tmp_path / "md.js"
     script.write_text("var CITES=" + json.dumps(cites) + ";\nvar CITE_SCOPE=" + json.dumps(scope) + ";\n" + js +

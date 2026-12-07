@@ -3,7 +3,6 @@ Invented fixtures only ("Ex Capital", "Sample Survey Co"); every figure is made 
 import os
 import sys
 
-import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -134,51 +133,14 @@ def test_spend_margins_headcount_and_ai_spread_have_no_statistic_column():
     assert "Statistic" not in tr.build_margins([gm], cite)[0]
 
 
-# --- 5. pulse line ------------------------------------------------------------------------------------------------------
+# --- 5. the pulse line is retired (2026-12): the answer opens with the model's bottom line, then a chart -----------------
 
-def test_pulse_quotes_the_newest_report_with_its_own_level_figures_cited():
-    rows = [row(1, stat="p25", value="15"), row(2, stat="median", value="40"), row(3, stat="p75", value="100"),
-            row(4, stat="median", value="26", slug="ex-b", source="Sample Survey Co", period="CY-25", year="2026")]
-    line, why = tr.pulse_line(rows, "$5M-$20M", cite)
-    assert line == "At $5-20M (Ex Capital, Growth Benchmarks (2026), Q2 2026): weak 15%, typical 40%, good 100% [1]." and not why
-
-
-def test_pulse_newest_means_latest_period_end_then_latest_edition():
-    rows = [row(1, value="40", period="Q2 2026", slug="ex-a"), row(2, value="26", period="Q1 2026", slug="ex-b", source="Sample Survey Co"),
-            row(3, value="30", period="Q2 2026", slug="ex-c", source="Third Co", year="2027")]
-    line, _ = tr.pulse_line(rows, "$5M-$20M", cite)
-    assert "Third Co" in line and "30%" in line
-
-
-def test_pulse_is_never_a_range_across_reports():
-    rows = [row(1, value="40"), row(2, value="26", slug="ex-b", source="Sample Survey Co", period="Q1 2026")]
-    line, _ = tr.pulse_line(rows, "$5M-$20M", cite)
-    assert " to " not in line and "26%" not in line
-
-
-@pytest.mark.parametrize("band,rows,why", [
-    ("", [row(1)], "no band asked"),
-    ("$5M-$20M", [row(1, match="adjacent_band")], "no figure for the asked band"),
-    ("$5M-$20M", [row(1, stat="other", value="132")], "no figure for the asked band"),
-    ("$5M-$20M", [row(1, period="2026E", note="respondent expectation")], "no figure for the asked band"),
-])
-def test_no_pulse_line_without_a_band_or_an_actual_figure_for_it(band, rows, why):
-    line, reason = tr.pulse_line(rows, band, cite)
-    assert line == "" and reason == why
-
-
-def test_a_not_printed_row_never_feeds_the_pulse_line():
-    rows = [row(1, stat="other", value="132", period="Q4 2026", slug="ex-b", source="Sample Survey Co"), row(2, value="40")]
-    line, _ = tr.pulse_line(rows, "$5M-$20M", cite)
-    assert "132" not in line and "40%" in line
-
-
-def test_render_tables_puts_the_pulse_line_first_and_hands_back_the_about_block():
+def test_render_tables_has_no_pulse_line_and_hands_back_the_about_block():
     rows = [row(1, stat="median", value="40", sample_note="Startup survey; 63% US."),
             row(2, stat="median", value="26", slug="ex-b", source="Sample Survey Co", period="Q1 2026")]
     out, info = tr.render_tables("{{table:spend}}", rows, cite, band="$5M-$20M")
-    assert out.startswith("At $5-20M (Ex Capital, Growth Benchmarks (2026), Q2 2026): typical 40% [1].")
-    assert info["pulse"] and info["about"].startswith("::: About these reports (2)\n")
+    assert not out.startswith("At $5-20M") and "pulse" not in info and not hasattr(tr, "pulse_line")
+    assert info["about"].startswith("::: About these reports (2)\n")
     assert "- **Ex Capital, Growth Benchmarks (2026) [1]:** Startup survey; 63% US." in info["about"]
     assert "- **Sample Survey Co, Growth Benchmarks (2026) [2]:** Sample not stated." in info["about"]
 
@@ -242,10 +204,10 @@ def test_a_spaced_em_dash_in_an_answer_is_normalized_and_recorded():
     assert ast_.normalize_spaced_em_dashes("Unspaced—fine.") == ("Unspaced—fine.", [])
 
 
-def test_the_answer_rules_tell_the_model_about_the_pulse_line():
+def test_the_answer_rules_no_longer_mention_a_pulse_line():
     from linklib import answer_rules as ar
     note = ar.table_placeholder_note(["spend"])
-    assert "one cited line above your answer" in note and "never repeat its figures" in note
+    assert "one cited line above your answer" not in note and "pulse" not in note.lower()
     assert "level columns" not in ar.table_placeholder_note(["mix"])
 
 
