@@ -25,7 +25,7 @@ from .db import Library
 
 CLEAR = "-"
 KINDS = Library.REPORT_KINDS
-META_COLUMNS = ("report_slug", "display_name", "series", "sample_note", "kind", "reprint_urls")
+META_COLUMNS = ("report_slug", "display_name", "series", "sample_note", "kind", "reprint_urls", "short_name")
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
 _NAME_END = re.compile(rf"(?:\b{_MONTH}\s+)?(?:19|20)\d{{2}}$", re.I)
 
@@ -69,7 +69,7 @@ def parse_meta_tsv(text: str) -> tuple[list[dict], list[str]]:
 def _fields_of(rep: dict) -> dict:
     return {"display_name": rep["report"], "series": rep.get("series_override") or "",
             "sample_note": _clean(rep.get("sample_note")), "kind": rep.get("kind") or "benchmark",
-            "reprint_urls": _clean(rep.get("reprint_urls"))}
+            "reprint_urls": _clean(rep.get("reprint_urls")), "short_name": _clean(rep.get("short_name"))}
 
 
 def plan_meta(lib, rows: list[dict]) -> dict:
@@ -150,6 +150,15 @@ def plan_meta(lib, rows: list[dict]) -> dict:
             elif v != cur["kind"]:
                 change["kind"] = v
                 entry["changes"].append(("Kind", cur["kind"], v))
+        # short name (chart row labels)
+        v = row.get("short_name")
+        if v:
+            v = "" if v == CLEAR else _clean(v)
+            if len(v) > Library.SHORT_NAME_MAX:
+                bad.append(f"short_name is {len(v)} characters; the limit is {Library.SHORT_NAME_MAX}")
+            elif v != cur["short_name"]:
+                change["short_name"] = v
+                entry["changes"].append(("Short name", cur["short_name"] or "(none)", v or "(none)"))
         # reprint URLs
         v = row.get("reprint_urls")
         if v:
@@ -226,5 +235,5 @@ def export_meta_tsv(lib) -> str:
         f = _fields_of(r)
         named = bool(_clean(r.get("report_override")))
         lines.append("\t".join([r["report_slug"], f["display_name"] if named else "", f["series"], f["sample_note"],
-                                f["kind"], f["reprint_urls"], f["display_name"]]))
+                                f["kind"], f["reprint_urls"], f["short_name"], f["display_name"]]))
     return "\n".join(lines) + "\n"

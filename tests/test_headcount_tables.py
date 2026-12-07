@@ -124,7 +124,8 @@ def test_count_table_has_no_notes_column_and_orders_newest_first_within_a_band()
             total(150, 3, slug="c", source="C", year="2025", band="$5-25M")]
     md, _ = tr.build_headcount(rows, lambda r: None)
     head = lines(md)[0]
-    assert head == "| Report and period | Band | Typical | Basis |"       # level columns replace the Statistic column (2026-12-07)
+    assert head == "| Report and period | Band | Typical |"       # level columns replace the Statistic column (2026-12-07); a Basis shared by every row is printed once above the table (2026-12-08)
+    assert "*Basis: full-time employees.*" in md
     firsts = [l.split("|")[1].strip() for l in lines(md)[2:]]
     assert firsts[0].startswith("C 2025") and firsts[1].startswith("B 2026") and firsts[2].startswith("A 2024")
     assert [l.split("|")[3].strip() for l in lines(md)[2:]] == ["150 (mean)", "200 (mean)", "190 (mean)"]          # a count, no unit text; a mean is labelled in the Typical cell
@@ -199,7 +200,7 @@ def test_shift_lines_without_a_marker_get_the_reports_markers():
 
 
 def test_a_sent_row_no_table_took_is_named_on_the_admin_row():
-    r = fx.frow(metric="Weird thing", value="5", unit="x")
+    r = fx.frow(metric="Weird thing", value="5", unit="widgets")
     r.update(figure_key=9, report_slug="w", match="exact", gaps=[], series="X", also_printed_in=[], basis_group="", band_context=False)
     _, info = tr.render_tables("{{table:mix}}", mix_rows() + [r], lambda r: 1)
     assert info["not_in_table"][0]["metric"] == "Weird thing"

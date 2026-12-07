@@ -128,7 +128,8 @@ def test_a_real_spend_table_is_unchanged():
     r2 = row(2, metric="R&D % of Revenue", canon="", denom="percent of revenue", basis_group="revenue")
     md = build([r, r2])
     assert md.splitlines()[0] == "**Spend by function, percent of revenue**"
-    assert header(md) == ["Line item", "Band", "Typical", "Basis", "Report and period"]
+    assert header(md) == ["Line item", "Band", "Typical", "Report and period"]       # the Basis both rows share is printed once above the table (2026-12-08)
+    assert "Basis: percent of revenue" in md
 
 
 def test_two_canonical_metrics_keep_the_line_item_column():

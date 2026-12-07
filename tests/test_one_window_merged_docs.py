@@ -250,7 +250,7 @@ def test_e_the_turn_carries_the_closing_line_not_a_per_cell_count(lib):
                           tier="standard", settings={"max_library": 8}, model="claude-sonnet-4-6", remaining_usd=None)
     finally:
         bp.PART_ROWS_CAP = old
-    text = ps.plan_text
+    text = " ".join(ps.see_clauses)          # the shape (2026-12-08): code places the closing line in "See the numbers"; the model is not asked to copy it
     assert text.count("Left out (not sent):") == 1
     assert "more row" not in text and "stored, not sent" not in text
     assert ps.log()["left_out_detail"]

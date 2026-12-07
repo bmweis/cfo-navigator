@@ -179,3 +179,36 @@ def normalize_spaced_em_dashes(text: str) -> tuple[str, list[dict]]:
             record.append({"sentence": line.strip()[:200], "pattern": "spaced em dash", "action": "normalized"})
         out.append(fixed)
     return "\n".join(out), record
+
+
+# A sentence saying that no source gives a cause ("No source states a cause for the shift."). It is an empty statement
+# the rules ban; the sentence after it should state the change itself. Removed whatever the answer's length, cited or not.
+_NO_CAUSE = re.compile(r"\b(?:no|none of the)\s+(?:source|report|survey|data|figure)s?\s+(?:\w+\s+){0,3}?"
+                       r"(?:states?|gives?|provides?|offers?|explains?|names?|identif(?:y|ies)|say|says)\b[^.]*?\b(?:cause|reason|explanation|why)\b", re.I)
+NO_CAUSE = "no-cause statement"
+
+
+def strip_no_cause(text: str) -> tuple[str, list[dict]]:
+    """(clean text, record) with each "no source states a cause" sentence removed. Table rows and headings are left alone."""
+    if not text:
+        return text or "", []
+    out_lines: list[str] = []
+    record: list[dict] = []
+    for line in text.split("\n"):
+        s = line.strip()
+        if not s or s.startswith("|") or s.startswith("#") or not _NO_CAUSE.search(s):
+            out_lines.append(line)
+            continue
+        m = _BULLET.match(line)
+        prefix = m.group(1) if m else ""
+        kept = []
+        for sent in _SENT.split(line[len(prefix):]):
+            if _NO_CAUSE.search(sent):
+                record.append({"sentence": sent.strip(), "pattern": NO_CAUSE, "action": "removed"})
+            else:
+                kept.append(sent)
+        if kept:
+            out_lines.append(prefix + " ".join(k.strip() for k in kept))
+    if not record:
+        return text, []
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip(), record

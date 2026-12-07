@@ -1690,9 +1690,9 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     ps.stat_wants = fg.statistic_wants(" ".join(getattr(x, "text", "") or "" for x in todo))
     ps.table_kinds = table_render.kinds_present(ps.table_rows)
     _bands = {b for b in ((getattr(x, "band", "") or "").strip() for x in todo) if b}
-    kinds_set = set(ps.table_kinds)
-    if ps.table_rows and (kinds_set == {"ai_spread"} or kinds_set <= {"spend"}):
-        # One chart, only for a one-metric level answer (range) or the AI spread (paired dots); never for several metrics.
+    if ps.table_rows:
+        # One main chart per answer: the AI spread (paired dots), a headcount mix (stacked bar), several metrics from one
+        # report (metric rows) or one metric (range). None when nothing plots; the shape still applies.
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "", tuple(ps.table_kinds))
     ps.left_out_detail = {}
     for s in todo:

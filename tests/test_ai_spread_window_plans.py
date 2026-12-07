@@ -117,7 +117,7 @@ def test_replay_the_emergence_pair_arrives_as_an_ai_spread(lib):
     md, info = tr.render_tables("{{table:ai_spread}}", rows, lambda r: 1)
     assert "**AI spread**" in md and "132" in md and "108" in md
     assert md.index("AI-native") < md.index("AI-enabled")
-    assert "Group | Typical | Period | Basis" in md or "Group | Period | Basis" in md      # one small table per report (2026-12-05)
+    assert "Group | Typical" in md and "Period: CY-24" in md      # one small table per report (2026-12-05)
     assert "directional, two reports" not in md          # a same-report split is not cross-report
 
 

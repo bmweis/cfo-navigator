@@ -94,7 +94,7 @@ def _spend_row(**kw):
 
 def test_columns_are_fixed_and_there_is_no_match_note_column(lib, monkeypatch):
     ans, _ = run_turn(lib, monkeypatch, PROSE)
-    head = table_lines(ans.text)[0]
+    head = next(l for l in table_lines(ans.text) if l.startswith("| Line item |"))
     assert [c.strip() for c in head.strip("|").split("|")] == ["Line item", "Band", "Typical", "Basis", "Report and period"]
     assert "match" not in ans.text.lower().replace("matched", "")
 
@@ -180,15 +180,14 @@ def test_basis_values_stay_separate_in_margins():
 
 def test_missing_placeholder_appends_the_table_once_and_records_it(lib, monkeypatch):
     ans, _ = run_turn(lib, monkeypatch, "Sales and marketing runs 30% to 38% of revenue at this size.")
+    # The shape (2026-12-08): the tables always sit inside "See the numbers"; a missing placeholder no longer matters.
     assert ans.text.count("| Line item |") == 1
-    assert any("missing placeholder" in f for f in ans.prestep["tables"]["fallback"])
+    assert ans.text.index("::: See the numbers") < ans.text.index("| Line item |")
 
 
 def test_repeated_and_unknown_placeholders_degrade_safely(lib, monkeypatch):
     ans, _ = run_turn(lib, monkeypatch, "Intro.\n\n{{table:spend}}\n\nMiddle.\n\n{{table:spend}}\n\n{{table:bogus}}\n\nEnd.")
-    assert ans.text.count("| Line item |") == 1 and "{{" not in ans.text
-    fb = " ".join(ans.prestep["tables"]["fallback"])
-    assert "repeated placeholder" in fb and "unknown placeholder" in fb
+    assert ans.text.count("| Line item |") == 1 and "{{" not in ans.text and "bogus" not in ans.text
 
 
 def test_a_half_written_placeholder_at_the_end_is_dropped():

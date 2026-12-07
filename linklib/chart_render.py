@@ -62,8 +62,27 @@ def _is_plan(r: dict) -> bool:
             or bool(re.search(r"plan|expect|forecast", str(r.get("note") or ""), re.I)))
 
 
+SHORT_SOURCE_MAX = 20
+_TRAILING_YEAR = re.compile(r"\s*\(?\b(?:19|20)\d{2}\)?\s*$")
+UNIT_SUFFIX = {"percent": "%", "%": "%", "months": " mo", "month": " mo", "ratio": "x", "x": "x", "multiple": "x", "turns": "x"}
+
+
+def unit_suffix(unit) -> str | None:
+    """The label suffix for a row's unit, or None when the unit is not one a chart draws (dollars, counts, days)."""
+    return UNIT_SUFFIX.get(str(unit or "").strip().lower())
+
+
 def _short(r: dict) -> str:
-    return tr._cell(r.get("source")) or fg.report_cite_name(r)
+    """A chart row's report name: the report's short name, else its source when 20 characters or fewer, else the display
+    name without its trailing year."""
+    sn = str(r.get("short_name") or "").strip()
+    if sn:
+        return sn
+    src = tr._cell(r.get("source"))
+    if src and len(src) <= SHORT_SOURCE_MAX:
+        return src
+    name = _TRAILING_YEAR.sub("", fg.report_cite_name(r)).strip()
+    return name or src
 
 
 def _edition_key(r: dict) -> tuple:
@@ -76,71 +95,422 @@ def canon(rows: list[dict]) -> str:
 
 
 def _chartable(rows: list[dict]) -> list[dict]:
-    """Actual, printed, percent rows that are one report's own all-company figures: never a plan, a "statistic not printed"
-    row, a company, a top tier or a multi-year scorecard."""
+    """Actual, printed rows in a unit a chart draws (percent, months, ratio) that are one report's own all-company figures:
+    never a plan, a "statistic not printed" row, a company, a top tier or a multi-year scorecard."""
     return [r for r in rows if not _is_plan(r) and not fg.is_long_run(r) and not fg.is_company_row(r)
-            and r.get("unit") in ("percent", "%") and _num(r) is not None]
+            and unit_suffix(r.get("unit")) is not None and _num(r) is not None]
 
 
 # --- specs --------------------------------------------------------------------------------------------------------
+# A spec is {"kind", "title", "key", "unit", "dir", "rows", "ops", "h"}. `rows` is the data (the description and the tests read it);
+# `ops` is the drawing, laid out here once in Python and only serialised by both renderers (python and the live page's JS),
+# so the two can never place a label differently. A spec with no "ops" (an answer stored before 2026-12-08) is drawn by the
+# older layout below.
+
+DIR_KEY_LOWER_MONTHS = "Lower is better, so the scale runs from longer on the left to shorter on the right."
+DIR_KEY_LOWER = "Lower is better, so the scale runs from higher on the left to lower on the right."
+KEY_HIGHER = "Bar runs from the weak to the good figure; dot is the median."
+KEY_NEUTRAL = "Bar runs from the low to the high figure; dot is the median. More is not better or worse, so there is no good end."
+STACK_ROWS_MAX = 4
+SHIFT_ROWS_MAX = 4
+CLIP_RATIO = 2.0              # an end more than this times the next largest is clipped
+CLIP_AT = 1.2                 # the axis then stops at this times the next largest
+PAD_FRAC = 0.08
+LABEL_GAP = 4
+CORE_FUNCTIONS = ("S&M", "R&D", "G&A")
+
+
+def _r(x) -> float:
+    return round(float(x), 4)
+
+
+def _T(x, y, text, size, weight, fill, anchor="start"):
+    return ["t", _r(x), _r(y), str(text), size, weight, fill, anchor]
+
+
+def _TT(x, y, anchor, spans):
+    return ["tt", _r(x), _r(y), anchor, spans]
+
+
+def _L(x1, y1, x2, y2, stroke, width, cap=0):
+    return ["l", _r(x1), _r(y1), _r(x2), _r(y2), stroke, width, cap]
+
+
+def _C(cx, cy, r, fill, stroke, sw):
+    return ["c", _r(cx), _r(cy), r, fill, stroke, sw]
+
+
+def _R(x, y, w, h, fill, stroke, sw):
+    return ["r", _r(x), _r(y), _r(w), h, fill, stroke, sw]
+
+
+def _P(d, stroke, sw):
+    return ["p", d, stroke, sw]
+
+
+def _clip_for(vals: list[float]) -> float | None:
+    """The axis limit when one end is more than twice the next largest (a 104-month outlier beside 37): 1.2 times that next one."""
+    sv = sorted({v for v in vals}, reverse=True)
+    if len(sv) >= 2 and sv[1] > 0 and sv[0] > CLIP_RATIO * sv[1]:
+        return CLIP_AT * sv[1]
+    return None
+
+
+def _fit(vals: list[float]) -> tuple[float, float]:
+    """The scale fits the data with padding (a dot-and-range chart has no zero baseline); it never goes below zero when the data does not."""
+    lo, hi = min(vals), max(vals)
+    span = hi - lo
+    if span <= 0:
+        span = max(abs(hi) * 0.2, 1.0)
+    pad = span * PAD_FRAC * 2
+    lo_d, hi_d = lo - pad, hi + pad
+    if lo >= 0 and lo_d < 0:
+        lo_d = 0.0
+    return lo_d, hi_d
+
+
+def _axis(vals: list[float], rev: bool, clip: float | None = None):
+    dv = [min(v, clip) if clip is not None else v for v in vals]
+    lo_d, hi_d = _fit(dv)
+    span = (hi_d - lo_d) or 1.0
+
+    def X(v: float) -> float:
+        v2 = min(v, clip) if clip is not None else v
+        t = (v2 - lo_d) / span
+        return X0 + ((1 - t) if rev else t) * X_SPAN
+    return X
+
+
+def _box(px: float, an: str, text: str, size: float) -> tuple[float, float]:
+    wd = tw(text, size)
+    return (px - wd, px) if an == "end" else ((px, px + wd) if an == "start" else (px - wd / 2, px + wd / 2))
+
+
+def _put_labels(ops: list, labels: list, base_y: float, step: float = 16) -> int:
+    """Place labels on up to two lines under their dots. A label that would overlap one already placed on a line goes to the
+    next line down (the row grows `step`); one that fits on neither is dropped. Returns the number of lines used."""
+    placed: list[list] = [[], []]
+    used = 1
+    for (x, text, size, weight, fill) in labels:
+        px, an = _place(x, text, size)
+        box = _box(px, an, text, size)
+        for line in (0, 1):
+            if all(box[1] + LABEL_GAP <= b0 or box[0] >= b1 + LABEL_GAP for (b0, b1) in placed[line]):
+                placed[line].append(box)
+                ops.append(_T(px, base_y + line * step, text, size, weight, fill, an))
+                used = max(used, line + 1)
+                break
+    return used
+
+
+def _num_text(v: float, unit: str) -> str:
+    return f"{fmt(v)}{unit}"
+
+
+def _layout_range(spec: dict) -> None:
+    rows, unit, rev = spec["rows"], spec.get("unit", "%"), spec.get("dir") == "lower"
+    ends = [v for r in rows for v in (r.get("lo"), r.get("mid"), r.get("hi"), r.get("good_only")) if v is not None]
+    clip = _clip_for(ends)
+    X = _axis(ends, rev, clip)
+    ops: list = []
+    y = 0.0
+    h = 0.0
+    for r in rows:
+        ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
+        cy = y + 30
+        known = [r[k] for k in ("lo", "mid", "hi") if r.get(k) is not None]
+        mid, go = r.get("mid"), r.get("good_only")
+        cb, cd = (NAVY, NAVY) if r.get("hl") else (GRAY_BAR, GRAY_DOT)
+        if mid is not None and len(known) == 1 and go is None:
+            xm = X(mid)
+            ops.append(_C(xm, cy, 7, GRAY_SOLO, "#ffffff", 2))
+            tm = _num_text(mid, unit)
+            px, an = xm + 17, "start"
+            if px + tw(tm, 12) > W:
+                px, an = xm - 17, "end"
+            ops.append(_T(px, y + 34, tm, 12, 500, "ink", an))
+            rowh = 48.0
+        else:
+            xs = [X(v) for v in known]
+            if len(xs) > 1:
+                ops.append(_L(min(xs), cy, max(xs), cy, cb, 6, 1))
+                for v in known:
+                    if clip is not None and v > clip:                     # the clipped end: an arrow at the edge of the axis
+                        ex = X(v)
+                        d = -1 if rev else 1
+                        ops.append(_P(f"M{fmt(ex - d * 2)} {fmt(cy - 6)} L{fmt(ex + d * 5)} {fmt(cy)} L{fmt(ex - d * 2)} {fmt(cy + 6)}", cb, 2))
+            if mid is not None:
+                ops.append(_C(X(mid), cy, 7, cd, "#ffffff", 2))
+            if go is not None:
+                ops.append(_C(X(go), cy, 7, "#ffffff", cd, 2))
+            labels = []
+
+            def lab(v, size, weight, fill, suffix=""):
+                t = _num_text(v, unit)
+                if clip is not None and v > clip:
+                    t = ("◂ " + t) if rev else (t + " ▸")
+                labels.append((X(v), t + suffix, size, weight, fill))
+            if mid is not None:
+                lab(mid, 12, 500, "ink")
+            for k in ("lo", "hi"):
+                if r.get(k) is not None:
+                    lab(r[k], 11, 0, "soft")
+            if go is not None:
+                lab(go, 11, 0, "soft", " good end")
+            lines = _put_labels(ops, labels, y + 50)
+            rowh = 58.0 + (16 if lines > 1 else 0)
+        h = y + rowh
+        y += rowh + 2
+    spec["ops"], spec["h"] = ops, int(math.ceil(h))
+
+
+def _layout_pair(spec: dict) -> None:
+    rows, unit, rev = spec["rows"], spec.get("unit", "%"), spec.get("dir") == "lower"
+    X = _axis([r[k]["v"] for r in rows for k in ("a", "b")], rev)
+    rh = 52
+    ops: list = []
+    y = 0.0
+    last_h = rh
+    row_h = rh
+    for i, r in enumerate(rows):
+        if i:
+            y += row_h
+        row_h = rh
+        ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
+        cy = y + 34
+        a, b = r["a"], r["b"]
+        xa, xb = X(a["v"]), X(b["v"])
+        ops.append(_L(min(xa, xb), cy, max(xa, xb), cy, GRAY_LINE, 2))
+        for d, col in ((b, GRAY_DOT), (a, NAVY)):
+            x = X(d["v"])
+            ops.append(_C(x, cy, 7, "#ffffff", col, 2) if d.get("hollow") else _C(x, cy, 7, col, "#ffffff", 2))
+        left, right = (a, b) if xa <= xb else (b, a)
+        for d, side in ((left, "left"), (right, "right")):
+            x = X(d["v"])
+            val, grp = _num_text(d["v"], unit), " " + d["name"]
+            wid = tw(val, 12) + tw(grp, 11)
+            if side == "left":
+                lx, an = x - 12, "end"
+                fits = lx - wid >= 0
+            else:
+                lx, an = x + 12, "start"
+                fits = lx + wid <= W
+            spans = [[val, 12, 500, "ink"], [grp, 11, 0, "soft"]]
+            if fits:
+                ops.append(_TT(lx, cy + 4, an, spans))
+            else:
+                row_h = rh + UNDER_H
+                px, an2 = _place(x, val + grp, 12)
+                ops.append(_TT(px, cy + 16, an2, spans))
+        last_h = 56 + (row_h - rh)
+    spec["ops"], spec["h"] = ops, int(math.ceil(y + last_h))
+
+
+STACK_FILLS = ("#002975", "#4E6AA8", "#9DADD2", "#B4B2A9")
+STACK_TEXT = ("#ffffff", "#ffffff", "ink", "ink")
+BALANCE_FILL = "#E4E8F2"
+
+
+def _layout_stack(spec: dict) -> None:
+    rows = spec["rows"]
+    scale = max([100.0] + [sum(s["v"] for s in r["segs"]) for r in rows])
+    X = lambda v: v / scale * X_SPAN
+    ops: list = []
+    y = 0.0
+    for r in rows:
+        ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
+        x, by, bh = float(X0), y + 22, 26
+        under = []
+        for i, sg in enumerate(r["segs"]):
+            w = X(sg["v"])
+            bal = bool(sg.get("balance"))
+            t = f'{sg["name"]} {fmt(sg["v"])}%' + (" (balance)" if bal else "")
+            fill = BALANCE_FILL if bal else STACK_FILLS[min(i, 3)]
+            ops.append(_R(x, by, w, bh, fill, "#9DADD2" if bal else "#ffffff", 1))
+            if tw(t, 11) + 8 <= w:
+                ops.append(_T(x + w / 2, by + 17, t, 11, 500, "ink" if bal else STACK_TEXT[min(i, 3)], "middle"))
+            else:
+                under.append((x + w / 2, t))
+            x += w
+        for cx, _t in under:
+            ops.append(_L(cx, by + bh, cx, by + bh + 5, GRAY_LINE, 1))
+        lines = _put_labels(ops, [(cx, t, 11, 500, "ink") for cx, t in under], by + bh + 17) if under else 0
+        rh = 22 + bh + 8 + (16 * lines if under else 0) + (4 if under else 0)
+        if r.get("note"):
+            ops.append(_T(0, y + rh + 10, r["note"], 11, 0, "soft"))
+            rh += 16
+        y += rh + 10
+    spec["ops"], spec["h"] = ops, int(math.ceil(y - 10))
+
+
+def _layout_shift(spec: dict) -> None:
+    rows = spec["rows"]
+    L_, R_ = 78, 62
+    ops: list = []
+    y = 0.0
+    for r in rows:
+        u = r.get("unit") or spec.get("unit", "%")
+        rev = r.get("dir") == "lower"
+        va, vb = r["a"]["v"], r["b"]["v"]
+        vmax = max(abs(va), abs(vb)) or 1.0
+        t = lambda v: (v / vmax)
+        X = lambda v: L_ + ((1 - t(v)) if rev else t(v)) * (W - L_ - R_)
+        xa, xb = X(va), X(vb)
+        if abs(xb - xa) < 24:                                   # keep the two dots apart
+            mid = (xa + xb) / 2
+            d0 = 1 if xb >= xa else -1
+            xa, xb = mid - 12 * d0, mid + 12 * d0
+        d = 1 if xb >= xa else -1
+        ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
+        cy = y + 34
+        ops.append(_L(xa, cy, xb - d * 9, cy, GRAY_LINE, 2))
+        ops.append(_P(f"M{fmt(xb - d * 11)} {fmt(cy - 4)} L{fmt(xb - d * 4)} {fmt(cy)} L{fmt(xb - d * 11)} {fmt(cy + 4)}", GRAY_LINE, 2))
+        ops.append(_C(xa, cy, 6, "#ffffff", GRAY_DOT, 2))
+        ops.append(_C(xb, cy, 7, NAVY, "#ffffff", 2))
+        for e, x, side in ((r["a"], xa, -d), (r["b"], xb, d)):
+            ax, an = (x + 13, "start") if side > 0 else (x - 13, "end")
+            ops.append(_T(ax, cy - 1, _num_text(e["v"], u), 12, 500, "ink", an))
+            ops.append(_T(ax, cy + 13, e["period"], 11, 0, "soft", an))
+        y += 62
+    spec["ops"], spec["h"] = ops, int(math.ceil(y - 4))
+
+
+def layout(spec: dict) -> dict:
+    """Attach the drawing (`ops`, `h`) to a spec. Returns the spec."""
+    {"range": _layout_range, "pair": _layout_pair, "stack": _layout_stack, "shift": _layout_shift}[spec["kind"]](spec)
+    return spec
+
+
+# --- spec builders -------------------------------------------------------------------------------------------------
+
+def _dir_key(direction: str, unit: str) -> str:
+    if direction == "lower":
+        return DIR_KEY_LOWER_MONTHS if unit.strip() == "mo" else DIR_KEY_LOWER
+    return KEY_NEUTRAL if direction == "neutral" else KEY_HIGHER
+
+
+def _row_levels(same: list[dict]) -> dict:
+    lv: dict[int, float] = {}
+    for r in same:
+        i, _ = tr.level_of(r)
+        if i in (0, 1, 2) and i not in lv:
+            lv[i] = _num(r)
+    return lv
+
+
+def _plot_rows(live: list[dict], asked) -> list[dict]:
+    """One chart row per report: its best band for the ask (the exact band before an adjacent one), newest period, the
+    levels it prints. A report that prints only a median is a lone dot; one that prints only a good end is a hollow dot."""
+    by: dict = {}
+    for r in live:
+        by.setdefault(r.get("report_slug"), []).append(r)
+    items = []
+    for slug, rr in by.items():
+        rr.sort(key=lambda r: (0 if r.get("match") == "exact" else 1,) + _edition_key(r))
+        top = rr[0]
+        same = [r for r in rr if r.get("data_period") == top.get("data_period") and fg._band_key(r.get("band")) == fg._band_key(top.get("band"))]
+        lv = _row_levels(same)
+        if 1 not in lv and 2 not in lv:
+            continue
+        b = tr._cell(top.get("band"))
+        label = _short(top) + (", " + tr._cell(top.get("data_period")) if tr._cell(top.get("data_period")) else "")
+        if asked is not None and fg._band_key(top.get("band")) != asked and b:
+            label += f" ({tr.band_display(b)})"
+        it = {"label": label, "lo": lv.get(0), "mid": lv.get(1), "hi": lv.get(2), "_k": _edition_key(top), "_s": slug}
+        if 1 not in lv:                                   # only a good end printed
+            it = {"label": label, "lo": None, "mid": None, "hi": None, "good_only": lv[2], "_k": _edition_key(top), "_s": slug}
+        items.append(it)
+    return items
+
 
 def range_spec(rows: list[dict], band: str = "") -> dict | None:
-    """A level question (one metric, percent): one row per report, newest first, at most RANGE_ROWS_MAX. The bar runs from
-    the report's weak figure to its good figure where both are printed; the dot is typical. None when fewer than two
-    reports would plot or the rows are more than one metric."""
+    """A level question (one metric): one row per report, newest first, at most RANGE_ROWS_MAX. The bar runs from the report's
+    weak figure to its good figure (Low to High for a neutral metric) where it prints them. None when fewer than two reports
+    would plot, the rows are more than one metric or one unit, or no unit is one a chart draws."""
     live = [r for r in _chartable(rows) if not fg.statistic_not_printed(r) and not tr._is_top_tier(r)
             and fg.segment_is_all(r.get("segment"))]
     if band:
         live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and not r.get("band_context")]
-    if not live or len({tr._metric_id(r) for r in live}) > 1:
+    if not live or len({tr._metric_id(r) for r in live}) > 1 or len({unit_suffix(r.get("unit")) for r in live}) > 1:
         return None
-    # One band: the asked one when it has rows, else the band most reports print.
     keys: dict = {}
     for r in live:
         keys.setdefault(fg._band_key(r.get("band")), set()).add(r.get("report_slug"))
     if not band:
         main = max(keys, key=lambda k: (len(keys[k]), str(k)))
         live = [r for r in live if fg._band_key(r.get("band")) == main]
-    by: dict = {}
-    for r in live:
-        by.setdefault(r.get("report_slug"), []).append(r)
-    asked = fg._band_key(band) if band else None
-    items = []
-    for slug, rr in by.items():
-        # The report's best band for the ask: the exact band before an adjacent one.
-        rr.sort(key=lambda r: (0 if r.get("match") == "exact" else 1,) + _edition_key(r))
-        top = rr[0]
-        same = [r for r in rr if r.get("data_period") == top.get("data_period") and fg._band_key(r.get("band")) == fg._band_key(top.get("band"))]
-        lv: dict[int, float] = {}
-        for r in same:
-            i, _ = tr.level_of(r)
-            if i in (0, 1, 2) and i not in lv:
-                lv[i] = _num(r)
-        if 1 not in lv:
-            continue
-        b = tr._cell(top.get("band"))
-        label = _short(top) + (", " + tr._cell(top.get("data_period")) if tr._cell(top.get("data_period")) else "")
-        if asked is not None and fg._band_key(top.get("band")) != asked and b:
-            label += f" ({tr.band_display(b)})"
-        items.append({"label": label, "lo": lv.get(0), "mid": lv[1], "hi": lv.get(2), "_k": _edition_key(top)})
+    items = _plot_rows(live, fg._band_key(band) if band else None)
     items.sort(key=lambda x: x["_k"])
     items = items[:RANGE_ROWS_MAX]
     if len(items) < 2:
         return None
     for x in items:
         x.pop("_k")
+    slugs = [x.pop("_s") for x in items]
     items[0]["hl"] = True
     bt = tr.band_display(tr._cell(band)) if band else ""
-    return {"kind": "range", "title": f"{canon(live)}{' at ' + bt if bt else ''}",
-            "key": "Bar runs from the weak to the good figure; dot is the median.", "rows": items}
+    unit, direction = unit_suffix(live[0].get("unit")), fg.metric_direction(live[0])
+    return layout({"kind": "range", "title": f"{canon(live)}{' at ' + bt if bt else ''}", "unit": unit, "dir": direction,
+                   "key": _dir_key(direction, unit), "rows": items, "slugs": slugs})
+
+
+def metrics_spec(rows: list[dict], band: str = "") -> dict | None:
+    """Several metrics from one report: the newest report that prints at least two of them for the asked band, one row per
+    metric, the report's own weak / typical / good (or low / typical / high) figures. Every metric must share a direction and a
+    unit. Other reports' lines stay in "See the numbers". None under two metrics."""
+    live = [r for r in _chartable(rows) if not fg.statistic_not_printed(r) and not tr._is_top_tier(r)
+            and fg.segment_is_all(r.get("segment"))]
+    if band:
+        live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and not r.get("band_context")]
+    groups: dict = {}
+    for r in live:
+        groups.setdefault((r.get("report_slug"), fg._band_key(r.get("band")), r.get("data_period")), []).append(r)
+    best = None
+    for k, rr in groups.items():
+        by_metric: dict = {}
+        for r in rr:
+            by_metric.setdefault(tr._metric_id(r), []).append(r)
+        lines = []
+        for mid_, mrows in by_metric.items():
+            lv = _row_levels(mrows)
+            if 1 in lv or 2 in lv:
+                lines.append((mrows, lv))
+        if len(lines) < 2:
+            continue
+        exact = min(0 if r.get("match") == "exact" else 1 for r in rr)
+        rank = (exact, -len(lines)) + _edition_key(rr[0])
+        if best is None or rank < best[0]:
+            best = (rank, rr, lines)
+    if best is None:
+        return None
+    _, rr, lines = best
+    dirs = {fg.metric_direction(m[0]) for m, _ in lines}
+    units = {unit_suffix(m[0].get("unit")) for m, _ in lines}
+    if len(dirs) > 1 or len(units) > 1:
+        return None
+    direction, unit = dirs.pop(), units.pop()
+    items = []
+    for mrows, lv in sorted(lines, key=lambda t: tr.metric_row_key(t[0][0])):
+        it = {"label": tr.chart_metric_label(mrows[0]), "lo": lv.get(0), "mid": lv.get(1), "hi": lv.get(2), "hl": True}
+        if 1 not in lv:
+            it = {"label": it["label"], "lo": None, "mid": None, "hi": None, "good_only": lv[2], "hl": True}
+        items.append(it)
+    top = rr[0]
+    b = tr._cell(top.get("band"))
+    kind_label = "Spend as a percent of revenue" if direction == "neutral" else "Metrics"
+    title = f"{kind_label}, {_short(top)}" + (f", {tr._cell(top.get('data_period'))}" if tr._cell(top.get("data_period")) else "") \
+            + (f" ({tr.band_display(b)})" if b else "")
+    return layout({"kind": "range", "title": title, "unit": unit, "dir": direction, "key": _dir_key(direction, unit), "rows": items,
+                   "slugs": [top.get("report_slug")]})
 
 
 def ai_spec(rows: list[dict]) -> dict | None:
-    """The AI spread: per report and band, the AI-native figure against the other group's, same-report pairs only (the
-    cells ai_spread builds). Hollow dots when the report does not print the statistic. At most PAIR_ROWS_MAX rows, newest
-    edition first, then band ascending. None under two rows."""
+    """The AI spread: per report and band, the AI-native figure against the other group's, same-report pairs only (the cells
+    ai_spread builds). Hollow dots when the report does not print the statistic. At most PAIR_ROWS_MAX rows, newest edition
+    first, then band ascending. None under two rows."""
     from . import ai_spread as sp
     out = []
+    units = set()
     for c in sp.cells(rows):
         if c["kind"] != "same":
             continue
@@ -152,6 +522,9 @@ def ai_spec(rows: list[dict]) -> dict | None:
         o = got[orole]
         if _num(a) is None or _num(o) is None or _is_plan(a) or _is_plan(o) or fg.is_long_run(a):
             continue
+        if unit_suffix(a.get("unit")) is None or unit_suffix(a.get("unit")) != unit_suffix(o.get("unit")):
+            continue
+        units.add(unit_suffix(a.get("unit")))
         b = tr._cell(a.get("band"))
         band_txt = tr.band_display(b) if b and b.lower() not in ("all", "all sizes") else ""
         per = tr._cell(a.get("data_period"))
@@ -159,25 +532,148 @@ def ai_spec(rows: list[dict]) -> dict | None:
         out.append({"label": label,
                     "a": {"name": sp.LABELS["core"], "v": _num(a), "hollow": fg.statistic_not_printed(a)},
                     "b": {"name": sp.LABELS[orole], "v": _num(o), "hollow": fg.statistic_not_printed(o)},
-                    "_k": (-fg._year_num(a.get("report_year")),) + _edition_key(a)[:2] + (str(a.get("report_slug")), tr._size_rank(a))})
+                    "_k": (-fg._year_num(a.get("report_year")),) + _edition_key(a)[:2] + (str(a.get("report_slug")), tr._size_rank(a)),
+                    "_d": fg.metric_direction(a), "_s": a.get("report_slug")})
+    if len(units) != 1:
+        return None
     out.sort(key=lambda x: x["_k"])
     out = out[:PAIR_ROWS_MAX]
     if len(out) < 2:
         return None
+    direction = out[0]["_d"]
+    slugs = []
     for x in out:
         x.pop("_k")
+        x.pop("_d")
+        slugs.append(x.pop("_s"))
     metric = canon([r for r in rows if (r.get("std") or {}).get("ai_role")] or rows)
-    return {"kind": "pair", "title": f"{metric}, AI-native against other SaaS",
-            "key": "Same report only. A hollow dot means the report does not print the statistic.", "rows": out}
+    unit = units.pop()
+    key = "Same report only. A hollow dot means the report does not print the statistic."
+    if direction == "lower":
+        key = _dir_key(direction, unit) + " " + key
+    return layout({"kind": "pair", "title": f"{metric}, AI-native against other SaaS", "unit": unit, "dir": direction,
+                   "key": key, "rows": out, "slugs": slugs})
+
+
+def _core_function(name: str) -> str | None:
+    k = fg.function_key(name)
+    if k in ("sales marketing", "s m", "sm", "go to market", "gtm"):
+        return "S&M"
+    if k in ("research development", "r d", "rd", "engineering product", "product engineering"):
+        return "R&D"
+    if k in ("general administrative", "g a", "ga"):
+        return "G&A"
+    return None
+
+
+def with_balance(segs: list[dict]) -> tuple[list[dict], str]:
+    """Shares of a whole add to 100%. A part the report does not print is the balance: one missing core part (S&M, R&D, G&A)
+    names itself; two or more missing, or any department outside those three printed, is one "Other". No balance when the
+    printed parts add to 99% or more; more than 100% is drawn as printed with a note. Returns (segments, note)."""
+    tot = sum(s["v"] for s in segs)
+    if tot >= 99:
+        return segs, (f"Printed parts add to {fmt(tot)}%; drawn as printed." if tot > 100 else "")
+    cores = {_core_function(s["name"]) for s in segs}
+    missing = [c for c in CORE_FUNCTIONS if c not in cores]
+    outside = any(_core_function(s["name"]) is None for s in segs)
+    name = missing[0] if len(missing) == 1 and not outside else "Other"
+    return segs + [{"name": name, "v": round(100 - tot, 4), "balance": True}], ""
+
+
+def stack_spec(rows: list[dict]) -> dict | None:
+    """Headcount mix (shares of a whole): one stacked bar per report, newest first, at most STACK_ROWS_MAX, one edition and band
+    per publisher. A bar needs two printed parts. The balance to 100% is drawn lighter and labelled "(balance)"."""
+    share = [r for r in tr.mix_share_rows(rows) if not _is_plan(r) and _num(r) is not None]
+    cols: dict = {}
+    for r in share:
+        cols.setdefault((fg._edition_key(r), fg._band_key(r.get("band")), fg.period_year(r.get("data_period"))), []).append(r)
+
+    def rank(item):
+        k, rs = item
+        return (min(0 if r.get("match") == "exact" else 1 for r in rs), -k[0][1], -k[2], str(k[0][0]), str(k[1]))
+    seen, chosen = set(), []
+    for k, rs in sorted(cols.items(), key=rank):
+        if k[0][0] in seen:
+            continue
+        seen.add(k[0][0])
+        chosen.append((k, rs))
+    out, bal_names, slugs = [], [], []
+    for k, rs in chosen[:STACK_ROWS_MAX]:
+        by: dict = {}
+        for r in sorted(rs, key=lambda r: (str(r.get("report_slug")), r.get("figure_key") if isinstance(r.get("figure_key"), int) else 0)):
+            by.setdefault(fg.function_key(fg.share_function(r)), []).append(r)
+        picked = [(f, tr._prefer(g)) for f, g in by.items()]
+        if len(picked) < 2:
+            continue
+        head = tr._prefer([r for _, r in picked])
+        segs = []
+        for f, r in picked:
+            nm = _core_function(tr._function_name(r)) or tr._function_name(r)
+            segs.append({"name": nm, "v": _num(r), "_o": CORE_FUNCTIONS.index(nm) if nm in CORE_FUNCTIONS else 9})
+        segs.sort(key=lambda s: (s["_o"], -s["v"]))
+        for s_ in segs:
+            s_.pop("_o")
+        segs, note = with_balance(segs)
+        per = tr._cell(head.get("data_period"))
+        b = tr._cell(head.get("band"))
+        label = _short(head) + (f", {per}" if per else "") + (f" ({tr.band_display(b)})" if b and b.lower() not in ("all", "all sizes") else "")
+        row = {"label": label, "segs": segs}
+        slugs.append(head.get("report_slug"))
+        if note:
+            row["note"] = note
+        for s_ in segs:
+            if s_.get("balance") and s_["name"] not in bal_names:
+                bal_names.append(s_["name"])
+        out.append(row)
+    if not out:
+        return None
+    key = "Share of headcount; each bar adds to 100%."
+    balance = ""
+    if bal_names:
+        balance = " and ".join(bal_names) + (" is" if len(bal_names) == 1 else " are") + " the balance to 100%, not a figure the report prints."
+        key += " " + balance
+    spec = {"kind": "stack", "title": "Headcount by department, share of total", "unit": "%", "dir": "neutral", "key": key, "rows": out, "slugs": slugs}
+    if balance:
+        spec["balance"] = balance
+    return layout(spec)
+
+
+def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX) -> dict | None:
+    """Before and after, one small dumbbell per computed shift line: the older figure to the newer, each labelled with its value
+    and period, outside the pair. Per-row scale; a lower-is-better metric runs its axis high to low. None when no shift has
+    two numeric ends in a unit a chart draws."""
+    out, slugs = [], []
+    for sh in (shifts or [])[:max_rows]:
+        a, b = sh.get("from") or {}, sh.get("to") or {}
+        va, vb = _num({"value": a.get("value")}), _num({"value": b.get("value")})
+        u = unit_suffix(sh.get("unit") or ("%" if "%" in str(a.get("value")) else ""))
+        if va is None or vb is None or u is None or not a.get("period") or not b.get("period"):
+            continue
+        who = str(sh.get("source") or b.get("source") or a.get("source") or "").strip()
+        stat = str(sh.get("statistic") or "").strip()
+        band = str(sh.get("band") or "").strip()
+        label = " ".join(x for x in (who, stat, sh.get("metric") or "") if x) + (f", {tr.band_display(band)}" if band else "")
+        slugs.extend(x for x in (a.get("report_slug"), b.get("report_slug")) if x)
+        out.append({"label": label, "unit": u, "dir": fg.metric_direction(str(sh.get("metric") or "")),
+                    "a": {"v": va, "period": str(a["period"])}, "b": {"v": vb, "period": str(b["period"])}})
+    if not out:
+        return None
+    return layout({"kind": "shift", "title": "Change between editions", "unit": "%",
+                   "key": "Open dot is the older edition, filled dot the newer. Computed from stored reports.", "rows": out, "slugs": slugs})
 
 
 def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | None:
-    """The one chart for a turn, or None. An answer that built the AI spread table gets the paired-dot chart; a one-metric
-    level answer gets the range chart; everything else (spend by function, margins by line, several metrics) none."""
+    """The one main chart for a turn, or None (the answer still gets the shape). The AI spread gets the paired-dot chart; a
+    headcount mix gets the stacked bar; several metrics get the metric-rows range chart from the newest report that prints
+    two; one metric gets the range chart. Never more than one."""
     if "ai_spread" in kinds:
         return ai_spec(rows)
-    if len({tr._metric_id(r) for r in _chartable(rows)}) != 1:
-        return None
+    if "mix" in kinds:
+        spec = stack_spec(rows)
+        if spec:
+            return spec
+    if len({tr._metric_id(r) for r in _chartable(rows)}) > 1:
+        return metrics_spec(rows, band)
     return range_spec(rows, band)
 
 
@@ -187,21 +683,35 @@ def block(spec: dict) -> str:
     return ":::chart\n" + json.dumps(spec, separators=(",", ":"), ensure_ascii=False) + "\n:::"
 
 
+_OP_CODES = {"t": 8, "tt": 5, "l": 8, "c": 7, "r": 8, "p": 4}
+
+
 def parse_block(body: str) -> dict | None:
     try:
         spec = json.loads((body or "").strip())
     except Exception:
         return None
-    if not (isinstance(spec, dict) and spec.get("kind") in ("range", "pair") and isinstance(spec.get("rows"), list) and spec["rows"]):
+    if not (isinstance(spec, dict) and spec.get("kind") in ("range", "pair", "stack", "shift") and isinstance(spec.get("rows"), list) and spec["rows"]):
         return None
     for r in spec["rows"]:
         if not isinstance(r, dict) or not isinstance(r.get("label"), str):
             return None
         if spec["kind"] == "range":
-            if not isinstance(r.get("mid"), (int, float)):
+            if not (isinstance(r.get("mid"), (int, float)) or isinstance(r.get("good_only"), (int, float))):
                 return None
-        elif not all(isinstance(r.get(k), dict) and isinstance(r[k].get("v"), (int, float)) for k in ("a", "b")):
+        elif spec["kind"] in ("pair", "shift"):
+            if not all(isinstance(r.get(k), dict) and isinstance(r[k].get("v"), (int, float)) for k in ("a", "b")):
+                return None
+        elif not (isinstance(r.get("segs"), list) and r["segs"] and all(isinstance(g, dict) and isinstance(g.get("v"), (int, float))
+                                                                        and isinstance(g.get("name"), str) for g in r["segs"])):
             return None
+    ops = spec.get("ops")
+    if ops is not None:
+        if not isinstance(spec.get("h"), (int, float)) or not isinstance(ops, list):
+            return None
+        for op in ops:
+            if not (isinstance(op, list) and op and op[0] in _OP_CODES and len(op) == _OP_CODES[op[0]]):
+                return None
     return spec
 
 
@@ -224,17 +734,27 @@ def _place(cx: float, text: str, size: float) -> tuple[float, str]:
 
 def _desc(spec: dict) -> str:
     out = []
+    u = spec.get("unit", "%")
+    names = ("low", "typical", "high") if spec.get("dir") == "neutral" else ("weak", "typical", "good")
     for r in spec["rows"]:
-        if spec["kind"] == "range":
-            seg = [f"{n} {fmt(r[k])}%" for k, n in (("lo", "weak"), ("mid", "typical"), ("hi", "good")) if r.get(k) is not None]
+        k = spec["kind"]
+        if k == "range":
+            seg = [f"{n} {fmt(r[key])}{u}" for key, n in (("lo", names[0]), ("mid", names[1]), ("hi", names[2])) if r.get(key) is not None]
+            if r.get("good_only") is not None:
+                seg.append(f"good end {fmt(r['good_only'])}{u}")
             out.append(f"{r['label']}: " + ", ".join(seg))
-        else:
+        elif k == "pair":
             tail = " (statistic not printed)" if r["a"].get("hollow") or r["b"].get("hollow") else ""
-            out.append(f"{r['label']}: {r['a']['name']} {fmt(r['a']['v'])}%, {r['b']['name']} {fmt(r['b']['v'])}%{tail}")
+            out.append(f"{r['label']}: {r['a']['name']} {fmt(r['a']['v'])}{u}, {r['b']['name']} {fmt(r['b']['v'])}{u}{tail}")
+        elif k == "stack":
+            out.append(f"{r['label']}: " + ", ".join(f"{g['name']} {fmt(g['v'])}%" + (" (balance)" if g.get("balance") else "") for g in r["segs"]))
+        else:
+            ru = r.get("unit") or u
+            out.append(f"{r['label']}: {fmt(r['a']['v'])}{ru} ({r['a']['period']}) to {fmt(r['b']['v'])}{ru} ({r['b']['period']})")
     return ". ".join(out) + "."
 
 
-def svg(spec: dict) -> str:
+def _legacy_svg(spec: dict) -> str:
     rows = spec["rows"]
     pair = spec["kind"] == "pair"
     vals = ([r["a"]["v"] for r in rows] + [r["b"]["v"] for r in rows]) if pair else \
@@ -317,6 +837,45 @@ def svg(spec: dict) -> str:
             + "".join(parts) + "</svg>")
 
 
+def _col(tok: str) -> str:
+    return INK if tok == "ink" else (SOFT if tok == "soft" else tok)
+
+
+def _op_svg(op: list) -> str:
+    c = op[0]
+    if c == "t":
+        _, x, y, text, size, weight, fill, anchor = op
+        w = f' font-weight="{weight}"' if weight else ""
+        return f'<text x="{fmt(x)}" y="{fmt(y)}" text-anchor="{anchor}" font-size="{size}"{w} style="fill:{_col(fill)}">{escape(str(text))}</text>'
+    if c == "tt":
+        _, x, y, anchor, spans = op
+        inner = "".join(
+            f'<tspan font-size="{sz}"' + (f' font-weight="{wt}"' if wt else "") + (f' style="fill:{_col(fl)}"' if fl != "ink" else "") + f'>{escape(str(tx))}</tspan>'
+            for tx, sz, wt, fl in spans)
+        return f'<text x="{fmt(x)}" y="{fmt(y)}" text-anchor="{anchor}" style="fill:{INK}">{inner}</text>'
+    if c == "l":
+        _, x1, y1, x2, y2, stroke, width, cap = op
+        return (f'<line x1="{fmt(x1)}" y1="{fmt(y1)}" x2="{fmt(x2)}" y2="{fmt(y2)}" stroke="{_col(stroke)}" stroke-width="{width}"'
+                + (' stroke-linecap="round"' if cap else "") + "/>")
+    if c == "c":
+        _, cx, cy, r, fill, stroke, sw = op
+        return f'<circle cx="{fmt(cx)}" cy="{fmt(cy)}" r="{r}" fill="{_col(fill)}" stroke="{_col(stroke)}" stroke-width="{sw}"/>'
+    if c == "r":
+        _, x, y, w, h, fill, stroke, sw = op
+        return f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(w)}" height="{h}" fill="{_col(fill)}" stroke="{_col(stroke)}" stroke-width="{sw}"/>'
+    _, d, stroke, sw = op
+    return f'<path d="{escape(str(d), quote=True)}" fill="none" stroke="{_col(stroke)}" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>'
+
+
+def svg(spec: dict) -> str:
+    """The chart's SVG. A spec with a layout (`ops`) is serialised as laid out; an older stored spec is drawn the old way."""
+    if not spec.get("ops"):
+        return _legacy_svg(spec)
+    return (f'<svg viewBox="0 0 {W} {spec["h"]}" width="100%" role="img" aria-label="{escape(spec["title"], quote=True)}" '
+            f'style="display:block;font-family:{FONT}"><title>{escape(spec["title"])}</title><desc>{escape(_desc(spec))}</desc>'
+            + "".join(_op_svg(o) for o in spec["ops"]) + "</svg>")
+
+
 def chart_html(spec: dict) -> str:
     return ('<div class="ask-chart"><div class="ask-chart-title">' + escape(spec.get("title", "")) + '</div>'
             '<div class="ask-chart-key">' + escape(spec.get("key", "")) + "</div>" + svg(spec) + "</div>")
@@ -353,20 +912,27 @@ function chPlace(cx, text, size) {
   return [cx, 'middle'];
 }
 function chDesc(spec) {
-  var out = [];
+  var out = [], u = spec.unit == null ? '%' : spec.unit;
+  var names = spec.dir === 'neutral' ? ['low', 'typical', 'high'] : ['weak', 'typical', 'good'];
   spec.rows.forEach(function(r) {
     if (spec.kind === 'range') {
       var seg = [];
-      [['lo', 'weak'], ['mid', 'typical'], ['hi', 'good']].forEach(function(p) { if (r[p[0]] != null) seg.push(p[1] + ' ' + chFmt(r[p[0]]) + '%'); });
+      [['lo', names[0]], ['mid', names[1]], ['hi', names[2]]].forEach(function(p) { if (r[p[0]] != null) seg.push(p[1] + ' ' + chFmt(r[p[0]]) + u); });
+      if (r.good_only != null) seg.push('good end ' + chFmt(r.good_only) + u);
       out.push(r.label + ': ' + seg.join(', '));
-    } else {
+    } else if (spec.kind === 'pair') {
       var tail = (r.a.hollow || r.b.hollow) ? ' (statistic not printed)' : '';
-      out.push(r.label + ': ' + r.a.name + ' ' + chFmt(r.a.v) + '%, ' + r.b.name + ' ' + chFmt(r.b.v) + '%' + tail);
+      out.push(r.label + ': ' + r.a.name + ' ' + chFmt(r.a.v) + u + ', ' + r.b.name + ' ' + chFmt(r.b.v) + u + tail);
+    } else if (spec.kind === 'stack') {
+      out.push(r.label + ': ' + r.segs.map(function(g) { return g.name + ' ' + chFmt(g.v) + '%' + (g.balance ? ' (balance)' : ''); }).join(', '));
+    } else {
+      var ru = r.unit || u;
+      out.push(r.label + ': ' + chFmt(r.a.v) + ru + ' (' + r.a.period + ') to ' + chFmt(r.b.v) + ru + ' (' + r.b.period + ')');
     }
   });
   return out.join('. ') + '.';
 }
-function chSvg(spec) {
+function chLegacySvg(spec) {
   var rows = spec.rows, pair = spec.kind === 'pair', vals = [];
   rows.forEach(function(r) {
     if (pair) { vals.push(r.a.v); vals.push(r.b.v); }
@@ -421,18 +987,59 @@ function chSvg(spec) {
   return '<svg viewBox="0 0 ' + CH_W + ' ' + h + '" width="100%" role="img" aria-label="' + chEsc(spec.title) + '" style="display:block;font-family:' + CH_FONT +
          '"><title>' + chEsc(spec.title) + '</title><desc>' + chEsc(chDesc(spec)) + '</desc>' + parts.join('') + '</svg>';
 }
+function chCol(t) { return t === 'ink' ? CH_INK : (t === 'soft' ? CH_SOFT : t); }
+function chOp(op) {
+  var c = op[0];
+  if (c === 't') {
+    return '<text x="' + chFmt(op[1]) + '" y="' + chFmt(op[2]) + '" text-anchor="' + op[7] + '" font-size="' + op[4] + '"' + (op[5] ? ' font-weight="' + op[5] + '"' : '') +
+           ' style="fill:' + chCol(op[6]) + '">' + chEsc(op[3]) + '</text>';
+  }
+  if (c === 'tt') {
+    var inner = op[4].map(function(q) {
+      return '<tspan font-size="' + q[1] + '"' + (q[2] ? ' font-weight="' + q[2] + '"' : '') + (q[3] !== 'ink' ? ' style="fill:' + chCol(q[3]) + '"' : '') + '>' + chEsc(q[0]) + '</tspan>';
+    }).join('');
+    return '<text x="' + chFmt(op[1]) + '" y="' + chFmt(op[2]) + '" text-anchor="' + op[3] + '" style="fill:' + CH_INK + '">' + inner + '</text>';
+  }
+  if (c === 'l') {
+    return '<line x1="' + chFmt(op[1]) + '" y1="' + chFmt(op[2]) + '" x2="' + chFmt(op[3]) + '" y2="' + chFmt(op[4]) + '" stroke="' + chCol(op[5]) + '" stroke-width="' + op[6] + '"' + (op[7] ? ' stroke-linecap="round"' : '') + '/>';
+  }
+  if (c === 'c') {
+    return '<circle cx="' + chFmt(op[1]) + '" cy="' + chFmt(op[2]) + '" r="' + op[3] + '" fill="' + chCol(op[4]) + '" stroke="' + chCol(op[5]) + '" stroke-width="' + op[6] + '"/>';
+  }
+  if (c === 'r') {
+    return '<rect x="' + chFmt(op[1]) + '" y="' + chFmt(op[2]) + '" width="' + chFmt(op[3]) + '" height="' + op[4] + '" fill="' + chCol(op[5]) + '" stroke="' + chCol(op[6]) + '" stroke-width="' + op[7] + '"/>';
+  }
+  return '<path d="' + chEsc(op[1]) + '" fill="none" stroke="' + chCol(op[2]) + '" stroke-width="' + op[3] + '" stroke-linecap="round" stroke-linejoin="round"/>';
+}
+function chSvg(spec) {
+  if (!spec.ops || !spec.ops.length) return chLegacySvg(spec);
+  return '<svg viewBox="0 0 ' + CH_W + ' ' + spec.h + '" width="100%" role="img" aria-label="' + chEsc(spec.title) + '" style="display:block;font-family:' + CH_FONT +
+         '"><title>' + chEsc(spec.title) + '</title><desc>' + chEsc(chDesc(spec)) + '</desc>' + spec.ops.map(chOp).join('') + '</svg>';
+}
 function askChartHtml(spec) {
   return '<div class="ask-chart"><div class="ask-chart-title">' + chEsc(spec.title || '') + '</div><div class="ask-chart-key">' + chEsc(spec.key || '') + '</div>' + chSvg(spec) + '</div>';
 }
 function askChartParse(body) {
   var spec;
   try { spec = JSON.parse(String(body || '').trim()); } catch (e) { return null; }
-  if (!spec || typeof spec !== 'object' || (spec.kind !== 'range' && spec.kind !== 'pair') || !Array.isArray(spec.rows) || !spec.rows.length) return null;
+  if (!spec || typeof spec !== 'object' || ['range', 'pair', 'stack', 'shift'].indexOf(spec.kind) < 0 || !Array.isArray(spec.rows) || !spec.rows.length) return null;
   for (var i = 0; i < spec.rows.length; i++) {
     var r = spec.rows[i];
     if (!r || typeof r.label !== 'string') return null;
-    if (spec.kind === 'range') { if (typeof r.mid !== 'number') return null; }
-    else if (!(r.a && r.b && typeof r.a.v === 'number' && typeof r.b.v === 'number')) return null;
+    if (spec.kind === 'range') { if (typeof r.mid !== 'number' && typeof r.good_only !== 'number') return null; }
+    else if (spec.kind === 'pair' || spec.kind === 'shift') { if (!(r.a && r.b && typeof r.a.v === 'number' && typeof r.b.v === 'number')) return null; }
+    else {
+      if (!Array.isArray(r.segs) || !r.segs.length) return null;
+      for (var j = 0; j < r.segs.length; j++) { if (!r.segs[j] || typeof r.segs[j].v !== 'number' || typeof r.segs[j].name !== 'string') return null; }
+    }
+  }
+  if (spec.ops != null) {
+    var codes = {t: 8, tt: 5, l: 8, c: 7, r: 8, p: 4};
+    if (typeof spec.h !== 'number' || !Array.isArray(spec.ops)) return null;
+    for (var k = 0; k < spec.ops.length; k++) {
+      var op = spec.ops[k];
+      if (!Array.isArray(op) || !op.length || !(op[0] in codes) || op.length !== codes[op[0]]) return null;
+    }
   }
   return spec;
 }

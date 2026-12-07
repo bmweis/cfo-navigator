@@ -1281,11 +1281,21 @@ def answer_question(
             from .answer_strip import normalize_spaced_em_dashes
             text, dashes = normalize_spaced_em_dashes(text)
             stripped = list(stripped) + dashes
+            from .answer_strip import strip_no_cause
+            text, nocause = strip_no_cause(text)
+            stripped = list(stripped) + nocause
         except Exception:
             _log.exception("answer strip failed; answer left as written")
         try:
             from .answer_lint import lint_answer
-            lint = lint_answer(text, shifts=list(shifts_all), question=question,
+            _rnums = None
+            if prestep.active and getattr(prestep, "table_rows", None):
+                try:
+                    _c = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
+                    _rnums = {_c(r) for r in prestep.table_rows if _c(r)}
+                except Exception:
+                    _rnums = None
+            lint = lint_answer(text, shifts=list(shifts_all), question=question, report_numbers=_rnums,
                                rows=[r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])])
             if dropped_markers:
                 lint.append({"phrase": "marker with no source",
@@ -1305,9 +1315,10 @@ def answer_question(
                 stripped = list(stripped) + tstrip
             except Exception:
                 _log.exception("model table strip failed; answer left as written")
-        chart = getattr(prestep, "chart", None) if prestep.active else None
-        if chart:
-            # The new shape: prose, one chart, "See the numbers", "About these reports" and a source line, all by code.
+        shaped = bool(prestep.active and getattr(prestep, "table_rows", None))
+        if shaped:
+            # The shape for every benchmark answer: prose, a chart when one plots, "See the numbers", "About these reports"
+            # and a source line, all by code. No benchmark table sits outside the collapse.
             try:
                 from . import answer_shape as _as, period_note as _pn
                 from . import table_render as _tr
@@ -1354,7 +1365,7 @@ def answer_question(
         # The site's note on 2020 to 2022 data: added by code after everything the model wrote, never seen by the model,
         # never a citation. Triggered by the periods of printed table rows and computed shift endpoints only. A turn with
         # a chart carries it inside "See the numbers" (answer_shape).
-        if prestep.active and not chart:
+        if prestep.active and not shaped:
             try:
                 from . import period_note as _pn
                 _tp = list((getattr(prestep, "tables", None) or {}).get("periods") or [])

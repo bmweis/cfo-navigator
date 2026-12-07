@@ -79,7 +79,8 @@ def _age(lib, slug_prefix, period):
 def test_end_to_end_triggers_on_a_2022_printed_row(lib, monkeypatch):
     _age(lib, "eb-2025", "Q2 2022")
     ans, _ = ttr.run_turn(lib, monkeypatch, ttr.PROSE)
-    assert ans.text.rstrip().endswith("Note: " + pn.DEFAULT_NOTE)
+    assert "Note: " + pn.DEFAULT_NOTE in ans.text         # inside "See the numbers" (2026-12-08)
+    assert ans.text.index("Note: Figures covering") < ans.text.index("::: About these reports")
     assert ans.text.count("Note: Figures covering") == 1
     assert ans.prestep["period_note"]["shown"] and "Q2 2022" in ans.prestep["period_note"]["periods"]
     html = render_answer_markdown(ans.text, ans.citations)
@@ -110,7 +111,8 @@ def test_end_to_end_off_when_empty(lib, monkeypatch):
 
 # --- where the note shows: the stored row, the CSV, the server-rendered history, both renderers ----------------
 
-import json, os, shutil, subprocess, tempfile  # noqa: E402
+import json
+import re, os, shutil, subprocess, tempfile  # noqa: E402
 
 NOTE_LINE = "Note: " + pn.DEFAULT_NOTE
 
@@ -177,7 +179,8 @@ def test_live_js_renderer_shows_the_note_and_matches_the_python_twin(lib, monkey
     # Whole-answer equality is not asserted: a citation with no link renders <sup> live and plain [n] on the server
     # (a known, documented difference that has nothing to do with the note). The note paragraph itself is identical.
     py = render_answer_markdown(ans.text, ans.citations, "")
-    assert live.rsplit("<p>", 1)[-1] == py.rsplit("<p>", 1)[-1] and live.rstrip().endswith("</p>")
+    note_p = lambda h: re.search(r"<p>Note: Figures covering[^<]*</p>", h).group(0)
+    assert note_p(live) == note_p(py)
 
 
 # ---------------------------------------------------------------------------

@@ -89,6 +89,7 @@ _CORAL_TEXT_MIN_PX = 18
 AUX_COLORS = {
     # Neutrals / surfaces used inline (close kin of the neutral tokens)
     "#888780", "#5f5e5a", "#b4b2a9",   # Buddy answer charts: bar, dot and light-dot grays (BRAND.md, Charts in Buddy answers)
+    "#4e6aa8", "#9dadd2", "#e4e8f2",   # Buddy answer stacked bar: two navy tints, and the lighter balance segment (BRAND.md, Charts in Buddy answers)
     "#5a5248",  # feed-card summary text
     "#fdfcfa",  # GER benchmark table alt-row stripe
     "#fbfaf6",  # GER projected-quarter input background

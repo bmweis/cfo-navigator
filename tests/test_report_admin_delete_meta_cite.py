@@ -170,7 +170,7 @@ def test_series_split_warning_names_the_editions_left_behind(env):
 def test_export_round_trips_as_all_unchanged(env):
     appmod, c = env
     tsv = c.get("/admin/reader/figures/report-meta-export").text
-    assert tsv.splitlines()[0] == HEAD.strip() + "\treprint_urls\tcurrent_name"
+    assert tsv.splitlines()[0] == HEAD.strip() + "\treprint_urls\tshort_name\tcurrent_name"
     assert "Private Company Survey" in tsv                    # a legacy name with no year still shows (current_name) and round-trips
     plan = _plan(appmod, tsv)
     assert plan["errors"] == [] and plan["new"] == 0 and plan["unchanged"] == 3

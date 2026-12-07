@@ -362,6 +362,22 @@ _LEVEL_OF_STAT = {"p25": (0, ""), "bottom_quartile": (0, ""), "lower_quartile": 
                   "p90": (3, ""), "top_decile": (3, "")}
 
 
+# Direction (figures.metric_direction). A lower-is-better metric mirrors the positional statistics: p25 is its Good figure and
+# p75 its Weak one. Performance-labelled statistics (top / bottom quartile) stay as printed. A neutral metric (a spend line, a
+# headcount share) has no good end: its columns read Low, Typical, High.
+_LEVEL_OF_STAT_LOWER = {"p25": (2, ""), "lower_quartile": (2, ""), "p10": (3, ""), "p75": (0, ""), "upper_quartile": (0, ""),
+                        "p90": (0, "p90")}
+_LEVEL_OF_STAT_NEUTRAL = {"p25": (0, ""), "bottom_quartile": (0, ""), "lower_quartile": (0, ""), "p10": (0, "p10"),
+                          "bottom_decile": (0, "p10"), "p75": (2, ""), "top_quartile": (2, ""), "upper_quartile": (2, ""),
+                          "p90": (2, "p90"), "top_decile": (2, "p90")}
+LEVEL_NAMES_NEUTRAL = ("Low", "Typical", "High", "High", "High")
+
+
+def level_names(rows: list[dict]) -> tuple:
+    """The level column names for a table: Low, Typical, High when every row is a neutral metric, else Weak..Best in class."""
+    return LEVEL_NAMES_NEUTRAL if rows and all(fg.metric_direction(r) == "neutral" for r in rows) else LEVEL_NAMES
+
+
 def _is_top_tier(r: dict) -> bool:
     """A named top-performer group of the report (Pacesetters). "Others" is the rest of that split, not the best."""
     seg = " ".join(str(r.get("segment") or "").split()).casefold()
@@ -379,7 +395,13 @@ def level_of(r: dict):
     if _stat_is_target(r):
         return None, "target"
     st = sv.normalize_statistic(fg.stat_of(r)).casefold().replace(" ", "_")
-    hit = _LEVEL_OF_STAT.get(st)
+    d = fg.metric_direction(r)
+    hit = None
+    if d == "lower":
+        hit = _LEVEL_OF_STAT_LOWER.get(st)
+    elif d == "neutral":
+        hit = _LEVEL_OF_STAT_NEUTRAL.get(st)
+    hit = hit or _LEVEL_OF_STAT.get(st)
     if hit:
         return hit
     return None, statistic_display(fg.stat_of(r)) or "not stated"
@@ -453,9 +475,24 @@ def level_table(shown: list[dict], lead_head: list[str], tail_head: list[str], l
     if groups:
         present = [i for i in range(5) if any(g["cells"][i] for g in groups)]
         has_other = any(g["other"] for g in groups)
-        head = lead_head + [LEVEL_NAMES[i] for i in present] + (["Other"] if has_other else []) + tail_head
+        names = level_names(shown)
+        head = lead_head + [names[i] for i in present] + (["Other"] if has_other else []) + tail_head
         body = [lead(g["r"]) + [g["cells"][i] or "\u2014" for i in present]
                 + ([", ".join(g["other"]) or "\u2014"] if has_other else []) + tail(g["r"]) for g in groups]
+        # A field that is the same in every row (Period, Basis) is printed once above the table, not in every row.
+        caption = []
+        if len(body) > 1:
+            for name in ("Period", "Basis"):
+                if name in head[len(head) - len(tail_head):]:
+                    ci = head.index(name, len(head) - len(tail_head))
+                    vals = {b[ci] for b in body}
+                    if len(vals) == 1:
+                        caption.append(f"{name}: {next(iter(vals))}")
+                        head.pop(ci)
+                        for b in body:
+                            b.pop(ci)
+        if caption:
+            out.append("*" + ". ".join(caption) + ".*")
         out.append(_table(head, body))
         note = _levels_note(present)
         if note:
@@ -934,7 +971,16 @@ def rows_for(kind: str, rows: list[dict]) -> list[dict]:
         return count_rows(rows)
     if kind == "mix":
         return mix_share_rows(rows)
-    return [r for r in rows if fg.row_table_kind(r) == "spend_share" and not is_margin_row(r)]
+    return [r for r in rows if (fg.row_table_kind(r) == "spend_share" or _is_unit_metric_row(r)) and not is_margin_row(r)]
+
+
+# A metric printed in months or as a ratio or multiple (CAC payback, burn multiple) is not a percent row, so no other table
+# takes it; the metric table shows it so a chart's figures always have their exact values in "See the numbers".
+UNIT_METRIC_UNITS = ("months", "month", "ratio", "x", "multiple", "turns")
+
+
+def _is_unit_metric_row(r: dict) -> bool:
+    return fg.row_table_kind(r) == "other" and str(r.get("unit") or "").strip().lower() in UNIT_METRIC_UNITS and r.get("value_num") is not None
 
 
 def kinds_present(rows: list[dict]) -> list[str]:
@@ -956,7 +1002,7 @@ def not_in_any_table(rows: list[dict]) -> list[dict]:
              "kind": fg.row_table_kind(r)} for r in rows if id(r) not in taken][:20]
 
 
-def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, band: str = "") -> tuple[str, dict]:
+def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, band: str = "", keep_cited: bool = False) -> tuple[str, dict]:
     """Replace each table placeholder in `text` with its table; returns (text, info).
     Fallbacks (recorded in info["fallback"], never raised): a kind with rows and no placeholder is appended once
     at the end; a repeated placeholder is dropped after its first use; an unknown or row-less placeholder is
@@ -1018,6 +1064,9 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, 
     out = re.sub(r"\n{3,}", "\n\n", out).strip()
     cite_n = {r.get("report_slug"): cite(r) for r in cited if cite(r)}
     about = about_block(cited, cite_n)
+    info["cited_slugs"] = sorted(str(k) for k in cite_n)
+    if keep_cited:
+        info["_cited_rows"] = cited          # the caller pops this; it is never stored
     if about:
         info["about"] = about        # appended at the very end of the answer by the caller, after the shift lines
     stray = not_in_any_table(rows)
@@ -1027,6 +1076,19 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, 
 
 
 # --- "About these reports" ---------------------------------------------------------------------------
+
+def chart_metric_label(r: dict) -> str:
+    """A metric's name as a chart row label: an expense line as its line item ("Sales and marketing"), else the canonical name."""
+    if _is_expense_row(r):
+        return _item_of(r)[1]
+    std = r.get("std") or {}
+    name = (canonical_display(std["metric"]) + (f" ({std['variant']})" if std.get("variant") else "")) if std.get("metric") else _cell(r.get("metric"))
+    return name[:1].upper() + name[1:]
+
+
+def metric_row_key(r: dict) -> tuple:
+    return (0, str(_item_of(r)[0])) if _is_expense_row(r) else (1, chart_metric_label(r).lower())
+
 
 def _metric_id(r: dict):
     return (r.get("std") or {}).get("metric") or fg.name_key(r.get("metric") or "") or str(r.get("metric") or "").lower()
