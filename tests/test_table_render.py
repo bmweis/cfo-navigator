@@ -76,7 +76,7 @@ def test_order_is_line_item_then_band_size_then_newest_edition():
             _spend_row(figure_key=5, metric="S&M % of Revenue", band="", report_year="2025", value="36", source="Idx")]
     md, _ = tr.build_spend(rows, lambda _r: None)
     body = [l.split("|") for l in table_lines(md)[2:]]
-    assert [(c[1].strip(), c[2].strip(), c[4].strip()) for c in body] == [
+    assert [(c[1].strip(), c[2].strip(), c[3].strip()) for c in body] == [
         ("S&M", "All sizes", "36%"), ("S&M", "$5-25M", "39%"), ("S&M", "$5-25M", "40%"),
         ("S&M", "$50M+", "35%"), ("R&D", "$20-50M", "30%")]
 
@@ -95,7 +95,7 @@ def _spend_row(**kw):
 def test_columns_are_fixed_and_there_is_no_match_note_column(lib, monkeypatch):
     ans, _ = run_turn(lib, monkeypatch, PROSE)
     head = table_lines(ans.text)[0]
-    assert [c.strip() for c in head.strip("|").split("|")] == ["Line item", "Band", "Statistic", "Value", "Basis", "Report and period"]
+    assert [c.strip() for c in head.strip("|").split("|")] == ["Line item", "Band", "Typical", "Basis", "Report and period"]
     assert "match" not in ans.text.lower().replace("matched", "")
 
 
@@ -119,7 +119,7 @@ def test_a_target_row_is_labelled_target_not_median():
              value="30", unit="percent", denominator="percent of revenue", statistic="benchmark target")
     r.update(figure_key=1, report_slug="x", match="exact", gaps=[], series="Example Capital", also_printed_in=[], basis_group="revenue")
     md, _ = tr.build_spend([r], lambda _r: 1)
-    assert "| target |" in md and "median" not in md
+    assert "30% (target)" in md and "median" not in md       # a target has no level: it sits in Other, labelled
 
 
 def test_no_ranges_block_is_ever_built():
@@ -159,7 +159,7 @@ def test_margins_public_first_then_bands_small_to_large_newest_first():
     bands = [l.split("|")[2].strip() for l in table_lines(md)[2:]]
     assert bands == ["All sizes", "$5-25M", "$5-25M", "$25-50M", "$50M+"]
     # inside one band the newest edition leads
-    vals = [l.split("|")[4].strip() for l in table_lines(md)[2:]]
+    vals = [l.split("|")[3].strip() for l in table_lines(md)[2:]]
     assert vals[1:3] == ["73%", "72%"]
 
 
@@ -232,7 +232,7 @@ def test_the_answer_text_carries_the_final_markdown_and_the_python_renderer_show
     ans, _ = run_turn(lib, monkeypatch, PROSE)
     assert "{{" not in ans.text
     html = render_answer_markdown(ans.text, ans.citations)
-    assert html.count("<table>") == 3 and "<th>Line item</th>" in html and 'data-label="Value"' in html
+    assert html.count("<table>") == 3 and "<th>Line item</th>" in html and 'data-label="Typical"' in html
 
 
 NODE = shutil.which("node")

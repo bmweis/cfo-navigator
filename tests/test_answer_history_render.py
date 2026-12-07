@@ -141,7 +141,10 @@ NODE = shutil.which("node")
 @pytest.mark.skipif(not NODE, reason="node not available")
 @pytest.mark.parametrize("scope", ["", "t"])
 @pytest.mark.parametrize("text", [STORED, OPUS_STYLE, "Plain para.\nsecond line\n\n* a\n* b\n\n***\n\n`code` and __strong__ _em_",
-    "See [the memo](https://evil.example/x?a=b) and <b>raw</b> then [1] and [2026]."])
+    "See [the memo](https://evil.example/x?a=b) and <b>raw</b> then [1] and [2026].",
+    "| Band | Weak | Typical |\n|---|---|---|\n| $5-20M | \u2014 | 40% [1] |\n\nAfter.",
+    "Lead.\n\n::: About these reports (2)\n- **A [1]:** Sample <b>x</b>.\n- **B [2]:** Sample not stated.\n:::\n\nAfter.",
+    "::: About these reports (1)\n- unclosed"])
 def test_server_twin_matches_live_js(text, scope, tmp_path):
     """The live page's browser renderer and the server twin emit the same blocks.
 

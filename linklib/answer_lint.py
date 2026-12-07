@@ -634,12 +634,31 @@ def band_opener_problems(text: str, question: str | None) -> list[dict]:
     return []
 
 
+_FIGURE_IN_LEAD = re.compile(r"\d[\d.,]*\s?(?:%|x\b|percent|percentage points?|points?|months?|FTEs?|employees|people)", re.I)
+
+
+def lead_without_figure_problems(text: str) -> list[dict]:
+    """Flag-only: the first sentence of the answer has no figure (a percent, a ratio, a count of people or months).
+    "Figures for the $5M-$20M band cover Q2 2026 as the newest actual period" names a band and a year and says nothing.
+    Skipped when the answer has no prose (a table placeholder first). Known false positive: a lead that frames the
+    question in words on purpose and puts the figure in the next sentence."""
+    first = next((l.strip() for l in (text or "").split("\n")
+                  if l.strip() and not l.lstrip().startswith(("|", "#", "{{", ":::", "-", "*", ">"))), "")
+    if not first:
+        return []
+    sent = _SENTENCE.split(first)[0]
+    if _FIGURE_IN_LEAD.search(sent):
+        return []
+    return [{"phrase": "first sentence has no figure", "snippet": sent[:200]}]
+
+
 def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None) -> list[dict]:
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
                          + left_out_cell_problems(text) + table_order_problems(text) + function_share_problems(text, rows) + mix_prose_problems(text, rows) + inference_problems(text) + draft_leak_problems(text) + no_change_claim_problems(text, shifts)
-                         + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question) + plan_in_lead_problems(text, rows) + unprinted_statistic_problems(text, rows) + spread_lead_problems(text, rows))
+                         + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question) + plan_in_lead_problems(text, rows) + unprinted_statistic_problems(text, rows) + spread_lead_problems(text, rows)
+                         + (lead_without_figure_problems(text) if rows else []))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):

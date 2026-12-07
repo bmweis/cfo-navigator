@@ -161,3 +161,21 @@ def strip_model_tables(text: str) -> tuple[str, list[dict]]:
     if not record:
         return text, []
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip(), record
+
+
+def normalize_spaced_em_dashes(text: str) -> tuple[str, list[dict]]:
+    """A spaced em dash in answer text ("[2] \u2014 a wide spread") becomes an unspaced one, the same fix the voice layer
+    applies when text is written to the database. Table rows are left alone (a "\u2014" cell is a real value). Recorded like
+    the other strips, action "normalized", so a change is never quiet. (clean text, record)."""
+    from .voice_mechanics import fix_spaced_em_dashes
+    out: list[str] = []
+    record: list[dict] = []
+    for line in (text or "").split("\n"):
+        if line.lstrip().startswith("|"):
+            out.append(line)
+            continue
+        fixed = fix_spaced_em_dashes(line)
+        if fixed != line:
+            record.append({"sentence": line.strip()[:200], "pattern": "spaced em dash", "action": "normalized"})
+        out.append(fixed)
+    return "\n".join(out), record

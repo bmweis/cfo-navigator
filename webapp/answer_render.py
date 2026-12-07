@@ -97,6 +97,11 @@ def _table_cells(t: str) -> list[str]:
     return [c.strip().replace("\x00", "|") for c in body.split("|")]
 
 
+NIL_CELL = "\u2014"
+NIL_ATTR = ' class="ask-nil"'
+ABOUT_OPEN = re.compile(r"^:::\s+(\S.*)$")      # "::: About these reports (3)" opens a collapsed block, a line ":::" closes it
+
+
 def _try_table(lines: list[str], i: int, cites: list[dict], scope: str = "") -> tuple[str, int] | None:
     """A markdown table starting at lines[i], or None. A table is a header row,
     a separator row (`|---|---|`) with the same number of cells, then body rows
@@ -126,7 +131,8 @@ def _try_table(lines: list[str], i: int, cites: list[dict], scope: str = "") -> 
     out.append("</tr></thead><tbody>")
     for row in body:
         # data-label carries the column name for the stacked phone layout (CSS ::before).
-        out.append("<tr>" + "".join(f'<td data-label="{_esc(heads[k])}">{_inline(c, cites, scope)}</td>'
+        # A cell that is exactly "—" (no figure for that level) carries ask-nil, so the stacked phone layout can hide it.
+        out.append("<tr>" + "".join(f'<td data-label="{_esc(heads[k])}"{NIL_ATTR if c.strip() == NIL_CELL else ""}>{_inline(c, cites, scope)}</td>'
                                     for k, c in enumerate(row)) + "</tr>")
     out.append("</tbody></table></div>")
     return "".join(out), j
@@ -160,6 +166,17 @@ def render_answer_markdown(text: str, cites: list[dict] | None = None, scope: st
             out.append(tbl[0])
             i = tbl[1]
             continue
+        ab = ABOUT_OPEN.match(t)
+        if ab:
+            k = i + 1
+            while k < len(lines) and lines[k].strip() != ":::":
+                k += 1
+            if k < len(lines):        # no closing line: ordinary text, nothing dropped
+                flush_para(); close_list()
+                inner = render_answer_markdown("\n".join(lines[i + 1:k]), cites, scope)
+                out.append(f'<details class="ask-src-disc ask-about"><summary>{_esc(ab.group(1))}</summary>{inner}</details>')
+                i = k + 1
+                continue
         i += 1
         h, ol, ul = _HEADING.match(t), _OL.match(t), _UL.match(t)
         if _HR.match(t):

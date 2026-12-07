@@ -217,11 +217,20 @@ MIX_PROSE_RULE = (" The headcount mix table carries every function's share and, 
                   "writes the closing Left out line).")
 
 
+LEVEL_COLUMNS_RULE = (" The tables show each report's figures in level columns (Weak, Typical, Good, Better, Best in class); a cell "
+                      "with no figure is a dash, so never fill one by inference. When the question names a size band, the system writes "
+                      "one cited line above your answer with the newest report's own figures for that band: start after it, never "
+                      "repeat its figures or restate that report's levels, and never open with a sentence about what the figures "
+                      "cover (\"Figures for the band cover Q2 2026\"). Open with the first point that line does not make, and "
+                      "include a figure in it.")
+
+
 def table_placeholder_note(kinds: list[str]) -> str:
     names = {"ai_spread": "the AI spread table ({{table:ai_spread}})", "headcount": "the total headcount table ({{table:headcount}})", "mix": "the headcount mix table ({{table:mix}})",
              "spend": "the spend table ({{table:spend}})", "margins": "the margins table ({{table:margins}})"}
     built = " and ".join(names[k] for k in kinds if k in names)
-    mix = (MIX_PROSE_RULE if "mix" in kinds else "") + (AI_SPREAD_RULE if "ai_spread" in kinds else "")
+    mix = (MIX_PROSE_RULE if "mix" in kinds else "") + (AI_SPREAD_RULE if "ai_spread" in kinds else "") \
+        + (LEVEL_COLUMNS_RULE if any(k in kinds for k in ("spend", "margins", "headcount", "ai_spread")) else "")
     return (f"TABLES THE SYSTEM BUILDS: {built}.{mix} The system builds each from the stored rows and puts it where you write its "
             "placeholder. Write the placeholder on a line of its own, once, where the table belongs. Do not write those rows "
             "as a table or a list yourself and do not repeat a table's rows in a sentence; use sentences for the headline "

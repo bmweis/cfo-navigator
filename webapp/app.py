@@ -2141,6 +2141,7 @@ details[open] > summary .disclosure-caret{transform:rotate(90deg);}
   .ask-table tbody tr:first-child{border-top:0;}
   .ask-table td{padding:2px 12px;}
   .ask-table td::before{content:attr(data-label) ": ";font-weight:600;color:var(--ink-soft);}
+  .ask-table td.ask-nil{display:none;}
   .site-main.site-main .table-frame.ask-table table td{border-top:0!important;}
 }
 .ask-hist-answer code{background:var(--surface-2);border-radius:4px;padding:1px 6px;font-size:12.5px;}
@@ -25508,7 +25509,7 @@ function tryTable(lines, i) {{
   out += '</tr></thead><tbody>';
   body.forEach(function(r) {{
     out += '<tr>';
-    r.forEach(function(c, k) {{ out += '<td data-label="' + escapeHtml(heads[k]) + '">' + mdInline(c) + '</td>'; }});
+    r.forEach(function(c, k) {{ out += '<td data-label="' + escapeHtml(heads[k]) + '"' + (c.trim() === '\\u2014' ? ' class="ask-nil"' : '') + '>' + mdInline(c) + '</td>'; }});
     out += '</tr>';
   }});
   return {{html: out + '</tbody></table></div>', next: j}};
@@ -25533,6 +25534,16 @@ function mdToHtml(raw) {{
     if (t.charAt(0) === '|') {{
       var tb = tryTable(lines, li);
       if (tb) {{ flushPara(); closeList(); html.push(tb.html); li = tb.next - 1; continue; }}
+    }}
+    var ab = t.match(/^:::\\s+(\\S.*)$/);
+    if (ab) {{
+      var kk = li + 1;
+      while (kk < lines.length && lines[kk].trim() !== ':::') kk++;
+      if (kk < lines.length) {{
+        flushPara(); closeList();
+        html.push('<details class="ask-src-disc ask-about"><summary>' + escapeHtml(ab[1]) + '</summary>' + mdToHtml(lines.slice(li + 1, kk).join('\\n')) + '</details>');
+        li = kk; continue;
+      }}
     }}
     var h = t.match(/^(#{{1,4}})\\s+(.*)$/);
     var ol = t.match(/^\\d+\\.\\s+(.*)$/);
@@ -34129,11 +34140,15 @@ def _stripped_html(r: dict) -> str:
     if not items:
         return ""
     removed = [i for i in items if i.get("action") in ("removed", "clause_removed")]
+    normalized = [i for i in items if i.get("action") == "normalized"]
     clauses = sum(1 for i in removed if i.get("action") == "clause_removed")
-    kept = len(items) - len(removed)
+    kept = len(items) - len(removed) - len(normalized)
     head = (f"{len(removed)} sentence{'s' if len(removed) != 1 else ''} removed"
             + (f" ({clauses} cut back to its figure clause)" if clauses else "") if removed else
-            f"{kept} flagged sentence{'s' if kept != 1 else ''} kept (answer too short to strip)")
+            f"{kept} flagged sentence{'s' if kept != 1 else ''} kept (answer too short to strip)" if kept else "")
+    if normalized:
+        extra = f"{len(normalized)} spaced em dash{'es' if len(normalized) != 1 else ''} normalized"
+        head = f"{head}, {extra}" if head else extra
     lis = "".join(
         f'<li><b>{_esc(i.get("pattern", ""))}</b> ({_esc(i.get("action", ""))}): {_esc(i.get("sentence", ""))}'
         + (f' <span style="color:var(--muted);">Kept: {_esc(i.get("kept", ""))}</span>' if i.get("kept") else "") + '</li>'

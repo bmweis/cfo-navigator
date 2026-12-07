@@ -306,8 +306,9 @@ def test_statistic_column_is_the_standard_statistic():
                 srow(2, std_metric="Net Dollar Retention", stat="p75", std_stat="top_quartile", value="106", per="FY2024"),
                 srow(3, std_metric="Net Dollar Retention", stat="Median", std_stat="median", value="101", per="FY2023")])
     cells = [[c.strip() for c in l.strip("|").split("|")] for l in md.splitlines() if l.startswith("| ") and "---" not in l][1:]
-    col = head(md).index("Statistic")
-    assert sorted(c[col] for c in cells) == ["median", "top quartile", "top quartile"]
+    assert "Statistic" not in head(md)                     # the standard statistic is the level column (2026-12-07)
+    assert head(md)[1:3] == ["Typical", "Good"] and len(cells) == 3
+    assert sum(c[2] != "\u2014" for c in cells) == 2 and sum(c[1] != "\u2014" for c in cells) == 1
 
 
 def test_unstamped_rows_render_as_before():
@@ -315,7 +316,7 @@ def test_unstamped_rows_render_as_before():
     r["std"] = {}
     r["canonical_metric"] = "ARR Growth"
     md = build([r])
-    assert md.splitlines()[0] == "**ARR growth**" and "| p75 |" in md
+    assert md.splitlines()[0] == "**ARR growth**" and "| Good |" in md
 
 
 def test_an_estimate_period_says_estimate_once():

@@ -1278,6 +1278,9 @@ def answer_question(
             from .answer_strip import drop_left_out_without_table
             text, no_table = drop_left_out_without_table(text)
             stripped = list(stripped) + no_table
+            from .answer_strip import normalize_spaced_em_dashes
+            text, dashes = normalize_spaced_em_dashes(text)
+            stripped = list(stripped) + dashes
         except Exception:
             _log.exception("answer strip failed; answer left as written")
         try:
@@ -1308,7 +1311,9 @@ def answer_question(
                 _cite = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
                 tinfo = {}
                 if prestep.active and prestep.table_kinds:
-                    text, tinfo = _tr.render_tables(text, prestep.table_rows, _cite, wants=getattr(prestep, "stat_wants", None))
+                    _bands = {b for b in ((sb.band or "").strip() for sb in (getattr(prestep, "subs", []) or [])) if b}
+                    text, tinfo = _tr.render_tables(text, prestep.table_rows, _cite, wants=getattr(prestep, "stat_wants", None),
+                                                    band=next(iter(_bands)) if len(_bands) == 1 else "")
                 _sh = list(shifts_all)
                 text, sinfo = _tr.render_shifts(text, _sh, _cite, max_lines=_bp.MAX_MERGED_SHIFT_LINES if carried else _tr.SHIFT_LINES)
                 if sinfo.get("lines") or sinfo.get("fallback"):
@@ -1316,6 +1321,13 @@ def answer_question(
                 text, n_cited = _tr.cite_shifts(text, _sh, _cite)
                 if n_cited:
                     tinfo["shift_lines_cited"] = n_cited
+                # "About these reports": a collapsed block at the very end, each cited report once with its sample note.
+                about = tinfo.pop("about", "")
+                if about:
+                    text = text.rstrip() + "\n\n" + about
+                if tinfo.get("pulse"):
+                    # The pulse line opens the answer with a figure, so the lead-without-a-figure flag does not apply.
+                    lint = [f for f in lint if f.get("phrase") != "first sentence has no figure"]
                 if tinfo:
                     prestep.tables = tinfo
                     if isinstance(done.get("prestep"), dict):
