@@ -117,7 +117,7 @@ def test_server_twin_matches_live_js_for_tables(text, tmp_path):
     src = pathlib.Path(appmod.__file__).read_text()
     i = src.index("function escapeHtml(s) {{")
     j = src.index("// Below-answer list")
-    js = src[i:j].replace("{{", "{").replace("}}", "}").replace("\\\\", "\\")
+    js = src[i:j].replace("{{", "{").replace("}}", "}").replace("\\\\", "\\").replace("{_ASK_CHART_JS}", __import__("linklib.chart_render", fromlist=["CHART_JS"]).CHART_JS)
     script = tmp_path / "md.js"
     script.write_text("var CITES=" + json.dumps(LIVE_CITES) + ";\nvar CITE_SCOPE='';\n" + js +
                       "\nprocess.stdout.write(mdToHtml(require('fs').readFileSync(0,'utf8')));")
@@ -217,7 +217,7 @@ def test_go_deeper_js_twin_matches_python(tmp_path):
     j = src.index("// Below-answer list")
     k = src.index("function goDeeperHtml(d) {{")
     m = src.index("// What this question cost")
-    js = (src[i:j] + src[k:m]).replace("{{", "{").replace("}}", "}").replace("\\\\", "\\")
+    js = (src[i:j] + src[k:m]).replace("{{", "{").replace("}}", "}").replace("\\\\", "\\").replace("{_ASK_CHART_JS}", __import__("linklib.chart_render", fromlist=["CHART_JS"]).CHART_JS)
     script = tmp_path / "gd.js"
     script.write_text(js + "\nprocess.stdout.write(goDeeperHtml({citations: " + json.dumps(_cites()) + "}));")
     live = subprocess.run([NODE, str(script)], capture_output=True, text=True, check=True).stdout

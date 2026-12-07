@@ -245,7 +245,7 @@ def test_the_live_js_renderer_matches_the_python_twin_on_a_rendered_table(lib, m
     src = pathlib.Path(appmod.__file__).read_text()
     i = src.index("function escapeHtml(s) {{")
     j = src.index("// Below-answer list")
-    js = src[i:j].replace("{{", "{").replace("}}", "}").replace("\\\\", "\\")
+    js = src[i:j].replace("{{", "{").replace("}}", "}").replace("\\\\", "\\").replace("{_ASK_CHART_JS}", __import__("linklib.chart_render", fromlist=["CHART_JS"]).CHART_JS)
     # Fixture reports have no landing link; a link-less cite renders plain in the Python twin and as <sup> live
     # (a difference that predates this change), so give every cite a link to compare the table markup itself.
     cites = [{"url": c["url"] or "https://example.test/r", "title": c["title"]} for c in ans.citations]

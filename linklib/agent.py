@@ -1305,7 +1305,22 @@ def answer_question(
                 stripped = list(stripped) + tstrip
             except Exception:
                 _log.exception("model table strip failed; answer left as written")
-        if (prestep.active and prestep.table_kinds) or shifts_all:
+        chart = getattr(prestep, "chart", None) if prestep.active else None
+        if chart:
+            # The new shape: prose, one chart, "See the numbers", "About these reports" and a source line, all by code.
+            try:
+                from . import answer_shape as _as, period_note as _pn
+                from . import table_render as _tr
+                _cite = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
+                text, tinfo = _as.assemble_chart_answer(
+                    text, prestep, list(shifts_all), _cite, wants=getattr(prestep, "stat_wants", None),
+                    max_shift_lines=_bp.MAX_MERGED_SHIFT_LINES if carried else _tr.SHIFT_LINES, note=_pn.note_text(lib))
+                prestep.tables = tinfo
+                if isinstance(done.get("prestep"), dict):
+                    done["prestep"] = dict(done["prestep"], tables=tinfo, period_note=getattr(prestep, "period_note", {}))
+            except Exception:
+                _log.exception("answer assembly failed; answer left as written")
+        elif (prestep.active and prestep.table_kinds) or shifts_all:
             try:
                 from . import table_render as _tr
                 _cite = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
@@ -1325,9 +1340,11 @@ def answer_question(
                 about = tinfo.pop("about", "")
                 if about:
                     text = text.rstrip() + "\n\n" + about
-                if tinfo.get("pulse"):
-                    # The pulse line opens the answer with a figure, so the lead-without-a-figure flag does not apply.
-                    lint = [f for f in lint if f.get("phrase") != "first sentence has no figure"]
+                if prestep.active and prestep.table_rows:
+                    from . import answer_shape as _as
+                    src = _as.sources_block(prestep.table_rows, _cite)
+                    if src and about:
+                        text = text.rstrip() + "\n\n" + src
                 if tinfo:
                     prestep.tables = tinfo
                     if isinstance(done.get("prestep"), dict):
@@ -1335,8 +1352,9 @@ def answer_question(
             except Exception:
                 _log.exception("table render failed; answer left as written")
         # The site's note on 2020 to 2022 data: added by code after everything the model wrote, never seen by the model,
-        # never a citation. Triggered by the periods of printed table rows and computed shift endpoints only.
-        if prestep.active:
+        # never a citation. Triggered by the periods of printed table rows and computed shift endpoints only. A turn with
+        # a chart carries it inside "See the numbers" (answer_shape).
+        if prestep.active and not chart:
             try:
                 from . import period_note as _pn
                 _tp = list((getattr(prestep, "tables", None) or {}).get("periods") or [])

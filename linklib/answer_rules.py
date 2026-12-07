@@ -45,17 +45,19 @@ HARD_RULES = (
     "- No advice and no prediction unless the question asks for one. Never write \"expect\", \"you should\", "
     "\"would likely\", \"will likely\" or \"likely to\". Good: end on what the data says and what it does "
     "not cover. Bad: \"Expect to sit toward the high end.\" or \"A sales-led company would likely show more.\"\n"
-    "- The first sentence says in plain words what population and period the figures cover. When the question named no size, "
-    "never open on a size band: lead with the population, the newest figures or the spread. Good: \"Median NRR for AI-native "
-    "companies was 132% for 2024 (Example Benchmarks, 2025) [1].\" Bad: \"For companies at $20M-$50M ARR, ...\" when the question "
-    "named no size. When a size was named, say it. Never quote an "
-    "internal metric label or a lookup note. Good: \"For companies at $20M-$30M ARR, the newest data is from "
-    "2025.\" Bad: \"No stored figure matches 'Headcount: Total' ...\" Exception: on a question about change, growth, "
-    "a trend or which line grows fastest, when the notes carry COMPUTED SHIFTS lines, the first sentence says the band "
-    "and period and that the computed changes follow, with no number in it, and the lines come directly under it.\n"
+    "- The first sentence is the bottom line: it answers the question in plain words, with a figure, the population and the period. "
+    "When the question named no size, never open on a size band: lead with the population, the newest figures or the spread. Good: "
+    "\"Median NRR for AI-native companies was 132% for 2024 (Example Benchmarks, 2025) [1].\" Bad: \"For companies at $20M-$50M ARR, "
+    "...\" when the question named no size. When a size was named, say it. Never quote an internal metric label or a lookup note. "
+    "Good: \"For companies at $20M-$30M ARR, the newest data is from 2025.\" Bad: \"No stored figure matches 'Headcount: Total' ...\" "
+    "Exception: on a question about change, growth, a trend or which line grows fastest, when the notes carry COMPUTED SHIFTS lines, "
+    "the bottom line states the biggest computed change in words, with the numbers from that line.\n"
+    "- Plain words, no pipeline vocabulary. Never write \"prints\", \"printed\", \"stored\", \"derived\", \"basis\", \"band context\", "
+    "\"left out\", \"not sent\" or \"the lookup\" in your prose: say what a report says and who says it. Good: \"High Alpha puts the "
+    "median at 40% for Q2 2026 [1].\" Bad: \"High Alpha prints a median of 40% in its stored figures.\"\n"
     "- Never write a table. The tables are rendered below your text from the stored figures; a table you write duplicates "
-    "them and can mix plan rows into actuals. Say the figures in sentences and put a {{table:...}} placeholder where a "
-    "table belongs. Good: \"Median ARR growth was 31% in Q2 2025 (Example Benchmarks, 2025) [1].\" Bad: a markdown table "
+    "them and can mix plan rows into actuals. Say the figures in sentences; on a turn where the notes name a table placeholder, put it where "
+    "the table belongs. Good: \"Median ARR growth was 31% in Q2 2025 (Example Benchmarks, 2025) [1].\" Bad: a markdown table "
     "of the same rows.\n"
     "- Never infer who a report's companies are beyond what the report states. Say what the report says its sample is (its "
     "name for the group, its size, its period) and stop. Good: \"Emergence prints 132% for AI-native companies.\" Bad: \"These "
@@ -72,9 +74,6 @@ ANSWER_RULES = (
     "never called a percentile or a median of results; name it as a plan, after the actuals. Good: \"Median ARR growth was "
     "31% for 2025 (Example Benchmarks, 2026) [1]; Example Capital's 2026 plan median is 24% [2].\" Bad: \"a p75 of 24% "
     "estimated for 2025\" when 24% is a 2026 plan median.\n"
-    "- After those sentences, one small table per topic the user asked about and no more than two tables in "
-    "the answer, only when a table adds exact figures a CFO would copy. Six rows at most in each, never rows that "
-    "repeat the sentences. Skip a table that would only repeat them.\n"
     "- Then one line on what the data does not cover, only when something the user asked for is missing "
     "in every stored figure you were given, of every basis and band. Say a cut is missing only when no figure "
     "covers it. When figures exist, lead with the newest year found for each publisher and say which data period "
@@ -125,15 +124,13 @@ ANSWER_RULES = (
     "line labelled \"different surveys, directional only\". When there is no computed line for a pair, describe levels only "
     "and say the figures come from different editions. State each level on its own: never write \"down from\", \"up from\", \"rose\" or \"fell\" between two periods when there is no computed line. Good: \"Example High 2025 reports 131 and Example High 2024 reports 200; "
     "these are different editions, so no change is computed.\" Bad: \"131, down from 200 in Q2 2024.\"\n"
-    "- A question about which line is growing fastest, about change or a trend, or one that compares lines: lead with the "
-    "lines that have a computed change (the \"COMPUTED SHIFTS\" lines), directly under the one first sentence; then say "
-    "the other lines have no computed change, naming them only from rows shown in the tables. Never say no per-line "
-    "change exists, or that the archive has no time series, when a computed line is present. Say \"no computed change\" "
-    "and nothing more about a line without one: never call it flat, stable or unchanged. A note on what sources print "
-    "is one sentence, only when no source prints a rate for the band asked about, always after the lines, never "
-    "before them and never twice. Good: \"S&M is down 19 points (computed above). R&D and G&A have no computed "
-    "change.\" then, after the lines, \"No report prints a growth rate for this band; the lines above are computed "
-    "from stored editions.\" Bad: \"No per-line change exists in the archive.\" when an S&M line was computed.\n"
+    "- A question about change, a trend, or which line is growing fastest: the system renders the COMPUTED SHIFTS lines under "
+    "\"See the numbers\"; you write one sentence, \"What's changing\", from them, naming the largest computed change in words with its "
+    "figures. Say \"no computed change\" for a line without one and nothing more about it: never call it flat, stable or unchanged. "
+    "Never say no per-line change exists, or that the archive has no time series, when a computed line is present. A note on "
+    "what sources do not publish is one sentence, only when no source publishes a rate for the band asked about, after the "
+    "figures, never twice. Good: \"S&M is down 19 points over the year (computed from stored editions).\" Bad: \"No per-line "
+    "change exists in the archive.\" when an S&M line was computed.\n"
     "- Actuals before plans. A plan, estimate or expectation (\"CY-26\" planned growth, a forward figure) is never the figure "
     "you give for a period; give the actual. The system writes one \"Plans and expectations\" line under the table for plans, "
     "so do not repeat them in a sentence as the answer.\n"
@@ -218,11 +215,26 @@ MIX_PROSE_RULE = (" The headcount mix table carries every function's share and, 
 
 
 LEVEL_COLUMNS_RULE = (" The tables show each report's figures in level columns (Weak, Typical, Good, Better, Best in class); a cell "
-                      "with no figure is a dash, so never fill one by inference. When the question names a size band, the system writes "
-                      "one cited line above your answer with the newest report's own figures for that band: start after it, never "
-                      "repeat its figures or restate that report's levels, and never open with a sentence about what the figures "
-                      "cover (\"Figures for the band cover Q2 2026\"). Open with the first point that line does not make, and "
-                      "include a figure in it.")
+                      "with no figure is a dash, so never fill one by inference. Do not restate a table's levels in a sentence.")
+
+
+# The shape of every answer that has a benchmark lookup behind it (benchmark_prestep adds it to the lookup notes).
+ANSWER_SHAPE = (
+    "HOW TO WRITE THIS ANSWER (a benchmark lookup was run; this comes first):\n"
+    "Write like a CFO talking to a peer: plain words, and every number with its report and period. Three short parts in "
+    "this order, as plain paragraphs, with no headings and no lists:\n"
+    "1. Bottom line: one or two sentences that answer the question, with numbers. A range across reports is fine "
+    "(\"26% to 40% in the latest surveys\") only when both ends are figures you were sent, each named in the next part; never an "
+    "average, never a range you work out, never a gap between groups.\n"
+    "2. Who says what: two or three sentences, newest report first, each figure with its report, period and a citation.\n"
+    "3. What's changing: one sentence written only from the COMPUTED SHIFTS lines in the notes. Leave this part out when there "
+    "are none.\n"
+    "Four to six sentences in all.\n")
+
+CHART_NOTE = (
+    "THE SYSTEM ADDS, BELOW YOUR TEXT: one chart, a \"See the numbers\" block (the tables, plan figures, computed shift lines and "
+    "what was left out), \"About these reports\" and the source list. So write none of it: no table, no placeholder, no plan "
+    "figure, no computed line, no left-out line, no report note, no source list. Your text is the three parts above and nothing else.\n")
 
 
 def table_placeholder_note(kinds: list[str]) -> str:

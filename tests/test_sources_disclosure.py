@@ -103,7 +103,7 @@ def test_live_js_twin_matches_the_server_rows(tmp_path):
     l = src.index('// "Go deeper": one line naming each benchmark report')
     m = src.index("function srcListHtml(d) {{")
     n = src.index("// Per-answer feedback: one tap records")
-    js = (src[i:j] + src[k:l] + src[m:n]).replace("{{", "{").replace("}}", "}").replace("\\\\", "\\")
+    js = (src[i:j] + src[k:l] + src[m:n]).replace("{{", "{").replace("}}", "}").replace("\\\\", "\\").replace("{_ASK_CHART_JS}", __import__("linklib.chart_render", fromlist=["CHART_JS"]).CHART_JS)
     script = tmp_path / "src.js"
     script.write_text("var CITES=[];var CITE_SCOPE='t';\n" + js +
                       "\nprocess.stdout.write(srcListHtml({citations: " + json.dumps(CITES) + "}));")

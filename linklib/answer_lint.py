@@ -652,13 +652,55 @@ def lead_without_figure_problems(text: str) -> list[dict]:
     return [{"phrase": "first sentence has no figure", "snippet": sent[:200]}]
 
 
+def _first_paragraph(text: str) -> str:
+    for block in re.split(r"\n\s*\n", text or ""):
+        b = block.strip()
+        if b and not b.startswith(("|", "#", "{{", ":::")):
+            return b
+    return ""
+
+
+def bottom_line_problems(text: str, rows: list | None, shifts: list | None = None) -> list[dict]:
+    """Flag-only: a percent in the bottom line (the answer's first paragraph) that matches no figure sent for the turn and no
+    computed shift (its size or either endpoint). A range across reports passes when both ends are sent figures; a number the
+    model worked out does not. Skipped when no lookup ran. Known false positive: a percent quoted from a retrieved article
+    rather than a stored figure."""
+    if not rows:
+        return []
+    known: set[float] = set()
+    for r in rows:
+        v = _row_value(r)
+        if v is not None:
+            known.add(round(v, 2))
+    for sh in shifts or []:
+        for key in ("size",):
+            try:
+                known.add(round(float(sh.get(key)), 2))
+            except (TypeError, ValueError):
+                pass
+        for end in ("from", "to"):
+            e = sh.get(end) or {}
+            try:
+                known.add(round(float(re.sub(r"[^\d.]", "", str(e.get("value", "")))), 2))
+            except ValueError:
+                pass
+    lead = _first_paragraph(text)
+    out: list[dict] = []
+    for m in _LEAD_PCT.finditer(lead):
+        v = round(float(m.group(1)), 2)
+        if not any(abs(v - k) < 0.051 for k in known):
+            out.append({"phrase": "bottom line number matches no sent figure", "snippet": lead[:200]})
+            break
+    return out
+
+
 def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None) -> list[dict]:
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
                          + left_out_cell_problems(text) + table_order_problems(text) + function_share_problems(text, rows) + mix_prose_problems(text, rows) + inference_problems(text) + draft_leak_problems(text) + no_change_claim_problems(text, shifts)
                          + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question) + plan_in_lead_problems(text, rows) + unprinted_statistic_problems(text, rows) + spread_lead_problems(text, rows)
-                         + (lead_without_figure_problems(text) if rows else []))
+                         + (lead_without_figure_problems(text) if rows else []) + bottom_line_problems(text, rows, shifts))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):

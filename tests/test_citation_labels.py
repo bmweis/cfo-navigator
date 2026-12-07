@@ -153,7 +153,7 @@ def test_js_twin_matches_python(cite, tmp_path):
     esc = src[i:j]
     k = src.index("function citeDomain(u) {{")
     l = src.index('// "Go deeper": one line naming each benchmark report')
-    js = (esc + src[k:l]).replace("{{", "{").replace("}}", "}").replace("\\\\", "\\")
+    js = (esc + src[k:l]).replace("{{", "{").replace("}}", "}").replace("\\\\", "\\").replace("{_ASK_CHART_JS}", __import__("linklib.chart_render", fromlist=["CHART_JS"]).CHART_JS)
     script = tmp_path / "label.js"
     script.write_text("var CITES=[];\n" + js +
                       "\nvar c=JSON.parse(require('fs').readFileSync(0,'utf8'));"
