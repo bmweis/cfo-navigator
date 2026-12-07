@@ -15,6 +15,7 @@ from . import figures as fg
 from . import table_render as tr
 
 SEE_TITLE = "See the numbers"
+_DERIVED_PHRASE = re.compile(r"\s*\(?\s*;?\s*derived from stored reports\s*\)?(?=[.,;\s]|$)", re.I)
 _WHAT_SHIFTED_HEAD = re.compile(r"^\s*(?:#{1,6}\s*|\*\*)?what(?:'s| is)? (?:shifted|changing)\b[^\n]*$", re.I)
 
 
@@ -23,6 +24,7 @@ def clean_model_text(text: str, clauses: list[str]) -> str:
     any line the model copied from a clause the system places itself."""
     t = tr.PLACEHOLDER.sub("", tr._PARTIAL_TAIL.sub("", text or ""))
     t = tr.SHIFTS_PLACEHOLDER.sub("", t)
+    t = _DERIVED_PHRASE.sub("", t)          # the system labels a computed line once, inside "See the numbers"
     keep = []
     for para in re.split(r"\n\s*\n", t):
         p = para.strip()
@@ -49,13 +51,9 @@ def sources_block(rows: list[dict], cite) -> str:
     return ":::srcline\n" + " · ".join(f"[{n}] {name}" for n, name in items) + "\n:::"
 
 
-def see_title(n_reports: int, plans: bool, left_out: bool) -> str:
-    parts = [f"{n_reports} report{'s' if n_reports != 1 else ''}"] if n_reports else []
-    if plans:
-        parts.append("plans")
-    if left_out:
-        parts.append("what's left out")
-    return SEE_TITLE + (f" ({', '.join(parts)})" if parts else "")
+def see_title(n_reports: int = 0, plans: bool = False, left_out: bool = False) -> str:
+    """The link label. Always "See the numbers": a longer label wrapped on a phone. What the block holds is the block's job."""
+    return SEE_TITLE
 
 
 def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, max_shift_lines: int = tr.SHIFT_LINES,

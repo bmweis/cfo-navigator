@@ -234,7 +234,7 @@ ANSWER_SHAPE = (
 CHART_NOTE = (
     "THE SYSTEM ADDS, BELOW YOUR TEXT: one chart, a \"See the numbers\" block (the tables, plan figures, computed shift lines and "
     "what was left out), \"About these reports\" and the source list. So write none of it: no table, no placeholder, no plan "
-    "figure, no computed line, no left-out line, no report note, no source list. Your text is the three parts above and nothing else.\n")
+    "figure, no computed line, no left-out line, no report note, no source list, and never the words \"derived from stored reports\" (the system labels each computed line once). Your text is the three parts above and nothing else.\n")
 
 
 def table_placeholder_note(kinds: list[str]) -> str:

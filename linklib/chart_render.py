@@ -24,6 +24,7 @@ X0 = 8                       # left inset of the scale
 X_SPAN = 284                 # 0 to the largest value maps to X0 .. X0 + X_SPAN (38px stay free on the right for an end label)
 RANGE_ROWS_MAX = 4
 PAIR_ROWS_MAX = 6
+UNDER_H = 16                 # a pair row grows by this when one of its labels sits under its dot
 COLLIDE_PX = 28              # an end label within this many px of the typical label is dropped
 NAVY, GRAY_BAR, GRAY_DOT, GRAY_SOLO, GRAY_LINE = "#002975", "#888780", "#5F5E5A", "#B4B2A9", "#B4B2A9"
 INK = "var(--ink,#1a1a1a)"
@@ -243,8 +244,12 @@ def svg(spec: dict) -> str:
     rh = 52 if pair else 60
     parts: list[str] = []
     last_h = rh
+    y = 0
+    row_h = rh
     for i, r in enumerate(rows):
-        y = rh * i
+        if i:
+            y += row_h                                 # the previous row's height: a pair row grows when a label sits under its dot
+        row_h = rh
         parts.append(_text(0, y + 14, r["label"], 12, 0, INK))
         if not pair:
             lo, mid, hi = r.get("lo"), r["mid"], r.get("hi")
@@ -300,12 +305,13 @@ def svg(spec: dict) -> str:
                                  f'<tspan font-size="12" font-weight="500">{escape(val)}</tspan>'
                                  f'<tspan font-size="11" style="fill:{SOFT}">{escape(grp)}</tspan></text>')
                 else:
+                    row_h = rh + UNDER_H
                     px, an2 = _place(x, val + grp, 12)
                     parts.append(f'<text x="{fmt(px)}" y="{cy + 16}" text-anchor="{an2}" style="fill:{INK}">'
                                  f'<tspan font-size="12" font-weight="500">{escape(val)}</tspan>'
                                  f'<tspan font-size="11" style="fill:{SOFT}">{escape(grp)}</tspan></text>')
-            last_h = 56
-    h = rh * (len(rows) - 1) + last_h
+            last_h = 56 + (row_h - rh)
+    h = y + last_h
     return (f'<svg viewBox="0 0 {W} {h}" width="100%" role="img" aria-label="{escape(spec["title"], quote=True)}" '
             f'style="display:block;font-family:{FONT}"><title>{escape(spec["title"])}</title><desc>{escape(_desc(spec))}</desc>'
             + "".join(parts) + "</svg>")
@@ -324,7 +330,7 @@ CSS = """.ask-chart{max-width:420px;margin:14px 0 0;text-align:left;}
 
 # The live page's twin of chart_html(): the same arithmetic and the same markup, string for string.
 CHART_JS = r"""
-var CH_W = 330, CH_X0 = 8, CH_SPAN = 284, CH_COLLIDE = 28;
+var CH_W = 330, CH_X0 = 8, CH_SPAN = 284, CH_COLLIDE = 28, CH_UNDER = 16;
 var CH_NAVY = '#002975', CH_GBAR = '#888780', CH_GDOT = '#5F5E5A', CH_GSOLO = '#B4B2A9', CH_GLINE = '#B4B2A9';
 var CH_INK = "var(--ink,#1a1a1a)", CH_SOFT = "var(--ink-soft,#666)", CH_FONT = "var(--font-body,'DM Sans',sans-serif)";
 function chEsc(s) {
@@ -368,9 +374,10 @@ function chSvg(spec) {
   });
   var vmax = vals.length && Math.max.apply(null, vals) > 0 ? Math.max.apply(null, vals) : 1;
   var X = function(v) { return CH_X0 + v / vmax * CH_SPAN; };
-  var rh = pair ? 52 : 60, parts = [], lastH = rh;
+  var rh = pair ? 52 : 60, parts = [], lastH = rh, y = 0, rowH = rh;
   rows.forEach(function(r, i) {
-    var y = rh * i;
+    if (i) y += rowH;
+    rowH = rh;
     parts.push(chText(0, y + 14, r.label, 12, 0, CH_INK, 'start'));
     if (!pair) {
       var lo = r.lo == null ? null : r.lo, mid = r.mid, hi = r.hi == null ? null : r.hi, cy = y + 30, xm = X(mid);
@@ -405,12 +412,12 @@ function chSvg(spec) {
         else { lx = x + 12; an = 'start'; fits = lx + wid <= CH_W; }
         var inner = '<tspan font-size="12" font-weight="500">' + chEsc(val) + '</tspan><tspan font-size="11" style="fill:' + CH_SOFT + '">' + chEsc(grp) + '</tspan></text>';
         if (fits) parts.push('<text x="' + chFmt(lx) + '" y="' + (cy2 + 4) + '" text-anchor="' + an + '" style="fill:' + CH_INK + '">' + inner);
-        else { var pp = chPlace(x, val + grp, 12); parts.push('<text x="' + chFmt(pp[0]) + '" y="' + (cy2 + 16) + '" text-anchor="' + pp[1] + '" style="fill:' + CH_INK + '">' + inner); }
+        else { rowH = rh + CH_UNDER; var pp = chPlace(x, val + grp, 12); parts.push('<text x="' + chFmt(pp[0]) + '" y="' + (cy2 + 16) + '" text-anchor="' + pp[1] + '" style="fill:' + CH_INK + '">' + inner); }
       });
-      lastH = 56;
+      lastH = 56 + (rowH - rh);
     }
   });
-  var h = rh * (rows.length - 1) + lastH;
+  var h = y + lastH;
   return '<svg viewBox="0 0 ' + CH_W + ' ' + h + '" width="100%" role="img" aria-label="' + chEsc(spec.title) + '" style="display:block;font-family:' + CH_FONT +
          '"><title>' + chEsc(spec.title) + '</title><desc>' + chEsc(chDesc(spec)) + '</desc>' + parts.join('') + '</svg>';
 }

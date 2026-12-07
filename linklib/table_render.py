@@ -1137,8 +1137,7 @@ _DERIVED_SUFFIX = "; derived from stored reports"
 def shift_line(sh: dict, cite) -> str:
     """One computed shift as a sentence: the exact computed text, the [n] of both endpoint reports, the derived tag."""
     base = str(sh.get("line", "")).strip()
-    if base.endswith(_DERIVED_SUFFIX):
-        base = base[: -len(_DERIVED_SUFFIX)]
+    base = re.sub(r"\s*[;(]\s*derived from stored reports\s*\)?\s*\.?\s*$", "", base, flags=re.I)   # the tag is added once, below
     marks = []
     for end in ("from", "to"):
         e = sh.get(end) or {}

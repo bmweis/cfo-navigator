@@ -28,15 +28,21 @@ NODE = shutil.which("node")
 
 _n = [0]
 
+# The display names the reports carry in production (the admin's report_override), so citations read as they do there.
+NAMES = {"ha": "High Alpha SaaS Benchmarks 2026", "bk": "Benchmarkit SaaS Performance Benchmarks 2026",
+         "kb": "KeyBanc Private SaaS Survey 2025", "cm": "ChartMogul SaaS Retention Report 2025",
+         "em": "Emergence Beyond Benchmarks 2025"}
 
-def row(slug="ex-a", source="Ex Capital", report="Growth Benchmarks", year="2026", period="Q2 2026", band="$5-20M", stat="median",
+
+def row(slug="ex-a", source="Ex Capital", report=None, year="2026", period="Q2 2026", band="$5-20M", stat="median",
         value="40", metric="ARR growth", segment="", role="", note="", match="exact", unit="percent", sample_note="", denom="percent of prior-year ARR"):
     _n[0] += 1
+    report = report or NAMES.get(slug) or f"{source} Growth Benchmarks {year}"
     return {"figure_key": _n[0], "report_slug": slug, "source": source, "report": report, "report_year": year, "data_period": period,
             "band_basis": "arr", "band": band, "segment": segment, "metric": metric, "canonical_metric": metric, "denominator": denom,
             "statistic": stat, "value": value, "value_num": float(value.strip("%")), "unit": unit, "n": "", "page": "", "read_from": "table",
             "note": note, "link": "", "link_note": "", "match": match, "gaps": [], "cited_source": "", "series": source,
-            "also_printed_in": [], "also_printed_as": [], "series_override": "", "report_named": False, "sample_note": sample_note,
+            "also_printed_in": [], "also_printed_as": [], "series_override": "", "report_named": True, "sample_note": sample_note,
             "std": {"metric": metric, "resolved_by": "canonical", "variant": "", "form": "", "statistic": stat, "cohort": "all",
                     "ai_role": role, "level": "", "market": "b2b_saas", "entity": ""}}
 
@@ -209,7 +215,8 @@ def _ai(slug, src, year, per, band, a, o, stat="median", orole="none", note=""):
             row(slug, src, year=year, period=per, band=band, stat=stat, value=o, metric="Net revenue retention", role=orole, segment="Other", note=note)]
 
 
-NRR = (_ai("cm", "ChartMogul", "2025", "2025", "<$250K", "35.5", "58.2") + _ai("cm", "ChartMogul", "2025", "2025", "$1-5M", "53.7", "84")
+NRR = (_ai("cm", "ChartMogul", "2025", "2025", "<$250K", "35.5", "58.2") + _ai("cm", "ChartMogul", "2025", "2025", "$250K-$1M", "43.5", "76.1")
+       + _ai("cm", "ChartMogul", "2025", "2025", "$1-5M", "53.7", "84")
        + _ai("kb", "KeyBanc", "2025", "2024", "All sizes", "100", "102")
        + _ai("em", "Emergence", "2025", "CY-24", "All sizes", "132", "108", stat="other", orole="supporting", note="statistic not printed"))
 
@@ -217,7 +224,7 @@ NRR = (_ai("cm", "ChartMogul", "2025", "2025", "<$250K", "35.5", "58.2") + _ai("
 def test_pair_chart_orders_newest_edition_then_band_and_marks_hollow_dots():
     spec = cr.ai_spec(NRR)
     labels = [r["label"] for r in spec["rows"]]
-    assert labels[:2] == ["ChartMogul, 2025 (<$250K)", "ChartMogul, 2025 ($1-5M)"] and len(labels) == 4
+    assert labels[:3] == ["ChartMogul, 2025 (<$250K)", "ChartMogul, 2025 ($250K-$1M)", "ChartMogul, 2025 ($1-5M)"] and len(labels) == 5
     em = next(r for r in spec["rows"] if r["label"].startswith("Emergence"))
     assert em["a"]["hollow"] and em["b"]["hollow"] and em["b"]["name"] == "AI-enabled"
     assert not spec["rows"][0]["a"]["hollow"]
@@ -277,13 +284,12 @@ def test_labels_never_clip_at_the_edges():
 def test_pair_labels_sit_outside_the_pair_and_close_values_do_not_collide():
     spec = cr.ai_spec(NRR)
     svg = cr.svg(spec)
-    kb = next(i for i, r in enumerate(spec["rows"]) if r["label"].startswith("KeyBanc"))       # 100% against 102%
-    y = 52 * kb + 38
-    labels = re.findall(rf'<text x="([\d.]+)" y="{y}" text-anchor="(\w+)"', svg)
-    assert [a for _x, a in labels] == ["end", "start"]                    # the lower value's label to the left, the higher to the right
-    assert 'font-size="12" font-weight="500">100%</tspan><tspan font-size="11"' in svg
-    assert '<circle cx="' in svg and 'fill="#ffffff" stroke="#5F5E5A" stroke-width="2"' in svg        # hollow gray dot for the unprinted pair
-    assert 'fill="#ffffff" stroke="#002975" stroke-width="2"' in svg                                   # hollow navy dot
+    low = re.search(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)" style="fill:var\(--ink,#1a1a1a\)"><tspan font-size="12" font-weight="500">100%</tspan>', svg)
+    high = re.search(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)" style="fill:var\(--ink,#1a1a1a\)"><tspan font-size="12" font-weight="500">102%</tspan>', svg)
+    assert (low.group(3), high.group(3)) == ("end", "start") and low.group(2) == high.group(2)     # 100% against 102% (KeyBanc)
+    assert float(low.group(1)) < float(high.group(1))        # the lower value's label to the left, the higher to the right
+    assert 'fill="#ffffff" stroke="#5F5E5A" stroke-width="2"' in svg       # hollow gray dot for the unprinted pair
+    assert 'fill="#ffffff" stroke="#002975" stroke-width="2"' in svg       # hollow navy dot
 
 
 def test_a_pair_label_that_would_leave_the_width_moves_under_its_dot():
@@ -328,7 +334,7 @@ def test_python_and_js_draw_the_same_chart(i, tmp_path):
     assert live == cr.chart_html(SPECS[i])
 
 
-SHAPE_TEXT = ("Bottom line [1].\n\n" + cr.block(SPECS[0]) + "\n\n::: See the numbers (2 reports, plans)\n| a | b |\n|---|---|\n| 1 | 2 |\n\nLine.\n:::\n\n"
+SHAPE_TEXT = ("Bottom line [1].\n\n" + cr.block(SPECS[0]) + "\n\n::: See the numbers\n| a | b |\n|---|---|\n| 1 | 2 |\n\nLine.\n:::\n\n"
               "::: About these reports (1)\n- **A [1]:** Sample.\n:::\n\n:::srcline\n[1] High Alpha SaaS Benchmarks 2026 · [2] Ex <b>\n:::")
 
 
@@ -349,7 +355,7 @@ def test_server_twin_matches_live_js_for_the_new_blocks(text, tmp_path):
 def test_the_new_shape_wraps_the_answer_and_marks_the_bottom_line():
     out = render_answer_markdown(SHAPE_TEXT, [{"url": "https://a.test", "title": "A"}], "s")
     assert out.startswith('<div class="ask-sh"><p class="ask-bl">Bottom line') and out.endswith("</div>")
-    assert '<div class="ask-chart">' in out and "<summary>See the numbers (2 reports, plans)</summary>" in out
+    assert '<div class="ask-chart">' in out and "<summary>See the numbers</summary>" in out
     assert '<p class="ask-srcline">[1] High Alpha SaaS Benchmarks 2026 · [2] Ex &lt;b&gt;</p>' in out
     assert "ask-sh" not in render_answer_markdown("Plain old answer.\n\n| a | b |\n|---|---|\n| 1 | 2 |")
 
@@ -380,21 +386,21 @@ def test_the_chart_answer_has_the_new_shape_and_the_collapse_holds_everything_el
     assert parts[0].startswith("High Alpha puts the median at 40%") and ":::chart" in out
     assert out.index(":::chart") < out.index("::: See the numbers") < out.index("::: About these reports") < out.index(":::srcline")
     see = out[out.index("::: See the numbers"):out.index("::: About these reports")]
-    assert see.splitlines()[0] == "::: See the numbers (3 reports, plans, what's left out)"
+    assert see.splitlines()[0] == "::: See the numbers"
     for needle in ("| Band |", "Plans and expectations", "**Changes between editions**", "up 9 points", "Older data (before 2025) left out",
                    "Left out (not sent): X 2 rows."):
         assert needle in see, needle
     prose = out[:out.index(":::chart")]
     assert "{{" not in out and "|" not in prose and "Left out" not in prose and "Older data" not in prose
-    assert out.rstrip().endswith("[1] High Alpha, Growth Benchmarks (2026) · [2] Benchmarkit, Growth Benchmarks (2026) · [3] KeyBanc, Growth Benchmarks (2025)\n:::")
+    assert out.rstrip().endswith("[1] High Alpha SaaS Benchmarks 2026 · [2] Benchmarkit SaaS Performance Benchmarks 2026 · [3] KeyBanc Private SaaS Survey 2025\n:::")
     assert info["chart"] == "range" and not info["fallback"] and "pulse" not in info
 
 
-def test_the_collapse_title_names_only_what_it_holds():
+def test_the_link_label_is_always_just_see_the_numbers():
+    """A longer label ("See the numbers (3 reports, plans, what's left out)") wrapped on a phone."""
     from linklib import answer_shape as sh
-    assert sh.see_title(3, True, True) == "See the numbers (3 reports, plans, what's left out)"
-    assert sh.see_title(1, False, False) == "See the numbers (1 report)"
-    assert sh.see_title(0, False, False) == "See the numbers"
+    assert sh.see_title(3, True, True) == sh.see_title(1, False, False) == sh.see_title() == "See the numbers"
+    assert len("See the numbers") < 20
 
 
 def test_prestep_builds_a_chart_only_for_one_metric_or_the_ai_spread():
@@ -424,3 +430,80 @@ def test_the_writing_rules_describe_the_new_shape_and_drop_the_obsolete_ones():
     assert "See the numbers" in ar.CHART_NOTE and "no table" in ar.CHART_NOTE
     assert "one small table per topic" not in ar.ANSWER_RULES and "pulse" not in (ar.ANSWER_RULES + ar.HARD_RULES).lower()
     assert "prints" in ar.HARD_RULES and "pipeline vocabulary" in ar.HARD_RULES
+
+
+# --- the five fixes from the screenshots ---------------------------------------------------------------------------
+
+def test_the_sources_line_and_about_block_use_the_citation_display_names():
+    from linklib import answer_shape as sh
+    from linklib import table_render as tr
+    cite = cite_of(ARR)
+    assert sh.sources_block(ARR, cite) == (":::srcline\n[1] High Alpha SaaS Benchmarks 2026 · [2] Benchmarkit SaaS Performance Benchmarks 2026 "
+                                           "· [3] KeyBanc Private SaaS Survey 2025\n:::")
+    about = tr.about_block(ARR, {"ha": 1, "bk": 2, "kb": 3})
+    assert "- **High Alpha SaaS Benchmarks 2026 [1]:**" in about and "Growth Benchmarks" not in about
+    assert all(fg.report_cite_name(r) == r["report"] for r in ARR)                 # the same name a citation shows
+    # A report still under the name its file printed keeps "<Source>, <Report> (<year>)" (report_cite_name's own rule).
+    assert fg.report_cite_name(dict(ARR[0], report_named=False)) == "High Alpha, High Alpha SaaS Benchmarks 2026 (2026)"
+
+
+def _label_rows(svg):
+    """[(y, anchor, text)] for every text element, in document order."""
+    return [(float(y), a) for _x, y, a, *_ in re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)"', svg)]
+
+
+def test_a_pair_row_grows_when_a_label_moves_under_its_dot_so_it_never_touches_the_next_row():
+    spec = cr.ai_spec(NRR)
+    svg = cr.svg(spec)
+    # Row labels are the x="0" texts; everything between two of them belongs to the first one's row.
+    marks = [(float(y), float(x)) for x, y in re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="start" font-size="12" style="fill:var\(--ink,#1a1a1a\)">[^<]*\(?[^<]*</text>', svg) if float(x) == 0.0]
+    assert len(marks) == len(spec["rows"])
+    ys = [y for y, _x in marks]
+    all_y = [float(y) for y in re.findall(r'<text x="[\d.]+" y="([\d.]+)"', svg)]
+    for k, top in enumerate(ys):
+        nxt = ys[k + 1] if k + 1 < len(ys) else None
+        inside = [y for y in all_y if y > top and (nxt is None or y < nxt)]
+        if nxt is not None:
+            assert max(inside) <= nxt - 14, (k, max(inside), nxt)         # the next label's baseline is at least 14px below this row's lowest text
+    vb = int(re.search(r'viewBox="0 0 330 (\d+)"', svg).group(1))
+    assert vb > 52 * (len(spec["rows"]) - 1) + 56                            # the chart is taller than the fixed-row version
+    for under in ("35.5%", "132%"):                                          # the two rows from the screenshots
+        assert f'>{under}</tspan>' in svg
+
+
+def test_the_rows_in_the_screenshots_no_longer_overlap():
+    svg = cr.svg(cr.ai_spec(NRR))
+    texts = re.findall(r'<text x="([\d.]+)" y="([\d.]+)"', svg)
+    labels = [(x, float(y)) for x, y in texts if float(x) == 0.0]
+    under = [float(y) for x, y in texts if float(x) != 0.0]
+    for y in under:
+        nxt = [ly for _x, ly in labels if ly > y]
+        if nxt:
+            assert min(nxt) - y >= 26        # an under-dot label baseline sits 16px under the dot line; the next row label is 26px or more below
+
+
+def test_all_three_chartmogul_bands_are_in_the_paired_chart():
+    """The screenshots' fixture had only two ChartMogul bands, so the middle pair was never there to show."""
+    spec = cr.ai_spec(NRR)
+    cm = [r["label"] for r in spec["rows"] if r["label"].startswith("ChartMogul")]
+    assert cm == ["ChartMogul, 2025 (<$250K)", "ChartMogul, 2025 ($250K-$1M)", "ChartMogul, 2025 ($1-5M)"]
+    assert len(spec["rows"]) == 5 <= cr.PAIR_ROWS_MAX
+    svg = cr.svg(spec)
+    assert "43.5%" in svg and "76.1%" in svg and "ChartMogul, 2025 ($250K-$1M)" in svg
+
+
+def test_a_computed_line_is_labelled_derived_once_and_only_inside_see_the_numbers():
+    from linklib import answer_shape as sh
+    from linklib import table_render as tr
+    for raw in ("High Alpha median ARR growth, 31% to 40%, up 9 points; derived from stored reports",
+                "High Alpha median ARR growth, 31% to 40%, up 9 points (derived from stored reports).",
+                "High Alpha median ARR growth, 31% to 40%, up 9 points"):
+        line = tr.shift_line({"line": raw, "from": {}, "to": {}}, lambda r: None)
+        assert line.count("derived from stored reports") == 1 and line.endswith("(derived from stored reports).")
+    ps = _ps(ARR, cr.range_spec(ARR, "$5-20M"), [])
+    shift = {"line": "High Alpha median ARR growth, $5-20M, 31% to 40%, up 9 points; derived from stored reports", "size": 9.0,
+             "kind": "points", "threshold": 3, "directional": False, "metric": "ARR growth"}
+    out, _ = sh.assemble_chart_answer("Median moved up 9 points (derived from stored reports).\n\n{{shifts}}", ps, [shift], cite_of(ARR))
+    assert out.count("derived from stored reports") == 1
+    assert out.index("derived from stored reports") > out.index("::: See the numbers")
+    assert "derived from stored reports" in ar.CHART_NOTE
