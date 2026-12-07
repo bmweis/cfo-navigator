@@ -289,7 +289,8 @@ def test_rewriter_is_told_to_name_the_lines_the_earlier_answer_showed():
 def test_answer_rules_say_which_lines_to_lead_with_and_ban_no_change_claims():
     from linklib import answer_rules
     r = answer_rules.ANSWER_RULES
-    assert "lead with the lines that have a computed" in r and "no computed change" in r
+    # Computed lines now sit under "See the numbers"; the model writes one "What's changing" sentence from them.
+    assert "COMPUTED SHIFTS lines under" in r and "no computed change" in r and "What's changing" in r
     assert "never call it flat, stable or unchanged" in r
 
 

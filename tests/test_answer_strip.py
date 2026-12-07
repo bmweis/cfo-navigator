@@ -168,7 +168,7 @@ def _system(effort="standard"):
     "No characterization", "\"striking\"", "No cause without a cited statement",
     "labelled and shows both inputs in the same sentence", "derived, not in report: 112 in 2024 to 42 in 2025",
     "No advice and no prediction", "\"expect\"", "\"would likely\"",
-    "first sentence says in plain words", "Never quote an internal metric label",
+    "first sentence is the bottom line", "Never quote an internal metric label",
 ])
 def test_prompt_carries_each_discipline_rule(phrase):
     assert phrase in _system()
