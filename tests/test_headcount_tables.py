@@ -124,10 +124,10 @@ def test_count_table_has_no_notes_column_and_orders_newest_first_within_a_band()
             total(150, 3, slug="c", source="C", year="2025", band="$5-25M")]
     md, _ = tr.build_headcount(rows, lambda r: None)
     head = lines(md)[0]
-    assert head == "| Report and period | Band | Statistic | Value | Basis |"
+    assert head == "| Report and period | Band | Typical | Basis |"       # level columns replace the Statistic column (2026-12-07)
     firsts = [l.split("|")[1].strip() for l in lines(md)[2:]]
     assert firsts[0].startswith("C 2025") and firsts[1].startswith("B 2026") and firsts[2].startswith("A 2024")
-    assert [l.split("|")[4].strip() for l in lines(md)[2:]] == ["150", "200", "190"]          # a count, no unit text
+    assert [l.split("|")[3].strip() for l in lines(md)[2:]] == ["150 (mean)", "200 (mean)", "190 (mean)"]          # a count, no unit text; a mean is labelled in the Typical cell
 
 
 def test_different_statistics_and_denominators_are_not_merged():

@@ -290,6 +290,43 @@ def select_rows(rows: list[dict], cap: int, within) -> list[dict]:
     return [t[-1] for t in ranked[:cap]]
 
 
+def _group_key(r: dict) -> tuple:
+    """The table row a figure lands in, for the row cap: item, band, report, period, segment (a top-tier name joins its
+    report's all-company row), estimate or not. Close to the display grouping, independent of which columns show."""
+    seg = "" if _is_top_tier(r) or fg.segment_is_all(r.get("segment")) else str(r.get("segment") or "").casefold()
+    return (_item_of(r)[0], fg._band_key(r.get("band")), r.get("report_slug"), str(r.get("data_period") or ""), seg,
+            fg.is_estimate(r))
+
+
+def select_groups(rows: list[dict], cap: int, within) -> list[dict]:
+    """select_rows with the cap counted in TABLE ROWS (one band, report and period) rather than figures, since a level
+    table puts a report's weak, typical and good figures in one row. Rows come in select_rows' priority order."""
+    ordered = select_rows(rows, len(rows), within)
+    seen: set = set()
+    kept: list[dict] = []
+    for r in ordered:
+        k = _group_key(r)
+        if k in seen or len(seen) < cap:
+            seen.add(k)
+            kept.append(r)
+    return kept
+
+
+def table_statistic_intent(rows: list[dict], wants: dict | None) -> tuple[list[dict], int]:
+    """The statistic rule for a code-built table (fg.apply_statistic_intent still serves the shift lookup). A level table
+    has a column for every level, so weak, good and better figures are kept for a plain or "typical" question; what a
+    plain question leaves out is the rest: minimum, maximum, target and "other" rows, and only when a central or level
+    figure is present (a question never ends up with an empty table). A best, range or extreme question keeps all."""
+    wants = wants or {}
+    if wants.get("best") or wants.get("range") or wants.get("extreme"):
+        return rows, 0
+    keep_if = lambda r: level_of(r)[0] is not None
+    if not any(keep_if(r) or fg.statistic_rank(fg.stat_of(r)) <= 2 for r in rows):
+        return rows, 0
+    keep = [r for r in rows if keep_if(r) or fg.statistic_rank(fg.stat_of(r)) <= 2]
+    return keep, len(rows) - len(keep)
+
+
 def _is_expense_row(r: dict) -> bool:
     return bool(fg.expense_line_of(r.get("metric") or "", r.get("denominator") or "", r.get("unit") or ""))
 
@@ -309,12 +346,132 @@ def _basis_line(shown: list[dict]) -> str:
     return f"Basis as printed: {top}" + (" (publisher wording varies slightly)" if len(raws) > 1 else "")
 
 
+# --- level columns (Weak, Typical, Good, Better, Best in class) ----------------------------------------------------
+# A benchmark table has one row per band and report, with the report's own figures across the page by level instead of a
+# Statistic column down it. Nothing is averaged or inferred: a figure sits in the column its own statistic names, a
+# statistic that is not the column's default is shown beside the figure ("101% (mean)", "40% (p10)"), and a cell with no
+# figure is "\u2014". A report's named top-performer group (ICONIQ Pacesetters) fills Best in class only in that report's
+# own row for the same band and period, labelled with its printed name. A "statistic not printed" figure never goes in
+# a level column; it is listed under the table.
+LEVEL_NAMES = ("Weak", "Typical", "Good", "Better", "Best in class")
+_BEST = 4
+_LEVEL_OF_STAT = {"p25": (0, ""), "bottom_quartile": (0, ""), "lower_quartile": (0, ""), "p10": (0, "p10"),
+                  "bottom_decile": (0, "p10"),
+                  "median": (1, ""), "mean": (1, "mean"),
+                  "p75": (2, ""), "top_quartile": (2, ""), "upper_quartile": (2, ""),
+                  "p90": (3, ""), "top_decile": (3, "")}
+
+
+def _is_top_tier(r: dict) -> bool:
+    """A named top-performer group of the report (Pacesetters). "Others" is the rest of that split, not the best."""
+    seg = " ".join(str(r.get("segment") or "").split()).casefold()
+    if not seg or seg == "others":
+        return False
+    return seg in fg.PERFORMANCE_TIER_SEGMENTS or (r.get("std") or {}).get("cohort") == "performance_tier"
+
+
+def level_of(r: dict):
+    """(column index, label) for a figure row: the level its statistic names and the statistic when it is not that
+    column's default; (None, label) for a statistic with no level (a target, a minimum, a single value)."""
+    from . import standard_view as sv
+    if _is_top_tier(r):
+        return _BEST, _cell(r.get("segment"))
+    if _stat_is_target(r):
+        return None, "target"
+    st = sv.normalize_statistic(fg.stat_of(r)).casefold().replace(" ", "_")
+    hit = _LEVEL_OF_STAT.get(st)
+    if hit:
+        return hit
+    return None, statistic_display(fg.stat_of(r)) or "not stated"
+
+
+def _level_cell(r: dict, label: str) -> str:
+    return value_text(r) + (f" ({label})" if label else "")
+
+
+def level_grid(shown: list[dict], lead, tail):
+    """Group `shown` rows (already in display order) into one row per lead+tail cells, a figure per level.
+    lead(r) and tail(r) return the cells before and after the level columns; two rows that print the same cells share a
+    row unless a level is already filled (a second median starts a new row). Returns (groups, not_printed) where a group
+    is {"r": first row, "cells": [str|None]*5, "other": [str]}."""
+    groups: list[dict] = []
+    index: dict[tuple, list[dict]] = {}
+    not_printed: list[dict] = []
+    tops: list[dict] = []
+
+    def key_of(r: dict) -> tuple:
+        return (tuple(lead(r)), tuple(tail(r)))
+
+    for r in shown:
+        if fg.statistic_not_printed(r):
+            not_printed.append(r)
+        elif _is_top_tier(r):
+            tops.append(r)
+        else:
+            i, label = level_of(r)
+            k = key_of(r)
+            g = None
+            for cand in index.get(k, []):
+                if i is None or cand["cells"][i] is None:
+                    g = cand
+                    break
+            if g is None:
+                g = {"r": r, "cells": [None] * 5, "other": []}
+                groups.append(g)
+                index.setdefault(k, []).append(g)
+            if i is None:
+                g["other"].append(_level_cell(r, label))
+            else:
+                g["cells"][i] = _level_cell(r, label)
+    for r in tops:
+        # Same report, band and period as an all-company row of the group; no such row gives it its own row.
+        k = key_of(dict(r, segment="", _orig=r))
+        g = next((c for c in index.get(k, []) if c["cells"][_BEST] is None), None)
+        if g is None:
+            g = {"r": r, "cells": [None] * 5, "other": []}
+            groups.append(g)
+            index.setdefault(key_of(r), []).append(g)
+        g["cells"][_BEST] = _level_cell(r, _cell(r.get("segment")))
+    return groups, not_printed
+
+
+def _or_list(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " or " + words[-1]
+
+
+def _levels_note(present: list[int]) -> str:
+    """One note, only when Typical is the only level column left (Brian, 2026-12-07). Never names a missing level."""
+    return "*Only typical figures in these reports.*" if present == [1] else ""
+
+
+def level_table(shown: list[dict], lead_head: list[str], tail_head: list[str], lead, tail, cite) -> tuple[str, list[dict]]:
+    """(markdown, rows not placed). The pipe table with level columns (only the levels some row fills), an "Other"
+    column only when a figure has no level, the dropped-levels note, and the "statistic not printed" line. When every
+    row is not printed only the line is left."""
+    groups, not_printed = level_grid(shown, lead, tail)
+    out: list[str] = []
+    if groups:
+        present = [i for i in range(5) if any(g["cells"][i] for g in groups)]
+        has_other = any(g["other"] for g in groups)
+        head = lead_head + [LEVEL_NAMES[i] for i in present] + (["Other"] if has_other else []) + tail_head
+        body = [lead(g["r"]) + [g["cells"][i] or "\u2014" for i in present]
+                + ([", ".join(g["other"]) or "\u2014"] if has_other else []) + tail(g["r"]) for g in groups]
+        out.append(_table(head, body))
+        note = _levels_note(present)
+        if note:
+            out.append(note)
+    if not_printed:
+        parts = [f"{_band_text(r)}, {value_text(r)} in {_report_text(r, cite(r))}" for r in not_printed]
+        out.append("Statistic not printed (not placed in a level column): " + "; ".join(parts) + ".")
+    return "\n\n".join(out), not_printed
+
+
 def build_metric_table(rows: list[dict], cite) -> tuple[str, dict]:
     """The table for percent rows that are not expense lines (ARR growth, retention, ...). Headed by the canonical
     metric name(s), never "Spend by function". The Line item column shows only when more than one metric is printed;
     the Basis column only when the printed bases differ in substance (otherwise one line under the table); a Segment
     column only when some printed row has a segment other than all."""
-    kept = select_rows(rows, SPEND_ROW_CAP, lambda r: (_item_of(r)[0], fg.statistic_rank(fg.stat_of(r))))
+    kept = select_groups(rows, SPEND_ROW_CAP, lambda r: (_item_of(r)[0], fg.statistic_rank(fg.stat_of(r))))
     shown = sorted(kept, key=lambda r: (_item_of(r)[0],) + row_order_key(r))
     capped = max(len(rows) - len(shown), 0)
     names: list[str] = []
@@ -340,14 +497,13 @@ def build_metric_table(rows: list[dict], cite) -> tuple[str, dict]:
             names = [f"{metrics[0]} ({next(iter(labels.values()))})"]
     groups = {fg.denominator_group(r.get("denominator"))[0] for r in shown}
     one_basis = len(groups) == 1
-    segs = any(_segment_text(r) != "All" for r in shown)
-    head = (["Line item"] if multi else []) + ["Band"] + (["Segment"] if segs else []) + ["Statistic", "Value"] \
-        + ([] if one_basis else ["Basis"]) + ["Report and period"]
-    body = []
-    for r in shown:
-        body.append(([item_of(r)] if multi else []) + [_band_text(r)] + ([_segment_text(r)] if segs else [])
-                    + [statistic_text(r), value_text(r)] + ([] if one_basis else [_basis_text(r)]) + [_report_text(r, cite(r))])
-    md = f"**{' and '.join(names)}**\n\n" + _table(head, body)
+    segs = any(_segment_text(r) != "All" for r in shown if not _is_top_tier(r))      # a top-tier name sits in its Best in class cell
+    lead_head = (["Line item"] if multi else []) + ["Band"] + (["Segment"] if segs else [])
+    tail_head = ([] if one_basis else ["Basis"]) + ["Report and period"]
+    lead = lambda r: ([item_of(r)] if multi else []) + [_band_text(r)] + ([_segment_text(r)] if segs else [])
+    tail = lambda r: ([] if one_basis else [_basis_text(r)]) + [_report_text(r, cite(r))]
+    tbl, _np = level_table(shown, lead_head, tail_head, lead, tail, cite)
+    md = f"**{' and '.join(names)}**\n\n" + tbl
     if one_basis:
         md += "\n\n" + _basis_line(shown)
     return md, {"rows": len(shown), "capped": capped, "dropped": _dropped(rows, kept),
@@ -372,7 +528,7 @@ def build_spend(rows: list[dict], cite) -> tuple[str, dict]:
 
 
 def _build_expense_table(rows: list[dict], cite) -> tuple[str, dict]:
-    kept = select_rows(rows, SPEND_ROW_CAP, lambda r: (_item_of(r)[0], fg.statistic_rank(fg.stat_of(r))))
+    kept = select_groups(rows, SPEND_ROW_CAP, lambda r: (_item_of(r)[0], fg.statistic_rank(fg.stat_of(r))))
     shown = sorted(kept, key=lambda r: (_item_of(r)[0],) + row_order_key(r))
     capped = max(len(rows) - len(shown), 0)
     bases = []
@@ -381,9 +537,10 @@ def _build_expense_table(rows: list[dict], cite) -> tuple[str, dict]:
         if b not in bases:
             bases.append(b)
     head_txt = "Spend by function, " + (" and ".join(bases) if bases else "percent of revenue")
-    body = [[_item_of(r)[1], _band_text(r), statistic_text(r), value_text(r), _basis_text(r), _report_text(r, cite(r))]
-            for r in shown]
-    md = f"**{head_txt}**\n\n" + _table(["Line item", "Band", "Statistic", "Value", "Basis", "Report and period"], body)
+    lead = lambda r: [_item_of(r)[1], _band_text(r)]
+    tail = lambda r: [_basis_text(r), _report_text(r, cite(r))]
+    tbl, _np = level_table(shown, ["Line item", "Band"], ["Basis", "Report and period"], lead, tail, cite)
+    md = f"**{head_txt}**\n\n" + tbl
     return md, {"rows": len(shown), "capped": capped, "dropped": _dropped(rows, kept),
                 "periods": [r.get("data_period") for r in shown]}
 
@@ -424,30 +581,36 @@ def build_ai_spread(rows: list[dict], cite, layout: str | None = None) -> tuple[
     banded = any((r.get("band") or "").strip() for c in cells for _, r in c["rows"])
     cross = any(c["kind"] == "cross" for c in cells)
 
-    def row_cells(c: dict, role: str, r: dict, with_report: bool) -> list[str]:
-        m = canonical_display(((r.get("std") or {}).get("metric")) or r.get("canonical_metric") or r.get("metric"))
-        label = sp.group_label(role, r) + (" (directional, two reports)" if c["kind"] == "cross" else "")
-        per = _cell(r.get("data_period"))
-        return (([_report_text(r, cite(r))] if with_report else [])
-                + ([m] if multi else []) + ([_band_text(r)] if banded else [])
-                + [label, value_text(r), statistic_text(r)] + ([] if with_report else [per or "not stated"]) + [_basis_text(r)])
+    owner: dict[int, tuple[dict, str]] = {}
+    for c in cells:
+        for role, r in c["rows"]:
+            owner[id(r)] = (c, role)
+
+    def met(r: dict) -> str:
+        return canonical_display(((r.get("std") or {}).get("metric")) or r.get("canonical_metric") or r.get("metric"))
+
+    def group_cell(r: dict) -> str:
+        c, role = owner.get(id(r)) or owner[id(r["_orig"])]
+        return sp.group_label(role, r) + (" (directional, two reports)" if c["kind"] == "cross" else "")
+
+    def lead_for(with_report: bool):
+        return lambda r: (([_report_text(r, cite(r))] if with_report else []) + ([met(r)] if multi else [])
+                          + ([_band_text(r)] if banded else []) + [group_cell(r)])
+
+    def tail_for(with_report: bool):
+        return lambda r: ([] if with_report else [_cell(r.get("data_period")) or "not stated"]) + [_basis_text(r)]
 
     parts: list[str] = []
     if layout == "single":
-        body: list[list[str]] = []
-        for c in cells:
-            for role, r in c["rows"]:
-                shown.append(r)
-                body.append(row_cells(c, role, r, True))
-        head = ["Report and period"] + (["Metric"] if multi else []) + (["Band"] if banded else []) + ["Group", "Value", "Statistic", "Basis"]
-        md = "**AI spread**\n\n" + _table(head, body)
+        rows_in = [r for c in cells for _, r in c["rows"]]
+        shown.extend(rows_in)
+        head_l = ["Report and period"] + (["Metric"] if multi else []) + (["Band"] if banded else []) + ["Group"]
+        tbl, _np = level_table(rows_in, head_l, ["Basis"], lead_for(True), tail_for(True), cite)
+        md = "**AI spread**\n\n" + tbl
     else:
         for slug, grp in _spread_cells_by_report(cells):
-            body = []
-            for c in grp:
-                for role, r in c["rows"]:
-                    shown.append(r)
-                    body.append(row_cells(c, role, r, False))
+            rows_in = [r for c in grp for _, r in c["rows"]]
+            shown.extend(rows_in)
             first = grp[0]["rows"][0][1]
             if slug == "\x00cross":
                 title = "Across two reports"
@@ -455,8 +618,9 @@ def build_ai_spread(rows: list[dict], cite, layout: str | None = None) -> tuple[
                 title = fg.report_cite_name(first)          # the one citation format (display name alone when it has one)
                 n = cite(first)
                 title += f" [{n}]" if n else ""
-            head = (["Metric"] if multi else []) + (["Band"] if banded else []) + ["Group", "Value", "Statistic", "Period", "Basis"]
-            parts.append(f"**{title}**\n\n" + _table(head, body))
+            head_l = (["Metric"] if multi else []) + (["Band"] if banded else []) + ["Group"]
+            tbl, _np = level_table(rows_in, head_l, ["Period", "Basis"], lead_for(False), tail_for(False), cite)
+            parts.append(f"**{title}**\n\n" + tbl)
         md = "**AI spread**\n\n" + "\n\n".join(parts)
     if cross:
         md += ("\n\nRows marked directional, two reports come from two different reports (no report prints the split itself); "
@@ -524,22 +688,17 @@ def _margin_key(r: dict) -> str:
 
 
 def build_margins(rows: list[dict], cite) -> tuple[str, dict]:
-    kept = select_rows(rows, MARGIN_ROW_CAP, lambda r: ("gross" not in _cell(r.get("metric")).lower(), _cell(r.get("metric")).lower(),
+    kept = select_groups(rows, MARGIN_ROW_CAP, lambda r: ("gross" not in _cell(r.get("metric")).lower(), _cell(r.get("metric")).lower(),
                                                        fg.statistic_rank(fg.stat_of(r))))
     shown = sorted(kept, key=margin_sort_key)
     capped = max(len(rows) - len(shown), 0)
     labels = _margin_labels(shown)
-    show_seg = len({(_cell(r.get("segment")).lower()) for r in shown}) > 1
-    head = ["Metric", "Band"] + (["Segment"] if show_seg else []) + ["Statistic", "Value", "Basis", "Report and period"]
-    body = []
-    for r in shown:
-        row = [labels[_margin_key(r)], _band_text(r)]
-        if show_seg:
-            row.append(_cell(r.get("segment")) or "All")
-        row += [statistic_text(r), value_text(r), _cell(r.get("denominator")) or "not stated", _report_text(r, cite(r))]
-        body.append(row)
+    show_seg = len({(_cell(r.get("segment")).lower()) for r in shown if not _is_top_tier(r)}) > 1
+    lead = lambda r: [labels[_margin_key(r)], _band_text(r)] + ([_cell(r.get("segment")) or "All"] if show_seg else [])
+    tail = lambda r: [_cell(r.get("denominator")) or "not stated", _report_text(r, cite(r))]
+    tbl, _np = level_table(shown, ["Metric", "Band"] + (["Segment"] if show_seg else []), ["Basis", "Report and period"], lead, tail, cite)
     note = "\n\n" + ORDER_NOTE
-    return ("**Margins**\n\n" + _table(head, body) + note,
+    return ("**Margins**\n\n" + tbl + note,
             {"rows": len(shown), "capped": capped, "dropped": _dropped(rows, kept), "periods": [r.get("data_period") for r in shown], "sort": "public first, band upper then lower edge, newest edition first, gross before other margins"})
 
 
@@ -588,9 +747,10 @@ def count_rows(rows: list[dict]) -> list[dict]:
 def build_headcount(rows: list[dict], cite) -> tuple[str, dict]:
     picked = sorted(count_rows(rows), key=row_order_key)
     shown, capped = picked[:COUNT_ROW_CAP], max(len(picked) - COUNT_ROW_CAP, 0)
-    body = [[_report_text(r, cite(r)), _band_text(r), statistic_text(r), value_text(r), _cell(r.get("denominator")) or "not stated"]
-            for r in shown]
-    md = "**Total headcount (a number of people)**\n\n" + _table(["Report and period", "Band", "Statistic", "Value", "Basis"], body)
+    lead = lambda r: [_report_text(r, cite(r)), _band_text(r)]
+    tail = lambda r: [_cell(r.get("denominator")) or "not stated"]
+    tbl, _np = level_table(shown, ["Report and period", "Band"], ["Basis"], lead, tail, cite)
+    md = "**Total headcount (a number of people)**\n\n" + tbl
     out = excluded_counts(rows)
     if out:
         names = "; ".join(f"{_cell(r.get('source'))} {_cell(r.get('report_year'))} ({_cell(r.get('data_period'))}, {statistic_text(r)})"
@@ -796,7 +956,7 @@ def not_in_any_table(rows: list[dict]) -> list[dict]:
              "kind": fg.row_table_kind(r)} for r in rows if id(r) not in taken][:20]
 
 
-def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None) -> tuple[str, dict]:
+def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, band: str = "") -> tuple[str, dict]:
     """Replace each table placeholder in `text` with its table; returns (text, info).
     Fallbacks (recorded in info["fallback"], never raised): a kind with rows and no placeholder is appended once
     at the end; a repeated placeholder is dropped after its first use; an unknown or row-less placeholder is
@@ -804,12 +964,14 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None) 
     info: dict = {"rendered": {}, "fallback": []}
     present = kinds_present(rows)
     done: set = set()
+    cited: list[dict] = []      # every row a table printed (for the "About these reports" block)
+    pulse_rows: list[dict] = []
 
     def one(kind: str) -> str:
         # The mix builder needs the sent totals too (for the derived people column); it picks its own share rows.
         use = rows if kind == "mix" else rows_for(kind, rows)
         if kind == "spend":
-            use, gone = fg.apply_statistic_intent(use, wants)
+            use, gone = table_statistic_intent(use, wants)
             if gone:
                 info["stat_left_out"] = gone      # quartile, extreme, "other" and target rows a typical question did not ask for
         plans: list[dict] = []
@@ -818,6 +980,9 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None) 
         if not use and plans:
             use, plans = plans, []              # nothing but plans: the table shows them, labelled as estimates
         md, meta = _builder(kind)(use, lambda r, _c=cite: _c(r))
+        cited.extend(use)
+        if kind == "spend":
+            pulse_rows.extend(r for r in use if not _is_expense_row(r))
         pl = plans_line(plans, cite)
         if pl:
             md += "\n\n" + pl
@@ -854,10 +1019,80 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None) 
             info["fallback"].append(f"missing placeholder: {kind} table appended")
             out = out.rstrip() + "\n\n" + one(kind) + "\n"
     out = re.sub(r"\n{3,}", "\n\n", out).strip()
+    line, why = pulse_line(pulse_rows, band, cite)
+    if line:
+        out = line + "\n\n" + out
+        info["pulse"] = line
+    elif band and pulse_rows:
+        info["pulse_skipped"] = why
+    cite_n = {r.get("report_slug"): cite(r) for r in cited if cite(r)}
+    about = about_block(cited, cite_n)
+    if about:
+        info["about"] = about        # appended at the very end of the answer by the caller, after the shift lines
     stray = not_in_any_table(rows)
     if stray:
         info["not_in_table"] = stray
     return out, info
+
+
+# --- pulse line and "About these reports" ---------------------------------------------------------------------------
+
+def _metric_id(r: dict):
+    return (r.get("std") or {}).get("metric") or fg.name_key(r.get("metric") or "") or str(r.get("metric") or "").lower()
+
+
+def pulse_line(rows: list[dict], band: str, cite) -> tuple[str, str]:
+    """(line, why not). One sentence above the tables for a question that named a size band: the newest report that prints
+    that band, with its own level figures, cited. Newest is the latest data period end, then the latest edition. Never a
+    range across reports. No line when no band was asked, the band has no actual figures, the rows are more than one
+    metric, or the report prints no level for it. A "statistic not printed" figure, an estimate and a target never feed it.
+    `rows` are the percent rows that are not expense lines."""
+    if not band:
+        return "", "no band asked"
+    pool = [r for r in rows if r.get("match") == "exact" and not r.get("band_context") and (r.get("band") or "").strip()
+            and not fg.statistic_not_printed(r) and not fg.is_estimate(r) and not _stat_is_target(r)]
+    if not pool:
+        return "", "no figure for the asked band"
+    if len({_metric_id(r) for r in pool}) > 1:
+        return "", "more than one metric"
+    def newest_key(r: dict) -> tuple:
+        return (-fg.period_year(r.get("data_period")), -(fg.period_end_month(r.get("data_period")) or 0)) + _edition_rank(r)
+    top = min(pool, key=newest_key)
+    same = [r for r in pool if r.get("report_slug") == top.get("report_slug") and r.get("data_period") == top.get("data_period")
+            and fg._band_key(r.get("band")) == fg._band_key(top.get("band"))]
+    cells: dict[int, str] = {}
+    for r in sorted(same, key=lambda r: fg.statistic_rank(fg.stat_of(r))):
+        i, label = level_of(r)
+        if i is None or i in cells or (i != _BEST and not fg.segment_is_all(r.get("segment"))):
+            continue
+        cells[i] = _level_cell(r, label)
+    if not cells:
+        return "", "no level printed"
+    names = ("weak", "typical", "good", "better", "best in class")
+    n = cite(top)
+    per = _cell(top.get("data_period"))
+    who = fg.report_cite_name(top) + (f", {per}" if per else "")
+    line = (f"At {_band_text(top)} ({who}): " + ", ".join(f"{names[i]} {cells[i]}" for i in sorted(cells))
+            + (f" [{n}]" if n else "") + ".")
+    return line, ""
+
+
+def about_block(reports: list[dict], cite_n: dict) -> str:
+    """The collapsed "About these reports (N)" block: each cited report once, with its [n] and its sample note, or
+    "Sample not stated." Rendered by the answer renderer's "::: title" ... ":::" block (never raw HTML). "" for none."""
+    seen: set = set()
+    items: list[str] = []
+    for r in reports:
+        slug = r.get("report_slug")
+        n = cite_n.get(slug)
+        if not n or slug in seen:
+            continue
+        seen.add(slug)
+        note = " ".join(str(r.get("sample_note") or "").split()) or "Sample not stated."
+        items.append(f"- **{fg.report_cite_name(r)} [{n}]:** {note}")
+    if not items:
+        return ""
+    return f"::: About these reports ({len(items)})\n" + "\n".join(items) + "\n:::"
 
 
 _NUMERIC_CELL = re.compile(r"[-+]?\d[\d.,]*(?: ?%| [A-Za-z$]+)?")
@@ -876,6 +1111,7 @@ def selfcheck(markdown: str, rows: list[dict], extra=None) -> list[str]:
             continue
         for c in cells[1:] if cells and cells[0] == "Function" else cells:
             c2 = re.sub(r"\s*\[\d+\]$", "", c)
+            c2 = re.sub(r"\s+\([^()]*\)$", "", c2)          # a level cell's label: "101% (mean)", "180% (Pacesetters)"
             if _NUMERIC_CELL.fullmatch(c2) and c2 not in values:
                 bad.append(f"value not in a sent row: {c2} ({' '.join(cells)[:60]})")
     return bad

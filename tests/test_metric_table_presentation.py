@@ -107,19 +107,19 @@ def test_an_all_segment_label_does_not_add_the_column():
 def test_estimate_keeps_its_stored_statistic_and_is_marked_in_the_report_cell():
     r = row(1, data_period="2026E", note="respondent expectation", stat="median", band="$10M-$25M")
     md = build([r])
-    assert cells(md, "Statistic") == ["median"]
+    assert cells(md, "Typical") == ["15%"] and "Statistic" not in header(md)
     rep = cells(md, "Report and period")[0]
     assert "2026E, respondent expectation" in rep and "target" not in md
 
 
 def test_a_stored_target_still_prints_target():
     md = build([row(1, stat="benchmark target"), row(2, stat="median")])
-    assert "target" in cells(md, "Statistic")
+    assert "15% (target)" in cells(md, "Other")
 
 
 def test_statistic_display_uses_words():
     md = build([row(1, stat="top_quartile"), row(2, stat="p75")])
-    assert "top_quartile" not in md and "top quartile" in cells(md, "Statistic") and "p75" in cells(md, "Statistic")
+    assert "top_quartile" not in md and cells(md, "Good")          # both are the Good level; no statistic word needed
     assert tr.statistic_display("bottom_quartile") == "bottom quartile"
 
 
@@ -128,7 +128,7 @@ def test_a_real_spend_table_is_unchanged():
     r2 = row(2, metric="R&D % of Revenue", canon="", denom="percent of revenue", basis_group="revenue")
     md = build([r, r2])
     assert md.splitlines()[0] == "**Spend by function, percent of revenue**"
-    assert header(md) == ["Line item", "Band", "Statistic", "Value", "Basis", "Report and period"]
+    assert header(md) == ["Line item", "Band", "Typical", "Basis", "Report and period"]
 
 
 def test_two_canonical_metrics_keep_the_line_item_column():

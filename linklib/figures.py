@@ -2903,13 +2903,13 @@ def apply_report_overrides(lib, rows: list[dict]) -> None:
     """Sets source/report/report_year on stored figure rows to what the admin edited on the report's
     edit page (benchmark_reports.*_override). The stored rows stay as the CSV printed them; this is
     applied on read, so a reload of the zip can never undo an edit."""
-    edited = {r["report_slug"]: r for r in lib.list_benchmark_reports()
-              if r["source_override"] or r["report_override"] or r["year_override"] or r["series_override"]}
-    if not edited:
-        return
+    reports = {r["report_slug"]: r for r in lib.list_benchmark_reports()}
     for row in rows:
-        rep = edited.get(row.get("report_slug"))
-        if rep:
+        rep = reports.get(row.get("report_slug"))
+        if not rep:
+            continue
+        row["sample_note"] = rep.get("sample_note") or ""    # shown in the "About these reports" block; never in a figure cell
+        if rep["source_override"] or rep["report_override"] or rep["year_override"] or rep["series_override"]:
             row["source"], row["report"], row["report_year"] = rep["source"], rep["report"], rep["report_year"]
             row["series_override"] = rep["series_override"]  # read by _family; never shown
             row["report_named"] = bool((rep["report_override"] or "").strip())  # read by report_cite_*; never shown

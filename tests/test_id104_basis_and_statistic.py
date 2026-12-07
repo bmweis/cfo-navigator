@@ -102,8 +102,11 @@ def test_rank_shifts_leaves_out_quartile_unless_asked_or_best():
 
 
 def test_render_tables_drops_noncentral_spend_rows_for_a_typical_question():
-    rows = [_r("median", 1), _r("top_quartile", 2)]
+    # A level table has a Good column, so a top quartile figure stays (2026-12-07); a minimum still goes.
+    rows = [_r("median", 1), _r("min", 2)]
     text, info = tr.render_tables("{{table:spend}}", rows, lambda r: 1, wants={})
-    assert "top_quartile" not in text and "top quartile" not in text.lower() and info.get("stat_left_out") == 1
+    assert "min" not in text.lower().replace("median", "") and info.get("stat_left_out") == 1
+    keep, gone = tr.table_statistic_intent([_r("median", 1), _r("top_quartile", 2)], {})
+    assert len(keep) == 2 and gone == 0
     text, info = tr.render_tables("{{table:spend}}", rows, lambda r: 1, wants={"best": True})
     assert info.get("stat_left_out") is None
