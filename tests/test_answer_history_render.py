@@ -144,7 +144,10 @@ NODE = shutil.which("node")
     "See [the memo](https://evil.example/x?a=b) and <b>raw</b> then [1] and [2026].",
     "| Band | Weak | Typical |\n|---|---|---|\n| $5-20M | \u2014 | 40% [1] |\n\nAfter.",
     "Lead.\n\n::: About these reports (2)\n- **A [1]:** Sample <b>x</b>.\n- **B [2]:** Sample not stated.\n:::\n\nAfter.",
-    "::: About these reports (1)\n- unclosed"])
+    "::: About these reports (1)\n- unclosed",
+    # One block the page cannot draw is one note; the rest renders. A format newer than the page adds one note on top.
+    "Lead.\n\n:::mystery\n{\"x\":1}\n:::\n\nMiddle.\n\n::: See the numbers\n| A | B |\n|---|---|\n| 1 | 2 |\n:::\n\n:::srcline\n[1] Alpha\n:::",
+    "Lead.\n\n:::chart\n{\"kind\":\"range\",\"v\":99,\"title\":\"T\",\"key\":\"k\",\"rows\":[{\"label\":\"A\",\"lo\":null,\"mid\":5,\"hi\":null},{\"label\":\"B\",\"lo\":null,\"mid\":6,\"hi\":null}]}\n:::\n\nAfter."])
 def test_server_twin_matches_live_js(text, scope, tmp_path):
     """The live page's browser renderer and the server twin emit the same blocks.
 

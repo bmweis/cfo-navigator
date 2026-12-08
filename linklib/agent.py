@@ -1325,7 +1325,8 @@ def answer_question(
                 _cite = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
                 text, tinfo = _as.assemble_chart_answer(
                     text, prestep, list(shifts_all), _cite, wants=getattr(prestep, "stat_wants", None),
-                    max_shift_lines=_bp.MAX_MERGED_SHIFT_LINES if carried else _tr.SHIFT_LINES, note=_pn.note_text(lib))
+                    max_shift_lines=_bp.MAX_MERGED_SHIFT_LINES if carried else _tr.SHIFT_LINES, note=_pn.note_text(lib),
+                    citations=citations)
                 prestep.tables = tinfo
                 if isinstance(done.get("prestep"), dict):
                     done["prestep"] = dict(done["prestep"], tables=tinfo, period_note=getattr(prestep, "period_note", {}))
