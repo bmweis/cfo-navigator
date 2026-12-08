@@ -17,6 +17,7 @@ import re
 from html import escape
 
 from . import figures as fg
+from . import standard_slices as ss
 from . import table_render as tr
 
 BLOCK_VERSION = 2            # the block format the server writes; the page (CHART_JS) knows the version it was built with
@@ -107,25 +108,42 @@ def chart_segment_ok(r: dict) -> bool:
     return fg.segment_is_all(seg) or seg in _ALL_COMPANY_SEGMENTS
 
 
-def _denom_def(r: dict) -> str:
-    """The row's definition for chart grouping: the standard denominator when mapped, else the denominator group."""
+_UNSTATED = re.compile(r"not\s+stated|unstated|not\s+specified|unspecified", re.I)
+
+
+def _def_key(r: dict, use_groups: bool):
+    """The row's definition, or None when it is not known. A standard denominator (std.denominator) is a known
+    definition; so is a stated raw denominator's group when no stamped row makes the groups incomparable. A blank or
+    "not stated" denominator is not known, so the row is compatible with any definition."""
     d = (r.get("std") or {}).get("denominator")
-    return str(d) if d else str(fg.denominator_group(r.get("denominator"))[0])
+    if d:
+        return ("std", str(d))
+    raw = str(r.get("denominator") or "").strip()
+    if use_groups and raw and not _UNSTATED.search(raw):
+        return ("grp", str(fg.denominator_group(raw)[0]))
+    return None
 
 
 def one_definition(live: list[dict]) -> tuple[list[dict], list[str]]:
-    """Keep the larger group of rows that share one definition (denominator); the rest are left out of the chart.
-    Returns (kept, names of the dropped reports)."""
+    """Keep one definition's rows. Two rows split only when both have a known definition and the two differ; a row whose
+    denominator is blank or "not stated" goes with whichever definition wins. When two or more definitions remain the one
+    held by the newest report wins, then the one with more reports. Returns (kept, names of the dropped reports)."""
+    stamped = any((r.get("std") or {}).get("denominator") for r in live)
     groups: dict = {}
+    unknown = []
     for r in live:
-        groups.setdefault(_denom_def(r), []).append(r)
+        k = _def_key(r, use_groups=not stamped)
+        if k is None:
+            unknown.append(r)
+        else:
+            groups.setdefault(k, []).append(r)
     if len(groups) < 2:
         return live, []
     def rank(item):
         k, rs = item
-        return (-len({r.get("report_slug") for r in rs}), -sum(1 for r in rs if r.get("match") == "exact"), k)
+        return (min(_edition_key(r) for r in rs), -len({r.get("report_slug") for r in rs}), k)
     ordered = sorted(groups.items(), key=rank)
-    kept = ordered[0][1]
+    kept = ordered[0][1] + unknown
     dropped = sorted({_short(r) for _, rs in ordered[1:] for r in rs})
     return kept, dropped
 
@@ -492,7 +510,23 @@ def _row_levels(same: list[dict]) -> dict:
     return lv
 
 
-def _plot_rows(live: list[dict], asked) -> list[dict]:
+def _band_pref(r: dict, band: str) -> tuple:
+    """How well a row's printed band fits the asked one, for choosing one band per report: a band in the asked size bucket
+    first (the standard view's size_bucket), then the match tag, then the larger overlap with the ask."""
+    if not band:
+        return (0, 0 if r.get("match") == "exact" else 1, 0.0)
+    ask = fg.parse_band(band)
+    want = ss.size_bucket(band, "")[0]
+    bucket = (r.get("std") or {}).get("size_bucket") or ss.size_bucket(r.get("band"), r.get("band_basis") or "")[0]
+    in_bucket = 0 if (want and bucket == want) or r.get("match") == "exact" else 1
+    b = fg.parse_band(r.get("band"))
+    overlap = 0.0
+    if ask and b and b["kind"] == ask["kind"]:
+        overlap = max(min(b["hi"], ask["hi"]) - max(b["lo"], ask["lo"]), 0.0)
+    return (in_bucket, 0 if r.get("match") == "exact" else 1, -overlap)
+
+
+def _plot_rows(live: list[dict], asked, band: str = "") -> list[dict]:
     """One chart row per report: its best band for the ask (the exact band before an adjacent one), newest period, the
     levels it prints. A report that prints only a median is a lone dot; one that prints only a good end is a hollow dot."""
     by: dict = {}
@@ -500,7 +534,7 @@ def _plot_rows(live: list[dict], asked) -> list[dict]:
         by.setdefault(r.get("report_slug"), []).append(r)
     items = []
     for slug, rr in by.items():
-        rr.sort(key=lambda r: (0 if r.get("match") == "exact" else 1,) + _edition_key(r))
+        rr.sort(key=lambda r: _band_pref(r, band) + _edition_key(r))
         top = rr[0]
         same = [r for r in rr if r.get("data_period") == top.get("data_period") and fg._band_key(r.get("band")) == fg._band_key(top.get("band"))]
         lv = _row_levels(same)
@@ -536,7 +570,7 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
     if not band:
         main = max(keys, key=lambda k: (len(keys[k]), str(k)))
         live = [r for r in live if fg._band_key(r.get("band")) == main]
-    items = _plot_rows(live, fg._band_key(band) if band else None)
+    items = _plot_rows(live, fg._band_key(band) if band else None, band)
     items.sort(key=lambda x: x["_k"])
     items = items[:RANGE_ROWS_MAX]
     if len(items) < 2:

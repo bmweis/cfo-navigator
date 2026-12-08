@@ -75,7 +75,7 @@ def test_an_adjacent_band_is_used_only_to_reach_two_reports():
 def test_rows_with_different_denominators_never_share_a_chart():
     total = [row(s, n, period="2025", band="$20-50M", value=v, metric="Gross Margin", denom="percent of revenue")
              for s, n, v in (("a", "Alpha Co", "70"), ("b", "Beta Co", "74"))]
-    sub = row("c", "Gamma Co", period="2026", band="$20-50M", value="80", metric="Gross Margin", denom="percent of subscription revenue")
+    sub = row("c", "Gamma Co", period="2024", band="$20-50M", value="80", metric="Gross Margin", denom="percent of subscription revenue")
     spec = cr.range_spec(total + [sub], "$20-50M")
     assert {r["label"].split(",")[0] for r in spec["rows"]} == {"Alpha Co", "Beta Co"}
     assert "Gamma Co" in spec["key"] and "different definition" in spec["key"]
