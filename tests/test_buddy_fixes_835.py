@@ -55,21 +55,22 @@ def test_a_public_segment_is_still_not_charted():
 
 # --- 2. exact band first, one definition per chart -------------------------------------------------------------------
 
-def test_exact_band_rows_beat_an_adjacent_band_row_for_a_chart_slot():
+def test_exact_band_rows_come_before_an_adjacent_band_row_in_the_chart():
+    # Revised 2026-12-08 (ids 156 to 158): adjacent reports now fill the rest of the cap, ranked after the exact ones.
     ex = [row(s, n, period="2025", band="$20-50M", value=v, metric="Gross Margin", denom="percent of revenue")
           for s, n, v in (("a", "Alpha Co", "70"), ("b", "Beta Co", "74"))]
     adj = row("c", "Gamma Co", period="2026", band="$5-20M", value="80", metric="Gross Margin", match="adjacent_band", denom="percent of revenue")
     spec = cr.range_spec(ex + [adj], "$20-50M")
-    assert [r["label"].split(",")[0] for r in spec["rows"]] == ["Alpha Co", "Beta Co"] or {r["label"].split(",")[0] for r in spec["rows"]} == {"Alpha Co", "Beta Co"}
-    assert not any("Gamma" in r["label"] for r in spec["rows"])
+    names = [r["label"].split(",")[0] for r in spec["rows"]]
+    assert set(names[:2]) == {"Alpha Co", "Beta Co"} and names[2:] == ["Gamma Co"]
 
 
-def test_an_adjacent_band_is_used_only_to_reach_two_reports():
+def test_adjacent_bands_fill_after_the_exact_report_up_to_the_cap():
     ex = row("a", "Alpha Co", period="2025", band="$20-50M", value="70", metric="Gross Margin", denom="percent of revenue")
     adj = [row("c", "Gamma Co", period="2026", band="$5-20M", value="80", metric="Gross Margin", match="adjacent_band", denom="percent of revenue"),
            row("d", "Delta Co", period="2024", band="$50-100M", value="66", metric="Gross Margin", match="adjacent_band", denom="percent of revenue")]
     spec = cr.range_spec([ex] + adj, "$20-50M")
-    assert len(spec["rows"]) == 2 and any("Gamma" in r["label"] for r in spec["rows"])
+    assert len(spec["rows"]) == 3 and spec["rows"][0]["label"].startswith("Alpha Co")
 
 
 def test_rows_with_different_denominators_never_share_a_chart():
