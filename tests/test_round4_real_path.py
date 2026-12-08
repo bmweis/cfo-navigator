@@ -175,7 +175,9 @@ def test_a_real_org_spend_turn_sends_at_most_two_spend_rows_a_line_item_and_name
             per_line[bp._item_key(r)] = per_line.get(bp._item_key(r), 0) + 1
     assert per_line and max(per_line.values()) <= bp.SPEND_ROWS_PER_LINE, per_line
     assert ps.table_rows_shaped > 0 and ps.log()["table_rows_shaped"] == ps.table_rows_shaped
-    assert "Left out (not sent)" in ps.plan_text
+    # Without a chart the model is asked to copy the closing line; with one (an unregistered spend line reads neutral, so these
+    # turns chart) the code places it at the end of "See the numbers" from ps.see_clauses.
+    assert "Left out (not sent)" in ps.plan_text or any("Left out (not sent)" in c for c in ps.see_clauses)
 
 
 def test_the_answer_rules_say_levels_only_without_a_computed_line_and_no_restating():
