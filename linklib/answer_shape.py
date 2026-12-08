@@ -75,7 +75,7 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     prose = clean_model_text(text, list(ps.see_clauses))
     tables_md, tinfo = tr.render_tables("", rows, cite, wants=wants, band=band, keep_cited=True)     # "" puts every table at the end, in order
     tinfo["fallback"] = []                                                           # the tables are meant to go in the block
-    printed = tinfo.pop("_cited_rows", [])
+    tinfo.pop("_cited_rows", None)
     about = tinfo.pop("about", "")
     shown_shifts = list(shifts or [])[:max_shift_lines]
     shift_chart = chart_render.shift_spec(shown_shifts) if shown_shifts else None
