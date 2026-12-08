@@ -25544,7 +25544,7 @@ function moveRowMarkers(line) {{
 {_ASK_CHART_JS}
 function mdToHtml(raw) {{
   var lines = (raw || '').split('\\n').map(moveRowMarkers);
-  var html = [], para = [], listType = null, shaped = false;
+  var html = [], para = [], listType = null, shaped = false, newer = false;
   function closeList() {{ if (listType) {{ html.push('</' + listType + '>'); listType = null; }} }}
   function flushPara() {{ if (para.length) {{ html.push('<p>' + para.join('<br>') + '</p>'); para = []; }} }}
   for (var li = 0; li < lines.length; li++) {{
@@ -25554,18 +25554,25 @@ function mdToHtml(raw) {{
       var tb = tryTable(lines, li);
       if (tb) {{ flushPara(); closeList(); html.push(tb.html); li = tb.next - 1; continue; }}
     }}
-    if (t === ':::chart' || t === ':::srcline') {{
+    var bk = t.match(/^:::([A-Za-z][\\w-]*)$/);
+    if (bk) {{
       var ck = li + 1;
       while (ck < lines.length && lines[ck].trim() !== ':::') ck++;
       if (ck < lines.length) {{
         var cbody = lines.slice(li + 1, ck).join('\\n');
-        if (t === ':::chart') {{
-          var cspec = askChartParse(cbody);
-          if (cspec) {{ flushPara(); closeList(); html.push(askChartHtml(cspec)); shaped = true; li = ck; continue; }}
+        flushPara(); closeList();
+        if (bk[1] === 'srcline') {{
+          html.push('<p class="ask-srcline">' + escapeHtml(cbody.split(/\\s+/).filter(Boolean).join(' ')) + '</p>');
         }} else {{
-          flushPara(); closeList(); html.push('<p class="ask-srcline">' + escapeHtml(cbody.split(/\\s+/).filter(Boolean).join(' ')) + '</p>');
-          li = ck; continue;
+          // One block this page cannot draw becomes one note; every other block and the prose render as usual.
+          var cspec = bk[1] === 'chart' ? askChartParse(cbody) : null;
+          if (cspec) {{
+            html.push(askChartHtml(cspec));
+            if (typeof cspec.v === 'number' && cspec.v > ASK_BLOCK_VERSION) newer = true;
+          }} else {{ html.push(askReloadNote(false)); }}
+          shaped = true;
         }}
+        li = ck; continue;
       }}
     }}
     var ab = t.match(/^:::\\s+(\\S.*)$/);
@@ -25611,7 +25618,7 @@ function mdToHtml(raw) {{
     for (var hk = 0; hk < html.length; hk++) {{
       if (html[hk].indexOf('<p>') === 0) {{ html[hk] = '<p class="ask-bl">' + html[hk].slice(3); break; }}
     }}
-    return '<div class="ask-sh">' + html.join('') + '</div>';
+    return '<div class="ask-sh">' + (newer ? askReloadNote(true) : '') + html.join('') + '</div>';
   }}
   return html.join('');
 }}

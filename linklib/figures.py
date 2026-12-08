@@ -3118,6 +3118,10 @@ _DIR_NEUTRAL = re.compile(r"expenses? as a|operating expense|\bopex\b|headcount|
                           r"revenue run rate|gross profit)(?:\s*\(.*\))?$", re.I)
 
 
+_SPEND_NAME = re.compile(r"\bexpenses?\b|\bspend\b|\br&d\b|\bs&m\b|\bg&a\b|sales (?:and|&) marketing|research (?:and|&) development|"
+                         r"general (?:and|&) administrative|\bcogs\b|cost of revenue", re.I)
+
+
 def metric_direction(row_or_name) -> str:
     """"lower", "higher" or "neutral" for a figure row (or a metric name). Default "higher"."""
     if isinstance(row_or_name, dict):
@@ -3141,6 +3145,11 @@ def metric_direction(row_or_name) -> str:
     for n in names:
         if n and _DIR_NEUTRAL.search(n.strip()):
             return "neutral"
+    for n in names:
+        if n and _SPEND_NAME.search(n):
+            return "neutral"          # a spend line is neutral whatever its printed name, registered or not
+    if isinstance(row_or_name, dict) and row_or_name.get("std") and not row_or_name["std"].get("metric"):
+        return "neutral"              # no standard metric resolved: no known good end, so none is claimed
     return "higher"
 
 
@@ -4436,7 +4445,7 @@ _HC_FUNCTION_WORDS = {_stem(w) for w in (
     "design")}
 _HC_WORDS = {_stem(w) for w in (
     "employees", "total", "percent", "pct", "percentage", "count", "number", "mix", "function", "functions",
-    "department", "departments", "team", "teams", "full", "time", "part", "share")}
+    "department", "departments", "team", "teams", "full", "time", "part", "share", "distribution", "breakdown")}
 _COGS_PHRASE = re.compile(r"\bcogs\b|cost\s+of\s+(?:revenue|goods\s+sold|sales|subscription|services?)|\bhosting\b|\bcost\s+of\s+revenues?\b")
 _GM_PHRASE = re.compile(r"gross\s+(?:profit\s+)?margin")
 _COGS_WORDS = {_stem(w) for w in (

@@ -44,10 +44,12 @@ def report_names(rows: list[dict], cite) -> list[tuple[int, str]]:
     return sorted(seen.items())
 
 
-def sources_block(rows: list[dict], cite, only: set | None = None) -> str:
+def sources_block(rows: list[dict], cite, only: set | None = None, extra: list[tuple[int, str]] | None = None) -> str:
     """One line naming each cited report. `only` (a set of report slugs) limits it to reports the answer really cites: in the
     prose, the chart or either collapse. A report that was sent to the model but cited nowhere is not listed."""
     items = report_names([r for r in rows if only is None or r.get("report_slug") in only], cite)
+    have = {n for n, _ in items}
+    items = sorted(items + [(n, nm) for n, nm in (extra or []) if n not in have])
     if not items:
         return ""
     return ":::srcline\n" + " \u00b7 ".join(f"[{n}] {name}" for n, name in items) + "\n:::"
@@ -62,7 +64,7 @@ _MARKER = re.compile(r"\[(\d{1,3})\]")
 
 
 def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, max_shift_lines: int = tr.SHIFT_LINES,
-                          note: str = "") -> tuple[str, dict]:
+                          note: str = "", citations: list | None = None) -> tuple[str, dict]:
     """(answer text, tinfo) for a benchmark turn: the shape runs whenever the figures layer ran, chart or not. `note` is the
     site's 2020 to 2022 note text ("" for none)."""
     from . import period_note as pn
@@ -73,12 +75,12 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     prose = clean_model_text(text, list(ps.see_clauses))
     tables_md, tinfo = tr.render_tables("", rows, cite, wants=wants, band=band, keep_cited=True)     # "" puts every table at the end, in order
     tinfo["fallback"] = []                                                           # the tables are meant to go in the block
-    printed = tinfo.pop("_cited_rows", [])
+    tinfo.pop("_cited_rows", None)
     about = tinfo.pop("about", "")
     shown_shifts = list(shifts or [])[:max_shift_lines]
     shift_chart = chart_render.shift_spec(shown_shifts) if shown_shifts else None
     # The reports the answer cites: the prose's markers, the charts and every table row printed in the collapse.
-    cited_slugs = {r.get("report_slug") for r in printed}
+    cited_slugs = set()
     for spec in (chart, shift_chart):
         cited_slugs.update(x for x in ((spec or {}).get("slugs") or []) if x)
     marker_n = {int(m) for m in _MARKER.findall(prose)}
@@ -111,7 +113,15 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
         parts.append(f"::: {title}\n{see}\n:::")
     if about:
         parts.append(about)
-    src = sources_block(rows, cite, cited_slugs)
+    # The line lists every report cited in the prose or drawn in a chart, and nothing else. A prose marker that names a
+    # document no figure row speaks for (a digest, an article) is named from the Sources entry itself.
+    extra = []
+    for c in citations or []:
+        if c.get("n") in marker_n:
+            nm = str(c.get("label") or c.get("title") or "").strip()
+            if nm:
+                extra.append((int(c["n"]), nm))
+    src = sources_block(rows, cite, cited_slugs, extra)
     if src:
         parts.append(src)
     tinfo["chart"] = chart.get("kind") if chart else ""

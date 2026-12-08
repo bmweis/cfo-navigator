@@ -1742,6 +1742,12 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     shape_used = any(m in fg.SHAPE_LABELS for s in ps.subs for m in s.metrics)
     if ps.chart:
         plan.append(ANSWER_SHAPE + CHART_NOTE)
+        if shape_used:
+            # The org structure and spend profile sections and the table placeholders still apply when a chart is drawn
+            # (an unregistered spend line now reads neutral, so these turns chart too).
+            plan.append(shape_rules(ps.table_kinds))
+            if ps.table_kinds:
+                plan.append(table_placeholder_note(ps.table_kinds))
     else:
         if shape_used:
             plan.append(shape_rules(ps.table_kinds))      # the org structure and spend profile shape has its own sections

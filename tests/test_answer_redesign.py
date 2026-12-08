@@ -58,6 +58,11 @@ ARR = (trio("ha", "High Alpha", "Q2 2026", "15", "40", "100", sample_note="")
        + [row("kb", "KeyBanc", year="2025", period="2024", band="$10-25M", value="17", match="adjacent_band")])
 
 
+# The same three reports with KeyBanc's figure in the asked band: the range chart takes exact-band rows first, and an
+# adjacent band only to reach two reports (2026-12-08), so a three-row chart needs three exact rows.
+ARR3 = ARR[:-1] + [dict(ARR[-1], match="exact")]
+
+
 def cite_of(rows):
     order = {}
     for r in rows:
@@ -175,7 +180,7 @@ def test_there_is_no_pulse_line_anywhere():
 # --- the range chart ---------------------------------------------------------------------------------------------
 
 def test_range_chart_rows_are_newest_first_with_a_median_only_dot():
-    spec = cr.range_spec(ARR, "$5-20M")
+    spec = cr.range_spec(ARR3, "$5-20M")
     assert [r["label"] for r in spec["rows"]] == ["High Alpha, Q2 2026", "Benchmarkit, CY-25", "KeyBanc, 2024 ($10-25M)"]
     assert spec["rows"][0] == {"label": "High Alpha, Q2 2026", "lo": 15.0, "mid": 40.0, "hi": 100.0, "hl": True}
     assert spec["rows"][2]["lo"] is None and spec["rows"][2]["hi"] is None and "hl" not in spec["rows"][2]
@@ -249,7 +254,7 @@ def _texts(svg):
 
 
 def test_range_geometry_matches_the_reference_row():
-    spec = cr.range_spec(ARR, "$5-20M")
+    spec = cr.range_spec(ARR3, "$5-20M")
     svg = cr.svg(spec)
     assert svg.startswith('<svg viewBox="0 0 330 168"')
     # Benchmarkit row: bar y 90, dot r 7 with a 2px white ring, gray bar and dot; High Alpha row navy.
@@ -305,7 +310,7 @@ def test_chart_text_is_fixed_size_and_the_svg_is_capped_at_one_to_one():
 
 
 def test_the_svg_names_itself_for_a_screen_reader_with_every_value():
-    svg = cr.svg(cr.range_spec(ARR, "$5-20M"))
+    svg = cr.svg(cr.range_spec(ARR3, "$5-20M"))
     assert 'role="img"' in svg and "<title>ARR growth at $5-20M</title>" in svg
     assert "<desc>High Alpha, Q2 2026: weak 15%, typical 40%, good 100%. Benchmarkit, CY-25: weak 11%, typical 26%, good 50%." in svg
     assert "typical 17%" in svg
@@ -313,7 +318,7 @@ def test_the_svg_names_itself_for_a_screen_reader_with_every_value():
 
 # --- block and twin ----------------------------------------------------------------------------------------------
 
-SPECS = [cr.range_spec(ARR, "$5-20M"), cr.ai_spec(NRR), {"kind": "range", "title": "T <&> \"q\" 'x'", "key": "k", "rows": [
+SPECS = [cr.range_spec(ARR3, "$5-20M"), cr.ai_spec(NRR), {"kind": "range", "title": "T <&> \"q\" 'x'", "key": "k", "rows": [
     {"label": "A", "lo": None, "mid": 5.25, "hi": None}, {"label": "B <b>", "lo": 1.05, "mid": 2.5, "hi": 99.95, "hl": True}]}]
 
 
@@ -374,8 +379,8 @@ def _ps(rows, chart, clauses):
 
 def test_the_chart_answer_has_the_new_shape_and_the_collapse_holds_everything_else():
     from linklib import answer_shape as sh
-    rows = ARR + [row("bk", "Benchmarkit", period="CY-26 estimate", value="35", note="plan")]
-    ps = _ps(rows, cr.range_spec(ARR, "$5-20M"),
+    rows = ARR3 + [row("bk", "Benchmarkit", period="CY-26 estimate", value="35", note="plan")]
+    ps = _ps(rows, cr.range_spec(ARR3, "$5-20M"),
              ["Older data (before 2025) left out: 31 figures. Shown from older periods: the newest edition of KeyBanc 2025.", "Left out (not sent): X 2 rows."])
     shift = {"line": "High Alpha median ARR growth, $5-20M, 31% to 40%, up 9 points (derived from stored reports).", "size": 9.0, "kind": "points",
              "threshold": 3, "directional": False, "metric": "ARR growth"}

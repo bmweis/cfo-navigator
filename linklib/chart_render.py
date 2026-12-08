@@ -19,6 +19,9 @@ from html import escape
 from . import figures as fg
 from . import table_render as tr
 
+BLOCK_VERSION = 2            # the block format the server writes; the page (CHART_JS) knows the version it was built with
+RELOAD_NOTE = "This chart needs a page reload."
+RELOAD_NOTE_TOP = "This answer uses a newer format than this page."
 W = 330                      # viewBox width
 X0 = 8                       # left inset of the scale
 X_SPAN = 284                 # 0 to the largest value maps to X0 .. X0 + X_SPAN (38px stay free on the right for an end label)
@@ -92,6 +95,58 @@ def _edition_key(r: dict) -> tuple:
 def canon(rows: list[dict]) -> str:
     r = rows[0]
     return tr.canonical_display((r.get("std") or {}).get("metric") or r.get("metric"))
+
+
+_ALL_COMPANY_SEGMENTS = frozenset({"private", "private companies", "private saas", "private saas companies"})
+
+
+def chart_segment_ok(r: dict) -> bool:
+    """A row's segment is the all-company case: blank or "All", or a plain "Private" (Mostly Metrics prints its private
+    sample that way; the standard view's cohort is "all"). Public, IPO and performance-tier segments are not."""
+    seg = " ".join(str(r.get("segment") or "").split()).casefold()
+    return fg.segment_is_all(seg) or seg in _ALL_COMPANY_SEGMENTS
+
+
+def _denom_def(r: dict) -> str:
+    """The row's definition for chart grouping: the standard denominator when mapped, else the denominator group."""
+    d = (r.get("std") or {}).get("denominator")
+    return str(d) if d else str(fg.denominator_group(r.get("denominator"))[0])
+
+
+def one_definition(live: list[dict]) -> tuple[list[dict], list[str]]:
+    """Keep the larger group of rows that share one definition (denominator); the rest are left out of the chart.
+    Returns (kept, names of the dropped reports)."""
+    groups: dict = {}
+    for r in live:
+        groups.setdefault(_denom_def(r), []).append(r)
+    if len(groups) < 2:
+        return live, []
+    def rank(item):
+        k, rs = item
+        return (-len({r.get("report_slug") for r in rs}), -sum(1 for r in rs if r.get("match") == "exact"), k)
+    ordered = sorted(groups.items(), key=rank)
+    kept = ordered[0][1]
+    dropped = sorted({_short(r) for _, rs in ordered[1:] for r in rs})
+    return kept, dropped
+
+
+def _exact_first(live: list[dict]) -> list[dict]:
+    """Exact-band rows only when at least two reports have one; otherwise the exact rows plus just enough adjacent-band
+    reports (newest first) to reach two."""
+    exact = [r for r in live if r.get("match") == "exact"]
+    have = {r.get("report_slug") for r in exact}
+    if len(have) >= 2:
+        return exact
+    adj = sorted((r for r in live if r.get("match") != "exact" and r.get("report_slug") not in have), key=_edition_key)
+    out, seen = list(exact), set(have)
+    for r in adj:
+        if len(seen) >= 2 and r.get("report_slug") not in seen:
+            continue
+        if r.get("report_slug") not in seen and len(seen) >= 2:
+            continue
+        out.append(r)
+        seen.add(r.get("report_slug"))
+    return out
 
 
 def _chartable(rows: list[dict]) -> list[dict]:
@@ -186,15 +241,15 @@ def _box(px: float, an: str, text: str, size: float) -> tuple[float, float]:
     return (px - wd, px) if an == "end" else ((px, px + wd) if an == "start" else (px - wd / 2, px + wd / 2))
 
 
-def _put_labels(ops: list, labels: list, base_y: float, step: float = 16) -> int:
+def _put_labels(ops: list, labels: list, base_y: float, step: float = 16, max_lines: int = 2) -> int:
     """Place labels on up to two lines under their dots. A label that would overlap one already placed on a line goes to the
     next line down (the row grows `step`); one that fits on neither is dropped. Returns the number of lines used."""
-    placed: list[list] = [[], []]
+    placed: list[list] = [[] for _ in range(max_lines)]
     used = 1
     for (x, text, size, weight, fill) in labels:
         px, an = _place(x, text, size)
         box = _box(px, an, text, size)
-        for line in (0, 1):
+        for line in range(max_lines):
             if all(box[1] + LABEL_GAP <= b0 or box[0] >= b1 + LABEL_GAP for (b0, b1) in placed[line]):
                 placed[line].append(box)
                 ops.append(_T(px, base_y + line * step, text, size, weight, fill, an))
@@ -334,7 +389,7 @@ def _layout_stack(spec: dict) -> None:
             x += w
         for cx, _t in under:
             ops.append(_L(cx, by + bh, cx, by + bh + 5, GRAY_LINE, 1))
-        lines = _put_labels(ops, [(cx, t, 11, 500, "ink") for cx, t in under], by + bh + 17) if under else 0
+        lines = _put_labels(ops, [(cx, t, 11, 500, "ink") for cx, t in under], by + bh + 17, max_lines=3) if under else 0
         rh = 22 + bh + 8 + (16 * lines if under else 0) + (4 if under else 0)
         if r.get("note"):
             ops.append(_T(0, y + rh + 10, r["note"], 11, 0, "soft"))
@@ -367,17 +422,56 @@ def _layout_shift(spec: dict) -> None:
         ops.append(_P(f"M{fmt(xb - d * 11)} {fmt(cy - 4)} L{fmt(xb - d * 4)} {fmt(cy)} L{fmt(xb - d * 11)} {fmt(cy + 4)}", GRAY_LINE, 2))
         ops.append(_C(xa, cy, 6, "#ffffff", GRAY_DOT, 2))
         ops.append(_C(xb, cy, 7, NAVY, "#ffffff", 2))
+        extra = 0
+        under: list = []
+        boxes: list = []
         for e, x, side in ((r["a"], xa, -d), (r["b"], xb, d)):
+            nt = _num_text(e["v"], u)
+            wd = max(tw(nt, 12), tw(e["period"], 11))
             ax, an = (x + 13, "start") if side > 0 else (x - 13, "end")
-            ops.append(_T(ax, cy - 1, _num_text(e["v"], u), 12, 500, "ink", an))
+            lo, hi = (ax, ax + wd) if an == "start" else (ax - wd, ax)
+            if lo < 2 or hi > W - 2:
+                flip = (x - 13, "end") if side > 0 else (x + 13, "start")     # the other side of its dot
+                lo2, hi2 = (flip[0], flip[0] + wd) if flip[1] == "start" else (flip[0] - wd, flip[0])
+                other = xb if e is r["a"] else xa
+                if lo2 >= 2 and hi2 <= W - 2 and not (lo2 - 6 <= other <= hi2 + 6):
+                    ax, an = flip
+                else:
+                    under.append((e, x, nt, wd))                                # under its dot, clamped inside the chart
+                    continue
+            box = (ax, ax + wd) if an == "start" else (ax - wd, ax)
+            if any(not (box[1] + LABEL_GAP <= b0 or box[0] >= b1 + LABEL_GAP) for b0, b1 in boxes):
+                under.append((e, x, nt, wd))                                    # it would run into the other label
+                continue
+            boxes.append(box)
+            ops.append(_T(ax, cy - 1, nt, 12, 500, "ink", an))
             ops.append(_T(ax, cy + 13, e["period"], 11, 0, "soft", an))
+        placed: list = []
+        for e, x, nt, wd in under:
+            cx = min(max(x, wd / 2 + 2), W - wd / 2 - 2)
+            line = 0
+            while any(not (cx + wd / 2 + LABEL_GAP <= b0 or cx - wd / 2 >= b1 + LABEL_GAP) for (b0, b1, ln) in placed if ln == line):
+                line += 1
+            placed.append((cx - wd / 2, cx + wd / 2, line))
+            ops.append(_T(cx, cy + 24 + line * 26, nt, 12, 500, "ink", "middle"))
+            ops.append(_T(cx, cy + 37 + line * 26, e["period"], 11, 0, "soft", "middle"))
+            extra = max(extra, 28 + line * 26)
+        y += extra
         y += 62
     spec["ops"], spec["h"] = ops, int(math.ceil(y - 4))
+
+
+def reload_note_html(top: bool = False) -> str:
+    """The one-line note shown for a block the page cannot draw (twin of askReloadNote in CHART_JS)."""
+    return ('<p class="ask-reload-note" style="margin:6px 0;font-size:13px;color:var(--muted);">'
+            + escape(RELOAD_NOTE_TOP if top else RELOAD_NOTE)
+            + ' <a href="#" onclick="location.reload();return false;">Reload the page</a></p>')
 
 
 def layout(spec: dict) -> dict:
     """Attach the drawing (`ops`, `h`) to a spec. Returns the spec."""
     {"range": _layout_range, "pair": _layout_pair, "stack": _layout_stack, "shift": _layout_shift}[spec["kind"]](spec)
+    spec["v"] = BLOCK_VERSION
     return spec
 
 
@@ -428,11 +522,14 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
     weak figure to its good figure (Low to High for a neutral metric) where it prints them. None when fewer than two reports
     would plot, the rows are more than one metric or one unit, or no unit is one a chart draws."""
     live = [r for r in _chartable(rows) if not fg.statistic_not_printed(r) and not tr._is_top_tier(r)
-            and fg.segment_is_all(r.get("segment"))]
+            and chart_segment_ok(r)]
     if band:
         live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and not r.get("band_context")]
     if not live or len({tr._metric_id(r) for r in live}) > 1 or len({unit_suffix(r.get("unit")) for r in live}) > 1:
         return None
+    live, dropped = one_definition(live)
+    if band:
+        live = _exact_first(live)
     keys: dict = {}
     for r in live:
         keys.setdefault(fg._band_key(r.get("band")), set()).add(r.get("report_slug"))
@@ -450,8 +547,11 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
     items[0]["hl"] = True
     bt = tr.band_display(tr._cell(band)) if band else ""
     unit, direction = unit_suffix(live[0].get("unit")), fg.metric_direction(live[0])
+    key = _dir_key(direction, unit)
+    if dropped:
+        key += " Not charted, a different definition: " + ", ".join(dropped) + " (see the numbers)."
     return layout({"kind": "range", "title": f"{canon(live)}{' at ' + bt if bt else ''}", "unit": unit, "dir": direction,
-                   "key": _dir_key(direction, unit), "rows": items, "slugs": slugs})
+                   "key": key, "rows": items, "slugs": slugs})
 
 
 def metrics_spec(rows: list[dict], band: str = "") -> dict | None:
@@ -459,7 +559,7 @@ def metrics_spec(rows: list[dict], band: str = "") -> dict | None:
     metric, the report's own weak / typical / good (or low / typical / high) figures. Every metric must share a direction and a
     unit. Other reports' lines stay in "See the numbers". None under two metrics."""
     live = [r for r in _chartable(rows) if not fg.statistic_not_printed(r) and not tr._is_top_tier(r)
-            and fg.segment_is_all(r.get("segment"))]
+            and chart_segment_ok(r)]
     if band:
         live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and not r.get("band_context")]
     groups: dict = {}
@@ -577,10 +677,59 @@ def with_balance(segs: list[dict]) -> tuple[list[dict], str]:
     missing = [c for c in CORE_FUNCTIONS if c not in cores]
     outside = any(_core_function(s["name"]) is None for s in segs)
     name = missing[0] if len(missing) == 1 and not outside else "Other"
+    other = next((s_ for s_ in segs if s_["name"] == "Other"), None)
+    if other is not None and name == "Other":          # grouped bars already hold five segments: the balance joins "Other"
+        merged = [dict(s_) for s_ in segs]
+        o = next(s_ for s_ in merged if s_["name"] == "Other")
+        o["v"] = round(o["v"] + 100 - tot, 4)
+        return merged, "Other includes the balance to 100%, not a figure the report prints."
     return segs + [{"name": name, "v": round(100 - tot, 4), "balance": True}], ""
 
 
-def stack_spec(rows: list[dict]) -> dict | None:
+SEG_MAX = 5
+
+
+def _group_name(name: str) -> str:
+    c = _core_function(name)
+    if c:
+        return c
+    low = str(name or "").casefold()
+    if re.search(r"\b(sales|marketing|revenue ops|go to market|gtm)\b", low):
+        return "S&M"
+    if re.search(r"\b(engineering|product|design|research|development|r&d|technical)\b", low):
+        return "R&D"
+    if re.search(r"\b(customer|support|success|cs|services|implementation)\b", low) and "professional" not in low:
+        return "Customer success"
+    if re.search(r"\b(general|administrative|g&a|finance|hr|people|legal|it)\b", low):
+        return "G&A"
+    return "Other"
+
+
+def group_segs(segs: list[dict]) -> tuple[list[dict], str]:
+    """More than SEG_MAX printed parts: sum them into standard functions (S&M, R&D, Customer success, G&A, Other), at most
+    five. Returns (segments, note naming the printed parts that were joined). Fewer parts are left as printed."""
+    if len(segs) <= SEG_MAX:
+        return segs, ""
+    order = ["S&M", "R&D", "Customer success", "G&A", "Other"]
+    acc: dict = {}
+    for sg in segs:
+        g = _group_name(sg["name"])
+        acc.setdefault(g, {"v": 0.0, "parts": []})
+        acc[g]["v"] += sg["v"]
+        acc[g]["parts"].append(sg["name"])
+    out = [{"name": g, "v": round(acc[g]["v"], 4)} for g in order if g in acc]
+    note = "; ".join(f"{g} = {' + '.join(acc[g]['parts'])}" for g in order if g in acc and len(acc[g]["parts"]) > 1)
+    return out, ("Grouped from the printed parts: " + note + ".") if note else ""
+
+
+def _under_limit(band: str):
+    p = fg.parse_band(band) if band else None
+    if p and p["kind"] == "money" and p["lo"] == 0 and p["hi"] != float("inf"):
+        return p["hi"]
+    return None
+
+
+def stack_spec(rows: list[dict], band: str = "") -> dict | None:
     """Headcount mix (shares of a whole): one stacked bar per report, newest first, at most STACK_ROWS_MAX, one edition and band
     per publisher. A bar needs two printed parts. The balance to 100% is drawn lighter and labelled "(balance)"."""
     share = [r for r in tr.mix_share_rows(rows) if not _is_plan(r) and _num(r) is not None]
@@ -592,12 +741,30 @@ def stack_spec(rows: list[dict]) -> dict | None:
         k, rs = item
         return (min(0 if r.get("match") == "exact" else 1 for r in rs), -k[0][1], -k[2], str(k[0][0]), str(k[1]))
     seen, chosen = set(), []
-    for k, rs in sorted(cols.items(), key=rank):
-        if k[0][0] in seen:
-            continue
-        seen.add(k[0][0])
-        chosen.append((k, rs))
-    out, bal_names, slugs = [], [], []
+    lim = _under_limit(band)
+    if lim is not None:
+        printed = [(k, rs) for k, rs in cols.items() if any((fg.parse_band(tr._cell(r.get("band"))) or {}).get("lo") == 0
+                                                          and (fg.parse_band(tr._cell(r.get("band"))) or {}).get("hi") == lim for r in rs)]
+        if printed:
+            cols = dict(printed)
+        else:
+            # No "<$X" band: one bar per band inside the range, from the newest report that prints any, smallest band first.
+            inside = []
+            for k, rs in cols.items():
+                pb = fg.parse_band(tr._cell(rs[0].get("band")))
+                if pb and pb["kind"] == "money" and pb["hi"] <= lim:
+                    inside.append((k, rs, pb))
+            if inside:
+                newest = min(inside, key=lambda t: (rank((t[0], t[1])), ))[0][0][0]
+                pick = sorted((t for t in inside if t[0][0][0] == newest), key=lambda t: (t[2]["lo"], t[2]["hi"]))[:STACK_ROWS_MAX]
+                chosen = [(k, rs) for k, rs, _ in pick]
+    if not chosen:
+        for k, rs in sorted(cols.items(), key=rank):
+            if k[0][0] in seen:
+                continue
+            seen.add(k[0][0])
+            chosen.append((k, rs))
+    out, bal_names, slugs, group_notes = [], [], [], []
     for k, rs in chosen[:STACK_ROWS_MAX]:
         by: dict = {}
         for r in sorted(rs, key=lambda r: (str(r.get("report_slug")), r.get("figure_key") if isinstance(r.get("figure_key"), int) else 0)):
@@ -613,10 +780,16 @@ def stack_spec(rows: list[dict]) -> dict | None:
         segs.sort(key=lambda s: (s["_o"], -s["v"]))
         for s_ in segs:
             s_.pop("_o")
+        segs, gnote = group_segs(segs)
         segs, note = with_balance(segs)
+        if gnote:
+            group_notes.append(gnote)          # a long note wraps in the key (text), never as a line of the drawing
         per = tr._cell(head.get("data_period"))
         b = tr._cell(head.get("band"))
-        label = _short(head) + (f", {per}" if per else "") + (f" ({tr.band_display(b)})" if b and b.lower() not in ("all", "all sizes") else "")
+        if lim is not None and not printed:
+            label = tr.band_display(b) + (f", {_short(head)}" if len(out) == 0 else "")
+        else:
+            label = _short(head) + (f", {per}" if per else "") + (f" ({tr.band_display(b)})" if b and b.lower() not in ("all", "all sizes") else "")
         row = {"label": label, "segs": segs}
         slugs.append(head.get("report_slug"))
         if note:
@@ -632,6 +805,8 @@ def stack_spec(rows: list[dict]) -> dict | None:
     if bal_names:
         balance = " and ".join(bal_names) + (" is" if len(bal_names) == 1 else " are") + " the balance to 100%, not a figure the report prints."
         key += " " + balance
+    if group_notes:
+        key += " " + group_notes[0]
     spec = {"kind": "stack", "title": "Headcount by department, share of total", "unit": "%", "dir": "neutral", "key": key, "rows": out, "slugs": slugs}
     if balance:
         spec["balance"] = balance
@@ -669,7 +844,7 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | N
     if "ai_spread" in kinds:
         return ai_spec(rows)
     if "mix" in kinds:
-        spec = stack_spec(rows)
+        spec = stack_spec(rows, band)
         if spec:
             return spec
     if len({tr._metric_id(r) for r in _chartable(rows)}) > 1:
@@ -1019,6 +1194,11 @@ function chSvg(spec) {
 function askChartHtml(spec) {
   return '<div class="ask-chart"><div class="ask-chart-title">' + chEsc(spec.title || '') + '</div><div class="ask-chart-key">' + chEsc(spec.key || '') + '</div>' + chSvg(spec) + '</div>';
 }
+var ASK_BLOCK_VERSION = __BLOCK_VERSION__;
+function askReloadNote(top) {
+  return '<p class="ask-reload-note" style="margin:6px 0;font-size:13px;color:var(--muted);">' +
+         (top ? '__NOTE_TOP__' : '__NOTE__') + ' <a href="#" onclick="location.reload();return false;">Reload the page</a></p>';
+}
 function askChartParse(body) {
   var spec;
   try { spec = JSON.parse(String(body || '').trim()); } catch (e) { return null; }
@@ -1044,3 +1224,6 @@ function askChartParse(body) {
   return spec;
 }
 """
+
+CHART_JS = (CHART_JS.replace("__BLOCK_VERSION__", str(BLOCK_VERSION))
+            .replace("__NOTE_TOP__", RELOAD_NOTE_TOP).replace("__NOTE__", RELOAD_NOTE))
