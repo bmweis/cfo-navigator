@@ -1899,6 +1899,16 @@ def report_cite_label(r: dict) -> dict:
                       url=r.get("link") or "", kind="report")
 
 
+def report_display_names(lib) -> dict[str, str]:
+    """{report_slug: how a reader sees that report cited} from the stored report records (display name when set)."""
+    out = {}
+    for rep in lib.list_benchmark_reports():
+        out[rep["report_slug"]] = report_cite_name({
+            "report_named": bool((rep.get("report_override") or "").strip()), "report": rep.get("report"),
+            "source": rep.get("source"), "report_year": rep.get("report_year")})
+    return out
+
+
 def _ends(r: dict) -> str:
     """"<publisher>, <report>, <period>" with the publisher named once: a report title that already starts with the
     publisher's name is not preceded by it again. Display only."""
