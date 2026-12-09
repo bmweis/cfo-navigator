@@ -219,6 +219,7 @@ class Prestep:
     tables: dict = field(default_factory=dict)               # what the renderer did: rendered / fallback / selfcheck (admin row)
     digests_left_out: int = 0                                # digest articles left out of retrieval: their report edition is outside the window
     digests_unmapped: int = 0                                # retrieved digests that map to no report (kept, counted)
+    drivers_record: dict = field(default_factory=dict, repr=False)  # the admin record of what drivers tried and why (never empty once a metric turn ran)
     drivers: dict = field(default_factory=dict, repr=False)  # "What moves it": the splits found for the turn's one metric (drivers.finalize), or {}
     driver_note: str = ""                                    # the text block telling the model what one sentence it may write
 
@@ -252,8 +253,9 @@ class Prestep:
             "shifts_unpaired": self.shifts_unpaired, "shifts_unpaired_groups": self.shifts_unpaired_groups, "shifts_outliers": self.shifts_outliers,
             "table_rows_shaped": self.table_rows_shaped, "tables": self.tables, "period_note": self.period_note,
             "digests_left_out": self.digests_left_out, "digests_unmapped": self.digests_unmapped,
-            "drivers": ({"metric": self.drivers.get("metric"), "dims": self.drivers.get("dims"), "none": self.drivers.get("none"),
-                         "drawn": [d["dim"] for d in self.drivers.get("drawn", [])]} if self.drivers else {}),
+            "drivers": {**(self.drivers_record or {}),
+                        **({"dims": self.drivers.get("dims"), "none": self.drivers.get("none"),
+                            "drawn": [d["dim"] for d in self.drivers.get("drawn", [])]} if self.drivers else {})},
             "left_out_detail": dict(sorted(self.left_out_detail.items(), key=lambda kv: -kv[1])),
             "extra_cost_usd": round(self.cost_usd, 6), "est_extra_usd": round(self.est_extra_usd, 6),
             "remaining_usd": None if self.remaining_usd is None else round(self.remaining_usd, 4),
@@ -1689,11 +1691,20 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     dplan, dsub = None, None
     try:
         picked_all = [r for s_ in todo for r in s_.picked]
-        if picked_all and not (set(table_render.kinds_present(picked_all)) - {"margins"}):
-            dplan = drivers_mod.plan(lib, picked_all, " ".join(getattr(x, "text", "") or "" for x in todo))
-    except Exception:
+        # Drivers run for one metric whose rows are a percent, a ratio or a period (kinds spend, which includes the metric table,
+        # and margins). A headcount table, a headcount mix and the AI spread are several line items, never one metric. Until
+        # 2026-12 the gate admitted only margins, so CAC payback, retention and growth never got a driver (ask_questions 162).
+        other_kinds = set(table_render.kinds_present(picked_all)) - {"margins", "spend"} if picked_all else set()
+        if not picked_all:
+            ps.drivers_record = {"skipped": "no figure rows were picked", "tried": []}
+        elif other_kinds:
+            ps.drivers_record = {"skipped": "the turn builds a " + ", ".join(sorted(other_kinds)) + " table (several line items, not one metric)", "tried": []}
+        else:
+            dplan, ps.drivers_record = drivers_mod._plan(lib, picked_all, " ".join(getattr(x, "text", "") or "" for x in todo))
+    except Exception as e:
         _log.exception("driver lookup failed; the answer is built without it")
         dplan = None
+        ps.drivers_record = {"skipped": f"the driver lookup failed: {type(e).__name__}", "tried": []}
     if dplan and dplan["rows"]:
         dsub = Sub(intent="benchmark", text="what moves it")
         dsub.picked = list(dplan["rows"])
@@ -1719,6 +1730,8 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         # One main chart per answer: the AI spread (paired dots), a headcount mix (stacked bar), several metrics from one
         # report (metric rows) or one metric (range). None when nothing plots; the shape still applies.
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "", tuple(ps.table_kinds))
+    if ps.drivers_record.get("tried"):
+        drivers_mod.settle_record(ps.drivers_record, ps.drivers, (ps.chart or {}).get("kind"))
     if ps.drivers and (not ps.chart or ps.chart.get("kind") != "range"):
         ps.drivers = {}                  # a driver chart sits under a one-metric range chart; with none, nothing is drawn
     ps.driver_note = drivers_mod.note(ps.drivers, asked_drivers=bool(_ASKS_DRIVERS.search(" ".join(getattr(x, "text", "") or "" for x in todo)))) if ps.drivers else ""
