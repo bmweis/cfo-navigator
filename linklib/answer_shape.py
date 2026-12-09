@@ -109,14 +109,20 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     about = tinfo.pop("about", "")
     shown_shifts = list(shifts or [])[:max_shift_lines]
     shift_chart = chart_render.shift_spec(shown_shifts) if shown_shifts else None
+    # "What moves it": the driver charts (one report's own split, never part of the main chart or the tables).
+    drv = getattr(ps, "drivers", None) or {}
+    driver_specs = [d["spec"] for d in drv.get("drawn", []) if d.get("spec")] if chart and chart.get("kind") == "range" else []
+    driver_rows = list(drv.get("rows") or []) if driver_specs else []
     # The reports the answer cites: the prose's markers, the charts and every table row printed in the collapse.
     cited_slugs = set()
-    for spec in (chart, shift_chart):
+    for spec in (chart, shift_chart, *driver_specs):
         cited_slugs.update(x for x in ((spec or {}).get("slugs") or []) if x)
     marker_n = {int(m) for m in _MARKER.findall(prose)}
     cited_slugs.update(r.get("report_slug") for r in rows if cite(r) in marker_n)
     cite_n = {r.get("report_slug"): cite(r) for r in rows if r.get("report_slug") in cited_slugs and cite(r)}
-    about = tr.about_block([r for r in rows if r.get("report_slug") in cited_slugs], cite_n) or about
+    src_rows = rows + [r for r in driver_rows if r.get("report_slug") not in {x.get("report_slug") for x in rows}]
+    cite_n.update({r.get("report_slug"): cite(r) for r in driver_rows if r.get("report_slug") in cited_slugs and cite(r)})
+    about = tr.about_block([r for r in src_rows if r.get("report_slug") in cited_slugs], cite_n) or about
     shift_md, sinfo = tr.render_shifts("{{shifts}}", shifts, cite, max_lines=max_shift_lines)
     shift_md, n_cited = tr.cite_shifts(shift_md, shifts, cite)
     if sinfo.get("lines"):
@@ -137,6 +143,8 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     parts = [prose]
     if chart:
         parts.append(chart_render.block(chart))
+    for dspec in driver_specs:
+        parts.append(chart_render.block(dspec))
     if shift_chart:
         parts.append(chart_render.block(shift_chart))
     if see.strip():
@@ -151,10 +159,12 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
             nm = citation_name(c, report_names, digest_names)
             if nm:
                 extra.append((int(c["n"]), nm))
-    src = sources_block(rows, cite, cited_slugs, extra)
+    src = sources_block(src_rows, cite, cited_slugs, extra)
     if src:
         parts.append(src)
     tinfo["chart"] = chart.get("kind") if chart else ""
+    if driver_specs:
+        tinfo["driver_charts"] = [d["dim"] for d in drv.get("drawn", []) if d.get("spec")]
     if shift_chart:
         tinfo["shift_chart"] = True
     return "\n\n".join(p for p in parts if p), tinfo

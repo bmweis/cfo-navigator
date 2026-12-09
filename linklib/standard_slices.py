@@ -27,7 +27,7 @@ FOLD_HEADER = ("from_metric", "to_metric", "form", "variant")
 # Which stored string each dimension reads. A non-size band is a band whose band_basis is not ARR or revenue.
 SOURCES = {
     "market": ("segment",), "pricing": ("segment",), "stage": ("segment",), "cohort": ("segment",),
-    "ai_role": ("segment",), "entity": ("segment",), "motion": ("segment",),
+    "ai_role": ("segment",), "entity": ("segment",), "motion": ("segment",), "business_type": ("segment",),
     "employees": ("band", "segment"), "deal_size": ("band",), "rate_period": ("denominator",), "denominator": ("denominator",),
 }
 
@@ -196,7 +196,7 @@ def parse_slice_tsv(text: str) -> tuple[list[dict], list[str]]:
                 errors.append(f"Line {i}: {raw!r} is safe but has no std_value.")
                 continue
             if value not in fg.SV_ALLOWED[dim]:
-                errors.append(f"Line {i}: {dim} value {value!r} is not one of {', '.join(fg.SV_ALLOWED[dim])}.")
+                errors.append(f"Line {i}: {dim} value {value!r} for {raw!r} is not one of {', '.join(fg.SV_ALLOWED[dim])}.")
                 continue
         elif value:
             errors.append(f"Line {i}: {raw!r} is {status}, so std_value must be empty.")
@@ -398,6 +398,130 @@ def plan_folds(lib, rows: list[dict]) -> dict:
                 counts["changed"] += 1
             writes.append((f, *new))
     return {"errors": errors, "writes": writes, **counts}
+
+
+# --- drivers (Phase 2) --------------------------------------------------------------------------------
+
+DRIVER_HEADER = ("metric", "dimension", "rank")
+# The dimensions a driver row may name. `size` is the printed company-size band; the rest are standard-view fields.
+DRIVER_DIMENSIONS = ("business_type", "size", "deal_size", "motion", "pricing", "ai_role", "stage", "market", "employees")
+# The starting map (Brian, 2026-12-09), most useful first. Metric names are registry canonicals as seeded; a lookup also
+# matches by name family, so a registry that spells one slightly differently still finds its row.
+DRIVER_SEED = (
+    ("Gross Margin", ("business_type", "size")),
+    ("CAC Payback", ("deal_size", "motion", "pricing")),
+    ("Net Dollar Retention (NRR / NDR)", ("deal_size", "pricing", "ai_role")),
+    ("Gross Dollar Retention (GRR / GDR)", ("deal_size", "pricing", "size")),
+    ("ARR growth", ("size", "stage", "ai_role", "motion")),
+    ("Burn Multiple", ("stage", "size", "market")),
+    ("Expenses as a % of Revenue", ("size", "motion", "stage")),
+    ("Operating Expenses", ("size", "motion", "stage")),
+)
+
+
+def load_drivers(lib) -> dict:
+    """{lower-case metric: [dimension, ...] in rank order} from metric_drivers. Empty when the table does not exist."""
+    try:
+        rows = lib.conn.execute("SELECT metric, dimension, rank FROM metric_drivers ORDER BY metric, rank, dimension").fetchall()
+    except sqlite3.OperationalError:
+        return {}
+    out: dict[str, list[str]] = {}
+    for r in rows:
+        out.setdefault(_lc(r["metric"]), []).append(r["dimension"])
+    return out
+
+
+def drivers_for(table: dict, metric: str) -> list[str]:
+    """The driver dimensions for a standard metric: an exact (case-insensitive) name, else a metric of the same name family."""
+    if not metric:
+        return []
+    hit = table.get(_lc(metric))
+    if hit:
+        return list(hit)
+    key = fg.name_key(metric)
+    if key:
+        for name, dims in table.items():
+            if fg.name_key(name) == key:
+                return list(dims)
+    return []
+
+
+def parse_driver_tsv(text: str) -> tuple[list[dict], list[str]]:
+    """(rows, errors) for a driver file: header metric, dimension, rank (tab-separated). The dimension must be on
+    DRIVER_DIMENSIONS and the rank a whole number from 1. The same (metric, dimension) twice with different ranks is an error."""
+    rows: list[dict] = []
+    errors: list[str] = []
+    seen: dict[tuple, int] = {}
+    lines = [(i, ln) for i, ln in enumerate((text or "").splitlines(), start=1) if ln.strip()]
+    if not lines:
+        return [], ["The file has no rows."]
+    head = [c.strip().lower() for c in lines[0][1].split("\t")]
+    if head != list(DRIVER_HEADER):
+        return [], ["The first line must be the header: metric, dimension, rank (tab-separated)."]
+    for i, ln in lines[1:]:
+        cells = ln.split("\t")
+        if len(cells) != 3:
+            errors.append(f"Line {i} has {len(cells)} fields, not 3.")
+            continue
+        metric, dim, rank = (" ".join(c.split()) for c in cells)
+        dim = dim.lower()
+        if not metric:
+            errors.append(f"Line {i} has no metric.")
+            continue
+        if dim not in DRIVER_DIMENSIONS:
+            errors.append(f"Line {i}: dimension {dim!r} for {metric!r} is not one of {', '.join(DRIVER_DIMENSIONS)}.")
+            continue
+        if not rank.isdigit() or int(rank) < 1:
+            errors.append(f"Line {i}: rank {rank!r} for {metric!r} must be a whole number from 1.")
+            continue
+        key = (metric.casefold(), dim)
+        if key in seen:
+            if seen[key] != int(rank):
+                errors.append(f"Line {i}: {metric!r} lists {dim} twice with different ranks.")
+            continue
+        seen[key] = int(rank)
+        rows.append({"line": i, "metric": metric, "dimension": dim, "rank": int(rank)})
+    if not rows and not errors:
+        errors.append("The file has no rows.")
+    return rows, errors
+
+
+def plan_drivers(lib, rows: list[dict]) -> dict:
+    """What loading these rows would do. Reads only. The metric must be a registry canonical (stored in the registry's
+    spelling). A write is (metric, dimension, rank)."""
+    canon = {r["canonical_metric"].casefold(): r["canonical_metric"]
+             for r in lib.conn.execute("SELECT canonical_metric FROM metric_registry")}
+    try:
+        existing = {(r["metric"], r["dimension"]): r["rank"] for r in lib.conn.execute("SELECT metric, dimension, rank FROM metric_drivers")}
+    except sqlite3.OperationalError:
+        existing = {}
+    errors: list[str] = []
+    counts = {"new": 0, "changed": 0, "unchanged": 0}
+    writes: list[tuple] = []
+    for r in rows:
+        m = canon.get(r["metric"].casefold())
+        if m is None:
+            errors.append(f"Line {r['line']}: {r['metric']!r} is not a canonical metric in the registry.")
+            continue
+        old = existing.get((m, r["dimension"]))
+        if old is None:
+            counts["new"] += 1
+        elif old == r["rank"]:
+            counts["unchanged"] += 1
+            continue
+        else:
+            counts["changed"] += 1
+        writes.append((m, r["dimension"], r["rank"]))
+    return {"errors": errors, "writes": [] if errors else writes, **counts}
+
+
+def export_drivers_tsv(lib) -> str:
+    """Every metric_drivers row in the upload format (loads back unchanged)."""
+    clean = lambda v: " ".join(str(v or "").split())
+    out = ["\t".join(DRIVER_HEADER)]
+    for r in lib.conn.execute("SELECT metric, dimension, rank FROM metric_drivers ORDER BY metric, rank, dimension"):
+        out.append("\t".join(clean(r[c]) for c in DRIVER_HEADER))
+    return "\n".join(out) + "\n"
 
 
 def export_folds_tsv(lib) -> str:

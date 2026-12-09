@@ -156,5 +156,5 @@ def standard_view(row: dict, idx: dict) -> dict:
             "size_bucket": bucket, "size_adjacent": adjacent, "band_printed": row.get("band") or "",
             "market": slices["market"], "pricing": slices["pricing"], "employees": slices["employees"],
             "stage": slices["stage"], "deal_size": slices["deal_size"], "rate_period": slices["rate_period"], "denominator": slices["denominator"],
-            "ai_role": slices["ai_role"], "entity": entity, "motion": slices["motion"], "from_profile": from_profile,
+            "ai_role": slices["ai_role"], "entity": entity, "motion": slices["motion"], "business_type": slices["business_type"], "from_profile": from_profile,
             "level": ss.level_for(statistic, note), "level_split": ss.level_split(statistic, printed)}

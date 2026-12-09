@@ -942,6 +942,18 @@ def _seed_voice_prompts():
 
 
 @app.on_event("startup")
+def _seed_metric_drivers():
+    """Fill metric_drivers from the built-in driver map once (settings flag, never an emptiness check). Never blocks boot."""
+    lib = _lib()
+    try:
+        lib.seed_metric_drivers()
+    except Exception:
+        pass
+    finally:
+        lib.close()
+
+
+@app.on_event("startup")
 def _seed_report_kinds():
     """Mark the glossary and metrics-reference reports kind='reference' once (SV3). Settings-flagged, so a later
     admin edit of a report's kind is never undone. Never blocks boot."""
@@ -28209,7 +28221,7 @@ _TABLE_GROUPS: list[tuple[str, list[str]]] = [
                             "content_refetch_log", "url_correction_log",
                             "feed_sections", "feeds"]),
     ("Benchmark figures", ["benchmark_reports", "benchmark_report_deletes", "benchmark_figures", "benchmark_figures_fts",
-                           "metric_registry", "metric_aliases", "metric_name_map", "slice_map", "metric_fold"]),
+                           "metric_registry", "metric_aliases", "metric_name_map", "slice_map", "metric_fold", "metric_drivers"]),
     ("Site utilities and system", ["settings", "contacts", "contact_audit_log", "archive_audit_log",
                                   "email_failures", "backup_log", "integrity_check_log", "job_run_log",
                                   "enrichment_cost", "manual_overhead", "field_reviews",
@@ -39367,7 +39379,7 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Rows still on the deprecated cohort single_company value: <strong>{alias_n}</strong>.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>dimension</code>, <code>raw_name</code>, <code>std_value</code>, <code>status</code>, tab-separated, then optionally <code>report_slug</code> (empty means global; a report's own row beats the global one for that report only). Dimensions and values: <code>market</code> (b2b_saas, b2c, non_saas, infrastructure), <code>pricing</code> (subscription, per_seat, usage, hybrid), <code>employees</code> (1-50, 51-200, 201-500, 501-1000, 1000+), <code>stage</code> (early, growth, late, pe_backed, bootstrapped, public), <code>cohort</code> (all, s1_ipo, public, performance_tier), <code>rate_period</code> (monthly, quarterly, annual), <code>deal_size</code> (&lt;$10k, $10-50k, $50-100k, $100k+), <code>ai_role</code> (core, supporting, none = non-AI) and <code>entity</code> (single_company, illustrative), <code>motion</code> (slg, plg, hybrid; &ldquo;both&rdquo; in a report means hybrid) and <code>denominator</code> (pct_prior_arr, pct_prior_mrr, pct_prior_revenue, pct_revenue, pct_arr, pct_headcount, months, ratio, dollars, dollars_per_fte, count, points; and the variants that never pair with their plain form: months_gm_adjusted = CAC payback adjusted for gross margin, pct_subscription_revenue = a share of subscription revenue only, pct_prior_revenue_forward = forward (NTM) revenue growth, revenue_per_fte = revenue per employee where dollars_per_fte is ARR per employee, points_fcf, points_ebitda and points_fcf_or_ebitda = a sum such as Rule of 40 by the margin term the report prints, points when it does not say). <code>cohort</code> single_company is deprecated: it still works, but a new load must use <code>entity</code>. An illustrative company is never shown. Every pricing value, infrastructure, an AI role and a single company are left out of a plain answer unless the question names them. A raw name is a stored segment (all but rate_period and deal_size), a non-size band (employees, deal_size) or a denominator (rate_period and denominator). A <code>denominator</code> row says what a printed denominator divides by, and only decides which rows may pair into a shift: two rows pair when both carry the same value, a row without one pairs as before, and no figure is ever converted. <strong>Report profile:</strong> a row whose <code>raw_name</code> is <code>@report</code>, with a <code>report_slug</code>, tags every row of that report on that dimension (any dimension except rate_period and denominator, status safe). It is where a whole-report population goes: the Nasdaq Emerging Cloud Index is all public companies, so <code>cohort, @report, public, safe, bvp-nasdaq-emerging-cloud</code>. A row&rsquo;s own tag always wins over its report&rsquo;s profile. A profile on cohort, entity, market or ai_role leaves the report out of a plain answer like a row tag does, and a question that names the population brings it back; a profile on motion, pricing, employees, stage or deal_size only describes the sample and never leaves it out. Status is <code>safe</code>, <code>keep_separate</code> or <code>decision</code> (value left empty); only <code>safe</code> rows are read. Nothing stored is rewritten and a change takes effect on the next lookup. The map lives in the database, so export it before restoring an older backup and load it again after.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>dimension</code>, <code>raw_name</code>, <code>std_value</code>, <code>status</code>, tab-separated, then optionally <code>report_slug</code> (empty means global; a report's own row beats the global one for that report only). Dimensions and values: <code>market</code> (b2b_saas, b2c, non_saas, infrastructure), <code>pricing</code> (subscription, per_seat, usage, hybrid), <code>employees</code> (1-50, 51-200, 201-500, 501-1000, 1000+), <code>stage</code> (early, growth, late, pe_backed, bootstrapped, public), <code>cohort</code> (all, s1_ipo, public, performance_tier), <code>rate_period</code> (monthly, quarterly, annual), <code>deal_size</code> (&lt;$10k, $10-50k, $50-100k, $100k+), <code>ai_role</code> (core, supporting, none = non-AI) and <code>entity</code> (single_company, illustrative), <code>motion</code> (slg, plg, hybrid; &ldquo;both&rdquo; in a report means hybrid), <code>business_type</code> (horizontal, vertical, security, data_dev_tools, gtm, fintech, cloud_infra, marketplace_consumer; read from the stored segment) and <code>denominator</code> (pct_prior_arr, pct_prior_mrr, pct_prior_revenue, pct_revenue, pct_arr, pct_headcount, months, ratio, dollars, dollars_per_fte, count, points; and the variants that never pair with their plain form: months_gm_adjusted = CAC payback adjusted for gross margin, pct_subscription_revenue = a share of subscription revenue only, pct_prior_revenue_forward = forward (NTM) revenue growth, revenue_per_fte = revenue per employee where dollars_per_fte is ARR per employee, points_fcf, points_ebitda and points_fcf_or_ebitda = a sum such as Rule of 40 by the margin term the report prints, points when it does not say). <code>cohort</code> single_company is deprecated: it still works, but a new load must use <code>entity</code>. An illustrative company is never shown. Every pricing value, infrastructure, an AI role and a single company are left out of a plain answer unless the question names them. A raw name is a stored segment (all but rate_period and deal_size), a non-size band (employees, deal_size) or a denominator (rate_period and denominator). A <code>denominator</code> row says what a printed denominator divides by, and only decides which rows may pair into a shift: two rows pair when both carry the same value, a row without one pairs as before, and no figure is ever converted. <strong>Report profile:</strong> a row whose <code>raw_name</code> is <code>@report</code>, with a <code>report_slug</code>, tags every row of that report on that dimension (any dimension except rate_period and denominator, status safe). It is where a whole-report population goes: the Nasdaq Emerging Cloud Index is all public companies, so <code>cohort, @report, public, safe, bvp-nasdaq-emerging-cloud</code>. A row&rsquo;s own tag always wins over its report&rsquo;s profile. A profile on cohort, entity, market or ai_role leaves the report out of a plain answer like a row tag does, and a question that names the population brings it back; a profile on motion, pricing, employees, stage or deal_size only describes the sample and never leaves it out. Status is <code>safe</code>, <code>keep_separate</code> or <code>decision</code> (value left empty); only <code>safe</code> rows are read. Nothing stored is rewritten and a change takes effect on the next lookup. The map lives in the database, so export it before restoring an older backup and load it again after.</p>
 
 <h2 style="font-size:16px;margin:28px 0 10px;">Metric folds</h2>
 <form method="post" action="/admin/reader/figures/folds-preview" enctype="multipart/form-data"
@@ -39381,6 +39393,19 @@ applySortFilter('figures');
   </div>
 </form>
 <p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>from_metric</code>, <code>to_metric</code>, <code>form</code>, <code>variant</code>, tab-separated. Both names are registry canonical metrics. A fold says one canonical is a form (retention or churn) or a variant (short text) of another standard metric; it needs one of the two, never changes the registry entry, and does not chain. No value is converted.</p>
+
+<h2 style="font-size:16px;margin:28px 0 10px;">Metric drivers</h2>
+<form method="post" action="/admin/reader/figures/drivers-preview" enctype="multipart/form-data"
+      style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
+  <label for="drivers-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Metric drivers (TSV)</label>
+  <input type="file" id="drivers-tsv" name="tsv" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="max-width:100%;margin:0 0 14px;">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+    <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Preview</button>
+    <a class="btn btn-ghost" href="/admin/reader/figures/drivers-export" style="font-size:14px;padding:9px 20px;">Export drivers as TSV</a>
+    <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
+  </div>
+</form>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>metric</code>, <code>dimension</code>, <code>rank</code>, tab-separated. The metric is a registry canonical. The dimension is one of <code>business_type</code>, <code>size</code> (the printed company-size band), <code>deal_size</code>, <code>motion</code>, <code>pricing</code>, <code>ai_role</code>, <code>stage</code>, <code>market</code> or <code>employees</code>. Rank 1 is looked at first. An answer draws &ldquo;What moves it&rdquo; only from a split one report prints for the metric on that dimension, never from a number the code works out; a dimension with no stored split draws nothing. The map is started once from a built-in list and then lives in the database, so a restore to an older backup drops newer edits: export before restoring, load again after.</p>
 
 <h2 style="font-size:16px;margin:32px 0 10px;">Zip format</h2>
 <ul style="max-width:900px;font-size:13.5px;color:var(--ink-soft);line-height:1.65;padding-left:20px;margin:0 0 14px;">
@@ -40397,6 +40422,7 @@ async def admin_figures_name_map_load(request: Request):
 _SV_KINDS = {
     "slice-map": {"title": "slice map", "noun": "mapping", "file": "slice-map"},
     "folds": {"title": "metric folds", "noun": "fold", "file": "metric-folds"},
+    "drivers": {"title": "metric drivers", "noun": "driver", "file": "metric-drivers"},
 }
 
 
@@ -40404,6 +40430,8 @@ def _sv_functions(kind: str):
     from linklib import standard_slices as _ss
     if kind == "slice-map":
         return _ss.parse_slice_tsv, _ss.plan_slice_map_for_load, "apply_slice_map", _ss.export_slice_map_tsv
+    if kind == "drivers":
+        return _ss.parse_driver_tsv, _ss.plan_drivers, "apply_drivers", _ss.export_drivers_tsv
     return _ss.parse_fold_tsv, _ss.plan_folds, "apply_folds", _ss.export_folds_tsv
 
 
@@ -40522,6 +40550,24 @@ async def admin_figures_slice_map_preview(request: Request):
 async def admin_figures_slice_map_load(request: Request):
     """Loads the slice map: re-parses and re-plans, one transaction, audited."""
     return await _sv_load(request, "slice-map")
+
+
+@app.get("/admin/reader/figures/drivers-export")
+def admin_figures_drivers_export(request: Request):
+    """Downloads every metric_drivers row in the upload format (loads back unchanged). Admin session only."""
+    return _sv_export(request, "drivers")
+
+
+@app.post("/admin/reader/figures/drivers-preview", response_class=HTMLResponse)
+async def admin_figures_drivers_preview(request: Request):
+    """Parses a metric-drivers TSV and shows what loading it would do. Writes nothing."""
+    return await _sv_preview(request, "drivers")
+
+
+@app.post("/admin/reader/figures/drivers-load", response_class=HTMLResponse)
+async def admin_figures_drivers_load(request: Request):
+    """Loads the metric drivers: re-parses and re-plans, one transaction, audited."""
+    return await _sv_load(request, "drivers")
 
 
 @app.get("/admin/reader/figures/folds-export")

@@ -1,0 +1,316 @@
+"""What moves a benchmark metric, from a split ONE report prints (Phase 2 of the drivers work, 2026-12).
+
+Gross margin runs lower for cloud platforms than for horizontal SaaS; CAC payback rises with ACV. An answer shows that as
+a small "What moves it" chart, but only from stored figures: a report that prints the metric for several values of one
+driver dimension (the same definition, period and statistic, rows differing only on that dimension). Never from anyone's
+priors, and never from a number the code works out.
+
+The driver dimensions per metric are data (`metric_drivers`, loaded as a TSV on /admin/reader/figures, started from
+standard_slices.DRIVER_SEED). Reads only: pure functions over the rows `find_figures` returns (each carries `std`), plus one
+extra `find_figures` call per answer (SQL, no model call). A split needs a stamped `std` value on the dimension, so a slice
+map row (deal_size, motion, business_type...) is what makes a report's split findable; an unstamped split is invisible.
+"""
+from __future__ import annotations
+
+import re
+
+from . import chart_render as cr
+from . import figures as fg
+from . import standard_slices as ss
+from . import table_render as tr
+
+DRIVER_CHARTS_MAX = 2          # at most this many dimensions are drawn, in the metric's rank order
+CHART_MIN_VALUES = 3           # fewer values than this is a sentence only, no chart
+FETCH_LIMIT = 800
+
+DIM_NAMES = {"business_type": "business type", "size": "company size", "deal_size": "ACV", "motion": "sales motion",
+             "pricing": "pricing model", "ai_role": "AI role", "stage": "company stage", "market": "market",
+             "employees": "headcount"}
+# A dimension whose values have a natural order keeps it; any other sorts good end first.
+ORDERED = ("size", "deal_size", "stage", "employees")
+VALUE_LABELS = {
+    "business_type": {"horizontal": "Horizontal SaaS and back office", "vertical": "Vertical SaaS", "security": "Security and identity",
+                      "data_dev_tools": "Data infra and developer tools", "gtm": "GTM (martech and salestech)",
+                      "fintech": "Fintech and payments", "cloud_infra": "Cloud platforms and infra",
+                      "marketplace_consumer": "Marketplaces and consumer"},
+    "motion": {"slg": "Sales-led", "plg": "Product-led", "hybrid": "Hybrid"},
+    "pricing": {"subscription": "Subscription", "per_seat": "Per-seat", "usage": "Usage-based", "hybrid": "Hybrid"},
+    "ai_role": {"core": "AI-native", "supporting": "AI-enabled", "none": "Non-AI"},
+    "stage": {"early": "Early stage", "growth": "Growth stage", "late": "Late stage", "pe_backed": "PE-backed",
+              "bootstrapped": "Bootstrapped", "public": "Public"},
+    "market": {"b2b_saas": "B2B SaaS", "b2c": "Consumer", "non_saas": "Non-SaaS", "infrastructure": "Infrastructure"},
+}
+_OTHER_DIMS = ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "motion", "business_type")
+
+
+def _stat_ok(r: dict) -> bool:
+    """A typical figure (median or mean): a split compares like with like, one statistic across the values."""
+    return fg.stat_of(r).strip().lower() in ("median", "mean")
+
+
+def _eligible(r: dict) -> bool:
+    return (not fg.is_estimate(r) and not fg.is_company_row(r) and not fg.is_long_run(r) and not fg.statistic_not_printed(r)
+            and cr.unit_suffix(r.get("unit")) is not None and cr._num(r) is not None and _stat_ok(r))
+
+
+def value_of(r: dict, dim: str):
+    """The row's value on the driver dimension, or None. `size` is the printed company-size band (parsed, so "$20-50M" and
+    "$20M-$50M" are one); any other dimension is its standard-view value."""
+    if dim == "size":
+        if not fg.size_basis_comparable(r.get("band_basis")):
+            return None
+        b = fg.parse_band(r.get("band"))
+        return fg._band_key(r.get("band")) if b is not None and b["kind"] == "money" else None
+    v = (r.get("std") or {}).get(dim)
+    return v or None
+
+
+def label_of(r: dict, dim: str, value) -> str:
+    if dim == "size":
+        return tr.band_display(tr._cell(r.get("band")))
+    if dim == "deal_size":
+        return f"{tr._cell(r.get('band'))} ACV"
+    if dim == "employees":
+        return f"{value} employees"
+    return VALUE_LABELS.get(dim, {}).get(value, str(value))
+
+
+def _ownership(r: dict) -> str:
+    """"public" when a printed segment starts with it ("public, Vertical SaaS"). A split of private companies and the same
+    split of public ones are two groups, whether or not the report's cohort is stamped."""
+    return "public" if str(r.get("segment") or "").strip().lower().startswith("public") else ""
+
+
+def _group_key(r: dict, dim: str) -> tuple:
+    std = r.get("std") or {}
+    others = tuple(std.get(d) or "" for d in _OTHER_DIMS if d != dim)
+    band = "" if dim in ("size", "deal_size", "employees") else fg._band_key(r.get("band"))   # for these the band IS the driver
+    return (r.get("report_slug"), std.get("metric") or fg.name_key(r.get("metric")) or "", cr._def_key(r, True),
+            str(r.get("data_period") or "").strip().lower(), fg.stat_of(r).strip().lower(), cr.unit_suffix(r.get("unit")),
+            fg.denominator_group(r.get("denominator"))[0], std.get("rate_period") or "", band, others, _ownership(r))
+
+
+def _populations_ok(r: dict, dim: str, asked: set) -> bool:
+    """A row belongs to the split when it carries no population except the driver's own dimension (a public cohort, a
+    performance tier, a single company...), unless the question named it."""
+    own = {"size": None}.get(dim, dim)
+    pops = [p for p in fg.row_populations(r) if p[0] != own]
+    return all((d, v) in asked or (d, "*") in asked for d, v in pops)
+
+
+def _natural_order(dim: str, by_val: dict) -> list:
+    values = list(by_val)
+    if dim == "size":
+        return sorted(values, key=lambda v: fg.band_sort_key(by_val[v].get("band")))
+    allowed = fg.SV_ALLOWED.get(dim)
+    if allowed:
+        return sorted(values, key=lambda v: allowed.index(v) if v in allowed else len(allowed))
+    return list(values)
+
+
+def find_split(rows: list[dict], dim: str, asked: set, min_values: int = 2) -> dict | None:
+    """The best split of `rows` on one driver dimension: one report, one definition, one period, one statistic, rows that
+    differ only on the dimension. {"dim", "slug", "rows": [(value, row)], "top"} or None. A group with two different numbers
+    for one value is ambiguous and is not a split. Newest edition first, then more values, then the report slug."""
+    groups: dict = {}
+    for r in rows:
+        if not _eligible(r) or not _populations_ok(r, dim, asked):
+            continue
+        v = value_of(r, dim)
+        if v is None:
+            continue
+        groups.setdefault(_group_key(r, dim), []).append((v, r))
+    cands = []
+    for key, items in groups.items():
+        by_val: dict = {}
+        bad = False
+        for v, r in items:
+            if v in by_val and cr._num(by_val[v]) != cr._num(r):
+                bad = True
+                break
+            by_val.setdefault(v, r)
+        if bad or len(by_val) < min_values:
+            continue
+        top = min(by_val.values(), key=cr._edition_key)
+        cands.append((cr._edition_key(top), -len(by_val), str(key[0]), key, by_val, top))
+    if not cands:
+        return None
+    cands.sort(key=lambda c: c[:3])
+    _, _, _, key, by_val, top = cands[0]
+    order = _natural_order(dim, by_val)
+    return {"dim": dim, "slug": top.get("report_slug"), "rows": [(v, by_val[v]) for v in order], "top": top}
+
+
+def _direction_sort(split: dict, direction: str) -> list:
+    items = list(split["rows"])
+    if split["dim"] in ORDERED:
+        return items
+    rev = direction != "lower"        # high to low for a higher-is-better (or neutral) metric; lowest first when lower is better
+    return sorted(items, key=lambda it: cr._num(it[1]), reverse=rev)
+
+
+def spec_for(split: dict, metric: str, direction: str, main_defs: set) -> dict | None:
+    """The "driver" chart for one split, or None under CHART_MIN_VALUES values."""
+    items = _direction_sort(split, direction)
+    if len(items) < CHART_MIN_VALUES:
+        return None
+    top = split["top"]
+    unit = cr.unit_suffix(top.get("unit"))
+    stat = fg.stat_of(top).strip().capitalize()
+    period = tr._cell(top.get("data_period"))
+    title = (f"What moves it: {metric[:1].lower() + metric[1:] if metric else metric} by {DIM_NAMES[split['dim']]}, "
+             f"{cr._short(top)}{', ' + period if period else ''}")
+    order = ("Sorted from the good end." if split["dim"] not in ORDERED and direction != "neutral"
+             else "Sorted high to low." if split["dim"] not in ORDERED else "In the order the report prints the groups.")
+    dkey = cr._def_key(top, True)
+    basis = ""
+    if dkey is not None and dkey not in main_defs:
+        den = tr._cell(str(top.get("denominator") or ""))
+        basis = f" Basis: {den}." if den else ""
+    good = {"lower": cr._dir_key("lower", unit), "neutral": "More is not better or worse, so there is no good end.",
+            "higher": "Higher is better, so the scale runs from lower on the left to higher on the right."}[direction]
+    key = f"{stat}.{basis} {order} {good}"
+    return cr.layout({"kind": "driver", "title": title, "unit": unit, "dir": direction, "key": key.strip(),
+                      "rows": [{"label": label_of(r, split["dim"], v), "v": cr._num(r)} for v, r in items],
+                      "slugs": [split["slug"]]})
+
+
+def plan(lib, main_rows: list[dict], question: str = "") -> dict | None:
+    """Look for splits for the turn's one metric. `main_rows` are the rows the main chart is built from. Returns
+    {"metric", "dims", "splits": [split], "rows": [rows to send], "none": [dims with no split]} or None when the metric has
+    no driver map, the question already named every dimension, or nothing was found. Reads only."""
+    live = [r for r in cr._chartable(main_rows) if not fg.statistic_not_printed(r)]
+    metrics = {(r.get("std") or {}).get("metric") for r in live}
+    if len(metrics) != 1 or None in metrics or "" in metrics:
+        return None
+    metric = metrics.pop()
+    dims = ss.drivers_for(ss.load_drivers(lib), metric)
+    asked = fg.asked_populations(question)
+    dims = [d for d in dims if not any(a[0] == d for a in asked)]      # a dimension the question named is already in the answer
+    if not dims:
+        return None
+    hint = (question or "") + (" ACV" if any(d in ("deal_size", "employees") for d in dims) else "")
+    res = fg.find_figures(lib, metric, band=None, all_editions=False, limit=FETCH_LIMIT, include_illustrative=False,
+                          basis_hint=hint, population_text=None)
+    pool = list(res.get("rows") or [])
+    splits, none = [], []
+    for d in dims:
+        sp = find_split(pool, d, asked)
+        if sp is None:
+            none.append(d)
+        elif len(splits) < DRIVER_CHARTS_MAX:
+            splits.append(sp)
+    sent: list[dict] = []
+    seen = set()
+    for sp in splits:
+        for _v, r in sp["rows"]:
+            k = (r.get("report_slug"), r.get("figure_key"))
+            if k not in seen:
+                seen.add(k)
+                sent.append(r)
+    return {"metric": metric, "dims": dims, "splits": splits, "rows": sent, "none": none,
+            "direction": fg.metric_direction(live[0]), "main_defs": {cr._def_key(r, True) for r in live} - {None}}
+
+
+def finalize(plan_: dict | None, sent_keys: set, question: str = "") -> dict | None:
+    """Rebuild the splits from the rows that were really sent (a row cut for length is not in the chart) and draw them."""
+    if not plan_:
+        return None
+    sent = [r for r in plan_["rows"] if (r.get("report_slug"), r.get("figure_key")) in sent_keys]
+    asked = fg.asked_populations(question)
+    out = []
+    for sp in plan_["splits"]:
+        again = find_split(sent, sp["dim"], asked)
+        if again is None:
+            continue
+        spec = spec_for(again, tr.canonical_display(plan_["metric"]),
+                        plan_["direction"], plan_["main_defs"])
+        out.append({"dim": again["dim"], "split": again, "spec": spec})
+    return {**plan_, "drawn": out, "rows": sent}
+
+
+def note(finalized: dict | None, asked_drivers: bool = False) -> str:
+    """The text block for the model: each split in words, the one sentence it may write, and what it may not say. With no
+    split anywhere, a short note allowing a driver to be named only from a cited article, and only when the question asked."""
+    if not finalized:
+        return ""
+    metric = tr.canonical_display(finalized["metric"])
+    if not finalized["drawn"]:
+        if not asked_drivers:
+            return ""
+        dims = ", ".join(DIM_NAMES[d] for d in finalized["dims"])
+        return (f"WHAT MOVES IT: no stored report splits {metric} by {dims}. If you name what drives it, name it only from a "
+                "cited article, with no number; otherwise say that no stored report splits the metric that way.")
+    lines = ["WHAT MOVES IT (a split one report prints; the site works out nothing here):"]
+    drawn = set()
+    for d in finalized["drawn"]:
+        sp = d["split"]
+        top = sp["top"]
+        drawn.add(sp["dim"])
+        items = _direction_sort(sp, finalized["direction"])
+        vals = "; ".join(f"{label_of(r, sp['dim'], v)} {cr.fmt(cr._num(r))}{cr.unit_suffix(r.get('unit'))}" for v, r in items)
+        dkey = cr._def_key(top, True)
+        den = tr._cell(str(top.get("denominator") or ""))
+        diff = ""
+        if dkey is not None and dkey not in finalized["main_defs"] and den:
+            diff = f" The report's definition ({den}) differs from the main chart's: say so, for example 'on <report>'s <definition> basis'."
+        lines.append(f"- {cr._short(top)}, {tr._cell(top.get('data_period'))}, {fg.stat_of(top)} {metric} by "
+                     f"{DIM_NAMES[sp['dim']]}: {vals}.{diff}")
+    names = ", ".join(DIM_NAMES[x] for x in sorted(drawn))
+    lines.append(f"Write ONE sentence about this, cited to that report. Name only {names}. Say what the split shows between its "
+                 "ends in plain words (rises with, falls with, ranges from X to Y), with both ends. Do not name or infer any other "
+                 "driver: a split by ACV says nothing about sales motion, pricing or company size, and a split by business type "
+                 "says nothing about size. Do not explain why. The charts are drawn by the site; do not repeat the numbers beyond "
+                 "the two ends.")
+    return "\n".join(lines)
+
+
+# --- flag-only lint -------------------------------------------------------------------------------------------------
+
+_DIM_WORDS = {
+    "deal_size": re.compile(r"\bACV\b|\bdeal size\b|\bcontract size\b|\bprice point\b|\bhigher-priced\b|\blower-priced\b|\bticket size\b", re.I),
+    "motion": re.compile(r"\bsales[\s-]led\b|\bproduct[\s-]led\b|\bPLG\b|\bSLG\b|\bsales motion\b|\bself[\s-]serve\b", re.I),
+    "pricing": re.compile(r"\busage[\s-]based\b|\bper[\s-]seat\b|\bpricing model\b|\bseat[\s-]based\b", re.I),
+    "size": re.compile(r"\bcompany size\b|\bbigger companies\b|\blarger companies\b|\bsmaller companies\b|\bat scale\b|\bscale (?:helps|matters|improves)\b", re.I),
+    "business_type": re.compile(r"\bbusiness type\b|\bvertical SaaS\b|\bhorizontal\b|\binfrastructure (?:companies|businesses)\b|\bdelivery costs?\b", re.I),
+    "stage": re.compile(r"\blate[\s-]stage\b|\bearly[\s-]stage\b|\bcompany stage\b", re.I),
+    "ai_role": re.compile(r"\bAI[\s-]native\b|\bAI[\s-]enabled\b", re.I),
+}
+_CAUSAL = re.compile(r"\b(?:drive[sn]?|driving|because|due to|explains?|explained|reflects?|rises? with|falls? with|depends? on|"
+                     r"tends? to|take longer|run longer|run shorter|moves?|moving)\b", re.I)
+_SENT = re.compile(r"(?<=[.!?])\s+")
+
+
+def driver_dimension_problems(text: str, dims_drawn) -> list[dict]:
+    """Flag-only: a sentence about what drives the metric that names a dimension other than the split drawn. [] when no
+    driver chart was drawn (the sentence is then bound only by the no-split note)."""
+    if not dims_drawn:
+        return []
+    drawn = set(dims_drawn)
+    out = []
+    for sent in _SENT.split(text or ""):
+        if not _CAUSAL.search(sent):
+            continue
+        for dim, rx in _DIM_WORDS.items():
+            if dim not in drawn and rx.search(sent):
+                out.append({"phrase": "driver sentence names a dimension the split does not",
+                            "snippet": f"{DIM_NAMES[dim]}: {sent.strip()[:180]}"})
+                break
+    return out
+
+
+_QUARTILE = re.compile(r"\b(?:top|bottom)[\s-]quartile\b", re.I)
+
+
+def lower_quartile_problems(text: str, rows: list | None) -> list[dict]:
+    """Flag-only: "top quartile" or "bottom quartile" in the prose of a lower-is-better answer. For CAC payback the best
+    quarter has the SHORTEST payback, so the words read backwards; say the best quarter, the slowest quarter, or Good and Weak."""
+    if not rows or not any(fg.metric_direction(r) == "lower" for r in rows):
+        return []
+    out = []
+    for sent in _SENT.split(text or ""):
+        if sent.lstrip().startswith("|"):
+            continue
+        if _QUARTILE.search(sent):
+            out.append({"phrase": "quartile words on a lower-is-better metric", "snippet": sent.strip()[:200]})
+    return out
