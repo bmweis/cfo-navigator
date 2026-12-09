@@ -111,16 +111,23 @@ def chart_segment_ok(r: dict) -> bool:
 _UNSTATED = re.compile(r"not\s+stated|unstated|not\s+specified|unspecified", re.I)
 
 
+_SUBDEF = re.compile(r"\b(?:subscription|software)\b", re.I)
+
+
 def _def_key(r: dict, use_groups: bool):
     """The row's definition, or None when it is not known. A standard denominator (std.denominator) is a known
-    definition; so is a stated raw denominator's group when no stamped row makes the groups incomparable. A blank or
-    "not stated" denominator is not known, so the row is compatible with any definition."""
+    definition; so is a stated raw denominator's group when no stamped row makes the groups incomparable. Anything that is a
+    share of subscription (or software) revenue is ONE definition, ("sub",), however it is stamped or worded. A blank or "not
+    stated" denominator is read from the metric's own name ("Subscription gross margin") before it is called unknown; with no
+    such word it is compatible with any definition."""
     d = (r.get("std") or {}).get("denominator")
     if d:
-        return ("std", str(d))
+        return ("sub",) if d == "pct_subscription_revenue" else ("std", str(d))
     raw = str(r.get("denominator") or "").strip()
     if use_groups and raw and not _UNSTATED.search(raw):
-        return ("grp", str(fg.denominator_group(raw)[0]))
+        return ("sub",) if _SUBDEF.search(raw) else ("grp", str(fg.denominator_group(raw)[0]))
+    if _SUBDEF.search(str(r.get("metric") or "")):
+        return ("sub",)
     return None
 
 
@@ -146,6 +153,50 @@ def one_definition(live: list[dict]) -> tuple[list[dict], list[str]]:
     kept = ordered[0][1] + unknown
     dropped = sorted({_short(r) for _, rs in ordered[1:] for r in rs})
     return kept, dropped
+
+
+SECTIONS_MAX = 2
+
+
+def split_definitions(live: list[dict]) -> tuple[list[tuple], list[str]]:
+    """The rows by known definition for a range chart: [(definition key, rows)], the larger group first (more reports, then
+    the newest edition), at most SECTIONS_MAX; a row whose definition is unknown goes with the first group. Returns
+    (groups, names of the reports in groups beyond the two shown). One group when the rows hold only one known definition."""
+    stamped = any((r.get("std") or {}).get("denominator") for r in live)
+    groups: dict = {}
+    unknown = []
+    for r in live:
+        k = _def_key(r, use_groups=not stamped)
+        if k is None:
+            unknown.append(r)
+        else:
+            groups.setdefault(k, []).append(r)
+    if not groups:
+        return [(None, live)], []
+    ordered = sorted(groups.items(), key=lambda kv: (-len({r.get("report_slug") for r in kv[1]}),
+                                                     min(_edition_key(r) for r in kv[1]), kv[0]))
+    shown = ordered[:SECTIONS_MAX]
+    shown[0] = (shown[0][0], shown[0][1] + unknown)
+    dropped = sorted({_short(r) for _, rs in ordered[SECTIONS_MAX:] for r in rs})
+    return shown, dropped
+
+
+def section_titles(groups: list[tuple], metric: str) -> list[str]:
+    """One title per definition group. A subscription group is "Subscription <metric>" and the group beside it "Total
+    <metric>"; any other pair is named from the first row's printed denominator ("CAC payback, months, (LTM S&M + COGS) / new ARR")."""
+    low = metric[:1].lower() + metric[1:] if metric else metric
+    keys = [g[0] for g in groups]
+    out = []
+    for k, rows in groups:
+        if k == ("sub",):
+            out.append(f"Subscription {low}")
+        elif ("sub",) in keys:
+            out.append(f"Total {low}")
+        else:
+            den = tr._cell(str(rows[0].get("denominator") or "")) or str((rows[0].get("std") or {}).get("denominator") or "")
+            den = den[:60].rstrip()
+            out.append(f"{metric}, {den}" if den else metric)
+    return out
 
 
 def _exact_first(live: list[dict], band: str = "") -> list[dict]:
@@ -183,6 +234,18 @@ KEY_HIGHER = "Bar runs from the weak to the good figure; dot is the median."
 KEY_NEUTRAL = "Bar runs from the low to the high figure; dot is the median. More is not better or worse, so there is no good end."
 STACK_ROWS_MAX = 4
 SHIFT_ROWS_MAX = 4
+SHIFT_MIN_SPAN_PCT = 20.0        # minimum axis span of a before-and-after row: percent metrics, in points
+SHIFT_MIN_SPAN_MONTHS = 12.0     # month metrics
+SHIFT_MIN_SPAN_FRAC = 0.2        # any other unit: this share of the row's larger value
+SHIFT_OPEN_EDGE = 7             # open dot radius 6 plus half its 2px ring
+SHIFT_FILL_EDGE = 8             # filled dot radius 7 plus half its 2px ring
+SHIFT_TAIL_GAP = 4              # the shaft starts this far after the open dot's edge
+SHIFT_TIP_GAP = 6               # the arrowhead stops this far before the filled dot's edge
+SHIFT_HEAD_LEN = 7              # the arrowhead, tip back to its base
+SHIFT_MIN_SHAFT = 24            # the visible shaft (open-dot gap to arrowhead base) is never shorter than this
+# minimum centre gap of a before-and-after row: the two gaps, the head and the shaft floor
+SHIFT_MIN_GAP = SHIFT_OPEN_EDGE + SHIFT_TAIL_GAP + SHIFT_FILL_EDGE + SHIFT_TIP_GAP + SHIFT_HEAD_LEN + SHIFT_MIN_SHAFT
+DRIVER_ROWS_MAX = 9
 CLIP_RATIO = 2.0              # an end more than this times the next largest is clipped
 CLIP_AT = 1.2                 # the axis then stops at this times the next largest
 PAD_FRAC = 0.08
@@ -285,7 +348,13 @@ def _layout_range(spec: dict) -> None:
     ops: list = []
     y = 0.0
     h = 0.0
+    sec = None
     for r in rows:
+        if r.get("sec") and r["sec"] != sec:                  # a labelled section of a two-definition chart; one shared scale
+            sec = r["sec"]
+            y += 6 if y else 0
+            ops.append(_T(0, y + 14, sec, 13, 600, "ink"))
+            y += 26
         ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
         cy = y + 30
         known = [r[k] for k in ("lo", "mid", "hi") if r.get(k) is not None]
@@ -413,6 +482,17 @@ def _layout_stack(spec: dict) -> None:
     spec["ops"], spec["h"] = ops, int(math.ceil(y - 10))
 
 
+def _shift_min_span(u: str, va: float, vb: float) -> float:
+    """The smallest axis span a before-and-after row's scale may have, so a 4-point change draws a short arrow and a
+    50-point change a long one (each row still has its own scale)."""
+    u = (u or "").strip()
+    if u == "%":
+        return SHIFT_MIN_SPAN_PCT
+    if u == "mo":
+        return SHIFT_MIN_SPAN_MONTHS
+    return SHIFT_MIN_SPAN_FRAC * max(abs(va), abs(vb))
+
+
 def _layout_shift(spec: dict) -> None:
     rows = spec["rows"]
     L_, R_ = 78, 62
@@ -422,19 +502,29 @@ def _layout_shift(spec: dict) -> None:
         u = r.get("unit") or spec.get("unit", "%")
         rev = r.get("dir") == "lower"
         va, vb = r["a"]["v"], r["b"]["v"]
-        vmax = max(abs(va), abs(vb)) or 1.0
-        t = lambda v: (v / vmax)
+        lo_d, hi_d = _fit([va, vb])                              # each row has its own fitted scale
+        need = _shift_min_span(u, va, vb)
+        if need and (hi_d - lo_d) < need:                         # ... with a minimum span, centred on the change
+            mid = (min(va, vb) + max(va, vb)) / 2
+            lo_d, hi_d = mid - need / 2, mid + need / 2
+            if min(va, vb) >= 0 and lo_d < 0:
+                lo_d, hi_d = 0.0, need
+        span = (hi_d - lo_d) or 1.0
+        t = lambda v: (v - lo_d) / span
         X = lambda v: L_ + ((1 - t(v)) if rev else t(v)) * (W - L_ - R_)
         xa, xb = X(va), X(vb)
-        if abs(xb - xa) < 24:                                   # keep the two dots apart
+        if abs(xb - xa) < SHIFT_MIN_GAP:                        # a small change still reads as an arrow
             mid = (xa + xb) / 2
             d0 = 1 if xb >= xa else -1
-            xa, xb = mid - 12 * d0, mid + 12 * d0
+            xa, xb = mid - SHIFT_MIN_GAP / 2 * d0, mid + SHIFT_MIN_GAP / 2 * d0
         d = 1 if xb >= xa else -1
         ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
         cy = y + 34
-        ops.append(_L(xa, cy, xb - d * 9, cy, GRAY_LINE, 2))
-        ops.append(_P(f"M{fmt(xb - d * 11)} {fmt(cy - 4)} L{fmt(xb - d * 4)} {fmt(cy)} L{fmt(xb - d * 11)} {fmt(cy + 4)}", GRAY_LINE, 2))
+        tail = xa + d * (SHIFT_OPEN_EDGE + SHIFT_TAIL_GAP)                          # clear of the open dot
+        tip = xb - d * (SHIFT_FILL_EDGE + SHIFT_TIP_GAP)                            # clear of the filled dot
+        base = tip - d * SHIFT_HEAD_LEN
+        ops.append(_L(tail, cy, base + d * 1, cy, GRAY_LINE, 2))
+        ops.append(_P(f"M{fmt(base)} {fmt(cy - 4)} L{fmt(tip)} {fmt(cy)} L{fmt(base)} {fmt(cy + 4)}", GRAY_LINE, 2))
         ops.append(_C(xa, cy, 6, "#ffffff", GRAY_DOT, 2))
         ops.append(_C(xb, cy, 7, NAVY, "#ffffff", 2))
         extra = 0
@@ -476,6 +566,27 @@ def _layout_shift(spec: dict) -> None:
     spec["ops"], spec["h"] = ops, int(math.ceil(y - 4))
 
 
+def _layout_driver(spec: dict) -> None:
+    """"What moves it": one dot per driver value on one fitted scale, the good end on the right, no connecting line and no
+    range bar (one report's one statistic per value). Each row is its label, then its dot with the value beside it."""
+    rows, unit, rev = spec["rows"], spec.get("unit", "%"), spec.get("dir") == "lower"
+    X = _axis([r["v"] for r in rows], rev)
+    ops: list = []
+    y = 0.0
+    for r in rows:
+        ops.append(_T(0, y + 13, r["label"], 12, 0, "ink"))
+        cy = y + 28
+        x = X(r["v"])
+        ops.append(_C(x, cy, 7, NAVY, "#ffffff", 2))
+        t = _num_text(r["v"], unit)
+        px, an = x + 14, "start"
+        if px + tw(t, 12) > W:
+            px, an = x - 14, "end"
+        ops.append(_T(px, cy + 4, t, 12, 500, "ink", an))
+        y += 40
+    spec["ops"], spec["h"] = ops, int(math.ceil(y - 8))
+
+
 def reload_note_html(top: bool = False) -> str:
     """The one-line note shown for a block the page cannot draw (twin of askReloadNote in CHART_JS)."""
     return ('<p class="ask-reload-note" style="margin:6px 0;font-size:13px;color:var(--muted);">'
@@ -485,7 +596,8 @@ def reload_note_html(top: bool = False) -> str:
 
 def layout(spec: dict) -> dict:
     """Attach the drawing (`ops`, `h`) to a spec. Returns the spec."""
-    {"range": _layout_range, "pair": _layout_pair, "stack": _layout_stack, "shift": _layout_shift}[spec["kind"]](spec)
+    {"range": _layout_range, "pair": _layout_pair, "stack": _layout_stack, "shift": _layout_shift,
+     "driver": _layout_driver}[spec["kind"]](spec)
     spec["v"] = BLOCK_VERSION
     return spec
 
@@ -508,15 +620,19 @@ def _row_levels(same: list[dict]) -> dict:
 
 
 def _band_pref(r: dict, band: str) -> tuple:
-    """How well a row's printed band fits the asked one, for choosing one band per report: a band in the asked size bucket
-    first (the standard view's size_bucket), then the match tag, then the larger overlap with the ask."""
+    """How well a row's printed band fits the asked one, for choosing one band per report and ordering the rows: tier 0 is a
+    band in the asked size bucket (the standard view's size_bucket) or the very band asked, tier 1 a wider band that CONTAINS
+    the ask (ICONIQ "<$100M" for $20M-$50M: the match tag reads it as exact, but it is the whole sample, not the size), tier
+    2 an adjacent band. Then the match tag and the larger overlap."""
     if not band:
         return (0, 0 if r.get("match") == "exact" else 1, 0.0, 0.0)
     ask = fg.parse_band(band)
     want = ss.size_bucket(band, "")[0]
     bucket = (r.get("std") or {}).get("size_bucket") or ss.size_bucket(r.get("band"), r.get("band_basis") or "")[0]
-    in_bucket = 0 if (want and bucket == want) or r.get("match") == "exact" else 1
     b = fg.parse_band(r.get("band"))
+    same = fg._band_key(r.get("band")) == fg._band_key(band)
+    contains = bool(ask and b and b["kind"] == ask["kind"] and b["lo"] <= ask["lo"] and ask["hi"] <= b["hi"])
+    tier = 0 if (want and bucket == want) or same else (1 if contains else 2)
     overlap, width = 0.0, float("inf")
     if ask and b and b["kind"] == ask["kind"]:
         overlap = max(min(b["hi"], ask["hi"]) - max(b["lo"], ask["lo"]), 0.0)
@@ -525,7 +641,7 @@ def _band_pref(r: dict, band: str) -> tuple:
             width = float(b["hi"]) - float(b["lo"])
         except (TypeError, ValueError):
             pass
-    return (in_bucket, 0 if r.get("match") == "exact" else 1, -overlap, width)
+    return (tier, 0 if r.get("match") == "exact" else 1, -overlap, width)
 
 
 def _plot_rows(live: list[dict], asked, band: str = "") -> list[dict]:
@@ -553,41 +669,65 @@ def _plot_rows(live: list[dict], asked, band: str = "") -> list[dict]:
     return items
 
 
+def _group_items(live: list[dict], band: str) -> list[dict]:
+    """The chart rows (one per report, best band for the ask, newest period) of one definition's rows, in display order,
+    at most RANGE_ROWS_MAX; the first row carries the highlight. [] when none plots."""
+    if band:
+        live = _exact_first(live, band)
+    else:
+        keys: dict = {}
+        for r in live:
+            keys.setdefault(fg._band_key(r.get("band")), set()).add(r.get("report_slug"))
+        if keys:
+            main = max(keys, key=lambda k: (len(keys[k]), str(k)))
+            live = [r for r in live if fg._band_key(r.get("band")) == main]
+    items = _plot_rows(live, fg._band_key(band) if band else None, band)
+    items.sort(key=lambda x: x["_k"])
+    items = items[:RANGE_ROWS_MAX]
+    if items:
+        items[0]["hl"] = True
+    return items
+
+
 def range_spec(rows: list[dict], band: str = "") -> dict | None:
     """A level question (one metric): one row per report, newest first, at most RANGE_ROWS_MAX. The bar runs from the report's
-    weak figure to its good figure (Low to High for a neutral metric) where it prints them. None when fewer than two reports
-    would plot, the rows are more than one metric or one unit, or no unit is one a chart draws."""
+    weak figure to its good figure (Low to High for a neutral metric) where it prints them. When the rows hold TWO known
+    definitions (total and subscription gross margin; a payback that includes COGS and one that does not) the chart has two
+    labelled sections on one shared scale, the larger first; a third definition is named in the key. None when fewer than two
+    reports would plot, the rows are more than one metric or one unit, or no unit is one a chart draws."""
     live = [r for r in _chartable(rows) if not fg.statistic_not_printed(r) and not tr._is_top_tier(r)
             and chart_segment_ok(r)]
     if band:
         live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and not r.get("band_context")]
     if not live or len({tr._metric_id(r) for r in live}) > 1 or len({unit_suffix(r.get("unit")) for r in live}) > 1:
         return None
-    live, dropped = one_definition(live)
-    if band:
-        live = _exact_first(live, band)
-    keys: dict = {}
-    for r in live:
-        keys.setdefault(fg._band_key(r.get("band")), set()).add(r.get("report_slug"))
-    if not band:
-        main = max(keys, key=lambda k: (len(keys[k]), str(k)))
-        live = [r for r in live if fg._band_key(r.get("band")) == main]
-    items = _plot_rows(live, fg._band_key(band) if band else None, band)
-    items.sort(key=lambda x: x["_k"])
-    items = items[:RANGE_ROWS_MAX]
-    if len(items) < 2:
+    groups, dropped = split_definitions(live)
+    parts = [(k, rs, _group_items(rs, band)) for k, rs in groups]
+    parts = [p for p in parts if p[2]]
+    if sum(len(p[2]) for p in parts) < 2:
         return None
-    for x in items:
-        x.pop("_k")
-    slugs = [x.pop("_s") for x in items]
-    items[0]["hl"] = True
+    if len(parts) == 1 and len(parts[0][2]) < 2:
+        return None
+    metric = canon(live)
+    flat: list[dict] = []
+    slugs: list = []
+    titles = section_titles([(k, rs) for k, rs, _ in parts], metric) if len(parts) > 1 else []
+    for n, (k, rs, items) in enumerate(parts):
+        for x in items:
+            x.pop("_k")
+            slugs.append(x.pop("_s"))
+            if titles:
+                x["sec"] = titles[n]
+            flat.append(x)
     bt = tr.band_display(tr._cell(band)) if band else ""
     unit, direction = unit_suffix(live[0].get("unit")), fg.metric_direction(live[0])
     key = _dir_key(direction, unit)
+    if len(parts) > 1:
+        key += " Each section is a different definition; both share one scale."
     if dropped:
         key += " Not charted, a different definition: " + ", ".join(dropped) + " (see the numbers)."
-    return layout({"kind": "range", "title": f"{canon(live)}{' at ' + bt if bt else ''}", "unit": unit, "dir": direction,
-                   "key": key, "rows": items, "slugs": slugs})
+    return layout({"kind": "range", "title": f"{metric}{' at ' + bt if bt else ''}", "unit": unit, "dir": direction,
+                   "key": key, "rows": flat, "slugs": slugs})
 
 
 def metrics_spec(rows: list[dict], band: str = "") -> dict | None:
@@ -902,13 +1042,16 @@ def parse_block(body: str) -> dict | None:
         spec = json.loads((body or "").strip())
     except Exception:
         return None
-    if not (isinstance(spec, dict) and spec.get("kind") in ("range", "pair", "stack", "shift") and isinstance(spec.get("rows"), list) and spec["rows"]):
+    if not (isinstance(spec, dict) and spec.get("kind") in ("range", "pair", "stack", "shift", "driver") and isinstance(spec.get("rows"), list) and spec["rows"]):
         return None
     for r in spec["rows"]:
         if not isinstance(r, dict) or not isinstance(r.get("label"), str):
             return None
         if spec["kind"] == "range":
             if not (isinstance(r.get("mid"), (int, float)) or isinstance(r.get("good_only"), (int, float))):
+                return None
+        elif spec["kind"] == "driver":
+            if not isinstance(r.get("v"), (int, float)):
                 return None
         elif spec["kind"] in ("pair", "shift"):
             if not all(isinstance(r.get(k), dict) and isinstance(r[k].get("v"), (int, float)) for k in ("a", "b")):
@@ -954,6 +1097,8 @@ def _desc(spec: dict) -> str:
             if r.get("good_only") is not None:
                 seg.append(f"good end {fmt(r['good_only'])}{u}")
             out.append(f"{r['label']}: " + ", ".join(seg))
+        elif k == "driver":
+            out.append(f"{r['label']}: {fmt(r['v'])}{u}")
         elif k == "pair":
             tail = " (statistic not printed)" if r["a"].get("hollow") or r["b"].get("hollow") else ""
             out.append(f"{r['label']}: {r['a']['name']} {fmt(r['a']['v'])}{u}, {r['b']['name']} {fmt(r['b']['v'])}{u}{tail}")
@@ -1131,6 +1276,8 @@ function chDesc(spec) {
       [['lo', names[0]], ['mid', names[1]], ['hi', names[2]]].forEach(function(p) { if (r[p[0]] != null) seg.push(p[1] + ' ' + chFmt(r[p[0]]) + u); });
       if (r.good_only != null) seg.push('good end ' + chFmt(r.good_only) + u);
       out.push(r.label + ': ' + seg.join(', '));
+    } else if (spec.kind === 'driver') {
+      out.push(r.label + ': ' + chFmt(r.v) + u);
     } else if (spec.kind === 'pair') {
       var tail = (r.a.hollow || r.b.hollow) ? ' (statistic not printed)' : '';
       out.push(r.label + ': ' + r.a.name + ' ' + chFmt(r.a.v) + u + ', ' + r.b.name + ' ' + chFmt(r.b.v) + u + tail);
@@ -1238,11 +1385,12 @@ function askReloadNote(top) {
 function askChartParse(body) {
   var spec;
   try { spec = JSON.parse(String(body || '').trim()); } catch (e) { return null; }
-  if (!spec || typeof spec !== 'object' || ['range', 'pair', 'stack', 'shift'].indexOf(spec.kind) < 0 || !Array.isArray(spec.rows) || !spec.rows.length) return null;
+  if (!spec || typeof spec !== 'object' || ['range', 'pair', 'stack', 'shift', 'driver'].indexOf(spec.kind) < 0 || !Array.isArray(spec.rows) || !spec.rows.length) return null;
   for (var i = 0; i < spec.rows.length; i++) {
     var r = spec.rows[i];
     if (!r || typeof r.label !== 'string') return null;
     if (spec.kind === 'range') { if (typeof r.mid !== 'number' && typeof r.good_only !== 'number') return null; }
+    else if (spec.kind === 'driver') { if (typeof r.v !== 'number') return null; }
     else if (spec.kind === 'pair' || spec.kind === 'shift') { if (!(r.a && r.b && typeof r.a.v === 'number' && typeof r.b.v === 'number')) return null; }
     else {
       if (!Array.isArray(r.segs) || !r.segs.length) return null;

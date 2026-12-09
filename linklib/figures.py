@@ -429,12 +429,17 @@ SV_ALLOWED = {
     "deal_size": ("<$10k", "$10-50k", "$50-100k", "$100k+"),
     # SV4.2: the sales motion a split of the sample is about ("both" in a report is hybrid).
     "motion": ("slg", "plg", "hybrid"),
+    # Phase 2 (drivers): the kind of business a split of the sample is about (Mostly Metrics' "private, Cloud platforms and
+    # infra"). A row carrying one is a subset, so it is out of the default population like any other split; it is
+    # the driver chart's "business type" dimension.
+    "business_type": ("horizontal", "vertical", "security", "data_dev_tools", "gtm", "fintech", "cloud_infra",
+                      "marketplace_consumer"),
 }
 # The dimensions a slice_map row may name, in display order. Each reads one kind of stored string:
 # segment (market, pricing, employees, stage, cohort), a non-size band (employees, deal_size), a
 # denominator (rate_period and denominator). linklib.standard_slices does the reading.
 SLICE_DIMENSIONS = ("market", "pricing", "employees", "stage", "cohort", "rate_period", "deal_size", "ai_role", "entity",
-                    "denominator", "motion")
+                    "denominator", "motion", "business_type")
 # SV4.2 report profiles: a slice_map row whose raw_name is PROFILE_MARKER (with a report_slug) tags EVERY row of that
 # report, for the dimensions a whole sample can have. rate_period and denominator describe one row, never a sample.
 PROFILE_MARKER = "@report"
@@ -1015,7 +1020,8 @@ COMPANY_ROW_CAP = 5
 POPULATION_LABELS = {"public": "public", "s1_ipo": "IPO", "performance_tier": "top-performer",
                      "single_company": "single-company", "pricing": "pricing-model", "stage": "company-stage",
                      "employees": "headcount-band", "deal_size": "deal-size", "market": "non-B2B-SaaS",
-                     "infrastructure": "infrastructure", "ai_role": "AI-role", "motion": "sales-motion"}
+                     "infrastructure": "infrastructure", "ai_role": "AI-role", "motion": "sales-motion",
+                     "business_type": "business-type"}
 
 
 def _pop_label(dim: str, value: str) -> str:
@@ -1070,7 +1076,7 @@ def row_populations(row: dict) -> list[tuple[str, str]]:
     # different population; a row's own tag on any dimension keeps the older rule (it is there because the report split).
     inherited = set(std.get("from_profile") or ())
     keep = lambda d: d not in inherited or d in PROFILE_EXCLUDING
-    for dim in ("stage", "employees", "deal_size", "ai_role", "motion"):
+    for dim in ("stage", "employees", "deal_size", "ai_role", "motion", "business_type"):
         if std.get(dim) and keep(dim):
             out.append((dim, std[dim]))
     if std.get("pricing") in _OUT_PRICING and keep("pricing"):
@@ -2470,7 +2476,8 @@ def _denom_slot(r: dict):
     return ("std", d) if d else _series_denom(r)
 
 
-_STD_PAIR_SLICES = ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "rate_period", "motion")
+_STD_PAIR_SLICES = ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "rate_period", "motion",
+                    "business_type")
 
 
 def std_stamped(r: dict) -> bool:
@@ -2478,7 +2485,7 @@ def std_stamped(r: dict) -> bool:
     return bool((r.get("std") or {}).get("metric"))
 
 
-_SEG_TAG_DIMS = ("entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "motion")
+_SEG_TAG_DIMS = ("entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "motion", "business_type")
 
 
 def key_segment(r: dict, any_slice: bool) -> str:
@@ -3368,7 +3375,7 @@ def _std_cell_key(r: dict):
     if not std.get("metric"):
         return None
     slices = tuple(std.get(k) or "" for k in ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "rate_period",
-                                              "ai_role", "motion"))
+                                              "ai_role", "motion", "business_type"))
     # a single company's rows keep the company name: two companies in one cohort are two cells, never one conflict
     seg = key_segment(r, any(slices))
     seg = _lc(r.get("segment")) if seg else ""

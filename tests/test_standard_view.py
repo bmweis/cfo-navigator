@@ -233,7 +233,7 @@ def test_the_stamped_fields_are_exactly_these_for_sv1_and_sv2(lib):
     sv1 = {"metric", "resolved_by", "variant", "form", "statistic", "statistic_note", "cohort", "conflict"}
     sv2 = {"scope", "folded_from", "size_bucket", "size_adjacent", "band_printed", "market", "pricing",
            "employees", "stage", "deal_size", "rate_period", "level", "level_split"}
-    sv4 = {"ai_role", "entity", "denominator", "motion", "from_profile"}      # motion and from_profile: SV4.2
+    sv4 = {"ai_role", "entity", "denominator", "motion", "from_profile", "business_type"}      # motion and from_profile: SV4.2; business_type: drivers
     assert set(sv) == sv1 | sv2 | sv4
 
 

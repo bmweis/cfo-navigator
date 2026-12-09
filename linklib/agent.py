@@ -1296,6 +1296,7 @@ def answer_question(
                 except Exception:
                     _rnums = None
             lint = lint_answer(text, shifts=list(shifts_all), question=question, report_numbers=_rnums,
+                               driver_dims=[d["dim"] for d in (getattr(prestep, "drivers", None) or {}).get("drawn", []) if d.get("spec")],
                                rows=[r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])])
             if dropped_markers:
                 lint.append({"phrase": "marker with no source",

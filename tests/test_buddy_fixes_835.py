@@ -73,13 +73,18 @@ def test_adjacent_bands_fill_after_the_exact_report_up_to_the_cap():
     assert len(spec["rows"]) == 3 and spec["rows"][0]["label"].startswith("Alpha Co")
 
 
-def test_rows_with_different_denominators_never_share_a_chart():
+def test_rows_with_different_denominators_get_their_own_section_not_one_pool():
+    # Revised 2026-12-09 (drivers Phase 2, Brian's pick b): two known definitions draw as two labelled
+    # sections on one scale, larger first; they are never pooled into one set of rows.
     total = [row(s, n, period="2025", band="$20-50M", value=v, metric="Gross Margin", denom="percent of revenue")
              for s, n, v in (("a", "Alpha Co", "70"), ("b", "Beta Co", "74"))]
     sub = row("c", "Gamma Co", period="2024", band="$20-50M", value="80", metric="Gross Margin", denom="percent of subscription revenue")
     spec = cr.range_spec(total + [sub], "$20-50M")
-    assert {r["label"].split(",")[0] for r in spec["rows"]} == {"Alpha Co", "Beta Co"}
-    assert "Gamma Co" in spec["key"] and "different definition" in spec["key"]
+    secs = {}
+    for r in spec["rows"]:
+        secs.setdefault(r.get("sec"), set()).add(r["label"].split(",")[0])
+    assert len(secs) == 2 and {"Alpha Co", "Beta Co"} in secs.values() and {"Gamma Co"} in secs.values()
+    assert "Each section is a different definition" in spec["key"]
 
 
 # --- 3. direction for unregistered names -------------------------------------------------------------------------------

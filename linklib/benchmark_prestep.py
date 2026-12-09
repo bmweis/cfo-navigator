@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from . import figures as fg
 from . import table_render
 from . import chart_render
+from . import drivers as drivers_mod
 from .answer_rules import ANSWER_SHAPE, CHART_NOTE, shape_rules, table_placeholder_note
 
 _log = logging.getLogger(__name__)
@@ -133,6 +134,10 @@ _NOT_BROADER = set("""the and for are was were what whats how does did can could
  define definition formula calculate calculated calculation computed measure measured stand mean""".split())
 
 
+# A question that asks what moves or drives a metric: the no-split note is sent only for these.
+_ASKS_DRIVERS = re.compile(r"\b(?:drives?|driven|drivers?|moves?|moving|explains?|why is|what affects|what influences|depends? on|varies?|varies by)\b", re.I)
+
+
 @dataclass
 class Sub:
     intent: str = "benchmark"            # benchmark | definition | other
@@ -214,6 +219,8 @@ class Prestep:
     tables: dict = field(default_factory=dict)               # what the renderer did: rendered / fallback / selfcheck (admin row)
     digests_left_out: int = 0                                # digest articles left out of retrieval: their report edition is outside the window
     digests_unmapped: int = 0                                # retrieved digests that map to no report (kept, counted)
+    drivers: dict = field(default_factory=dict, repr=False)  # "What moves it": the splits found for the turn's one metric (drivers.finalize), or {}
+    driver_note: str = ""                                    # the text block telling the model what one sentence it may write
 
     def log(self) -> dict:
         if not self.active and not self.split_fallback:
@@ -245,6 +252,8 @@ class Prestep:
             "shifts_unpaired": self.shifts_unpaired, "shifts_unpaired_groups": self.shifts_unpaired_groups, "shifts_outliers": self.shifts_outliers,
             "table_rows_shaped": self.table_rows_shaped, "tables": self.tables, "period_note": self.period_note,
             "digests_left_out": self.digests_left_out, "digests_unmapped": self.digests_unmapped,
+            "drivers": ({"metric": self.drivers.get("metric"), "dims": self.drivers.get("dims"), "none": self.drivers.get("none"),
+                         "drawn": [d["dim"] for d in self.drivers.get("drawn", [])]} if self.drivers else {}),
             "left_out_detail": dict(sorted(self.left_out_detail.items(), key=lambda kv: -kv[1])),
             "extra_cost_usd": round(self.cost_usd, 6), "est_extra_usd": round(self.est_extra_usd, 6),
             "remaining_usd": None if self.remaining_usd is None else round(self.remaining_usd, 4),
@@ -1674,7 +1683,21 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                 for r in s.picked:
                     s.match_mix[r["match"]] = s.match_mix.get(r["match"], 0) + 1
             ps.table_rows_shaped = len(gone)
-    fdocs = merge_figure_docs(todo, tier, reports)
+    # "What moves it": one extra lookup for a single-metric turn, looking for a split ONE report prints on a driver dimension.
+    # Its rows ride in the same figures documents (so the sentence can cite the report) but never enter the tables or the
+    # main chart: they are kept apart in ps.drivers and only answer_shape reads them.
+    dplan, dsub = None, None
+    try:
+        picked_all = [r for s_ in todo for r in s_.picked]
+        if picked_all and not (set(table_render.kinds_present(picked_all)) - {"margins"}):
+            dplan = drivers_mod.plan(lib, picked_all, " ".join(getattr(x, "text", "") or "" for x in todo))
+    except Exception:
+        _log.exception("driver lookup failed; the answer is built without it")
+        dplan = None
+    if dplan and dplan["rows"]:
+        dsub = Sub(intent="benchmark", text="what moves it")
+        dsub.picked = list(dplan["rows"])
+    fdocs = merge_figure_docs(todo + ([dsub] if dsub is not None else []), tier, reports)
     ps.figure_documents = [{"title": d["title"], "rows": d.get("rows", 0), "parts": d.get("parts", [])} for d in fdocs]
     holder = next((s for s in todo if s.picked), None)
     if holder is not None:
@@ -1687,6 +1710,8 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
             if k in sent_keys and k not in uniq_rows:
                 uniq_rows[k] = r
     ps.table_rows = list(uniq_rows.values())
+    if dplan:
+        ps.drivers = drivers_mod.finalize(dplan, sent_keys, " ".join(getattr(x, "text", "") or "" for x in todo)) or {}
     ps.stat_wants = fg.statistic_wants(" ".join(getattr(x, "text", "") or "" for x in todo))
     ps.table_kinds = table_render.kinds_present(ps.table_rows)
     _bands = {b for b in ((getattr(x, "band", "") or "").strip() for x in todo) if b}
@@ -1694,6 +1719,9 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         # One main chart per answer: the AI spread (paired dots), a headcount mix (stacked bar), several metrics from one
         # report (metric rows) or one metric (range). None when nothing plots; the shape still applies.
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "", tuple(ps.table_kinds))
+    if ps.drivers and (not ps.chart or ps.chart.get("kind") != "range"):
+        ps.drivers = {}                  # a driver chart sits under a one-metric range chart; with none, nothing is drawn
+    ps.driver_note = drivers_mod.note(ps.drivers, asked_drivers=bool(_ASKS_DRIVERS.search(" ".join(getattr(x, "text", "") or "" for x in todo)))) if ps.drivers else ""
     ps.left_out_detail = {}
     for s in todo:
         for t, c in s.left_out_by_report.items():
@@ -1755,6 +1783,8 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
             plan.append(ANSWER_SHAPE)
         if ps.table_kinds:
             plan.append(table_placeholder_note(ps.table_kinds))
+    if ps.driver_note:
+        plan.append(ps.driver_note)
     ps.plan_text = "\n".join(
         ([("BENCHMARK LOOKUP NOTES:\n" + "\n".join(lines))] if lines else [])
         + (["\n".join(plan)] if plan else [])

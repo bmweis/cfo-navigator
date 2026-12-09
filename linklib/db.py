@@ -1793,6 +1793,16 @@ CREATE TABLE IF NOT EXISTS metric_fold (
     form        TEXT,
     variant     TEXT
 );
+-- Drivers (Phase 2, 2026-12). metric_drivers: for a registry metric, the dimensions that move it, most useful first
+-- (rank 1 is shown first). The driver chart ("What moves it") reads these to look for a split in ONE report: the same metric,
+-- definition, period and statistic with rows that differ only on the dimension. Edited as a TSV on /admin/reader/figures;
+-- seeded once from linklib.standard_slices.DRIVER_SEED (settings flag metric_drivers_seeded, never an emptiness check).
+CREATE TABLE IF NOT EXISTS metric_drivers (
+    metric    TEXT NOT NULL,
+    dimension TEXT NOT NULL,
+    rank      INTEGER NOT NULL,
+    PRIMARY KEY (metric, dimension)
+);
 
 -- benchmark_report_deletes: one durable row per deleted benchmark report (who, when, what, how much went).
 -- archive_audit_log is not used: its item_id is an articles.id and a row is skipped when the admin has no users
@@ -8814,6 +8824,32 @@ class Library:
             self.conn.rollback()
             raise
         return len(writes)
+
+    def apply_drivers(self, writes) -> int:
+        """Upsert planned metric_drivers rows (standard_slices.plan_drivers' `writes`: metric, dimension, rank), one
+        transaction. Idempotent. Returns the number of rows written."""
+        if self.conn.in_transaction:
+            self.conn.commit()
+        try:
+            for metric, dim, rank in writes:
+                self.conn.execute(
+                    "INSERT INTO metric_drivers (metric, dimension, rank) VALUES (?, ?, ?) "
+                    "ON CONFLICT(metric, dimension) DO UPDATE SET rank = excluded.rank", (metric, dim, rank))
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        return len(writes)
+
+    def seed_metric_drivers(self) -> int:
+        """Fill metric_drivers from DRIVER_SEED once. Gated on the settings flag `metric_drivers_seeded`, never on the table
+        being empty, so a row deleted on purpose stays deleted across every restart. Returns the rows written."""
+        from .standard_slices import DRIVER_SEED
+        if self.get_setting("metric_drivers_seeded"):
+            return 0
+        n = self.apply_drivers([(m, d, i) for m, dims in DRIVER_SEED for i, d in enumerate(dims, start=1)])
+        self.set_setting("metric_drivers_seeded", "1")
+        return n
 
     def apply_folds(self, writes) -> int:
         """Upsert planned metric_fold rows (standard_slices.plan_folds' `writes`: from, to, form, variant),
