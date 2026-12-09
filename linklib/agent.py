@@ -1324,10 +1324,12 @@ def answer_question(
                 from . import figures as _fg
                 from . import table_render as _tr
                 _cite = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
+                _names = _fg.report_display_names(lib)
                 text, tinfo = _as.assemble_chart_answer(
                     text, prestep, list(shifts_all), _cite, wants=getattr(prestep, "stat_wants", None),
                     max_shift_lines=_bp.MAX_MERGED_SHIFT_LINES if carried else _tr.SHIFT_LINES, note=_pn.note_text(lib),
-                    citations=citations, report_names=_fg.report_display_names(lib))
+                    citations=citations, report_names=_names,
+                    digest_names={a: _names[m["slug"]] for a, m in _fg.digest_report_map(lib).items() if m["slug"] in _names})
                 prestep.tables = tinfo
                 if isinstance(done.get("prestep"), dict):
                     done["prestep"] = dict(done["prestep"], tables=tinfo, period_note=getattr(prestep, "period_note", {}))

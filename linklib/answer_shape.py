@@ -58,17 +58,30 @@ def sources_block(rows: list[dict], cite, only: set | None = None, extra: list[t
 _DIGEST_SLUG = re.compile(r"[?&]digest=([^&#\s]+)")
 
 
-def citation_name(c: dict, report_names: dict | None = None) -> str:
+_DIGEST_TAIL = re.compile(r"\s*\(digest\b[^)]*\)", re.I)
+
+
+def citation_name(c: dict, report_names: dict | None = None, digest_names: dict | None = None) -> str:
     """The name a Sources-line entry for a prose citation shows, always a string. A digest of a stored report is named by
-    that report's display name; any other document by its label ("Publisher, "Title" (year)"). Never a stringified dict."""
+    that report's display name; any other document by its label ("Publisher, "Title" (year)"). Never a stringified dict.
+    A digest is found by its article id (`digest_names`, {article id: report display name}), then by a ?digest= parameter
+    that is the report's slug, then by "(digest" in its label, shown without the tag."""
     from . import citation_label as cl
-    m = _DIGEST_SLUG.search(str((c or {}).get("url") or ""))
+    c = c or {}
+    if digest_names and c.get("article_id") in digest_names:
+        return digest_names[c["article_id"]]
+    m = _DIGEST_SLUG.search(str(c.get("url") or ""))
     if m and report_names and report_names.get(m.group(1)):
         return report_names[m.group(1)]
-    lab = (c or {}).get("label")
+    lab = c.get("label")
+    if isinstance(lab, dict) and (_DIGEST_TAIL.search(str(lab.get("work") or "")) or _DIGEST_TAIL.search(str(lab.get("org") or ""))):
+        org = _DIGEST_TAIL.sub("", str(lab.get("org") or "")).strip()
+        work = _DIGEST_TAIL.sub("", str(lab.get("work") or "")).strip()
+        who = work if (not org or work.lower().startswith(org.lower())) else f"{org}, {work}".strip(", ")
+        return who or org
     if isinstance(lab, dict):
         return cl.label_text(c)
-    return str(lab or (c or {}).get("title") or "").strip()
+    return str(lab or c.get("title") or "").strip()
 
 
 def see_title(n_reports: int = 0, plans: bool = False, left_out: bool = False) -> str:
@@ -81,7 +94,7 @@ _MARKER = re.compile(r"\[(\d{1,3})\]")
 
 def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, max_shift_lines: int = tr.SHIFT_LINES,
                           note: str = "", citations: list | None = None,
-                          report_names: dict | None = None) -> tuple[str, dict]:
+                          report_names: dict | None = None, digest_names: dict | None = None) -> tuple[str, dict]:
     """(answer text, tinfo) for a benchmark turn: the shape runs whenever the figures layer ran, chart or not. `note` is the
     site's 2020 to 2022 note text ("" for none)."""
     from . import period_note as pn
@@ -135,7 +148,7 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     extra = []
     for c in citations or []:
         if c.get("n") in marker_n:
-            nm = citation_name(c, report_names)
+            nm = citation_name(c, report_names, digest_names)
             if nm:
                 extra.append((int(c["n"]), nm))
     src = sources_block(rows, cite, cited_slugs, extra)

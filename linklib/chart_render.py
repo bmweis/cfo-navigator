@@ -148,23 +148,20 @@ def one_definition(live: list[dict]) -> tuple[list[dict], list[str]]:
     return kept, dropped
 
 
-def _exact_first(live: list[dict]) -> list[dict]:
-    """Exact-band rows only when at least two reports have one; otherwise the exact rows plus just enough adjacent-band
-    reports (newest first) to reach two."""
-    exact = [r for r in live if r.get("match") == "exact"]
-    have = {r.get("report_slug") for r in exact}
-    if len(have) >= 2:
-        return exact
-    adj = sorted((r for r in live if r.get("match") != "exact" and r.get("report_slug") not in have), key=_edition_key)
-    out, seen = list(exact), set(have)
-    for r in adj:
-        if len(seen) >= 2 and r.get("report_slug") not in seen:
-            continue
-        if r.get("report_slug") not in seen and len(seen) >= 2:
-            continue
-        out.append(r)
-        seen.add(r.get("report_slug"))
-    return out
+def _exact_first(live: list[dict], band: str = "") -> list[dict]:
+    """Which reports the range chart draws. A report whose best row is exact, or whose printed band is in the asked size
+    bucket (std.size_bucket), counts as exact whatever its match tag says. Those come first; the rest of the RANGE_ROWS_MAX
+    slots fill from adjacent reports, ranked by bucket, then the larger overlap with the ask, then the narrower band, then
+    the newest edition. Never stops at two."""
+    best: dict = {}
+    for r in live:
+        k = _band_pref(r, band)
+        slug = r.get("report_slug")
+        if slug not in best or k < best[slug]:
+            best[slug] = k
+    order = sorted(best, key=lambda s: (best[s],) + min(_edition_key(r) for r in live if r.get("report_slug") == s))
+    keep = set(order[:RANGE_ROWS_MAX])
+    return [r for r in live if r.get("report_slug") in keep]
 
 
 def _chartable(rows: list[dict]) -> list[dict]:
@@ -514,16 +511,21 @@ def _band_pref(r: dict, band: str) -> tuple:
     """How well a row's printed band fits the asked one, for choosing one band per report: a band in the asked size bucket
     first (the standard view's size_bucket), then the match tag, then the larger overlap with the ask."""
     if not band:
-        return (0, 0 if r.get("match") == "exact" else 1, 0.0)
+        return (0, 0 if r.get("match") == "exact" else 1, 0.0, 0.0)
     ask = fg.parse_band(band)
     want = ss.size_bucket(band, "")[0]
     bucket = (r.get("std") or {}).get("size_bucket") or ss.size_bucket(r.get("band"), r.get("band_basis") or "")[0]
     in_bucket = 0 if (want and bucket == want) or r.get("match") == "exact" else 1
     b = fg.parse_band(r.get("band"))
-    overlap = 0.0
+    overlap, width = 0.0, float("inf")
     if ask and b and b["kind"] == ask["kind"]:
         overlap = max(min(b["hi"], ask["hi"]) - max(b["lo"], ask["lo"]), 0.0)
-    return (in_bucket, 0 if r.get("match") == "exact" else 1, -overlap)
+    if b:
+        try:
+            width = float(b["hi"]) - float(b["lo"])
+        except (TypeError, ValueError):
+            pass
+    return (in_bucket, 0 if r.get("match") == "exact" else 1, -overlap, width)
 
 
 def _plot_rows(live: list[dict], asked, band: str = "") -> list[dict]:
@@ -544,9 +546,9 @@ def _plot_rows(live: list[dict], asked, band: str = "") -> list[dict]:
         label = _short(top) + (", " + tr._cell(top.get("data_period")) if tr._cell(top.get("data_period")) else "")
         if asked is not None and fg._band_key(top.get("band")) != asked and b:
             label += f" ({tr.band_display(b)})"
-        it = {"label": label, "lo": lv.get(0), "mid": lv.get(1), "hi": lv.get(2), "_k": _edition_key(top), "_s": slug}
+        it = {"label": label, "lo": lv.get(0), "mid": lv.get(1), "hi": lv.get(2), "_k": (_band_pref(top, band)[0],) + _edition_key(top), "_s": slug}
         if 1 not in lv:                                   # only a good end printed
-            it = {"label": label, "lo": None, "mid": None, "hi": None, "good_only": lv[2], "_k": _edition_key(top), "_s": slug}
+            it = {"label": label, "lo": None, "mid": None, "hi": None, "good_only": lv[2], "_k": (_band_pref(top, band)[0],) + _edition_key(top), "_s": slug}
         items.append(it)
     return items
 
@@ -563,7 +565,7 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
         return None
     live, dropped = one_definition(live)
     if band:
-        live = _exact_first(live)
+        live = _exact_first(live, band)
     keys: dict = {}
     for r in live:
         keys.setdefault(fg._band_key(r.get("band")), set()).add(r.get("report_slug"))
