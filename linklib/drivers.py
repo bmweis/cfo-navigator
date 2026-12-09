@@ -27,7 +27,7 @@ DIM_NAMES = {"business_type": "business type", "size": "company size", "deal_siz
              "pricing": "pricing model", "ai_role": "AI role", "stage": "company stage", "market": "market",
              "employees": "headcount"}
 # A dimension whose values have a natural order keeps it; any other sorts good end first.
-ORDERED = ("size", "deal_size", "stage", "employees")
+ORDERED = ("size", "deal_size", "stage", "employees", "motion")
 VALUE_LABELS = {
     "business_type": {"horizontal": "Horizontal SaaS and back office", "vertical": "Vertical SaaS", "security": "Security and identity",
                       "data_dev_tools": "Data infra and developer tools", "gtm": "GTM (martech and salestech)",
@@ -66,16 +66,62 @@ def value_of(r: dict, dim: str):
         # std.deal_size only says the row is an ACV split. The value is the PRINTED band, so two printed bands that share one
         # std bucket (<$5K and $5K-$10K are both "<$10k") are two values, never one ambiguous value.
         return fg._band_key(r.get("band")) if v else None
+    if dim == "motion" and v:
+        # std.motion only says the row is a sales-motion split. The value is the PRINTED label ("Field Sales" and "Inside Sales"
+        # both stamp slg but are two values), read from the field the motion was mapped from. A profile-filled motion has no
+        # printed label of its own and keeps the standard value.
+        return _motion_text(r).lower() or v
     return v or None
+
+
+def _motion_text(r: dict) -> str:
+    """The row's printed motion label: the band when the motion was read from it, else the segment, with a leading
+    "primary mode:" removed (KeyBanc 2018 prints "primary mode: Field Sales")."""
+    src = (r.get("std") or {}).get("motion_src")
+    if src not in ("band", "segment"):
+        return ""            # filled by a report profile (or not read from a printed string): there is no printed label
+    t = " ".join(str(r.get(src) or "").split())
+    return re.sub(r"^primary mode\s*:\s*", "", t, flags=re.I)
+
+
+_ACV_LEAD = re.compile(r"^(?:median\s+)?(?:(?:19|20)\d{2}\s+)?ACV\b\s*:?\s*", re.I)
+_ACV_TAIL = re.compile(r"\s*\b(?:median\s+)?ACV\s*$", re.I)
+
+
+def acv_band(text) -> str:
+    """A printed ACV band without its ACV wording and in one spelling: "ACV: <$1K ACV" and "median ACV Below $5K ACV" lose the
+    wording, "Less than $1k" reads "<$1K", "Greater than $250k" and "Over $100K" read ">", "Below", "Sub" and "Sub-" read "<",
+    and a lower-case k reads K. The caller appends " ACV" once."""
+    s = " ".join(str(text or "").split())
+    for _ in range(3):
+        s2 = _ACV_TAIL.sub("", _ACV_LEAD.sub("", s)).strip()
+        if s2 == s:
+            break
+        s = s2
+    s = re.sub(r"^(?:less than|below|under|sub[\s-]?)\s*(?=[$\d])", "<", s, flags=re.I)
+    s = re.sub(r"^(?:greater than|more than|over|above)\s*(?=[$\d])", ">", s, flags=re.I)
+    return re.sub(r"(\$\d+(?:\.\d+)?)k\b", lambda m: m.group(1) + "K", s)
+
+
+# A motion value's place in a split: sales-led first (field, then inside), then hybrid or mixed, then product-led, internet or
+# self-serve. Within a group the report's printed order is kept.
+def _motion_rank(row: dict) -> tuple:
+    std_m = (row.get("std") or {}).get("motion")
+    text = _motion_text(row).lower()
+    group = {"slg": 0, "hybrid": 1, "plg": 2}.get(std_m, 1)
+    sub = 0 if "field" in text else 1 if "inside" in text else 2
+    return (group, sub if group == 0 else 0)
 
 
 def label_of(r: dict, dim: str, value) -> str:
     if dim == "size":
         return tr.band_display(tr._cell(r.get("band")))
     if dim == "deal_size":
-        return f"{tr._cell(r.get('band'))} ACV"
+        return f"{acv_band(tr._cell(r.get('band')))} ACV"
     if dim == "employees":
         return f"{value} employees"
+    if dim == "motion":
+        return _motion_text(r) or VALUE_LABELS["motion"].get(value, str(value))
     return VALUE_LABELS.get(dim, {}).get(value, str(value))
 
 
@@ -88,7 +134,8 @@ def _ownership(r: dict) -> str:
 def _group_key(r: dict, dim: str) -> tuple:
     std = r.get("std") or {}
     others = tuple(std.get(d) or "" for d in _OTHER_DIMS if d != dim)
-    band = "" if dim in ("size", "deal_size", "employees") else fg._band_key(r.get("band"))   # for these the band IS the driver
+    band_is_driver = dim in ("size", "deal_size", "employees") or (dim == "motion" and std.get("motion_src") == "band")
+    band = "" if band_is_driver else fg._band_key(r.get("band"))   # for these the band IS the driver
     return (r.get("report_slug"), std.get("metric") or fg.name_key(r.get("metric")) or "", cr._def_key(r, True),
             str(r.get("data_period") or "").strip().lower(), fg.stat_of(r).strip().lower(), cr.unit_suffix(r.get("unit")),
             fg.denominator_group(r.get("denominator"))[0], std.get("rate_period") or "", band, others, _ownership(r))
@@ -102,10 +149,23 @@ def _populations_ok(r: dict, dim: str, asked: set) -> bool:
     return all((d, v) in asked or (d, "*") in asked for d, v in pops)
 
 
+def _drop_containing_bands(by_val: dict) -> dict:
+    """A report can print cumulative bands beside partition bands for one metric ("<$10K" and "<$50K" beside "$10K-$50K"). A band
+    that contains another printed band is not a separate group of companies, so it is dropped and the partition is kept."""
+    parsed = {v: fg.parse_band(r.get("band")) for v, r in by_val.items()}
+    parsed = {v: b for v, b in parsed.items() if b is not None and b["kind"] == "money"}
+    gone = {v for v, a in parsed.items()
+            if any(w != v and a["lo"] <= b["lo"] and a["hi"] >= b["hi"] and (a["lo"], a["hi"]) != (b["lo"], b["hi"])
+                   for w, b in parsed.items())}
+    return {v: r for v, r in by_val.items() if v not in gone} if gone else by_val
+
+
 def _natural_order(dim: str, by_val: dict) -> list:
     values = list(by_val)
     if dim in ("size", "deal_size"):
         return sorted(values, key=lambda v: fg.band_sort_key(by_val[v].get("band")))
+    if dim == "motion":
+        return sorted(values, key=lambda v: _motion_rank(by_val[v]))       # stable: the printed order within a group
     allowed = fg.SV_ALLOWED.get(dim)
     if allowed:
         return sorted(values, key=lambda v: allowed.index(v) if v in allowed else len(allowed))
@@ -140,6 +200,8 @@ def find_splits(rows: list[dict], dim: str, asked: set, min_values: int = 2, pre
                 bad = True
                 break
             by_val.setdefault(v, r)
+        if dim in ("size", "deal_size"):
+            by_val = _drop_containing_bands(by_val)
         if bad or len(by_val) < min_values:
             continue
         top = min(by_val.values(), key=cr._edition_key)
@@ -191,7 +253,9 @@ def spec_for(split: dict, metric: str, direction: str, main_defs: set, older: bo
     title = (f"What moves it: {low} by {DIM_NAMES[split['dim']]}, "
              f"{cr._short(top)}{', ' + period if period else ''}{' (older edition)' if older else ''}")
     order = ("Sorted from the good end." if split["dim"] not in ORDERED and direction != "neutral"
-             else "Sorted high to low." if split["dim"] not in ORDERED else "In the order the report prints the groups.")
+             else "Sorted high to low." if split["dim"] not in ORDERED
+             else "Sales-led first, then hybrid, then product-led." if split["dim"] == "motion"
+             else "In the order the report prints the groups.")
     dkey = cr._def_key(top, True)
     basis = ""
     if dkey is not None and dkey not in main_defs:
@@ -296,7 +360,7 @@ def alt_table(plan_: dict, d: dict, cite) -> str:
     head = (f"**{plan_['metric']} by {DIM_NAMES[alt['dim']]}, on a different definition**: {cr._short(top)}, "
             f"{tr._cell(top.get('data_period'))}, {den}.{mark}")
     items = _direction_sort(alt, plan_["direction"])
-    name = (lambda r, v: tr._cell(r.get("band"))) if alt["dim"] == "deal_size" else (lambda r, v: label_of(r, alt["dim"], v))
+    name = (lambda r, v: acv_band(tr._cell(r.get("band")))) if alt["dim"] == "deal_size" else (lambda r, v: label_of(r, alt["dim"], v))
     rows = "\n".join(f"| {name(r, v)} | {cr.fmt(cr._num(r))}{unit} |" for v, r in items)
     return f"{head}\n\n| {DIM_NAMES[alt['dim']].capitalize()} | {fg.stat_of(top).capitalize()} |\n| --- | ---: |\n{rows}"
 
@@ -345,13 +409,18 @@ def note(finalized: dict | None, asked_drivers: bool = False) -> str:
 
 _DIM_WORDS = {
     "deal_size": re.compile(r"\bACV\b|\bdeal size\b|\bcontract size\b|\bprice point\b|\bhigher-priced\b|\blower-priced\b|\bticket size\b", re.I),
-    "motion": re.compile(r"\bsales[\s-]led\b|\bproduct[\s-]led\b|\bPLG\b|\bSLG\b|\bsales motion\b|\bself[\s-]serve\b", re.I),
+    "motion": re.compile(r"\bsales[\s-]led\b|\bproduct[\s-]led\b|\bPLG\b|\bSLG\b|\bsales motion\b|\bself[\s-]serve\b|"
+                         r"\bfield sales\b|\binside sales\b", re.I),
     "pricing": re.compile(r"\busage[\s-]based\b|\bper[\s-]seat\b|\bpricing model\b|\bseat[\s-]based\b", re.I),
     "size": re.compile(r"\bcompany size\b|\bbigger companies\b|\blarger companies\b|\bsmaller companies\b|\bat scale\b|\bscale (?:helps|matters|improves)\b", re.I),
     "business_type": re.compile(r"\bbusiness type\b|\bvertical SaaS\b|\bhorizontal\b|\binfrastructure (?:companies|businesses)\b|\bdelivery costs?\b", re.I),
     "stage": re.compile(r"\blate[\s-]stage\b|\bearly[\s-]stage\b|\bcompany stage\b", re.I),
     "ai_role": re.compile(r"\bAI[\s-]native\b|\bAI[\s-]enabled\b", re.I),
 }
+# What a report prints for a sales motion when it prints it as a band or segment string (the untagged-splits audit's pattern):
+# the lint pattern above plus the printed forms of the other motions.
+MOTION_PRINTED = re.compile(_DIM_WORDS["motion"].pattern + r"|\binternet sales\b|\bmixed\b|\bfield[\s-]dominated\b|\bhybrid\b|"
+                            r"\bcontact sales\b|\brequest (?:a )?demo\b|\bfree[\s-]trial\b|\bfreemium\b", re.I)
 _CAUSAL = re.compile(r"\b(?:drive[sn]?|driving|because|due to|explains?|explained|reflects?|rises? with|falls? with|depends? on|"
                      r"tends? to|take longer|run longer|run shorter|moves?|moving)\b", re.I)
 _SENT = re.compile(r"(?<=[.!?])\s+")
