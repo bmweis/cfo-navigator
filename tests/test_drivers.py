@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from linklib import answer_lint as al, answer_shape as sh, chart_render as cr, drivers as dv, figures as fg  # noqa: E402
 from linklib import standard_slices as ss  # noqa: E402
 from linklib.db import Library  # noqa: E402
-from tests.test_answer_redesign import ARR3, NAMES, _ps, cite_of, row  # noqa: E402
+from tests.test_answer_redesign import ARR3, _ps, cite_of, row  # noqa: E402
 
 NODE = shutil.which("node")
 

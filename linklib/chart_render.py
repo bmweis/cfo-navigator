@@ -678,7 +678,6 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
         return None
     if len(parts) == 1 and len(parts[0][2]) < 2:
         return None
-    asked = fg._band_key(band) if band else None
     metric = canon(live)
     flat: list[dict] = []
     slugs: list = []
