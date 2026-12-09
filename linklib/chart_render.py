@@ -234,6 +234,9 @@ KEY_HIGHER = "Bar runs from the weak to the good figure; dot is the median."
 KEY_NEUTRAL = "Bar runs from the low to the high figure; dot is the median. More is not better or worse, so there is no good end."
 STACK_ROWS_MAX = 4
 SHIFT_ROWS_MAX = 4
+SHIFT_MIN_SPAN_PCT = 20.0        # minimum axis span of a before-and-after row: percent metrics, in points
+SHIFT_MIN_SPAN_MONTHS = 12.0     # month metrics
+SHIFT_MIN_SPAN_FRAC = 0.2        # any other unit: this share of the row's larger value
 SHIFT_MIN_GAP = 46              # minimum centre gap of a before-and-after row: about a 28px shaft between the dots
 DRIVER_ROWS_MAX = 9
 CLIP_RATIO = 2.0              # an end more than this times the next largest is clipped
@@ -472,6 +475,17 @@ def _layout_stack(spec: dict) -> None:
     spec["ops"], spec["h"] = ops, int(math.ceil(y - 10))
 
 
+def _shift_min_span(u: str, va: float, vb: float) -> float:
+    """The smallest axis span a before-and-after row's scale may have, so a 4-point change draws a short arrow and a
+    50-point change a long one (each row still has its own scale)."""
+    u = (u or "").strip()
+    if u == "%":
+        return SHIFT_MIN_SPAN_PCT
+    if u == "mo":
+        return SHIFT_MIN_SPAN_MONTHS
+    return SHIFT_MIN_SPAN_FRAC * max(abs(va), abs(vb))
+
+
 def _layout_shift(spec: dict) -> None:
     rows = spec["rows"]
     L_, R_ = 78, 62
@@ -482,6 +496,12 @@ def _layout_shift(spec: dict) -> None:
         rev = r.get("dir") == "lower"
         va, vb = r["a"]["v"], r["b"]["v"]
         lo_d, hi_d = _fit([va, vb])                              # each row has its own fitted scale
+        need = _shift_min_span(u, va, vb)
+        if need and (hi_d - lo_d) < need:                         # ... with a minimum span, centred on the change
+            mid = (min(va, vb) + max(va, vb)) / 2
+            lo_d, hi_d = mid - need / 2, mid + need / 2
+            if min(va, vb) >= 0 and lo_d < 0:
+                lo_d, hi_d = 0.0, need
         span = (hi_d - lo_d) or 1.0
         t = lambda v: (v - lo_d) / span
         X = lambda v: L_ + ((1 - t(v)) if rev else t(v)) * (W - L_ - R_)

@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from . import chart_render
+from . import drivers as drivers_mod
 from . import figures as fg
 from . import table_render as tr
 
@@ -113,10 +114,14 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     drv = getattr(ps, "drivers", None) or {}
     driver_specs = [d["spec"] for d in drv.get("drawn", []) if d.get("spec")] if chart and chart.get("kind") == "range" else []
     driver_rows = list(drv.get("rows") or []) if driver_specs else []
+    # A split a report prints on another definition than the main chart's goes in "See the numbers", named with its definition.
+    alt_md = [t for t in (drivers_mod.alt_table(drv, d, cite) for d in drv.get("drawn", []) if d.get("spec")) if t] if driver_specs else []
     # The reports the answer cites: the prose's markers, the charts and every table row printed in the collapse.
     cited_slugs = set()
     for spec in (chart, shift_chart, *driver_specs):
         cited_slugs.update(x for x in ((spec or {}).get("slugs") or []) if x)
+    if alt_md:
+        cited_slugs.update((d["alt"]["slug"]) for d in drv.get("drawn", []) if d.get("alt") and d.get("spec"))
     marker_n = {int(m) for m in _MARKER.findall(prose)}
     cited_slugs.update(r.get("report_slug") for r in rows if cite(r) in marker_n)
     cite_n = {r.get("report_slug"): cite(r) for r in rows if r.get("report_slug") in cited_slugs and cite(r)}
@@ -132,6 +137,7 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     body = [b for b in (tables_md.strip(),) if b]
     if shift_md.strip():
         body.append("**Changes between editions**\n\n" + shift_md.strip())
+    body.extend(alt_md)
     if chart and chart.get("balance"):
         body.append(chart["balance"])
     body.extend(c for c in ps.see_clauses if c)

@@ -62,6 +62,10 @@ def value_of(r: dict, dim: str):
         b = fg.parse_band(r.get("band"))
         return fg._band_key(r.get("band")) if b is not None and b["kind"] == "money" else None
     v = (r.get("std") or {}).get(dim)
+    if dim == "deal_size":
+        # std.deal_size only says the row is an ACV split. The value is the PRINTED band, so two printed bands that share one
+        # std bucket (<$5K and $5K-$10K are both "<$10k") are two values, never one ambiguous value.
+        return fg._band_key(r.get("band")) if v else None
     return v or None
 
 
@@ -100,7 +104,7 @@ def _populations_ok(r: dict, dim: str, asked: set) -> bool:
 
 def _natural_order(dim: str, by_val: dict) -> list:
     values = list(by_val)
-    if dim == "size":
+    if dim in ("size", "deal_size"):
         return sorted(values, key=lambda v: fg.band_sort_key(by_val[v].get("band")))
     allowed = fg.SV_ALLOWED.get(dim)
     if allowed:
@@ -108,10 +112,17 @@ def _natural_order(dim: str, by_val: dict) -> list:
     return list(values)
 
 
-def find_split(rows: list[dict], dim: str, asked: set, min_values: int = 2) -> dict | None:
-    """The best split of `rows` on one driver dimension: one report, one definition, one period, one statistic, rows that
-    differ only on the dimension. {"dim", "slug", "rows": [(value, row)], "top"} or None. A group with two different numbers
-    for one value is ambiguous and is not a split. Newest edition first, then more values, then the report slug."""
+def _def_matches(key, prefer) -> bool:
+    """A split's definition matches the main chart's first section. An unknown definition goes with any."""
+    return prefer is None or key is None or key == prefer
+
+
+def find_splits(rows: list[dict], dim: str, asked: set, min_values: int = 2, prefer_def=None) -> list[dict]:
+    """Every split of `rows` on one driver dimension, best first: one report, one definition, one period, one statistic,
+    rows that differ only on the dimension. A group with two different numbers for one value (the SAME printed band printed
+    twice) is ambiguous and is not a split. Order: a definition that matches `prefer_def` first, then the newest edition
+    (outside any recency window: a dated split is better than none), then more values, then the report slug. Each is
+    {"dim", "slug", "rows": [(value, row)], "top", "def"}."""
     groups: dict = {}
     for r in rows:
         if not _eligible(r) or not _populations_ok(r, dim, asked):
@@ -132,13 +143,20 @@ def find_split(rows: list[dict], dim: str, asked: set, min_values: int = 2) -> d
         if bad or len(by_val) < min_values:
             continue
         top = min(by_val.values(), key=cr._edition_key)
-        cands.append((cr._edition_key(top), -len(by_val), str(key[0]), key, by_val, top))
-    if not cands:
-        return None
-    cands.sort(key=lambda c: c[:3])
-    _, _, _, key, by_val, top = cands[0]
-    order = _natural_order(dim, by_val)
-    return {"dim": dim, "slug": top.get("report_slug"), "rows": [(v, by_val[v]) for v in order], "top": top}
+        dkey = cr._def_key(top, True)
+        cands.append((0 if _def_matches(dkey, prefer_def) else 1, cr._edition_key(top), -len(by_val), str(key[0]), key, by_val, top, dkey))
+    cands.sort(key=lambda c: c[:4])
+    out = []
+    for _m, _e, _n, _s, key, by_val, top, dkey in cands:
+        order = _natural_order(dim, by_val)
+        out.append({"dim": dim, "slug": top.get("report_slug"), "rows": [(v, by_val[v]) for v in order], "top": top, "def": dkey})
+    return out
+
+
+def find_split(rows: list[dict], dim: str, asked: set, min_values: int = 2, prefer_def=None) -> dict | None:
+    """The best split (see find_splits) or None."""
+    found = find_splits(rows, dim, asked, min_values, prefer_def)
+    return found[0] if found else None
 
 
 def _direction_sort(split: dict, direction: str) -> list:
@@ -149,8 +167,9 @@ def _direction_sort(split: dict, direction: str) -> list:
     return sorted(items, key=lambda it: cr._num(it[1]), reverse=rev)
 
 
-def spec_for(split: dict, metric: str, direction: str, main_defs: set) -> dict | None:
-    """The "driver" chart for one split, or None under CHART_MIN_VALUES values."""
+def spec_for(split: dict, metric: str, direction: str, main_defs: set, main_edition=None) -> dict | None:
+    """The "driver" chart for one split, or None under CHART_MIN_VALUES values. A split from an edition older than the main
+    chart's newest report says so in its title."""
     items = _direction_sort(split, direction)
     if len(items) < CHART_MIN_VALUES:
         return None
@@ -158,8 +177,10 @@ def spec_for(split: dict, metric: str, direction: str, main_defs: set) -> dict |
     unit = cr.unit_suffix(top.get("unit"))
     stat = fg.stat_of(top).strip().capitalize()
     period = tr._cell(top.get("data_period"))
-    title = (f"What moves it: {metric[:1].lower() + metric[1:] if metric else metric} by {DIM_NAMES[split['dim']]}, "
-             f"{cr._short(top)}{', ' + period if period else ''}")
+    older = main_edition is not None and cr._edition_key(top) > main_edition
+    low = metric if metric[:2].isupper() else metric[:1].lower() + metric[1:]      # "CAC payback" keeps its capitals
+    title = (f"What moves it: {low} by {DIM_NAMES[split['dim']]}, "
+             f"{cr._short(top)}{', ' + period if period else ''}{' (older edition)' if older else ''}")
     order = ("Sorted from the good end." if split["dim"] not in ORDERED and direction != "neutral"
              else "Sorted high to low." if split["dim"] not in ORDERED else "In the order the report prints the groups.")
     dkey = cr._def_key(top, True)
@@ -175,10 +196,24 @@ def spec_for(split: dict, metric: str, direction: str, main_defs: set) -> dict |
                       "slugs": [split["slug"]]})
 
 
+def _pick(rows: list[dict], dim: str, asked: set, first_def) -> tuple[dict | None, dict | None]:
+    """(the split to draw, a split on another definition for "See the numbers"). The drawn split matches the main chart's
+    first section when one does; the other is offered only then (with no match, the one used names its own definition)."""
+    found = find_splits(rows, dim, asked, prefer_def=first_def)
+    if not found:
+        return None, None
+    best = found[0]
+    alt = None
+    if first_def is not None and _def_matches(best["def"], first_def):
+        alt = next((f for f in found[1:] if f["def"] is not None and not _def_matches(f["def"], first_def)), None)
+    return best, alt
+
+
 def plan(lib, main_rows: list[dict], question: str = "") -> dict | None:
     """Look for splits for the turn's one metric. `main_rows` are the rows the main chart is built from. Returns
     {"metric", "dims", "splits": [split], "rows": [rows to send], "none": [dims with no split]} or None when the metric has
-    no driver map, the question already named every dimension, or nothing was found. Reads only."""
+    no driver map, the question already named every dimension, or nothing was found. Reads only. The lookup is not limited
+    to the recency window: a split is the newest edition that prints it, however old, and says so in its title."""
     live = [r for r in cr._chartable(main_rows) if not fg.statistic_not_printed(r)]
     metrics = {(r.get("std") or {}).get("metric") for r in live}
     if len(metrics) != 1 or None in metrics or "" in metrics:
@@ -190,26 +225,31 @@ def plan(lib, main_rows: list[dict], question: str = "") -> dict | None:
     if not dims:
         return None
     hint = (question or "") + (" ACV" if any(d in ("deal_size", "employees") for d in dims) else "")
-    res = fg.find_figures(lib, metric, band=None, all_editions=False, limit=FETCH_LIMIT, include_illustrative=False,
+    res = fg.find_figures(lib, metric, band=None, all_editions=True, limit=FETCH_LIMIT, include_illustrative=False,
                           basis_hint=hint, population_text=None)
     pool = list(res.get("rows") or [])
+    groups, _ = cr.split_definitions(live)
+    first_def = groups[0][0] if groups else None
+    all_defs = {cr._def_key(r, True) for r in live} - {None}
     splits, none = [], []
     for d in dims:
-        sp = find_split(pool, d, asked)
+        sp, alt = _pick(pool, d, asked, first_def)
         if sp is None:
             none.append(d)
         elif len(splits) < DRIVER_CHARTS_MAX:
+            sp["alt"] = alt
             splits.append(sp)
     sent: list[dict] = []
     seen = set()
     for sp in splits:
-        for _v, r in sp["rows"]:
+        for _v, r in sp["rows"] + ((sp.get("alt") or {}).get("rows") or []):
             k = (r.get("report_slug"), r.get("figure_key"))
             if k not in seen:
                 seen.add(k)
                 sent.append(r)
-    return {"metric": metric, "dims": dims, "splits": splits, "rows": sent, "none": none,
-            "direction": fg.metric_direction(live[0]), "main_defs": {cr._def_key(r, True) for r in live} - {None}}
+    return {"metric": metric, "dims": dims, "splits": splits, "rows": sent, "none": none, "first_def": first_def,
+            "direction": fg.metric_direction(live[0]), "main_defs": {first_def} if first_def else all_defs,
+            "main_edition": min(cr._edition_key(r) for r in live)}
 
 
 def finalize(plan_: dict | None, sent_keys: set, question: str = "") -> dict | None:
@@ -220,13 +260,32 @@ def finalize(plan_: dict | None, sent_keys: set, question: str = "") -> dict | N
     asked = fg.asked_populations(question)
     out = []
     for sp in plan_["splits"]:
-        again = find_split(sent, sp["dim"], asked)
+        again, alt = _pick(sent, sp["dim"], asked, plan_.get("first_def"))
         if again is None:
             continue
-        spec = spec_for(again, tr.canonical_display(plan_["metric"]),
-                        plan_["direction"], plan_["main_defs"])
-        out.append({"dim": again["dim"], "split": again, "spec": spec})
+        spec = spec_for(again, tr.canonical_display(plan_["metric"]), plan_["direction"], plan_["main_defs"],
+                        plan_.get("main_edition"))
+        out.append({"dim": again["dim"], "split": again, "spec": spec, "alt": alt})
     return {**plan_, "drawn": out, "rows": sent}
+
+
+def alt_table(plan_: dict, d: dict, cite) -> str:
+    """"See the numbers": the split a report prints on another definition than the main chart's, as a small table naming
+    that definition. "" when the dimension has no such split."""
+    alt = d.get("alt")
+    if not alt:
+        return ""
+    top = alt["top"]
+    unit = cr.unit_suffix(top.get("unit")) or ""
+    den = tr._cell(str(top.get("denominator") or "")) or "another definition"
+    n = cite(top) if cite else None
+    mark = f" [{n}]" if n else ""
+    head = (f"**{plan_['metric']} by {DIM_NAMES[alt['dim']]}, on a different definition**: {cr._short(top)}, "
+            f"{tr._cell(top.get('data_period'))}, {den}.{mark}")
+    items = _direction_sort(alt, plan_["direction"])
+    name = (lambda r, v: tr._cell(r.get("band"))) if alt["dim"] == "deal_size" else (lambda r, v: label_of(r, alt["dim"], v))
+    rows = "\n".join(f"| {name(r, v)} | {cr.fmt(cr._num(r))}{unit} |" for v, r in items)
+    return f"{head}\n\n| {DIM_NAMES[alt['dim']].capitalize()} | {fg.stat_of(top).capitalize()} |\n| --- | ---: |\n{rows}"
 
 
 def note(finalized: dict | None, asked_drivers: bool = False) -> str:
@@ -254,8 +313,12 @@ def note(finalized: dict | None, asked_drivers: bool = False) -> str:
         diff = ""
         if dkey is not None and dkey not in finalized["main_defs"] and den:
             diff = f" The report's definition ({den}) differs from the main chart's: say so, for example 'on <report>'s <definition> basis'."
+        older = finalized.get("main_edition") is not None and cr._edition_key(top) > finalized["main_edition"]
+        old_txt = " This is an older edition than the main chart's: name its period in the sentence." if older else ""
+        alt_txt = (" A split on a different definition is in the numbers below the answer; do not write about it."
+                   if d.get("alt") else "")
         lines.append(f"- {cr._short(top)}, {tr._cell(top.get('data_period'))}, {fg.stat_of(top)} {metric} by "
-                     f"{DIM_NAMES[sp['dim']]}: {vals}.{diff}")
+                     f"{DIM_NAMES[sp['dim']]}: {vals}.{diff}{old_txt}{alt_txt}")
     names = ", ".join(DIM_NAMES[x] for x in sorted(drawn))
     lines.append(f"Write ONE sentence about this, cited to that report. Name only {names}. Say what the split shows between its "
                  "ends in plain words (rises with, falls with, ranges from X to Y), with both ends. Do not name or infer any other "

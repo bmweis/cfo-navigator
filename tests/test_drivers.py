@@ -248,14 +248,23 @@ def test_a_four_point_change_still_draws_an_arrow_of_at_least_the_minimum_length
         assert d[1] - d[0] >= cr.SHIFT_MIN_GAP - 0.01
 
 
-def test_each_before_and_after_row_has_its_own_fitted_scale():
-    wide = _shift(10, 60)
-    small = _shift(72, 76)
+def test_each_before_and_after_row_has_its_own_scale_with_a_minimum_axis_span():
+    """Revised 2026-12-09: a per-row scale plus a minimum span (20 points, 12 months, else 20% of the larger value), so a
+    4-point change draws a short arrow, a 50-point change a long one, and a 1-point change sits on the 46px floor."""
     gap = lambda sp: (lambda d: d[1] - d[0])(sorted(o[1] for o in sp["ops"] if o[0] == "c"))
-    # each row is fitted to its own two values, so a 4-point and a 50-point change both fill the row's width (the labels
-    # carry the sizes); under the old zero-based scale the 4-point change was a few pixels
-    assert abs(gap(wide) - gap(small)) < 0.5 and gap(small) > 100
+    wide, small, tiny = _shift(10, 60), _shift(72, 76), _shift(40, 41)
+    assert gap(wide) >= 2 * gap(small)                                   # the 50-point arrow is at least twice the 4-point one
+    mid = _shift(72, 82)
+    assert gap(mid) > cr.SHIFT_MIN_GAP + 20 and gap(wide) > gap(mid)     # 10 points of a 20-point span: a clearly longer arrow
+    # at the 190px plot width 4 points of the 20-point span is 38px, under the 46px floor, so 4 points and 1 point both sit on it
+    assert abs(gap(tiny) - cr.SHIFT_MIN_GAP) < 0.5 and abs(gap(small) - cr.SHIFT_MIN_GAP) < 0.5
     assert [o[1] for o in small["ops"] if o[0] == "c"][0] < [o[1] for o in small["ops"] if o[0] == "c"][1]
+
+
+def test_the_minimum_axis_span_follows_the_unit():
+    assert cr._shift_min_span("%", 72, 76) == 20
+    assert cr._shift_min_span("mo", 10, 11) == 12
+    assert cr._shift_min_span("x", 3.0, 4.0) == pytest.approx(0.8)       # 20% of the larger value
 
 
 # --- row order ------------------------------------------------------------------------------------------------------
@@ -360,3 +369,103 @@ def test_the_driver_loader_refuses_an_unknown_dimension_a_bad_rank_and_an_unregi
     assert not errors
     plan = ss.plan_drivers(lib, rows)
     assert plan["errors"] and "Not A Metric" in plan["errors"][0] and plan["writes"] == []
+
+
+# --- addendum 2026-12-09: dated splits, matching definition, printed bands, untagged-row audit -----------------------------
+
+def bm_split(vals=(11, 12, 18, 17, 22), period="CY-25", slug="bm26", source="Benchmarkit", **kw):
+    """Benchmarkit-shaped ACV split: <$5K and $5K-$10K share ONE std bucket (<$10k), so only the printed band tells them apart."""
+    bands = ("<$5K", "$5K-$10K", "$10K-$25K", "$25K-$50K", "$50K-$100K")
+    keys = ("<$10k", "<$10k", "$10-50k", "$10-50k", "$50-100k")
+    kw.setdefault("denom", "months, gross-margin adjusted")
+    return [drow(slug, source, v, "deal_size", k, band=b, basis="acv", period=period, denominator=None, **kw) if False else
+            drow(slug, source, v, "deal_size", k, band=b, basis="acv", period=period, **kw)
+            for v, b, k in zip(vals, bands, keys)]
+
+
+def test_two_printed_bands_in_one_std_bucket_are_two_values_not_an_ambiguous_one():
+    sp = dv.find_split(bm_split(), "deal_size", set())
+    assert sp is not None and len(sp["rows"]) == 5
+    spec = dv.spec_for(sp, "CAC payback", "lower", set())
+    assert [r["label"] for r in spec["rows"]] == ["<$5K ACV", "$5K-$10K ACV", "$10K-$25K ACV", "$25K-$50K ACV", "$50K-$100K ACV"]
+    assert [r["v"] for r in spec["rows"]] == [11, 12, 18, 17, 22]       # printed bands in lower-bound order, the report's own numbers
+
+
+def test_the_same_printed_band_with_two_numbers_is_still_ambiguous():
+    rows = bm_split() + [drow("bm26", "Benchmarkit", 99, "deal_size", "<$10k", band="<$5K", basis="acv", period="CY-25",
+                              denom="months, gross-margin adjusted")]
+    assert dv.find_split(rows, "deal_size", set()) is None
+
+
+def test_bands_are_ordered_by_their_lower_bound_whatever_order_the_rows_arrive_in():
+    rows = list(reversed(bm_split()))
+    sp = dv.find_split(rows, "deal_size", set())
+    assert [fg.parse_band(r["band"])["lo"] for _, r in sp["rows"]] == sorted(fg.parse_band(r["band"])["lo"] for _, r in sp["rows"])
+
+
+def test_an_older_edition_that_prints_the_split_is_used_and_labelled():
+    old = bm_split(period="CY-23", slug="bm24")
+    sp = dv.find_split(old, "deal_size", set())
+    main_edition = (-2026, -5, -2026)                                      # the main chart's newest report is May 2026
+    spec = dv.spec_for(sp, "CAC payback", "lower", set(), main_edition)
+    assert "(older edition)" in spec["title"] and "CY-23" in spec["title"]
+    fresh = dv.spec_for(dv.find_split(bm_split(period="LTM May 2026"), "deal_size", set()), "CAC payback", "lower", set(), main_edition)
+    assert "(older edition)" not in fresh["title"] and "LTM May 2026" in fresh["title"]
+
+
+def test_a_split_whose_definition_matches_the_main_charts_first_section_is_preferred_over_a_newer_one():
+    mm = acv_split("mm", "Mostly Metrics")                                 # newer, COGS-inclusive "months"
+    for r in mm:
+        r["std"]["denominator"] = "months"
+    bm = bm_split()                                                        # older, gross-margin adjusted
+    for r in bm:
+        r["std"]["denominator"] = "months_gm_adjusted"
+    first = cr._def_key(bm[0], True)
+    best, alt = dv._pick(mm + bm, "deal_size", set(), first)
+    assert best["slug"] == "bm26" and alt is not None and alt["slug"] == "mm"
+    # with no first definition known, the newest wins as before
+    assert dv.find_split(mm + bm, "deal_size", set())["slug"] == "mm"
+
+
+def test_with_no_matching_split_the_other_one_is_used_and_names_its_definition():
+    mm = acv_split("mm", "Mostly Metrics")
+    for r in mm:
+        r["std"]["denominator"] = "months"
+    first = ("std", "months_gm_adjusted")
+    best, alt = dv._pick(mm, "deal_size", set(), first)
+    assert best["slug"] == "mm" and alt is None
+    spec = dv.spec_for(best, "CAC payback", "lower", {first})
+    assert "Basis:" in spec["key"]
+
+
+def test_a_split_on_another_definition_goes_to_see_the_numbers_named_with_its_definition():
+    mm = acv_split("mm", "Mostly Metrics")
+    for r in mm:
+        r["std"]["denominator"] = "months"
+    bm = bm_split()
+    for r in bm:
+        r["std"]["denominator"] = "months_gm_adjusted"
+    first = cr._def_key(bm[0], True)
+    best, alt = dv._pick(mm + bm, "deal_size", set(), first)
+    plan_ = {"metric": "CAC payback", "direction": "lower"}
+    md = dv.alt_table(plan_, {"alt": alt}, lambda r: 7)
+    assert "different definition" in md and "Mostly Metrics" in md and "[7]" in md and "| $100K+ |" in md
+    assert dv.alt_table(plan_, {"alt": None}, lambda r: 7) == ""
+
+
+def test_the_audit_lists_untagged_split_rows_by_report(tmp_path):
+    from scripts import audit_untagged_splits as au
+    rows = [{"report_slug": "bm26", "source": "Benchmarkit", "band": "<$5K", "band_basis": "acv", "std": {"deal_size": ""}},
+            {"report_slug": "bm26", "source": "Benchmarkit", "band": "$5K-$10K", "band_basis": "acv", "std": {"deal_size": ""}},
+            {"report_slug": "bm26", "source": "Benchmarkit", "band": "$10K-$25K", "band_basis": "acv", "std": {"deal_size": "$10-50k"}},
+            {"report_slug": "xx", "source": "Other", "band": "$20-50M", "band_basis": "arr", "std": {"deal_size": ""}}]
+    out = au.untagged_by_report(rows)
+    assert list(out) == ["bm26"] and out["bm26"]["count"] == 2 and out["bm26"]["bands"] == ["<$5K", "$5K-$10K"]
+
+
+def test_an_acronym_metric_keeps_its_capitals_in_the_driver_title():
+    spec = dv.spec_for(dv.find_split(acv_split(), "deal_size", set()), "CAC payback", "lower", set())
+    assert spec["title"].startswith("What moves it: CAC payback by ACV")
+    gm = [drow("mm", "Mostly Metrics", v, "business_type", k, metric="Gross margin", unit="percent", denom="percent of revenue",
+               segment=f"private, {k}") for k, v in (("cloud_infra", 65), ("horizontal", 76), ("gtm", 70))]
+    assert dv.spec_for(dv.find_split(gm, "business_type", set()), "Gross margin", "higher", set())["title"].startswith("What moves it: gross margin by")

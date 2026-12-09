@@ -27493,6 +27493,14 @@ _SCRIPT_REGISTRY = [
      "After SV4 or SV4.1 deploys, and after any slice-map, name-map or metric-fold load that changes how rows resolve.",
      ["None beyond the database path"],
      ["python -m scripts.audit_shift_pairs --db /data/library.db --out-dir /data/shift-pairs-audit-YYYY-MM-DD"]),
+    ("audit_untagged_splits.py", "scripts.audit_untagged_splits", "Reusable diagnostic",
+     "Read-only list, by report, of the figures printed on an ACV, deal-size or price-point basis whose standard view has "
+     "no deal-size tag, with the count and the printed band strings. A &quot;What moves it&quot; chart finds a split only "
+     "through that tag, so each report listed needs slice-map rows for its bands. Opens the database with mode=ro (never "
+     "the Library class) and writes only to a new or empty output folder.",
+     "After loading a figures zip, and before relying on the driver chart for a new report.",
+     ["None beyond the database path"],
+     ["python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-splits-YYYY-MM-DD"]),
     ("report_figure_landings.py", "scripts.report_figure_landings", "Reusable diagnostic",
      "Read-only report of how many loaded benchmark reports resolve to a landing URL, by which "
      "rule (set on /admin/reader/figures, stored, linked digest, or digest slug), and which do "
