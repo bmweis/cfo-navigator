@@ -237,7 +237,14 @@ SHIFT_ROWS_MAX = 4
 SHIFT_MIN_SPAN_PCT = 20.0        # minimum axis span of a before-and-after row: percent metrics, in points
 SHIFT_MIN_SPAN_MONTHS = 12.0     # month metrics
 SHIFT_MIN_SPAN_FRAC = 0.2        # any other unit: this share of the row's larger value
-SHIFT_MIN_GAP = 46              # minimum centre gap of a before-and-after row: about a 28px shaft between the dots
+SHIFT_OPEN_EDGE = 7             # open dot radius 6 plus half its 2px ring
+SHIFT_FILL_EDGE = 8             # filled dot radius 7 plus half its 2px ring
+SHIFT_TAIL_GAP = 4              # the shaft starts this far after the open dot's edge
+SHIFT_TIP_GAP = 6               # the arrowhead stops this far before the filled dot's edge
+SHIFT_HEAD_LEN = 7              # the arrowhead, tip back to its base
+SHIFT_MIN_SHAFT = 24            # the visible shaft (open-dot gap to arrowhead base) is never shorter than this
+# minimum centre gap of a before-and-after row: the two gaps, the head and the shaft floor
+SHIFT_MIN_GAP = SHIFT_OPEN_EDGE + SHIFT_TAIL_GAP + SHIFT_FILL_EDGE + SHIFT_TIP_GAP + SHIFT_HEAD_LEN + SHIFT_MIN_SHAFT
 DRIVER_ROWS_MAX = 9
 CLIP_RATIO = 2.0              # an end more than this times the next largest is clipped
 CLIP_AT = 1.2                 # the axis then stops at this times the next largest
@@ -513,8 +520,11 @@ def _layout_shift(spec: dict) -> None:
         d = 1 if xb >= xa else -1
         ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
         cy = y + 34
-        ops.append(_L(xa, cy, xb - d * 9, cy, GRAY_LINE, 2))
-        ops.append(_P(f"M{fmt(xb - d * 11)} {fmt(cy - 4)} L{fmt(xb - d * 4)} {fmt(cy)} L{fmt(xb - d * 11)} {fmt(cy + 4)}", GRAY_LINE, 2))
+        tail = xa + d * (SHIFT_OPEN_EDGE + SHIFT_TAIL_GAP)                          # clear of the open dot
+        tip = xb - d * (SHIFT_FILL_EDGE + SHIFT_TIP_GAP)                            # clear of the filled dot
+        base = tip - d * SHIFT_HEAD_LEN
+        ops.append(_L(tail, cy, base + d * 1, cy, GRAY_LINE, 2))
+        ops.append(_P(f"M{fmt(base)} {fmt(cy - 4)} L{fmt(tip)} {fmt(cy)} L{fmt(base)} {fmt(cy + 4)}", GRAY_LINE, 2))
         ops.append(_C(xa, cy, 6, "#ffffff", GRAY_DOT, 2))
         ops.append(_C(xb, cy, 7, NAVY, "#ffffff", 2))
         extra = 0

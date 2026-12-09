@@ -167,9 +167,19 @@ def _direction_sort(split: dict, direction: str) -> list:
     return sorted(items, key=lambda it: cr._num(it[1]), reverse=rev)
 
 
-def spec_for(split: dict, metric: str, direction: str, main_defs: set, main_edition=None) -> dict | None:
-    """The "driver" chart for one split, or None under CHART_MIN_VALUES values. A split from an edition older than the main
-    chart's newest report says so in its title."""
+def newer_in_series(slug, editions: dict, families: dict) -> bool:
+    """True when a report of the same series as `slug` has a newer edition among the stored reports. `editions` is
+    {slug: edition key, larger = newer} and `families` {slug: family key}, both over every edition of the metric."""
+    fam, mine = families.get(slug), editions.get(slug)
+    if fam is None or mine is None:
+        return False
+    return any(f == fam and o != slug and editions.get(o, mine) > mine for o, f in families.items())
+
+
+def spec_for(split: dict, metric: str, direction: str, main_defs: set, older: bool = False) -> dict | None:
+    """The "driver" chart for one split, or None under CHART_MIN_VALUES values. `older` is True when the split's report is not
+    the newest edition of its own series (a newer one exists that does not print the split); the title says so. The title
+    always names the period."""
     items = _direction_sort(split, direction)
     if len(items) < CHART_MIN_VALUES:
         return None
@@ -177,7 +187,6 @@ def spec_for(split: dict, metric: str, direction: str, main_defs: set, main_edit
     unit = cr.unit_suffix(top.get("unit"))
     stat = fg.stat_of(top).strip().capitalize()
     period = tr._cell(top.get("data_period"))
-    older = main_edition is not None and cr._edition_key(top) > main_edition
     low = metric if metric[:2].isupper() else metric[:1].lower() + metric[1:]      # "CAC payback" keeps its capitals
     title = (f"What moves it: {low} by {DIM_NAMES[split['dim']]}, "
              f"{cr._short(top)}{', ' + period if period else ''}{' (older edition)' if older else ''}")
@@ -249,7 +258,11 @@ def plan(lib, main_rows: list[dict], question: str = "") -> dict | None:
                 sent.append(r)
     return {"metric": metric, "dims": dims, "splits": splits, "rows": sent, "none": none, "first_def": first_def,
             "direction": fg.metric_direction(live[0]), "main_defs": {first_def} if first_def else all_defs,
-            "main_edition": min(cr._edition_key(r) for r in live)}
+            "editions": fg.report_editions(pool), "families": {r.get("report_slug"): fg._family(r) for r in pool}}
+
+
+def is_older(plan_: dict, top: dict) -> bool:
+    return newer_in_series(top.get("report_slug"), plan_.get("editions") or {}, plan_.get("families") or {})
 
 
 def finalize(plan_: dict | None, sent_keys: set, question: str = "") -> dict | None:
@@ -264,7 +277,7 @@ def finalize(plan_: dict | None, sent_keys: set, question: str = "") -> dict | N
         if again is None:
             continue
         spec = spec_for(again, tr.canonical_display(plan_["metric"]), plan_["direction"], plan_["main_defs"],
-                        plan_.get("main_edition"))
+                        is_older(plan_, again["top"]))
         out.append({"dim": again["dim"], "split": again, "spec": spec, "alt": alt})
     return {**plan_, "drawn": out, "rows": sent}
 
@@ -313,8 +326,8 @@ def note(finalized: dict | None, asked_drivers: bool = False) -> str:
         diff = ""
         if dkey is not None and dkey not in finalized["main_defs"] and den:
             diff = f" The report's definition ({den}) differs from the main chart's: say so, for example 'on <report>'s <definition> basis'."
-        older = finalized.get("main_edition") is not None and cr._edition_key(top) > finalized["main_edition"]
-        old_txt = " This is an older edition than the main chart's: name its period in the sentence." if older else ""
+        old_txt = (" This report has a newer edition that does not print the split: name its period in the sentence."
+                   if is_older(finalized, top) else "")
         alt_txt = (" A split on a different definition is in the numbers below the answer; do not write about it."
                    if d.get("alt") else "")
         lines.append(f"- {cr._short(top)}, {tr._cell(top.get('data_period'))}, {fg.stat_of(top)} {metric} by "

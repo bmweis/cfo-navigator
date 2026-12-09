@@ -237,26 +237,65 @@ def _shift(a, b):
                            "statistic": "median", "metric": "total gross margin", "band": ""}])
 
 
-def test_a_four_point_change_still_draws_an_arrow_of_at_least_the_minimum_length():
-    spec = _shift(72, 76)
-    dots = sorted(o[1] for o in spec["ops"] if o[0] == "c")
-    assert dots[1] - dots[0] >= cr.SHIFT_MIN_GAP - 0.01
+def _shift_lower(a, b):
+    return cr.shift_spec([{"from": {"value": f"{a} months", "period": "CY-23", "source": "Benchmarkit"},
+                           "to": {"value": f"{b} months", "period": "CY-24", "source": "Benchmarkit"}, "unit": "months",
+                           "statistic": "median", "metric": "CAC payback", "band": ""}])
+
+
+def _arrow_geometry(spec):
+    """(open dot x, filled dot x, shaft start, shaft end, arrowhead tip, arrowhead base) of the first row."""
+    dots = [o for o in spec["ops"] if o[0] == "c"]
+    open_x = next(o[1] for o in dots if o[4] == "#ffffff")
+    fill_x = next(o[1] for o in dots if o[4] != "#ffffff")
     line = next(o for o in spec["ops"] if o[0] == "l")
-    assert abs(line[3] - line[1]) >= 28 - 0.01                          # the visible shaft
-    for sp in (_shift(72, 72), _shift(40, 41), _shift(72, 76)):
-        d = sorted(o[1] for o in sp["ops"] if o[0] == "c")
-        assert d[1] - d[0] >= cr.SHIFT_MIN_GAP - 0.01
+    head = next(o for o in spec["ops"] if o[0] == "p")
+    nums = [float(x) for x in __import__("re").findall(r"-?\d+(?:\.\d+)?", head[1])]
+    base, tip = nums[0], nums[2]
+    return open_x, fill_x, line[1], line[3], tip, base
+
+
+@pytest.mark.parametrize("make", [lambda: _shift(72, 76), lambda: _shift(10, 60), lambda: _shift(40, 41), lambda: _shift(72, 72)])
+def test_the_arrow_leaves_a_gap_at_both_dots_and_keeps_a_shaft(make):
+    open_x, fill_x, start, _end, tip, base = _arrow_geometry(make())
+    d = 1 if fill_x >= open_x else -1
+    assert (start - open_x) * d >= cr.SHIFT_OPEN_EDGE + cr.SHIFT_TAIL_GAP - 0.6      # about 4px clear of the open dot's edge
+    assert (fill_x - tip) * d >= cr.SHIFT_FILL_EDGE + cr.SHIFT_TIP_GAP - 0.6         # about 6px short of the filled dot's edge
+    assert (base - start) * d >= cr.SHIFT_MIN_SHAFT - 0.6                            # the visible shaft is at least 24px
+    assert (fill_x - open_x) * d >= cr.SHIFT_MIN_GAP - 0.01
+
+
+def test_a_lower_is_better_row_points_left_with_the_same_gaps():
+    spec = _shift_lower(20, 14)                                            # a fall in a lower-is-better metric: good end on the right
+    open_x, fill_x, start, _end, tip, base = _arrow_geometry(spec)
+    assert fill_x > open_x
+    spec = _shift_lower(14, 20)                                            # a rise: the arrow points left
+    open_x, fill_x, start, _end, tip, base = _arrow_geometry(spec)
+    assert fill_x < open_x
+    assert (open_x - start) >= cr.SHIFT_OPEN_EDGE + cr.SHIFT_TAIL_GAP - 0.6
+    assert (tip - fill_x) >= cr.SHIFT_FILL_EDGE + cr.SHIFT_TIP_GAP - 0.6
+    assert (start - base) >= cr.SHIFT_MIN_SHAFT - 0.6
+
+
+def test_the_live_page_draws_the_arrow_rows_string_for_string(tmp_path):
+    if not NODE:
+        pytest.skip("node not available")
+    script = tmp_path / "c.js"
+    script.write_text(cr.CHART_JS + "\nprocess.stdout.write(askChartHtml(JSON.parse(require('fs').readFileSync(0,'utf8'))));")
+    for spec in (_shift(72, 76), _shift(10, 60), _shift_lower(14, 20)):
+        live = subprocess.run([NODE, str(script)], input=json.dumps(spec), capture_output=True, text=True, check=True).stdout
+        assert live == cr.chart_html(spec)
 
 
 def test_each_before_and_after_row_has_its_own_scale_with_a_minimum_axis_span():
     """Revised 2026-12-09: a per-row scale plus a minimum span (20 points, 12 months, else 20% of the larger value), so a
-    4-point change draws a short arrow, a 50-point change a long one, and a 1-point change sits on the 46px floor."""
+    4-point change draws a short arrow, a 50-point change a long one, and a 1-point change sits on the minimum gap."""
     gap = lambda sp: (lambda d: d[1] - d[0])(sorted(o[1] for o in sp["ops"] if o[0] == "c"))
     wide, small, tiny = _shift(10, 60), _shift(72, 76), _shift(40, 41)
     assert gap(wide) >= 2 * gap(small)                                   # the 50-point arrow is at least twice the 4-point one
     mid = _shift(72, 82)
     assert gap(mid) > cr.SHIFT_MIN_GAP + 20 and gap(wide) > gap(mid)     # 10 points of a 20-point span: a clearly longer arrow
-    # at the 190px plot width 4 points of the 20-point span is 38px, under the 46px floor, so 4 points and 1 point both sit on it
+    # at the 190px plot width 4 points of the 20-point span is 38px, under the minimum gap, so 4 points and 1 point both sit on it
     assert abs(gap(tiny) - cr.SHIFT_MIN_GAP) < 0.5 and abs(gap(small) - cr.SHIFT_MIN_GAP) < 0.5
     assert [o[1] for o in small["ops"] if o[0] == "c"][0] < [o[1] for o in small["ops"] if o[0] == "c"][1]
 
@@ -403,14 +442,36 @@ def test_bands_are_ordered_by_their_lower_bound_whatever_order_the_rows_arrive_i
     assert [fg.parse_band(r["band"])["lo"] for _, r in sp["rows"]] == sorted(fg.parse_band(r["band"])["lo"] for _, r in sp["rows"])
 
 
-def test_an_older_edition_that_prints_the_split_is_used_and_labelled():
-    old = bm_split(period="CY-23", slug="bm24")
-    sp = dv.find_split(old, "deal_size", set())
-    main_edition = (-2026, -5, -2026)                                      # the main chart's newest report is May 2026
-    spec = dv.spec_for(sp, "CAC payback", "lower", set(), main_edition)
-    assert "(older edition)" in spec["title"] and "CY-23" in spec["title"]
-    fresh = dv.spec_for(dv.find_split(bm_split(period="LTM May 2026"), "deal_size", set()), "CAC payback", "lower", set(), main_edition)
-    assert "(older edition)" not in fresh["title"] and "LTM May 2026" in fresh["title"]
+def _series_pool(top_slug, top_year, newer=None):
+    """Benchmarkit 2026 (CY-25) prints the split; `newer` is a newer edition of the SAME series that does not."""
+    rows = bm_split(slug=top_slug)
+    for r in rows:
+        r["report_year"] = str(top_year)
+        r["report"] = "Benchmarkit SaaS Metrics " + str(top_year)
+        r["source"] = "Benchmarkit"
+    if newer:
+        o = drow("bm27", "Benchmarkit", 30, "deal_size", "$10-50k", band="$20-50M", basis="arr", period="CY-26")
+        o.update({"report_year": str(newer), "report": "Benchmarkit SaaS Metrics " + str(newer), "source": "Benchmarkit"})
+        rows.append(o)
+    return rows
+
+
+def _older(pool, slug):
+    plan_ = {"editions": fg.report_editions(pool), "families": {r["report_slug"]: fg._family(r) for r in pool}}
+    sp = dv.find_split([r for r in pool if r["report_slug"] == slug], "deal_size", set())
+    return dv.spec_for(sp, "CAC payback", "lower", set(), dv.is_older(plan_, sp["top"]))
+
+
+def test_a_split_from_the_newest_edition_of_its_series_is_not_labelled_older_even_when_another_publisher_is_newer():
+    pool = _series_pool("bm26", 2026) + [drow("ha26", "High Alpha", 20, "deal_size", "<$10k", period="Q2 2026")]
+    pool[-1].update({"report": "High Alpha SaaS Benchmarks", "report_year": "2026"})
+    spec = _older(pool, "bm26")
+    assert "(older edition)" not in spec["title"] and "CY-25" in spec["title"]
+
+
+def test_a_split_whose_series_has_a_newer_edition_that_does_not_print_it_is_labelled_older_with_its_period():
+    spec = _older(_series_pool("bm26", 2026, newer=2027), "bm26")
+    assert "(older edition)" in spec["title"] and "CY-25" in spec["title"]
 
 
 def test_a_split_whose_definition_matches_the_main_charts_first_section_is_preferred_over_a_newer_one():
