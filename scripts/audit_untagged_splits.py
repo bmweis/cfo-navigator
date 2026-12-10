@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -30,14 +31,36 @@ from scripts.audit_benchmark_alignment import TABLES, _die, _Shim, _write_csv, o
 SPLIT_BASES = frozenset({"acv", "arpa", "price", "other"})
 
 
-def _motion_unstamped(r: dict) -> bool:
-    """A row whose printed band (on a non-size basis) or segment reads like a sales motion and has no std.motion."""
-    if (r.get("std") or {}).get("motion"):
-        return False
+# Strings that carry a motion word but are not a sales motion (a production dump of 727 strings, 2026-12-10): hybrid or usage
+# pricing, a licensing or delivery model, a mixed team, a target customer, field marketing, an inside-sales representative.
+NOT_MOTION = re.compile(
+    r"hybrid\s+pricing|subscription\s*(?:\+|plus)\s*usage|licensing\s+model|delivery\s+mode|multi-?cloud|mixed\s+team|"
+    r"target\s+customer|field\s+marketing|department\s*:\s*field\s+marketing|inside\s+sales\s+representative|zero-?based", re.I)
+
+
+def _motion_text_hits(r: dict):
+    """The (kind, printed text) of the row's segment and, on a non-size basis, band that read like a sales motion."""
     texts = [r.get("segment")]
     if not fg.size_basis_comparable(r.get("band_basis")):
         texts.append(r.get("band"))
-    return any(t and dv.MOTION_PRINTED.search(str(t)) for t in texts)
+    return [str(t) for t in texts if t and dv.MOTION_PRINTED.search(str(t))]
+
+
+def _motion_unstamped(r: dict) -> bool:
+    """A row whose printed band (on a non-size basis) or segment reads like a sales motion and has no std.motion, and is not one
+    of the known non-motion forms."""
+    if (r.get("std") or {}).get("motion"):
+        return False
+    return bool(_motion_text_hits(r)) and not NOT_MOTION.search(" ".join(str(r.get(k) or "") for k in ("band", "segment")))
+
+
+def _motion_matched_excluded(r: dict) -> bool:
+    return not (r.get("std") or {}).get("motion") and bool(_motion_text_hits(r)) and bool(NOT_MOTION.search(" ".join(str(r.get(k) or "") for k in ("band", "segment"))))
+
+
+def motion_excluded_count(rows: list[dict]) -> int:
+    """Rows that matched the motion pattern but are a known non-motion form (shown on their own summary line)."""
+    return sum(1 for r in rows if _motion_matched_excluded(r))
 
 
 def untagged_by_report(rows: list[dict], dimension: str = "deal_size") -> dict:
@@ -79,6 +102,9 @@ def build(conn, out_dir: str, dimension: str = "deal_size") -> str:
             else "an ACV, deal-size or price-point basis and no std.deal_size")
     lines = [f"Reports with figures on {what}: {len(table)}",
              f"Figures: {sum(t[3] for t in table)}"]
+    if dimension == "motion":
+        lines.append(f"Matched the motion pattern but excluded as not a sales motion (hybrid pricing, licensing or delivery model, "
+                     f"mixed team, target customer, field marketing, inside sales representative, zero-based): {motion_excluded_count(rows)} figures")
     lines += [f"  {t[0]}: {t[3]} rows; {t[4]}" for t in table]
     return "\n".join(lines) + "\n"
 

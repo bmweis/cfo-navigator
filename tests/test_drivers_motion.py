@@ -69,16 +69,16 @@ def test_field_inside_and_internet_rows_draw_one_motion_split_ordered_sales_led_
     rows = _load(lib, [("Internet Sales", 9), ("Inside Sales", 18), ("Field Sales", 24)])
     sp = dv.find_split(rows, "motion", set())
     assert sp is not None
-    assert [dv.label_of(r, "motion", v) for v, r in sp["rows"]] == ["Field Sales", "Inside Sales", "Internet Sales"]
+    assert [dv.label_of(r, "motion", v) for v, r in sp["rows"]] == ["Field sales", "Inside sales", "Internet sales"]
     spec = dv.spec_for(sp, "CAC payback", "lower", set())
-    assert [r["label"] for r in spec["rows"]] == ["Field Sales", "Inside Sales", "Internet Sales"]
+    assert [r["label"] for r in spec["rows"]] == ["Field sales", "Inside sales", "Internet sales"]
     assert [r["v"] for r in spec["rows"]] == [24, 18, 9] and "Sales-led first" in spec["key"]
 
 
 def test_the_2018_primary_mode_label_is_printed_without_its_prefix(lib):
     rows = _load(lib, [("primary mode: Field Sales", 24), ("Inside Sales", 18), ("Internet Sales", 9)])
     sp = dv.find_split(rows, "motion", set())
-    assert [dv.label_of(r, "motion", v) for v, r in sp["rows"]][0] == "Field Sales"
+    assert [dv.label_of(r, "motion", v) for v, r in sp["rows"]][0] == "Field sales"
 
 
 def test_hybrid_sits_between_sales_led_and_product_led():
@@ -89,7 +89,7 @@ def test_hybrid_sits_between_sales_led_and_product_led():
     for r in rows:
         r["std"]["motion_src"] = "band"
     sp = dv.find_split(rows, "motion", set())
-    assert [dv.label_of(r, "motion", v) for v, r in sp["rows"]] == ["Field Sales", "Inside Sales", "Mixed", "Internet Sales"]
+    assert [dv.label_of(r, "motion", v) for v, r in sp["rows"]] == ["Field sales", "Inside sales", "Mixed", "Internet sales"]
 
 
 def test_segment_sourced_motion_keeps_its_printed_labels():
@@ -97,7 +97,7 @@ def test_segment_sourced_motion_keeps_its_printed_labels():
     for r in rows:
         r["std"]["motion_src"] = "segment"
     sp = dv.find_split(rows, "motion", set())
-    assert [dv.label_of(r, "motion", v) for v, r in sp["rows"]] == ["Sales-Led", "Hybrid", "Product-Led"]
+    assert [dv.label_of(r, "motion", v) for v, r in sp["rows"]] == ["Sales-led", "Hybrid", "Product-led"]
 
 
 # 4. ACV labels

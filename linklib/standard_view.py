@@ -149,6 +149,8 @@ def standard_view(row: dict, idx: dict) -> dict:
     # Where the motion came from ("segment" or "band"); empty when a report profile filled it. The drivers chart prints the
     # row's own string from that field, so "Field Sales" and "Inside Sales" are two printed values of one motion.
     motion_src = "" if "motion" in from_profile else ss.slice_lookup(row, idx.get("slices") or {}, "motion")[1]
+    pricing_src = "" if "pricing" in from_profile else ss.slice_lookup(row, idx.get("slices") or {}, "pricing")[1]
+    motion_skip = ss.motion_band_skipped(row, idx.get("slices") or {}) and not slices["motion"]
     bucket, adjacent = ss.size_bucket(row.get("band"), row.get("band_basis"))
     # cohort=single_company is the deprecated alias of entity=single_company (SV4): it reads as the entity.
     entity = slices["entity"] or ("single_company" if (cohort or slices["cohort"]) == "single_company" else "")
@@ -159,5 +161,5 @@ def standard_view(row: dict, idx: dict) -> dict:
             "size_bucket": bucket, "size_adjacent": adjacent, "band_printed": row.get("band") or "",
             "market": slices["market"], "pricing": slices["pricing"], "employees": slices["employees"],
             "stage": slices["stage"], "deal_size": slices["deal_size"], "rate_period": slices["rate_period"], "denominator": slices["denominator"],
-            "ai_role": slices["ai_role"], "entity": entity, "motion": slices["motion"], "motion_src": motion_src, "business_type": slices["business_type"], "from_profile": from_profile,
+            "ai_role": slices["ai_role"], "entity": entity, "motion": slices["motion"], "motion_src": motion_src, "motion_skip": motion_skip, "pricing_src": pricing_src, "business_type": slices["business_type"], "from_profile": from_profile,
             "level": ss.level_for(statistic, note), "level_split": ss.level_split(statistic, printed)}
