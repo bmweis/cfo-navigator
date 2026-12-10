@@ -588,26 +588,24 @@ def _title_host_key(h: dict) -> tuple:
 
 
 def collapse_duplicate_articles(hits: list[dict]) -> list[dict]:
-    """One hit per (title, host): the same article saved twice (a tracking-parameter URL, a repost) would otherwise take two
-    numbered sources. Keeps the newest by `saved_at` (else the higher id) in the first copy's rank position. Runs before
+    """One hit per real duplicate: the same article saved twice (a tracking-parameter URL, a repost) would otherwise take two
+    numbered sources. Two hits are duplicates only when `article_dupes.same_article` says so: same host and title AND the same
+    last URL segment or the same first 500 characters of content (page-chrome titles such as Medium's "Sitemap" are shared by
+    different articles). Keeps the newest by `saved_at` (else the higher id) in the first copy's rank position. Runs before
     sources are numbered. An untitled hit is never collapsed."""
-    best: dict[tuple, dict] = {}
-    for h in hits:
-        k = _title_host_key(h)
-        if not k[0]:
+    from .article_dupes import clusters
+    items = [{"title": h.get("title"), "url": h.get("url"), "content": h.get("content") or h.get("excerpt") or h.get("text") or ""} for h in hits]
+    drop: set[int] = set()
+    for grp in clusters(items):
+        if len(grp) < 2:
             continue
-        cur = best.get(k)
-        if cur is None or (str(h.get("saved_at") or ""), h.get("id") or 0) > (str(cur.get("saved_at") or ""), cur.get("id") or 0):
-            best[k] = h
-    out, seen = [], set()
-    for h in hits:
-        k = _title_host_key(h)
-        if not k[0]:
-            out.append(h)
-        elif k not in seen:
-            seen.add(k)
-            out.append(best[k])
-    return out
+        keep = max(grp, key=lambda i: (str(hits[i].get("saved_at") or ""), hits[i].get("id") or 0))
+        first = min(grp)
+        if keep != first:                      # the newest copy takes the first copy's rank position
+            hits = list(hits)
+            hits[first], hits[keep] = hits[keep], hits[first]
+        drop.update(i for i in grp if i != first)
+    return [h for i, h in enumerate(hits) if i not in drop]
 
 
 def retrieve(lib: Library, question: str, max_sources: int = 8, *, embedded=_UNSET,
@@ -1330,7 +1328,12 @@ def answer_question(
                     _rnums = {_c(r) for r in prestep.table_rows if _c(r)}
                 except Exception:
                     _rnums = None
-            lint = lint_answer(text, shifts=list(shifts_all), question=question, report_numbers=_rnums,
+            from .answer_lint import numbers_in
+            _snums = set()
+            for _b, _sd in zip(doc_blocks, sent_docs):
+                if not _sd.get("figures"):          # an article or feed passage: a number in it is carried (figures docs are the rows)
+                    _snums |= numbers_in(str((_b.get("source") or {}).get("data") or ""))
+            lint = lint_answer(text, shifts=list(shifts_all), question=question, report_numbers=_rnums, source_numbers=_snums,
                                driver_dims=[d["dim"] for d in (getattr(prestep, "drivers", None) or {}).get("drawn", []) if d.get("spec")],
                                rows=[r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])])
             if dropped_markers:

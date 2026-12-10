@@ -456,6 +456,8 @@ DRIVER_SEED = (
     ("Burn Multiple", ("stage", "size", "market")),
     ("Expenses as a % of Revenue", ("size", "motion", "stage")),
     ("Operating Expenses", ("size", "motion", "stage")),
+    ("Pipeline Coverage", ("motion",)),
+    ("CAC Ratio", ("motion", "deal_size")),
 )
 
 

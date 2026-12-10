@@ -11779,6 +11779,28 @@ class Library:
         self.set_setting("pipeline_metrics_seeded", "1")
         return {"seeded": True, "metrics_added": added_m, "aliases_added": added_a}
 
+    ROUND2_FOLLOWUP_DRIVERS = (("Pipeline Coverage", "motion", 1), ("CAC Ratio", "motion", 1), ("CAC Ratio", "deal_size", 2))
+    ROUND2_FOLLOWUP_ALIASES = (("average pipeline coverage ratio for account executives", "Pipeline Coverage"),)
+
+    def seed_round2_followup(self) -> dict:
+        """Once per database (settings flag round2_followup_seeded, never an emptiness check): driver rows for Pipeline Coverage
+        (motion) and CAC Ratio (motion, deal size), and the alias that makes ICONIQ's "average pipeline coverage ratio for account
+        executives" resolve to Pipeline Coverage. Seeds never overwrite: a driver row or an alias that exists is left exactly as it
+        is, and an alias is added only when its metric is in the registry. Returns {"seeded", "drivers_added", "aliases_added"}."""
+        if self.get_setting("round2_followup_seeded") == "1":
+            return {"seeded": False, "drivers_added": 0, "aliases_added": 0}
+        d = a = 0
+        for metric, dim, rank in self.ROUND2_FOLLOWUP_DRIVERS:
+            d += self.conn.execute("INSERT OR IGNORE INTO metric_drivers (metric, dimension, rank) VALUES (?, ?, ?)", (metric, dim, rank)).rowcount
+        for alias, canon in self.ROUND2_FOLLOWUP_ALIASES:
+            if self.conn.execute("SELECT 1 FROM metric_registry WHERE canonical_metric = ?", (canon,)).fetchone() and \
+               not self.conn.execute("SELECT 1 FROM metric_aliases WHERE alias = ?", (alias,)).fetchone():
+                self.conn.execute("INSERT INTO metric_aliases (alias, canonical_metric) VALUES (?, ?)", (alias, canon))
+                a += 1
+        self.conn.commit()
+        self.set_setting("round2_followup_seeded", "1")
+        return {"seeded": True, "drivers_added": d, "aliases_added": a}
+
     def seed_voice_prompts(self) -> dict:
         """Populate voice_core/voice_fpa_buddy/voice_matchmaker from their
         current code-default constants, once per database (2026-08

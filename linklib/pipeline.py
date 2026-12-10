@@ -103,6 +103,11 @@ def ingest_url(
                 medium_source = recovered["source"]
                 quality_ok, quality_reason = True, ""
 
+    # A page-chrome title ("Sitemap", "Sign up") is replaced by the first line of the content when that names the real title.
+    from .chrome_titles import fix_chrome_title
+    chrome_was = page_title
+    page_title, chrome_fixed = fix_chrome_title(page_title, content)
+
     art = Article(
         url=url,
         title=page_title or url,
@@ -112,6 +117,11 @@ def ingest_url(
         saved_at=datetime.now(timezone.utc).isoformat(),
     )
     article_id = lib.upsert(art)
+    if chrome_fixed:
+        try:
+            lib.record_archive_audit(None, "edit", article_id, f"title was page chrome {chrome_was!r}; set from the content's first line: {page_title!r}")
+        except Exception:
+            pass
 
     # Published-content provenance (2026-09): a save whose URL matches one of
     # Brian's own externally-hosted pieces (thought_leadership.url — e.g. the

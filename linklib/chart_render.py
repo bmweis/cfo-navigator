@@ -216,6 +216,13 @@ def _exact_first(live: list[dict], band: str = "") -> list[dict]:
     bucket (std.size_bucket), counts as exact whatever its match tag says. Those come first; the rest of the RANGE_ROWS_MAX
     slots fill from adjacent reports, ranked by bucket, then the larger overlap with the ask, then the narrower band, then
     the newest edition. Never stops at two."""
+    # A kept older edition stands for its series: the NEWER edition's adjacent-band row is not drawn beside it (it stays in
+    # "See the numbers"). The rule: an older exact row beats a newer adjacent one.
+    older_fams = {fg._family(r) for r in live if r.get("older_edition")}
+    if older_fams:
+        trimmed = [r for r in live if r.get("older_edition") or fg._family(r) not in older_fams or r.get("match") == "exact"]
+        if len({r.get("report_slug") for r in trimmed}) >= 2:         # never below a two-report chart
+            live = trimmed
     best: dict = {}
     for r in live:
         k = _band_pref(r, band)
@@ -1658,6 +1665,11 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | N
     """The one main chart for a turn, or None (the answer still gets the shape). The AI spread gets the paired-dot chart; a
     headcount mix gets the stacked bar; several metrics get the metric-rows range chart from the newest report that prints
     two; one metric gets the range chart. Never more than one."""
+    # A carried-in older edition never adds a metric: it is drawn only for a metric the newest editions carry (a second
+    # metric from an older edition once tipped a cross-report range chart into a one-report metrics chart).
+    base_metrics = {tr._metric_id(r) for r in rows if not r.get("older_edition")}
+    if base_metrics:
+        rows = [r for r in rows if not r.get("older_edition") or tr._metric_id(r) in base_metrics]
     if "ai_spread" in kinds:
         return ai_spec(rows, band)
     if "mix" in kinds:

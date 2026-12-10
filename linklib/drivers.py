@@ -402,6 +402,9 @@ def _plan(lib, main_rows: list[dict], question: str = "") -> tuple[dict | None, 
     """(plan or None, record). The record is for the admin report and is never empty: `skipped` says why drivers did not run, and
     `tried` holds, for each dimension the metric's driver map names, the candidate split found and why it was dropped."""
     live = [r for r in cr._chartable(main_rows) if not fg.statistic_not_printed(r)]
+    base = {(r.get("std") or {}).get("metric") for r in live if not r.get("older_edition")}
+    if base:                       # a carried-in older edition never adds a metric (turn 171)
+        live = [r for r in live if not r.get("older_edition") or (r.get("std") or {}).get("metric") in base]
     metrics = {(r.get("std") or {}).get("metric") for r in live}
     if len(metrics) != 1 or None in metrics or "" in metrics:
         return None, {"skipped": "the turn's rows are not one standard-view metric", "tried": []}

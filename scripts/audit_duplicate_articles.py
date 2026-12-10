@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Read-only count of articles saved more than once: same title and same host (www ignored), more than one row.
+"""Read-only count of articles saved more than once: same host and title (www ignored) AND the same last URL segment or the
+same first 500 characters of content, so different articles under one page-chrome title are not counted.
 
 FP&A Buddy now collapses such rows to the newest before sources are numbered; this shows how many there are and which, so
 Brian can decide whether to delete the older copies. Nothing is changed. The database is opened with SQLite `mode=ro` plus
@@ -12,26 +13,24 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import sqlite3
 import sys
-from urllib.parse import urlparse
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def find_duplicates(rows) -> list[tuple]:
-    """[(title, host, [ids...])] for each (title, host) held by two or more rows; ids newest first."""
-    groups: dict = {}
-    for aid, title, url, saved in rows:
-        t = re.sub(r"\s+", " ", str(title or "")).strip().lower()
-        if not t:
-            continue
-        host = (urlparse(url or "").netloc or "").lower().split(":")[0]
-        host = host[4:] if host.startswith("www.") else host
-        groups.setdefault((t, host), []).append((str(saved or ""), aid))
+    """[(title, host, [ids...])] for each group of two or more rows that are the same article (linklib.article_dupes.same_article:
+    same host and title, and the same last URL segment or the same first 500 characters of content); ids newest first. Rows are
+    (id, title, url, saved_at[, content]). Different articles that share a page-chrome title ("Sitemap") are not reported."""
+    from linklib.article_dupes import clusters, host_of, title_key
+    rows = [r for r in rows if title_key(r[1])]
+    items = [{"title": r[1], "url": r[2], "content": (r[4] if len(r) > 4 else "")} for r in rows]
     out = []
-    for (t, host), items in groups.items():
-        if len(items) > 1:
-            out.append((t, host, [i for _, i in sorted(items, reverse=True)]))
+    for grp in clusters(items):
+        if len(grp) > 1:
+            first = rows[grp[0]]
+            out.append((title_key(first[1]), host_of(first[2]), [i for _, i in sorted(((str(rows[g][3] or ""), rows[g][0]) for g in grp), reverse=True)]))
     return sorted(out, key=lambda g: (-len(g[2]), g[0]))
 
 
@@ -47,7 +46,7 @@ def main(argv=None) -> int:
         return 2
     con = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
     con.execute("PRAGMA query_only=ON")
-    rows = con.execute("SELECT id, title, url, saved_at FROM articles").fetchall()
+    rows = con.execute("SELECT id, title, url, saved_at, substr(content, 1, 500) FROM articles").fetchall()
     dups = find_duplicates(rows)
     extra = sum(len(g[2]) - 1 for g in dups)
     print(f"articles: {len(rows)}; titles saved more than once on one host: {len(dups)}; extra copies: {extra}")
