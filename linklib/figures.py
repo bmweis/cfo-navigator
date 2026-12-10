@@ -411,7 +411,7 @@ SV_ALLOWED = {
     # SV4: AI as a product role (out of the default population), and what kind of entity a row is about.
     "ai_role": ("core", "supporting", "none"),
     "entity": ("single_company", "illustrative"),
-    "pricing": ("subscription", "per_seat", "usage", "hybrid"),
+    "pricing": ("subscription", "per_seat", "usage", "hybrid", "outcome"),
     "employees": ("1-50", "51-200", "201-500", "501-1000", "1000+"),
     "stage": ("early", "growth", "late", "pe_backed", "bootstrapped", "public"),
     "rate_period": ("monthly", "quarterly", "annual"),
@@ -1012,7 +1012,7 @@ def asked_levels(text) -> set[str]:
 _OUT_COHORTS = ("public", "s1_ipo", "performance_tier")
 # Every pricing value is out of the default (SV4, reversing SV3's exception for subscription and per_seat): a row only
 # carries a pricing tag because the report split its companies by pricing model, so it is always a subset.
-_OUT_PRICING = ("subscription", "per_seat", "usage", "hybrid")
+_OUT_PRICING = ("subscription", "per_seat", "usage", "hybrid", "outcome")
 # A single company's rows are never a benchmark unless the question names the company, or names a population the row
 # also carries; an illustrative (unnamed or worked-example) company is never shown.
 COMPANY_ROW_CAP = 5
@@ -1043,6 +1043,7 @@ _ASK_POPULATION = (
     (re.compile(r"\bper[\s-]seat\b|\bseat[\s-]based\b", re.I), (("pricing", "per_seat"),)),
     (re.compile(r"\bsubscription[\s-](?:pricing|model|plans?)\b|\bsubscription[\s-]priced\b", re.I), (("pricing", "subscription"),)),
     (re.compile(r"\bhybrid pricing\b|\bhybrid (?:usage|seat)\b", re.I), (("pricing", "hybrid"),)),
+    (re.compile(r"\boutcome[\s-](?:based|pricing)\b|\bvalue[\s-]based pricing\b", re.I), (("pricing", "outcome"),)),
     (re.compile(r"\bb2c\b|\bconsumer (?:saas|compan)", re.I), (("market", "b2c"),)),
     (re.compile(r"\binfrastructure\b|\bmodel (?:providers?|labs?)\b|\bgpu clouds?\b|\bcloud (?:providers?|hosting)\b", re.I),
      (("market", "infrastructure"),)),

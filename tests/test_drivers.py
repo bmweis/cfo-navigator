@@ -98,8 +98,8 @@ def test_unordered_values_sort_good_end_first_and_ordered_ones_keep_their_order(
     assert [r["v"] for r in cac["rows"]] == [36, 31, 30, 26]          # natural order, whatever the values do
     # the same unordered split on a lower-is-better metric sorts the lowest (best) first
     # (motion used to be the unordered example here; it now has its own order, sales-led first, see test_drivers_motion.py)
-    mot = [drow("mm", "Mostly Metrics", v, "pricing", k) for k, v in (("subscription", 30), ("usage", 20), ("hybrid", 25))]
-    spec_m = dv.spec_for(dv.find_split(mot, "pricing", set()), "CAC payback", "lower", set())
+    mot = [drow("mm", "Mostly Metrics", v, "ai_role", k) for k, v in (("core", 30), ("supporting", 20), ("none", 25))]
+    spec_m = dv.spec_for(dv.find_split(mot, "ai_role", set(), allow_public=True), "CAC payback", "lower", set())
     assert [r["v"] for r in spec_m["rows"]] == [20, 25, 30]
 
 

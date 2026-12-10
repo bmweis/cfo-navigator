@@ -16,6 +16,7 @@ Pure functions plus plan/export helpers that take an open Library (`lib.conn`).
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 
 from . import figures as fg
@@ -133,6 +134,25 @@ def slice_values(row: dict, slices: dict) -> dict:
     return out
 
 
+# A band-sourced motion never stamps when the segment says the row splits companies on something else: skok-kbcm-2016/2017 print
+# band "Mixed" with a segment "target customer ...", a customer-size mix, not a sales motion.
+_MOTION_BAND_GUARD = re.compile(r"target customer|delivery mode|pricing model|licensing model", re.I)
+
+
+def motion_band_guarded(row: dict) -> bool:
+    return bool(_MOTION_BAND_GUARD.search(str(row.get("segment") or "")))
+
+
+def motion_band_skipped(row: dict, slices: dict) -> bool:
+    """True when the guard blocked a motion the band would have stamped (recorded in the drivers record)."""
+    if fg.size_basis_comparable(row.get("band_basis")) or not motion_band_guarded(row):
+        return False
+    slug = row.get("report_slug") or ""
+    glob, scoped = (slices or {}).get("global") or {}, (slices or {}).get("scoped") or {}
+    raw = _lc(row.get("band"))
+    return bool(raw and (scoped.get(("motion", slug, raw)) or glob.get(("motion", raw))))
+
+
 def slice_lookup(row: dict, slices: dict, dim: str) -> tuple[str, str]:
     """(value, source) for one dimension: the standard value and which stored string it was read from ("segment", "band" or
     "denominator"), or ("", ""). Segment comes before band. A band is read only when its basis is not company size
@@ -142,6 +162,8 @@ def slice_lookup(row: dict, slices: dict, dim: str) -> tuple[str, str]:
     non_size_band = not fg.size_basis_comparable(row.get("band_basis"))
     for src in SOURCES[dim]:
         if src == "band" and not non_size_band:
+            continue
+        if src == "band" and dim == "motion" and motion_band_guarded(row):
             continue
         raw = _lc(row.get(src))
         if not raw:

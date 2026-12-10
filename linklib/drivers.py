@@ -27,14 +27,16 @@ DIM_NAMES = {"business_type": "business type", "size": "company size", "deal_siz
              "pricing": "pricing model", "ai_role": "AI role", "stage": "company stage", "market": "market",
              "employees": "headcount"}
 # A dimension whose values have a natural order keeps it; any other sorts good end first.
-ORDERED = ("size", "deal_size", "stage", "employees", "motion")
+ORDERED = ("size", "deal_size", "stage", "employees", "motion", "pricing")
+PRICING_ORDER = ("subscription", "per_seat", "hybrid", "usage", "outcome")     # a pricing split reads in this order
 VALUE_LABELS = {
     "business_type": {"horizontal": "Horizontal SaaS and back office", "vertical": "Vertical SaaS", "security": "Security and identity",
                       "data_dev_tools": "Data infra and developer tools", "gtm": "GTM (martech and salestech)",
                       "fintech": "Fintech and payments", "cloud_infra": "Cloud platforms and infra",
                       "marketplace_consumer": "Marketplaces and consumer"},
     "motion": {"slg": "Sales-led", "plg": "Product-led", "hybrid": "Hybrid"},
-    "pricing": {"subscription": "Subscription", "per_seat": "Per-seat", "usage": "Usage-based", "hybrid": "Hybrid"},
+    "pricing": {"subscription": "Subscription", "per_seat": "Per-seat", "usage": "Usage-based", "hybrid": "Hybrid",
+                "outcome": "Outcome-based"},
     "ai_role": {"core": "AI-native", "supporting": "AI-enabled", "none": "Non-AI"},
     "stage": {"early": "Early stage", "growth": "Growth stage", "late": "Late stage", "pe_backed": "PE-backed",
               "bootstrapped": "Bootstrapped", "public": "Public"},
@@ -84,6 +86,47 @@ def _motion_text(r: dict) -> str:
     return re.sub(r"^primary mode\s*:\s*", "", t, flags=re.I)
 
 
+def _sentence_case(t: str) -> str:
+    """First letter up, the rest down; a short all-capitals acronym ("SLG") stays."""
+    t = t.strip()
+    if re.fullmatch(r"[A-Z]{2,5}", t):
+        return t
+    return t[:1].upper() + t[1:].lower()
+
+
+_MOTION_LEAD = re.compile(r"^(?:primary mode|distribution mode)\s*:\s*|^mode\s+", re.I)
+_MOTION_SCOPE = re.compile(r"^excl\.?\s*([^;]+?)\s*;\s*", re.I)
+_MOTION_TAIL = re.compile(r"\s+(?:(?:gtm|growth)\s+)?motion$", re.I)
+
+
+def motion_parts(text) -> tuple[str, str]:
+    """(label term, scope sentence) for a printed motion string. "distribution mode: Field sales" and "mode Web-Based Sales" read
+    "Field sales", "Web-based sales"; "excl. <$10MM ARR; Field Sales" reads "Field sales" with the scope "Excludes companies
+    under $10M ARR."; "sales-led GTM motion" reads "Sales-led". The printed string stays in the record."""
+    t = " ".join(str(text or "").split())
+    t = _MOTION_LEAD.sub("", t)
+    scope = ""
+    m = _MOTION_SCOPE.match(t)
+    if m:
+        t = t[m.end():]
+        q = re.sub(r"<\s*\$?\s*(\d+(?:\.\d+)?)\s*(?:MM|M)\b", r"under $\1M", m.group(1).strip(), flags=re.I)
+        scope = f"Excludes companies {q}."
+    t = _MOTION_TAIL.sub("", t)
+    return _sentence_case(t), scope
+
+
+_PRICING_LEAD = re.compile(r"^(?:primary pricing model|licensing model)\s*:\s*", re.I)
+_PRICING_TAIL = re.compile(r"\s+(?:pricing models?|business models?|businesses)$|(?<=based)\s+pricing$", re.I)
+
+
+def pricing_term(text) -> str:
+    """The pricing term of a printed string: "primary pricing model: hybrid pricing (subscription plus variable)" reads "Hybrid
+    pricing (subscription plus variable)", "licensing model: Usage-Based" reads "Usage-based", "Subscription invoicing
+    businesses" reads "Subscription invoicing"."""
+    t = _PRICING_LEAD.sub("", " ".join(str(text or "").split()))
+    return _sentence_case(_PRICING_TAIL.sub("", t))
+
+
 _ACV_LEAD = re.compile(r"^(?:median\s+)?(?:(?:19|20)\d{2}\s+)?ACV\b\s*:?\s*", re.I)
 _ACV_TAIL = re.compile(r"\s*\b(?:median\s+)?ACV\s*$", re.I)
 
@@ -121,7 +164,9 @@ def label_of(r: dict, dim: str, value) -> str:
     if dim == "employees":
         return f"{value} employees"
     if dim == "motion":
-        return _motion_text(r) or VALUE_LABELS["motion"].get(value, str(value))
+        return motion_parts(_motion_text(r))[0] or VALUE_LABELS["motion"].get(value, str(value))
+    if dim == "pricing" and (r.get("std") or {}).get("pricing_src") == "segment":
+        return pricing_term(r.get("segment")) or VALUE_LABELS["pricing"].get(value, str(value))
     return VALUE_LABELS.get(dim, {}).get(value, str(value))
 
 
@@ -132,9 +177,18 @@ def _ownership(r: dict) -> str:
 
 
 def _pop(r: dict) -> str:
-    """The population a split row is about: "public" for a public-company row (the segment starts with it, or the standard view
-    says cohort public), else "" (private or all companies). A split never mixes the two."""
-    return "public" if _ownership(r) or (r.get("std") or {}).get("cohort") == "public" else ""
+    """The population a split row is about: "public" for a public-company row (the standard view says cohort public, else the
+    segment starts with it), else "" (private or all companies). A split never mixes the two."""
+    if (r.get("std") or {}).get("cohort") == "public":
+        return "public"
+    return _ownership(r)
+
+
+def pop_label(r: dict) -> str:
+    """The admin record's word for a row's population: "public", "private" (a printed "private" segment) or "all"."""
+    if _pop(r):
+        return "public"
+    return "private" if str(r.get("segment") or "").strip().lower().startswith("private") else "all"
 
 
 def _group_key(r: dict, dim: str) -> tuple:
@@ -172,7 +226,7 @@ def _natural_order(dim: str, by_val: dict) -> list:
         return sorted(values, key=lambda v: fg.band_sort_key(by_val[v].get("band")))
     if dim == "motion":
         return sorted(values, key=lambda v: _motion_rank(by_val[v]))       # stable: the printed order within a group
-    allowed = fg.SV_ALLOWED.get(dim)
+    allowed = PRICING_ORDER if dim == "pricing" else fg.SV_ALLOWED.get(dim)
     if allowed:
         return sorted(values, key=lambda v: allowed.index(v) if v in allowed else len(allowed))
     return list(values)
@@ -219,7 +273,7 @@ def find_splits(rows: list[dict], dim: str, asked: set, min_values: int = 2, pre
     for _p, _m, _e, _n, _s, key, by_val, top, dkey in cands:
         order = _natural_order(dim, by_val)
         out.append({"dim": dim, "slug": top.get("report_slug"), "rows": [(v, by_val[v]) for v in order], "top": top, "def": dkey,
-                    "population": _pop(top)})
+                    "population": _pop(top), "population_label": pop_label(top)})
     return out
 
 
@@ -267,6 +321,7 @@ def spec_for(split: dict, metric: str, direction: str, main_defs: set, older: bo
     order = ("Sorted from the good end." if split["dim"] not in ORDERED and direction != "neutral"
              else "Sorted high to low." if split["dim"] not in ORDERED
              else "Sales-led first, then hybrid, then product-led." if split["dim"] == "motion"
+             else "Subscription first, then per-seat, hybrid, usage-based and outcome-based." if split["dim"] == "pricing"
              else "In the order the report prints the groups.")
     dkey = cr._def_key(top, True)
     basis = ""
@@ -275,7 +330,13 @@ def spec_for(split: dict, metric: str, direction: str, main_defs: set, older: bo
         basis = f" Basis: {den}." if den else ""
     good = {"lower": cr._dir_key("lower", unit), "neutral": "More is not better or worse, so there is no good end.",
             "higher": "Higher is better, so the scale runs from lower on the left to higher on the right."}[direction]
-    key = f"{stat}{', public companies' if pub else ''}.{basis} {order} {good}"
+    scopes = []
+    if split["dim"] == "motion":
+        for _v, r in items:
+            sc = motion_parts(_motion_text(r))[1]
+            if sc and sc not in scopes:
+                scopes.append(sc)
+    key = f"{stat}{', public companies' if pub else ''}.{basis} {' '.join(scopes) + ' ' if scopes else ''}{order} {good}"
     return cr.layout({"kind": "driver", "title": title, "subtitle": subtitle, "unit": unit, "dir": direction, "key": key.strip(),
                       "rows": [{"label": label_of(r, split["dim"], v), "v": cr._num(r)} for v, r in items],
                       "slugs": [split["slug"]]})
@@ -324,7 +385,7 @@ def diagnose(rows: list[dict], dim: str, asked: set, allow_public: bool = True) 
 
 
 def _cand(sp: dict) -> dict:
-    return {"report": sp["slug"], "values": [label_of(r, sp["dim"], v) for v, r in sp["rows"]], "population": sp.get("population") or "all"}
+    return {"report": sp["slug"], "values": [label_of(r, sp["dim"], v) for v, r in sp["rows"]], "population": sp.get("population_label") or sp.get("population") or "all"}
 
 
 def _plan(lib, main_rows: list[dict], question: str = "") -> tuple[dict | None, dict]:
@@ -354,16 +415,20 @@ def _plan(lib, main_rows: list[dict], question: str = "") -> tuple[dict | None, 
     splits, none = [], []
     for d in dims:
         sp, alt = _pick(pool, d, asked, first_def)
+        skipped_n = sum(1 for r in pool if d == "motion" and (r.get("std") or {}).get("motion_skip")) if d == "motion" else 0
+        extra = ({"band_motion_skipped": skipped_n,
+                  "band_motion_skipped_why": "the segment names another split (target customer, delivery mode, pricing or licensing model)"}
+                 if skipped_n else {})
         if sp is None:
             none.append(d)
             why, cand = diagnose(pool, d, asked)
-            tried.append({"dim": d, "outcome": "dropped", "reason": why, **({"candidate": cand} if cand else {})})
+            tried.append({"dim": d, "outcome": "dropped", "reason": why, **({"candidate": cand} if cand else {}), **extra})
         elif len(splits) < DRIVER_CHARTS_MAX:
             sp["alt"] = alt
             splits.append(sp)
-            tried.append({"dim": d, "outcome": "drawn", "candidate": _cand(sp)})
+            tried.append({"dim": d, "outcome": "drawn", "candidate": _cand(sp), **extra})
         else:
-            tried.append({"dim": d, "outcome": "dropped", "reason": f"at most {DRIVER_CHARTS_MAX} driver charts are drawn", "candidate": _cand(sp)})
+            tried.append({"dim": d, "outcome": "dropped", "reason": f"at most {DRIVER_CHARTS_MAX} driver charts are drawn", "candidate": _cand(sp), **extra})
     sent: list[dict] = []
     seen = set()
     for sp in splits:
