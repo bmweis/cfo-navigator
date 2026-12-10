@@ -132,9 +132,18 @@ def _ownership(r: dict) -> str:
 
 
 def _pop(r: dict) -> str:
-    """The population a split row is about: "public" for a public-company row (the segment starts with it, or the standard view
-    says cohort public), else "" (private or all companies). A split never mixes the two."""
-    return "public" if _ownership(r) or (r.get("std") or {}).get("cohort") == "public" else ""
+    """The population a split row is about: "public" for a public-company row (the standard view says cohort public, else the
+    segment starts with it), else "" (private or all companies). A split never mixes the two."""
+    if (r.get("std") or {}).get("cohort") == "public":
+        return "public"
+    return _ownership(r)
+
+
+def pop_label(r: dict) -> str:
+    """The admin record's word for a row's population: "public", "private" (a printed "private" segment) or "all"."""
+    if _pop(r):
+        return "public"
+    return "private" if str(r.get("segment") or "").strip().lower().startswith("private") else "all"
 
 
 def _group_key(r: dict, dim: str) -> tuple:
@@ -219,7 +228,7 @@ def find_splits(rows: list[dict], dim: str, asked: set, min_values: int = 2, pre
     for _p, _m, _e, _n, _s, key, by_val, top, dkey in cands:
         order = _natural_order(dim, by_val)
         out.append({"dim": dim, "slug": top.get("report_slug"), "rows": [(v, by_val[v]) for v in order], "top": top, "def": dkey,
-                    "population": _pop(top)})
+                    "population": _pop(top), "population_label": pop_label(top)})
     return out
 
 
@@ -321,7 +330,7 @@ def diagnose(rows: list[dict], dim: str, asked: set, allow_public: bool = True) 
 
 
 def _cand(sp: dict) -> dict:
-    return {"report": sp["slug"], "values": [label_of(r, sp["dim"], v) for v, r in sp["rows"]], "population": sp.get("population") or "all"}
+    return {"report": sp["slug"], "values": [label_of(r, sp["dim"], v) for v, r in sp["rows"]], "population": sp.get("population_label") or sp.get("population") or "all"}
 
 
 def _plan(lib, main_rows: list[dict], question: str = "") -> tuple[dict | None, dict]:
