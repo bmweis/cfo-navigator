@@ -97,12 +97,12 @@ def test_the_motion_audit_leaves_out_known_non_motion_strings_and_counts_them():
 
 # 7. pricing labels and order
 @pytest.mark.parametrize("printed,label", [
-    ("primary pricing model: hybrid pricing (subscription plus variable)", "Hybrid pricing (subscription plus variable)"),
+    ("primary pricing model: hybrid pricing (subscription plus variable)", "Hybrid (subscription plus variable)"),
     ("licensing model: Usage-Based", "Usage-based"),
     ("subscription pricing model", "Subscription"),
     ("Usage-based pricing", "Usage-based"),
     ("Subscription invoicing businesses", "Subscription invoicing"),
-    ("Consumption pricing businesses", "Consumption pricing"),
+    ("Consumption pricing businesses", "Consumption"),
 ])
 def test_pricing_labels_show_only_the_term(printed, label):
     assert dv.pricing_term(printed) == label
@@ -118,7 +118,7 @@ def test_a_pricing_split_reads_subscription_per_seat_hybrid_usage_outcome():
         rows.append(r)
     sp = dv.find_split(rows, "pricing", set())
     assert [v for v, _r in sp["rows"]] == ["subscription", "per_seat", "hybrid", "usage", "outcome"]
-    assert [dv.label_of(r, "pricing", v) for v, r in sp["rows"]] == ["Subscription", "Per-seat pricing", "Hybrid pricing", "Usage-based", "Outcome pricing"]
+    assert [dv.label_of(r, "pricing", v) for v, r in sp["rows"]] == ["Subscription", "Per-seat", "Hybrid", "Usage-based", "Outcome"]
     assert "Subscription first, then per-seat" in dv.spec_for(sp, "NRR", "higher", set())["key"]
 
 

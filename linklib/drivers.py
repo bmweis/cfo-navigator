@@ -116,7 +116,7 @@ def motion_parts(text) -> tuple[str, str]:
 
 
 _PRICING_LEAD = re.compile(r"^(?:primary pricing model|licensing model)\s*:\s*", re.I)
-_PRICING_TAIL = re.compile(r"\s+(?:pricing models?|business models?|businesses)$|(?<=based)\s+pricing$", re.I)
+_PRICING_TAIL = re.compile(r"\s+(?:pricing models?|business models?|businesses)$|\s+pricing(?=\s*\(|$)", re.I)
 
 
 def pricing_term(text) -> str:
@@ -124,7 +124,9 @@ def pricing_term(text) -> str:
     pricing (subscription plus variable)", "licensing model: Usage-Based" reads "Usage-based", "Subscription invoicing
     businesses" reads "Subscription invoicing"."""
     t = _PRICING_LEAD.sub("", " ".join(str(text or "").split()))
-    return _sentence_case(_PRICING_TAIL.sub("", t))
+    for _ in range(2):                          # "Consumption pricing businesses" loses both tails
+        t = _PRICING_TAIL.sub("", t)
+    return _sentence_case(t)
 
 
 _ACV_LEAD = re.compile(r"^(?:median\s+)?(?:(?:19|20)\d{2}\s+)?ACV\b\s*:?\s*", re.I)
@@ -167,7 +169,15 @@ def label_of(r: dict, dim: str, value) -> str:
         return motion_parts(_motion_text(r))[0] or VALUE_LABELS["motion"].get(value, str(value))
     if dim == "pricing" and (r.get("std") or {}).get("pricing_src") == "segment":
         return pricing_term(r.get("segment")) or VALUE_LABELS["pricing"].get(value, str(value))
-    return VALUE_LABELS.get(dim, {}).get(value, str(value))
+    known = VALUE_LABELS.get(dim, {}).get(value)
+    if known:
+        return known
+    if dim == "pricing":                       # an unmapped pricing value reads like the mapped ones: no trailing "pricing"
+        return pricing_term(str(value).replace("_", " ")) or str(value)
+    if dim in ("business_type", "motion"):     # a lower-case printed value is sentence-cased like motion and pricing
+        t = _sentence_case(str(value).replace("_", " "))
+        return re.sub(r"\bSaas\b", "SaaS", t)
+    return str(value)
 
 
 def _ownership(r: dict) -> str:
