@@ -166,7 +166,7 @@ def test_dimension_lists_are_the_agreed_ones():
     assert fg.SV_ALLOWED["market"] == ("b2b_saas", "b2c", "non_saas", "infrastructure")
     assert fg.SV_ALLOWED["ai_role"] == ("core", "supporting", "none")
     assert fg.SV_ALLOWED["entity"] == ("single_company", "illustrative")
-    assert fg.SV_ALLOWED["pricing"] == ("subscription", "per_seat", "usage", "hybrid")
+    assert fg.SV_ALLOWED["pricing"] == ("subscription", "per_seat", "usage", "hybrid", "outcome")
     assert fg.SV_ALLOWED["employees"] == ("1-50", "51-200", "201-500", "501-1000", "1000+")
     assert fg.SV_ALLOWED["stage"] == ("early", "growth", "late", "pe_backed", "bootstrapped", "public")
     assert fg.SV_ALLOWED["rate_period"] == ("monthly", "quarterly", "annual")

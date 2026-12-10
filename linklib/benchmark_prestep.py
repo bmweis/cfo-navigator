@@ -255,7 +255,7 @@ class Prestep:
             "digests_left_out": self.digests_left_out, "digests_unmapped": self.digests_unmapped,
             "drivers": {**(self.drivers_record or {}),
                         **({"dims": self.drivers.get("dims"), "none": self.drivers.get("none"),
-                            "drawn": [d["dim"] for d in self.drivers.get("drawn", [])]} if self.drivers else {})},
+                            "drawn": [d["dim"] for d in self.drivers.get("drawn", []) if d.get("spec")]} if self.drivers else {})},
             "left_out_detail": dict(sorted(self.left_out_detail.items(), key=lambda kv: -kv[1])),
             "extra_cost_usd": round(self.cost_usd, 6), "est_extra_usd": round(self.est_extra_usd, 6),
             "remaining_usd": None if self.remaining_usd is None else round(self.remaining_usd, 4),
