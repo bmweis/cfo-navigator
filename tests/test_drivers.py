@@ -49,7 +49,7 @@ def test_a_cac_turn_with_a_stored_acv_split_draws_what_moves_it_from_one_report(
     spec = dv.spec_for(sp, "CAC payback", "lower", set())
     assert spec["kind"] == "driver" and spec["slugs"] == [sp["slug"]]
     assert [r["label"] for r in spec["rows"]] == ["<$10K ACV", "$10K-$50K ACV", "$50K-$100K ACV", "$100K+ ACV"]   # natural order
-    assert spec["title"].startswith("What moves it: ") and "by ACV" in spec["title"] and "Mostly Metrics" in spec["title"]
+    assert spec["title"].startswith("What moves it: ") and "by ACV" in spec["title"] and "Mostly Metrics" in spec["subtitle"]
     assert spec["dir"] == "lower" and "Lower is better" in spec["key"] and "Bar runs" not in spec["key"]
     assert [op[0] for op in spec["ops"]].count("l") == 0              # dots only, no connecting line
 
@@ -467,12 +467,12 @@ def test_a_split_from_the_newest_edition_of_its_series_is_not_labelled_older_eve
     pool = _series_pool("bm26", 2026) + [drow("ha26", "High Alpha", 20, "deal_size", "<$10k", period="Q2 2026")]
     pool[-1].update({"report": "High Alpha SaaS Benchmarks", "report_year": "2026"})
     spec = _older(pool, "bm26")
-    assert "(older edition)" not in spec["title"] and "CY-25" in spec["title"]
+    assert "(older edition)" not in spec["subtitle"] and "CY-25" in spec["subtitle"]
 
 
 def test_a_split_whose_series_has_a_newer_edition_that_does_not_print_it_is_labelled_older_with_its_period():
     spec = _older(_series_pool("bm26", 2026, newer=2027), "bm26")
-    assert "(older edition)" in spec["title"] and "CY-25" in spec["title"]
+    assert "(older edition)" in spec["subtitle"] and "CY-25" in spec["subtitle"]
 
 
 def test_a_split_whose_definition_matches_the_main_charts_first_section_is_preferred_over_a_newer_one():

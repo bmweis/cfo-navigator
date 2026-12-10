@@ -419,13 +419,23 @@ def test_a_turn_with_no_chartable_figures_still_gets_the_shape(tmp_path, monkeyp
     assert not [ln for ln in outside.split("\n") if ln.startswith("|")]          # no benchmark table outside the collapse
 
 
-def test_an_ai_spread_turn_that_also_has_a_metric_table_gets_the_paired_dot_chart_and_no_table_outside_the_collapse():
-    rows = NRR + ARR
-    kinds = tr.kinds_present(rows)
-    assert "ai_spread" in kinds and "spend" in kinds
-    chart = cr.build_chart(rows, "", tuple(kinds))
-    assert chart["kind"] == "pair"
-    out, info = sh.assemble_chart_answer("AI-native companies retain less [1].", _ps(rows, chart, []), [], cite_of(rows))
+def test_an_ai_spread_turn_that_also_has_a_metric_table_gets_the_paired_dot_chart_and_no_table_outside_the_collapse(tmp_path):
+    """The 2026-12-07 NRR turn shape, driven through the real pre-step (plan_turn): an AI spread AND a metric table in one
+    turn. The first version of this test called build_chart directly and passed on the commit before the fix, because it never
+    ran the gate in benchmark_prestep that decided whether a chart was built at all (#834)."""
+    from linklib import benchmark_prestep as bp
+    from tests.test_ai_spread_window_plans import Q, lib as _lib, seed_emergence  # noqa: F401
+    db = Library(str(tmp_path / "t.db"))
+    fx.seed_registry(db)
+    seed_emergence(db)
+    from tests.test_ai_spread_window_plans import nrr                  # a second report that prints both groups (KeyBanc's shape)
+    fx.load_report(db, "kb-2025", [nrr("KeyBanc", "KeyBanc 2025", "2025", "2024", "", "AI-native", "100"),
+                                   nrr("KeyBanc", "KeyBanc 2025", "2025", "2024", "", "Non-AI companies", "102")])
+    ps = bp.plan_turn(db, Q, tier="standard", settings={}, model="claude-sonnet-4-6", remaining_usd=None)
+    kinds = set(ps.table_kinds)
+    assert "ai_spread" in kinds and len(kinds) >= 2, kinds             # an AI spread and a metric table together
+    assert ps.chart and ps.chart["kind"] == "pair"
+    out, info = sh.assemble_chart_answer("AI-native companies retain less [1].", ps, [], cite_of(ps.table_rows))
     assert ":::chart" in out
     outside = re.sub(r"::: See the numbers.*?\n:::\n", "", out, flags=re.S)
     assert not [ln for ln in outside.split("\n") if ln.startswith("|")]

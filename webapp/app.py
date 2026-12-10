@@ -27516,6 +27516,13 @@ _SCRIPT_REGISTRY = [
      "After loading a figures zip, and before relying on the driver chart for a new report.",
      ["None beyond the database path"],
      ["python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-splits-YYYY-MM-DD"]),
+    ("audit_duplicate_articles.py", "scripts.audit_duplicate_articles", "Reusable diagnostic",
+     "Read-only count of articles saved more than once (same title, same host). FP&amp;A Buddy collapses such copies to the "
+     "newest before sources are numbered; this shows how many exist so the older copies can be deleted by hand. Opens the "
+     "database with mode=ro and never the Library class.",
+     "Once after the duplicate collapse ships, then when a Buddy answer lists the same article twice.",
+     ["None beyond the database path"],
+     ["python -m scripts.audit_duplicate_articles --db /data/library.db"]),
     ("report_figure_landings.py", "scripts.report_figure_landings", "Reusable diagnostic",
      "Read-only report of how many loaded benchmark reports resolve to a landing URL, by which "
      "rule (set on /admin/reader/figures, stored, linked digest, or digest slug), and which do "
