@@ -2235,11 +2235,11 @@ _EXPECTATION_NOTE = re.compile(r"\brespondent expectations?\b|\bexpectations?\b"
 _PLAN_TEXT = re.compile(r"\b(?:expected|expectations?|ntm|forward|next[\s-]12[\s-]months?|next[\s-]twelve[\s-]months?)\b", re.I)
 
 
-_RULE_OF_THUMB = re.compile(r"rule[\s-]of[\s-]thumb", re.I)
+_RULE_OF_THUMB = re.compile(r"rule[\s-]of[\s-]thumb|planning heuristic", re.I)
 
 
 def is_rule_of_thumb(r: dict) -> bool:
-    """A planning rule of thumb a report states (Mostly Metrics' pipeline coverage of 2x, 2.5x and 3x by segment): not survey
+    """A planning heuristic a report states (Mostly Metrics' pipeline coverage of 2x, 2.5x and 3x by segment): not survey
     data, so never placed among actuals: its own chart and line, out of the actuals tables."""
     return bool(_RULE_OF_THUMB.search(str(r.get("data_period") or "")) or _RULE_OF_THUMB.search(str(r.get("note") or "")))
 

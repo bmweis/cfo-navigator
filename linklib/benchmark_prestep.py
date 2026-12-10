@@ -1768,7 +1768,7 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     if ps.drivers_record.get("tried"):
         drivers_mod.settle_record(ps.drivers_record, ps.drivers, (ps.chart or {}).get("kind"))
     if ps.table_rows:
-        rot = chart_render.rule_of_thumb_spec(ps.table_rows)          # a planning rule of thumb: its own chart, never among actuals
+        rot = chart_render.rule_of_thumb_spec(ps.table_rows)          # a planning heuristic: its own chart, never among actuals
         if rot:
             if ps.chart is None:
                 ps.chart = rot

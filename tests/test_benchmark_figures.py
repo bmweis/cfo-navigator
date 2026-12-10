@@ -408,7 +408,8 @@ def test_registry_route_seeds_and_refuses_bad_files(env):
         assert r.status_code == 200 and "2 metrics added" in r.text
         r = c.post("/admin/reader/figures/registry", files={"tsv": ("r.tsv", b"a\tb\n", "text/plain")})
         assert r.status_code == 400 and "Nothing was written" in r.text
-    assert _summary(appmod)["registry"] == 2
+    from linklib.db import Library as _L; PIPELINE_METRIC_SEEDS = _L.PIPELINE_METRIC_SEEDS      # the two pipeline metrics the app seeds at startup
+    assert _summary(appmod)["registry"] == 2 + len(PIPELINE_METRIC_SEEDS)
 
 
 def test_check_row_reports_a_short_report(env):

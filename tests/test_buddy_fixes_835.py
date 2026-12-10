@@ -61,7 +61,7 @@ def test_exact_band_rows_come_before_an_adjacent_band_row_in_the_chart():
           for s, n, v in (("a", "Alpha Co", "70"), ("b", "Beta Co", "74"))]
     adj = row("c", "Gamma Co", period="2026", band="$5-20M", value="80", metric="Gross Margin", match="adjacent_band", denom="percent of revenue")
     spec = cr.range_spec(ex + [adj], "$20-50M")
-    names = [r["label"].split(",")[0] for r in spec["rows"]]
+    names = [r["label"].split(" · ")[0] for r in spec["rows"]]
     assert set(names[:2]) == {"Alpha Co", "Beta Co"} and names[2:] == ["Gamma Co"]
 
 
@@ -82,7 +82,7 @@ def test_rows_with_different_denominators_get_their_own_section_not_one_pool():
     spec = cr.range_spec(total + [sub], "$20-50M")
     secs = {}
     for r in spec["rows"]:
-        secs.setdefault(r.get("sec"), set()).add(r["label"].split(",")[0])
+        secs.setdefault(r.get("sec"), set()).add(r["label"].split(" · ")[0])
     assert len(secs) == 2 and {"Alpha Co", "Beta Co"} in secs.values() and {"Gamma Co"} in secs.values()
     assert "Each section is a different definition" in spec["key"]
 

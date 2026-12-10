@@ -625,6 +625,8 @@ def _layout_shift(spec: dict) -> None:
         ops.append(_C(xb, cy, 7, NAVY, "#ffffff", 2))
         for e, x, outer in ((r["a"], xa, -d), (r["b"], xb, d)):                 # each label on its dot's outer side
             ax, an = (x + 13, "start") if outer > 0 else (x - 13, "end")
+            wide_txt = max(tw(_num_text(e["v"], u), 12), tw(e["period"], 11))
+            ax = min(max(ax, wide_txt + 2), W - 2) if an == "end" else max(min(ax, W - wide_txt - 2), 2)   # never past the chart edge
             ops.append(_T(ax, cy - 1, _num_text(e["v"], u), 12, 500, "ink", an))
             ops.append(_T(ax, cy + 13, e["period"], 11, 0, "soft", an))
         h_row = 22.0
@@ -1618,7 +1620,7 @@ def distribution_spec(rows: list[dict]) -> dict | None:
 
 
 def rule_of_thumb_spec(rows: list[dict]) -> dict | None:
-    """A planning rule of thumb a report states (2x for SMB, 2.5x mid-market, 3x enterprise) is its own chart, one dot per
+    """A planning heuristic a report states (2x for SMB, 2.5x mid-market, 3x enterprise) is its own chart, one dot per
     segment, and never part of a chart of actuals. None under two values."""
     live = [r for r in rows if fg.is_rule_of_thumb(r) and r.get("match") != "related_metric" and _num(r) is not None
             and unit_suffix(r.get("unit")) is not None]
@@ -1634,9 +1636,9 @@ def rule_of_thumb_spec(rows: list[dict]) -> dict | None:
     ordered = sorted(by.items(), key=lambda kv: _num(kv[1]))
     u = unit_suffix(head.get("unit"))
     metric = canon(live)
-    return layout({"kind": "driver", "title": f"{metric}, rule of thumb by segment", "unit": u, "dir": "neutral",
-                   "subtitle": f"{_short(head)}: a planning rule of thumb, not survey data",
-                   "key": "A rule of thumb the report states. It is not a measured result and is not shown with the survey figures.",
+    return layout({"kind": "driver", "title": f"{metric}, planning heuristic by segment", "unit": u, "dir": "neutral",
+                   "subtitle": f"{_short(head)}: a planning heuristic, not survey data",
+                   "key": "A planning heuristic the report states. It is not a measured result and is not shown with the survey figures.",
                    "rows": [{"label": seg, "v": _num(r)} for seg, r in ordered], "slugs": [head.get("report_slug")]})
 
 
