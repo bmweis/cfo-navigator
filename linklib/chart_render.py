@@ -20,10 +20,13 @@ from . import figures as fg
 from . import standard_slices as ss
 from . import table_render as tr
 
-BLOCK_VERSION = 2            # the block format the server writes; the page (CHART_JS) knows the version it was built with
+BLOCK_VERSION = 3            # the block format the server writes; the page (CHART_JS) knows the version it was built with
 RELOAD_NOTE = "This chart needs a page reload."
 RELOAD_NOTE_TOP = "This answer uses a newer format than this page."
-W = 330                      # viewBox width
+W = 330                      # viewBox width (narrow); layout() sets it to WIDE_W for the wide pass
+WIDE_W = 660                 # viewBox width of the wide layout, used above 480px
+LBL_W = 262                  # the left label column of the wide layout
+WIDE = False                 # True only while the wide pass runs
 X0 = 8                       # left inset of the scale
 X_SPAN = 284                 # 0 to the largest value maps to X0 .. X0 + X_SPAN (38px stay free on the right for an end label)
 RANGE_ROWS_MAX = 4
@@ -68,7 +71,8 @@ def _is_plan(r: dict) -> bool:
 
 SHORT_SOURCE_MAX = 20
 _TRAILING_YEAR = re.compile(r"\s*\(?\b(?:19|20)\d{2}\)?\s*$")
-UNIT_SUFFIX = {"percent": "%", "%": "%", "months": " mo", "month": " mo", "ratio": "x", "x": "x", "multiple": "x", "turns": "x"}
+UNIT_SUFFIX = {"percent": "%", "%": "%", "months": " mo", "month": " mo", "weeks": " wk", "week": " wk", "wk": " wk",
+               "ratio": "x", "x": "x", "multiple": "x", "turns": "x"}
 
 
 def unit_suffix(unit) -> str | None:
@@ -226,7 +230,10 @@ def _exact_first(live: list[dict], band: str = "") -> list[dict]:
 def _chartable(rows: list[dict]) -> list[dict]:
     """Actual, printed rows in a unit a chart draws (percent, months, ratio) that are one report's own all-company figures:
     never a plan, a "statistic not printed" row, a company, a top tier or a multi-year scorecard."""
+    # A related_metric row is a figure whose NAME only partly matches the ask (a survey share about "pipeline velocity" is not
+    # a velocity): never drawn (round 2, Part C).
     return [r for r in rows if not _is_plan(r) and not fg.is_long_run(r) and not fg.is_company_row(r)
+            and r.get("match") != "related_metric"
             and unit_suffix(r.get("unit")) is not None and _num(r) is not None]
 
 
@@ -237,6 +244,7 @@ def _chartable(rows: list[dict]) -> list[dict]:
 # older layout below.
 
 DIR_KEY_LOWER_MONTHS = "Lower is better, so the scale runs from longer on the left to shorter on the right."
+DIR_KEY_LOWER_WEEKS = "Lower is better, so the scale runs from longer on the left to shorter on the right."
 DIR_KEY_LOWER = "Lower is better, so the scale runs from higher on the left to lower on the right."
 KEY_HIGHER = "Bar runs from the weak to the good figure; dot is the median."
 KEY_NEUTRAL = "Bar runs from the low to the high figure; dot is the median. More is not better or worse, so there is no good end."
@@ -348,7 +356,36 @@ def _num_text(v: float, unit: str) -> str:
     return f"{fmt(v)}{unit}"
 
 
+def _nudge(items: list[tuple], gap: float = 6.0) -> list[float]:
+    """Centre x for each (x, text, size) label on one line so no two overlap: spread sideways, then clamp inside 0..W. Never a
+    new line (E1). Returns the new xs in the input order."""
+    n = len(items)
+    order = sorted(range(n), key=lambda i: items[i][0])
+    xs = {i: float(items[i][0]) for i in range(n)}
+    half = {i: tw(items[i][1], items[i][2]) / 2 for i in range(n)}
+    for _ in range(8):
+        for a, b in zip(order, order[1:]):
+            need = half[a] + half[b] + gap
+            if xs[b] - xs[a] < need:
+                d = (need - (xs[b] - xs[a])) / 2
+                xs[a] -= d
+                xs[b] += d
+        if order:
+            first, last = order[0], order[-1]
+            if xs[first] - half[first] < 0:
+                xs[first] = half[first]
+            if xs[last] + half[last] > W:
+                xs[last] = W - half[last]
+    return [xs[i] for i in range(n)]
+
+
+LEFT_LABEL_KINDS = ("range", "pair", "shift", "driver")
+
+
 def _layout_range(spec: dict) -> None:
+    """Range rows (E1, E2): the typical (median) label above its dot, the weak and good labels below the bar ends (nudged
+    sideways when they would collide, never moved to a new line), an off-scale end below too. A lone figure is labelled with its
+    level word and printed statistic ("12 mo · Good (top quartile)"). Wide layout: the row label in a left column, one line per row."""
     rows, unit, rev = spec["rows"], spec.get("unit", "%"), spec.get("dir") == "lower"
     ends = [v for r in rows for v in (r.get("lo"), r.get("mid"), r.get("hi"), r.get("good_only")) if v is not None]
     clip = _clip_for(ends)
@@ -363,20 +400,25 @@ def _layout_range(spec: dict) -> None:
             y += 6 if y else 0
             ops.append(_T(0, y + 14, sec, 13, 600, "ink"))
             y += 26
-        ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
-        cy = y + 30
+        if WIDE:
+            cy, rowh = y + 26, 56.0
+            ops.append(_T(0, cy + 4, r["label"], 12, 0, "ink"))
+        else:
+            cy, rowh = y + 40, 68.0
+            ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
         known = [r[k] for k in ("lo", "mid", "hi") if r.get(k) is not None]
         mid, go = r.get("mid"), r.get("good_only")
         cb, cd = (NAVY, NAVY) if r.get("hl") else (GRAY_BAR, GRAY_DOT)
-        if mid is not None and len(known) == 1 and go is None:
-            xm = X(mid)
-            ops.append(_C(xm, cy, 7, GRAY_SOLO, "#ffffff", 2))
-            tm = _num_text(mid, unit)
-            px, an = xm + 17, "start"
-            if px + tw(tm, 12) > W:
-                px, an = xm - 17, "end"
-            ops.append(_T(px, y + 34, tm, 12, 500, "ink", an))
-            rowh = 48.0
+        if go is not None or (mid is not None and len(known) == 1):
+            v = go if go is not None else mid
+            x = X(v)
+            if go is not None:
+                ops.append(_C(x, cy, 7, "#ffffff", cd, 2))              # one printed figure, not a median: an open dot
+            else:
+                ops.append(_C(x, cy, 7, GRAY_SOLO, "#ffffff", 2))
+            txt = _num_text(v, unit) + (" · " + r["lone_label"] if r.get("lone_label") else "")
+            px, an = _place(x, txt, 12)
+            ops.append(_T(px, cy - 12, txt, 12, 500, "ink", an))
         else:
             xs = [X(v) for v in known]
             if len(xs) > 1:
@@ -388,69 +430,67 @@ def _layout_range(spec: dict) -> None:
                         ops.append(_P(f"M{fmt(ex - d * 2)} {fmt(cy - 6)} L{fmt(ex + d * 5)} {fmt(cy)} L{fmt(ex - d * 2)} {fmt(cy + 6)}", cb, 2))
             if mid is not None:
                 ops.append(_C(X(mid), cy, 7, cd, "#ffffff", 2))
-            if go is not None:
-                ops.append(_C(X(go), cy, 7, "#ffffff", cd, 2))
-            labels = []
-
-            def lab(v, size, weight, fill, suffix=""):
-                t = _num_text(v, unit)
-                if clip is not None and v > clip:
-                    t = ("◂ " + t) if rev else (t + " ▸")
-                labels.append((X(v), t + suffix, size, weight, fill))
-            if mid is not None:
-                lab(mid, 12, 500, "ink")
+                tm = _num_text(mid, unit)
+                px, an = _place(X(mid), tm, 12)
+                ops.append(_T(px, cy - 12, tm, 12, 500, "ink", an))   # the typical figure above its dot
+            ends_l = []
             for k in ("lo", "hi"):
-                if r.get(k) is not None:
-                    lab(r[k], 11, 0, "soft")
-            if go is not None:
-                lab(go, 11, 0, "soft", " good end")
-            lines = _put_labels(ops, labels, y + 50)
-            rowh = 58.0 + (16 if lines > 1 else 0)
+                v = r.get(k)
+                if v is not None:
+                    t = _num_text(v, unit)
+                    if clip is not None and v > clip:
+                        t = ("◂ " + t) if rev else (t + " ▸")
+                    ends_l.append((X(v), t, 11))
+            if ends_l:
+                for (x0_, t, sz), nx in zip(ends_l, _nudge(ends_l)):
+                    ops.append(_T(nx, cy + 21, t, sz, 0, "soft", "middle"))        # below the bar ends, nudged sideways
         h = y + rowh
         y += rowh + 2
     spec["ops"], spec["h"] = ops, int(math.ceil(h))
 
 
 def _layout_pair(spec: dict) -> None:
+    """The AI-spread pair rows (E8). Labels sit on the OUTER sides of the two dots; when the dots are within about two dot
+    widths, or a label would leave the chart, the AI-native label goes above its dot and the other below. Wide layout: the row
+    label in a left column."""
     rows, unit, rev = spec["rows"], spec.get("unit", "%"), spec.get("dir") == "lower"
     X = _axis([r[k]["v"] for r in rows for k in ("a", "b")], rev)
-    rh = 52
     ops: list = []
     y = 0.0
-    last_h = rh
-    row_h = rh
-    for i, r in enumerate(rows):
-        if i:
-            y += row_h
-        row_h = rh
-        ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
-        cy = y + 34
+    for r in rows:
         a, b = r["a"], r["b"]
         xa, xb = X(a["v"]), X(b["v"])
-        ops.append(_L(min(xa, xb), cy, max(xa, xb), cy, GRAY_LINE, 2))
+        lo_side, hi_side = (a, b) if xa <= xb else (b, a)
+        txt = lambda d: (_num_text(d["v"], unit), " " + d["name"])
+        wid = lambda d: tw(txt(d)[0], 12) + tw(txt(d)[1], 11)
+        left, right = lo_side, hi_side
+        xl, xr = min(xa, xb), max(xa, xb)
+        close = (xr - xl) < 28 or (xl - 12 - wid(left)) < 0 or (xr + 12 + wid(right)) > W
+        if WIDE:
+            cy = y + (34 if close else 26)
+            ops.append(_T(0, cy + 4, r["label"], 12, 0, "ink"))
+        else:
+            cy = y + (46 if close else 36)
+            ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
+        ops.append(_L(xl, cy, xr, cy, GRAY_LINE, 2))
         for d, col in ((b, GRAY_DOT), (a, NAVY)):
             x = X(d["v"])
             ops.append(_C(x, cy, 7, "#ffffff", col, 2) if d.get("hollow") else _C(x, cy, 7, col, "#ffffff", 2))
-        left, right = (a, b) if xa <= xb else (b, a)
-        for d, side in ((left, "left"), (right, "right")):
-            x = X(d["v"])
-            val, grp = _num_text(d["v"], unit), " " + d["name"]
-            wid = tw(val, 12) + tw(grp, 11)
-            if side == "left":
-                lx, an = x - 12, "end"
-                fits = lx - wid >= 0
-            else:
-                lx, an = x + 12, "start"
-                fits = lx + wid <= W
-            spans = [[val, 12, 500, "ink"], [grp, 11, 0, "soft"]]
-            if fits:
-                ops.append(_TT(lx, cy + 4, an, spans))
-            else:
-                row_h = rh + UNDER_H
-                px, an2 = _place(x, val + grp, 12)
-                ops.append(_TT(px, cy + 16, an2, spans))
-        last_h = 56 + (row_h - rh)
-    spec["ops"], spec["h"] = ops, int(math.ceil(y + last_h))
+        if not close:
+            for d, x, lx, an in ((left, xl, xl - 12, "end"), (right, xr, xr + 12, "start")):
+                v, g = txt(d)
+                ops.append(_TT(lx, cy + 4, an, [[v, 12, 500, "ink"], [g, 11, 0, "soft"]]))
+            rowh = 56.0 if not WIDE else 52.0
+        else:
+            for d, x, dy in ((a, xa, -13), (b, xb, 24)):                   # AI-native above its dot, the other below
+                v, g = txt(d)
+                px, an = _place(x, v + g, 12)
+                ops.append(_TT(px, cy + dy, an, [[v, 12, 500, "ink"], [g, 11, 0, "soft"]]))
+            rowh = 84.0 if not WIDE else 72.0
+        y += rowh
+    spec["ops"], spec["h"] = ops, int(math.ceil(y - 4))
+
+
 
 
 STACK_FILLS = ("#002975", "#4E6AA8", "#9DADD2", "#B4B2A9")
@@ -490,6 +530,36 @@ def _layout_stack(spec: dict) -> None:
     spec["ops"], spec["h"] = ops, int(math.ceil(y - 10))
 
 
+def _wrap(text: str, size: float, maxw: float) -> list[str]:
+    """Greedy word wrap by the same width estimate every label uses. Always at least one line."""
+    lines, cur = [], ""
+    for w in str(text).split(" "):
+        t = (cur + " " + w).strip()
+        if cur and tw(t, size) > maxw:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = t
+    if cur:
+        lines.append(cur)
+    return lines or [""]
+
+
+def _row_label(ops: list, label: str, y: float, cy: float) -> float:
+    """Draw a row label: narrow layouts put it above the row (wrapped to the chart width), wide layouts in the left column beside
+    the row's line. Returns the extra height the label's extra lines need."""
+    if WIDE:
+        lines = _wrap(label, 12, LBL_W - 12)
+        top = cy + 4 - 7.5 * (len(lines) - 1)
+        for i, ln in enumerate(lines):
+            ops.append(_T(0, top + 15 * i, ln, 12, 0, "ink"))
+        return max(0.0, 15.0 * len(lines) - 36)
+    lines = _wrap(label, 12, W - 2)
+    for i, ln in enumerate(lines):
+        ops.append(_T(0, y + 14 + 15 * i, ln, 12, 0, "ink"))
+    return 15.0 * (len(lines) - 1)
+
+
 def _shift_min_span(u: str, va: float, vb: float) -> float:
     """The smallest axis span a before-and-after row's scale may have, so a 4-point change draws a short arrow and a
     50-point change a long one (each row still has its own scale)."""
@@ -501,9 +571,16 @@ def _shift_min_span(u: str, va: float, vb: float) -> float:
     return SHIFT_MIN_SPAN_FRAC * max(abs(va), abs(vb))
 
 
+SHIFT_LABEL_ROOM = 88          # room for an outer label (value over period) on either side of the arrow
+
+
 def _layout_shift(spec: dict) -> None:
+    """Before-and-after rows (E4). The older label sits on the open dot's OUTER side and the newer label on the filled dot's outer
+    side, for both directions (a leftward arrow puts the newer label on the left). Each row has its own scale and a change line
+    under it, written by code from the computed shift."""
     rows = spec["rows"]
-    L_, R_ = 78, 62
+    left0 = (LBL_W + 14) if WIDE else 0
+    px0, px1 = left0 + SHIFT_LABEL_ROOM, W - SHIFT_LABEL_ROOM
     ops: list = []
     y = 0.0
     for r in rows:
@@ -519,15 +596,16 @@ def _layout_shift(spec: dict) -> None:
                 lo_d, hi_d = 0.0, need
         span = (hi_d - lo_d) or 1.0
         t = lambda v: (v - lo_d) / span
-        X = lambda v: L_ + ((1 - t(v)) if rev else t(v)) * (W - L_ - R_)
+        X = lambda v: px0 + ((1 - t(v)) if rev else t(v)) * (px1 - px0)
         xa, xb = X(va), X(vb)
         if abs(xb - xa) < SHIFT_MIN_GAP:                        # a small change still reads as an arrow
             mid = (xa + xb) / 2
             d0 = 1 if xb >= xa else -1
             xa, xb = mid - SHIFT_MIN_GAP / 2 * d0, mid + SHIFT_MIN_GAP / 2 * d0
         d = 1 if xb >= xa else -1
-        ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
-        cy = y + 34
+        cy = y + (22 if WIDE else 40)
+        extra = _row_label(ops, r["label"], y, cy)
+        cy += extra if not WIDE else 0
         tail = xa + d * (SHIFT_OPEN_EDGE + SHIFT_TAIL_GAP)                          # clear of the open dot
         tip = xb - d * (SHIFT_FILL_EDGE + SHIFT_TIP_GAP)                            # clear of the filled dot
         base = tip - d * SHIFT_HEAD_LEN
@@ -535,55 +613,36 @@ def _layout_shift(spec: dict) -> None:
         ops.append(_P(f"M{fmt(base)} {fmt(cy - 4)} L{fmt(tip)} {fmt(cy)} L{fmt(base)} {fmt(cy + 4)}", GRAY_LINE, 2))
         ops.append(_C(xa, cy, 6, "#ffffff", GRAY_DOT, 2))
         ops.append(_C(xb, cy, 7, NAVY, "#ffffff", 2))
-        extra = 0
-        under: list = []
-        boxes: list = []
-        for e, x, side in ((r["a"], xa, -d), (r["b"], xb, d)):
-            nt = _num_text(e["v"], u)
-            wd = max(tw(nt, 12), tw(e["period"], 11))
-            ax, an = (x + 13, "start") if side > 0 else (x - 13, "end")
-            lo, hi = (ax, ax + wd) if an == "start" else (ax - wd, ax)
-            if lo < 2 or hi > W - 2:
-                flip = (x - 13, "end") if side > 0 else (x + 13, "start")     # the other side of its dot
-                lo2, hi2 = (flip[0], flip[0] + wd) if flip[1] == "start" else (flip[0] - wd, flip[0])
-                other = xb if e is r["a"] else xa
-                if lo2 >= 2 and hi2 <= W - 2 and not (lo2 - 6 <= other <= hi2 + 6):
-                    ax, an = flip
-                else:
-                    under.append((e, x, nt, wd))                                # under its dot, clamped inside the chart
-                    continue
-            box = (ax, ax + wd) if an == "start" else (ax - wd, ax)
-            if any(not (box[1] + LABEL_GAP <= b0 or box[0] >= b1 + LABEL_GAP) for b0, b1 in boxes):
-                under.append((e, x, nt, wd))                                    # it would run into the other label
-                continue
-            boxes.append(box)
-            ops.append(_T(ax, cy - 1, nt, 12, 500, "ink", an))
+        for e, x, outer in ((r["a"], xa, -d), (r["b"], xb, d)):                 # each label on its dot's outer side
+            ax, an = (x + 13, "start") if outer > 0 else (x - 13, "end")
+            ops.append(_T(ax, cy - 1, _num_text(e["v"], u), 12, 500, "ink", an))
             ops.append(_T(ax, cy + 13, e["period"], 11, 0, "soft", an))
-        placed: list = []
-        for e, x, nt, wd in under:
-            cx = min(max(x, wd / 2 + 2), W - wd / 2 - 2)
-            line = 0
-            while any(not (cx + wd / 2 + LABEL_GAP <= b0 or cx - wd / 2 >= b1 + LABEL_GAP) for (b0, b1, ln) in placed if ln == line):
-                line += 1
-            placed.append((cx - wd / 2, cx + wd / 2, line))
-            ops.append(_T(cx, cy + 24 + line * 26, nt, 12, 500, "ink", "middle"))
-            ops.append(_T(cx, cy + 37 + line * 26, e["period"], 11, 0, "soft", "middle"))
-            extra = max(extra, 28 + line * 26)
-        y += extra
-        y += 62
-    spec["ops"], spec["h"] = ops, int(math.ceil(y - 4))
+        h_row = 22.0
+        if r.get("change"):
+            ops.append(_T(left0, cy + 34, r["change"], 11, 500, "ink"))
+            h_row = 46.0
+        y = cy + h_row + 12
+    spec["ops"], spec["h"] = ops, int(math.ceil(y - 12))
 
 
 def _layout_driver(spec: dict) -> None:
     """"What moves it": one dot per driver value on one fitted scale, the good end on the right, no connecting line and no
-    range bar (one report's one statistic per value). Each row is its label, then its dot with the value beside it."""
+    range bar. Narrow: each row is its label, then its dot with the value beside it. Wide: labels in a left column, the dots on a
+    track to the right, one line per row."""
     rows, unit, rev = spec["rows"], spec.get("unit", "%"), spec.get("dir") == "lower"
     X = _axis([r["v"] for r in rows], rev)
     ops: list = []
     y = 0.0
     for r in rows:
-        ops.append(_T(0, y + 13, r["label"], 12, 0, "ink"))
-        cy = y + 28
+        if WIDE:
+            cy = y + 16
+            extra = _row_label(ops, r["label"], y, cy)
+            rowh = 32.0 + extra
+        else:
+            cy = y + 28
+            extra = _row_label(ops, r["label"], y - 1, cy)
+            cy += extra
+            rowh = 40.0 + extra
         x = X(r["v"])
         ops.append(_C(x, cy, 7, NAVY, "#ffffff", 2))
         t = _num_text(r["v"], unit)
@@ -591,8 +650,79 @@ def _layout_driver(spec: dict) -> None:
         if px + tw(t, 12) > W:
             px, an = x - 14, "end"
         ops.append(_T(px, cy + 4, t, 12, 500, "ink", an))
-        y += 40
+        y += rowh
     spec["ops"], spec["h"] = ops, int(math.ceil(y - 8))
+
+
+COST_COGS = "#888780"
+COST_LOSS = "#5F5E5A"
+
+
+def _layout_cost(spec: dict) -> None:
+    """Cost structure against revenue (Part A): one horizontal bar per report, COGS then total opex (or S&M, R&D, G&A), on a scale
+    that runs from 0 to the larger of 100% and the bar's total, with a thin vertical marker at 100% labelled "Revenue". A
+    total under 100% leaves a light "Operating margin X% (balance)" segment; one over 100% runs past the marker and the overrun
+    is labelled "Operating loss X% (balance)" (or "at least X%" when a department is not printed)."""
+    rows = spec["rows"]
+    scale = max([100.0] + [sum(s["v"] for s in r["segs"]) + (r.get("balance") or 0.0) for r in rows])
+    X = lambda v: X0 + v / scale * X_SPAN
+    ops: list = [_T(X(100), 8, "Revenue", 11, 500, "ink", "middle")]
+    y = 14.0
+    bars: list[tuple[float, float]] = []
+    for r in rows:
+        lines = _wrap(r["label"], 12, W - 2)
+        for i, ln in enumerate(lines):
+            ops.append(_T(0, y + 14 + 15 * i, ln, 12, 0, "ink"))
+        by, bh = y + 22 + 15 * (len(lines) - 1), 26
+        x = float(X0)
+        under = []
+        segs = list(r["segs"])
+        if r.get("balance"):
+            segs.append({"name": "Operating margin", "v": r["balance"], "kind": "balance"})
+        opex_i = 0
+        for sg in segs:
+            w = X(sg["v"]) - X0
+            kind = sg.get("kind", "opex")
+            if kind == "cogs":
+                fill, tx = COST_COGS, "#ffffff"
+            elif kind == "balance":
+                fill, tx = BALANCE_FILL, "ink"
+            else:
+                fill, tx = STACK_FILLS[min(opex_i, 3)], STACK_TEXT[min(opex_i, 3)]
+                opex_i += 1
+            t = f'{sg["name"]} {fmt(sg["v"])}%' + (" (balance)" if kind == "balance" else "")
+            ops.append(_R(x, by, w, bh, fill, "#9DADD2" if kind == "balance" else "#ffffff", 1))
+            mx = X(100)
+            straddles = (x - 2 <= mx <= x + w + 2) and abs((x + w / 2) - mx) < tw(t, 11) / 2 + 4
+            if tw(t, 11) + 8 <= w and not straddles:
+                ops.append(_T(x + w / 2, by + 17, t, 11, 500, tx, "middle"))
+            else:
+                under.append((x + w / 2, t))
+            x += w
+        for cx, _t in under:
+            ops.append(_L(cx, by + bh, cx, by + bh + 5, GRAY_LINE, 1))
+        n_under = _put_labels(ops, [(cx, t, 11, 500, "ink") for cx, t in under], by + bh + 17, max_lines=3) if under else 0
+        yy = by + bh + (8 + 16 * n_under + 4 if under else 8)
+        if r.get("loss"):
+            x1, x2 = X(100), X(100 + r["loss"])
+            ops.append(_L(x1, yy + 2, x2, yy + 2, COST_LOSS, 1.5))
+            ops.append(_L(x1, yy - 2, x1, yy + 6, COST_LOSS, 1.5))
+            ops.append(_L(x2, yy - 2, x2, yy + 6, COST_LOSS, 1.5))
+            lab = r["loss_label"]
+            px, an = _place((x1 + x2) / 2, lab, 11)
+            ops.append(_T(px, yy + 17, lab, 11, 500, "ink", an))
+            yy += 24
+        for note in r.get("notes", []):
+            for ln in _wrap(note, 11, W - 2):
+                ops.append(_T(0, yy + 12, ln, 11, 0, "soft"))
+                yy += 14
+        bars.append((by - 2, by + bh + 2))
+        y = yy + 14
+    for a, b in bars:
+        ops.append(_L(X(100), a, X(100), b, "#1a1a1a", 1.5))
+    spec["ops"], spec["h"] = ops, int(math.ceil(y))
+
+
 
 
 def reload_note_html(top: bool = False) -> str:
@@ -602,10 +732,36 @@ def reload_note_html(top: bool = False) -> str:
             + ' <a href="#" onclick="location.reload();return false;">Reload the page</a></p>')
 
 
+_LAYOUT_FNS = {"range": "_layout_range", "pair": "_layout_pair", "stack": "_layout_stack", "shift": "_layout_shift",
+               "driver": "_layout_driver", "cost": "_layout_cost"}
+
+
+def _geo(wide: bool, left_labels: bool = False) -> None:
+    """Set the layout geometry the layout functions read: the viewBox width, the left edge of the plot and its span, and
+    whether the layout is the wide one. Always reset to the narrow geometry after a wide pass."""
+    global W, X0, X_SPAN, WIDE
+    WIDE = wide
+    if wide:
+        W = WIDE_W
+        X0 = (LBL_W + 14) if left_labels else 8
+        X_SPAN = W - X0 - 50
+    else:
+        W, X0, X_SPAN = 330, 8, 284
+
+
 def layout(spec: dict) -> dict:
-    """Attach the drawing (`ops`, `h`) to a spec. Returns the spec."""
-    {"range": _layout_range, "pair": _layout_pair, "stack": _layout_stack, "shift": _layout_shift,
-     "driver": _layout_driver}[spec["kind"]](spec)
+    """Attach the drawing to a spec: `ops`/`h` for the narrow layout (330px wide) and `wide` {w, h, ops} for the layout used above
+    480px (660px wide). Both are laid out here, once, and only serialised by the two renderers."""
+    fn = globals()[_LAYOUT_FNS[spec["kind"]]]
+    _geo(False)
+    fn(spec)
+    wide = {k: v for k, v in spec.items() if k not in ("ops", "h", "wide")}
+    _geo(True, spec["kind"] in LEFT_LABEL_KINDS)
+    try:
+        fn(wide)
+    finally:
+        _geo(False)
+    spec["wide"] = {"w": WIDE_W, "h": wide["h"], "ops": wide["ops"]}
     spec["v"] = BLOCK_VERSION
     return spec
 
@@ -614,7 +770,7 @@ def layout(spec: dict) -> dict:
 
 def _dir_key(direction: str, unit: str) -> str:
     if direction == "lower":
-        return DIR_KEY_LOWER_MONTHS if unit.strip() == "mo" else DIR_KEY_LOWER
+        return DIR_KEY_LOWER_MONTHS if unit.strip() == "mo" else (DIR_KEY_LOWER_WEEKS if unit.strip() == "wk" else DIR_KEY_LOWER)
     return KEY_NEUTRAL if direction == "neutral" else KEY_HIGHER
 
 
@@ -1052,7 +1208,7 @@ def parse_block(body: str) -> dict | None:
         spec = json.loads((body or "").strip())
     except Exception:
         return None
-    if not (isinstance(spec, dict) and spec.get("kind") in ("range", "pair", "stack", "shift", "driver") and isinstance(spec.get("rows"), list) and spec["rows"]):
+    if not (isinstance(spec, dict) and spec.get("kind") in ("range", "pair", "stack", "shift", "driver", "cost") and isinstance(spec.get("rows"), list) and spec["rows"]):
         return None
     for r in spec["rows"]:
         if not isinstance(r, dict) or not isinstance(r.get("label"), str):
@@ -1074,6 +1230,14 @@ def parse_block(body: str) -> dict | None:
         if not isinstance(spec.get("h"), (int, float)) or not isinstance(ops, list):
             return None
         for op in ops:
+            if not (isinstance(op, list) and op and op[0] in _OP_CODES and len(op) == _OP_CODES[op[0]]):
+                return None
+    wd = spec.get("wide")
+    if wd is not None:
+        if not (isinstance(wd, dict) and isinstance(wd.get("h"), (int, float)) and isinstance(wd.get("w"), (int, float))
+                and isinstance(wd.get("ops"), list)):
+            return None
+        for op in wd["ops"]:
             if not (isinstance(op, list) and op and op[0] in _OP_CODES and len(op) == _OP_CODES[op[0]]):
                 return None
     return spec
@@ -1112,7 +1276,7 @@ def _desc(spec: dict) -> str:
         elif k == "pair":
             tail = " (statistic not printed)" if r["a"].get("hollow") or r["b"].get("hollow") else ""
             out.append(f"{r['label']}: {r['a']['name']} {fmt(r['a']['v'])}{u}, {r['b']['name']} {fmt(r['b']['v'])}{u}{tail}")
-        elif k == "stack":
+        elif k in ("stack", "cost"):
             out.append(f"{r['label']}: " + ", ".join(f"{g['name']} {fmt(g['v'])}%" + (" (balance)" if g.get("balance") else "") for g in r["segs"]))
         else:
             ru = r.get("unit") or u
@@ -1233,24 +1397,41 @@ def _op_svg(op: list) -> str:
     return f'<path d="{escape(str(d), quote=True)}" fill="none" stroke="{_col(stroke)}" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>'
 
 
+NARROW_W = 330
+
+
+def _svg_one(spec: dict, ops: list, w: float, h: float) -> str:
+    return (f'<svg viewBox="0 0 {fmt(w)} {fmt(h)}" width="100%" role="img" aria-label="{escape(spec["title"], quote=True)}" '
+            f'style="display:block;font-family:{FONT}"><title>{escape(spec["title"])}</title><desc>{escape(_desc(spec))}</desc>'
+            + "".join(_op_svg(o) for o in ops) + "</svg>")
+
+
 def svg(spec: dict) -> str:
-    """The chart's SVG. A spec with a layout (`ops`) is serialised as laid out; an older stored spec is drawn the old way."""
+    """The chart's SVG. A spec with a layout (`ops`) is serialised as laid out: the narrow drawing, and when the spec carries a
+    wide one (`wide`, 660px) both, in two wrappers the CSS switches at 480px. An older stored spec is drawn the old way."""
     if not spec.get("ops"):
         return _legacy_svg(spec)
-    return (f'<svg viewBox="0 0 {W} {spec["h"]}" width="100%" role="img" aria-label="{escape(spec["title"], quote=True)}" '
-            f'style="display:block;font-family:{FONT}"><title>{escape(spec["title"])}</title><desc>{escape(_desc(spec))}</desc>'
-            + "".join(_op_svg(o) for o in spec["ops"]) + "</svg>")
+    n = _svg_one(spec, spec["ops"], NARROW_W, spec["h"])
+    wd = spec.get("wide")
+    if not wd:
+        return n
+    return '<div class="ask-chart-n">' + n + '</div><div class="ask-chart-w">' + _svg_one(spec, wd["ops"], wd["w"], wd["h"]) + "</div>"
 
 
 def chart_html(spec: dict) -> str:
     return ('<div class="ask-chart"><div class="ask-chart-title">' + escape(spec.get("title", "")) + '</div>'
-            '<div class="ask-chart-key">' + escape(spec.get("key", "")) + "</div>" + svg(spec) + "</div>")
+            + ('<div class="ask-chart-sub">' + escape(spec["subtitle"]) + "</div>" if spec.get("subtitle") else "")
+            + '<div class="ask-chart-key">' + escape(spec.get("key", "")) + "</div>" + svg(spec) + "</div>")
 
 
-CSS = """.ask-chart{max-width:420px;margin:14px 0 0;text-align:left;}
+CSS = """.ask-chart{margin:14px 0 0;text-align:left;}
 .ask-chart-title{font-size:13px;font-weight:500;color:var(--ink);line-height:1.4;}
+.ask-chart-sub{font-size:12px;color:var(--ink-soft);line-height:1.4;margin-top:2px;}
 .ask-chart-key{font-size:12px;color:var(--ink-soft);line-height:1.4;margin:8px 0 10px;}
-.ask-chart svg{overflow:visible;max-width:330px;}   /* 1:1, so text never scales up */"""
+.ask-chart svg{overflow:visible;max-width:330px;}   /* 1:1, so text never scales up */
+.ask-chart-w{display:none;}
+.ask-chart-w svg{max-width:660px;}
+@media(min-width:481px){.ask-chart-n{display:none;}.ask-chart-w{display:block;}}"""
 
 
 # The live page's twin of chart_html(): the same arithmetic and the same markup, string for string.
@@ -1291,7 +1472,7 @@ function chDesc(spec) {
     } else if (spec.kind === 'pair') {
       var tail = (r.a.hollow || r.b.hollow) ? ' (statistic not printed)' : '';
       out.push(r.label + ': ' + r.a.name + ' ' + chFmt(r.a.v) + u + ', ' + r.b.name + ' ' + chFmt(r.b.v) + u + tail);
-    } else if (spec.kind === 'stack') {
+    } else if (spec.kind === 'stack' || spec.kind === 'cost') {
       out.push(r.label + ': ' + r.segs.map(function(g) { return g.name + ' ' + chFmt(g.v) + '%' + (g.balance ? ' (balance)' : ''); }).join(', '));
     } else {
       var ru = r.unit || u;
@@ -1379,13 +1560,20 @@ function chOp(op) {
   }
   return '<path d="' + chEsc(op[1]) + '" fill="none" stroke="' + chCol(op[2]) + '" stroke-width="' + op[3] + '" stroke-linecap="round" stroke-linejoin="round"/>';
 }
+function chSvgOne(spec, ops, w, h) {
+  return '<svg viewBox="0 0 ' + chFmt(w) + ' ' + chFmt(h) + '" width="100%" role="img" aria-label="' + chEsc(spec.title) + '" style="display:block;font-family:' + CH_FONT +
+         '"><title>' + chEsc(spec.title) + '</title><desc>' + chEsc(chDesc(spec)) + '</desc>' + ops.map(chOp).join('') + '</svg>';
+}
 function chSvg(spec) {
   if (!spec.ops || !spec.ops.length) return chLegacySvg(spec);
-  return '<svg viewBox="0 0 ' + CH_W + ' ' + spec.h + '" width="100%" role="img" aria-label="' + chEsc(spec.title) + '" style="display:block;font-family:' + CH_FONT +
-         '"><title>' + chEsc(spec.title) + '</title><desc>' + chEsc(chDesc(spec)) + '</desc>' + spec.ops.map(chOp).join('') + '</svg>';
+  var n = chSvgOne(spec, spec.ops, CH_W, spec.h);
+  if (!spec.wide) return n;
+  return '<div class="ask-chart-n">' + n + '</div><div class="ask-chart-w">' + chSvgOne(spec, spec.wide.ops, spec.wide.w, spec.wide.h) + '</div>';
 }
 function askChartHtml(spec) {
-  return '<div class="ask-chart"><div class="ask-chart-title">' + chEsc(spec.title || '') + '</div><div class="ask-chart-key">' + chEsc(spec.key || '') + '</div>' + chSvg(spec) + '</div>';
+  return '<div class="ask-chart"><div class="ask-chart-title">' + chEsc(spec.title || '') + '</div>' +
+         (spec.subtitle ? '<div class="ask-chart-sub">' + chEsc(spec.subtitle) + '</div>' : '') +
+         '<div class="ask-chart-key">' + chEsc(spec.key || '') + '</div>' + chSvg(spec) + '</div>';
 }
 var ASK_BLOCK_VERSION = __BLOCK_VERSION__;
 function askReloadNote(top) {
@@ -1395,7 +1583,7 @@ function askReloadNote(top) {
 function askChartParse(body) {
   var spec;
   try { spec = JSON.parse(String(body || '').trim()); } catch (e) { return null; }
-  if (!spec || typeof spec !== 'object' || ['range', 'pair', 'stack', 'shift', 'driver'].indexOf(spec.kind) < 0 || !Array.isArray(spec.rows) || !spec.rows.length) return null;
+  if (!spec || typeof spec !== 'object' || ['range', 'pair', 'stack', 'shift', 'driver', 'cost'].indexOf(spec.kind) < 0 || !Array.isArray(spec.rows) || !spec.rows.length) return null;
   for (var i = 0; i < spec.rows.length; i++) {
     var r = spec.rows[i];
     if (!r || typeof r.label !== 'string') return null;
@@ -1413,6 +1601,14 @@ function askChartParse(body) {
     for (var k = 0; k < spec.ops.length; k++) {
       var op = spec.ops[k];
       if (!Array.isArray(op) || !op.length || !(op[0] in codes) || op.length !== codes[op[0]]) return null;
+    }
+  }
+  if (spec.wide != null) {
+    var wd = spec.wide;
+    if (!wd || typeof wd.h !== 'number' || typeof wd.w !== 'number' || !Array.isArray(wd.ops)) return null;
+    for (var m = 0; m < wd.ops.length; m++) {
+      var wop = wd.ops[m];
+      if (!Array.isArray(wop) || !wop.length || !(wop[0] in {t: 8, tt: 5, l: 8, c: 7, r: 8, p: 4}) || wop.length !== {t: 8, tt: 5, l: 8, c: 7, r: 8, p: 4}[wop[0]]) return null;
     }
   }
   return spec;

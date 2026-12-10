@@ -1720,7 +1720,8 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
             k = (r["report_slug"], r["figure_key"])
             if k in sent_keys and k not in uniq_rows:
                 uniq_rows[k] = r
-    ps.table_rows = list(uniq_rows.values())
+    # A related_metric row (a name that only partly matches the ask) is text for the model, never a table or chart row.
+    ps.table_rows = [r for r in uniq_rows.values() if r.get("match") != "related_metric"]
     if dplan:
         ps.drivers = drivers_mod.finalize(dplan, sent_keys, " ".join(getattr(x, "text", "") or "" for x in todo)) or {}
     ps.stat_wants = fg.statistic_wants(" ".join(getattr(x, "text", "") or "" for x in todo))

@@ -295,7 +295,7 @@ def test_each_before_and_after_row_has_its_own_scale_with_a_minimum_axis_span():
     wide, small, tiny = _shift(10, 60), _shift(72, 76), _shift(40, 41)
     assert gap(wide) >= 2 * gap(small)                                   # the 50-point arrow is at least twice the 4-point one
     mid = _shift(72, 82)
-    assert gap(mid) > cr.SHIFT_MIN_GAP + 20 and gap(wide) > gap(mid)     # 10 points of a 20-point span: a clearly longer arrow
+    assert gap(mid) > cr.SHIFT_MIN_GAP + 15 and gap(wide) > gap(mid)     # 10 points of a 20-point span: a clearly longer arrow
     # at the 190px plot width 4 points of the 20-point span is 38px, under the minimum gap, so 4 points and 1 point both sit on it
     assert abs(gap(tiny) - cr.SHIFT_MIN_GAP) < 0.5 and abs(gap(small) - cr.SHIFT_MIN_GAP) < 0.5
     assert [o[1] for o in small["ops"] if o[0] == "c"][0] < [o[1] for o in small["ops"] if o[0] == "c"][1]

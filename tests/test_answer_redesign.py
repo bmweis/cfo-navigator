@@ -249,32 +249,42 @@ def test_pair_chart_needs_two_same_report_pairs():
 
 # --- drawing: geometry, collisions, clipping -------------------------------------------------------------------
 
+def _narrow(svg):
+    """The narrow drawing of a chart's SVG markup (a chart now carries a narrow and a wide drawing, round 2)."""
+    m = re.search(r'<div class="ask-chart-n">(.*?)</div><div class="ask-chart-w">', svg, re.S)
+    return m.group(1) if m else svg
+
+
 def _texts(svg):
+    svg = _narrow(svg)
     return re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)" font-size="(\d+)"[^>]*>([^<]*)</text>', svg)
 
 
 def test_range_geometry_matches_the_reference_row():
     spec = cr.range_spec(ARR3, "$5-20M")
-    svg = cr.svg(spec)
-    assert svg.startswith('<svg viewBox="0 0 330 168"')
-    # Benchmarkit row: bar y 90, dot r 7 with a 2px white ring, gray bar and dot; High Alpha row navy.
-    assert '<circle cx="72.6" cy="90" r="7" fill="#5F5E5A" stroke="#ffffff" stroke-width="2"/>' in svg
+    svg = _narrow(cr.svg(spec))
+    assert svg.startswith('<svg viewBox="0 0 330 208"')
+    # Benchmarkit row: bar y 110, dot r 7 with a 2px white ring, gray bar and dot; High Alpha row navy.
+    assert '<circle cx="72.6" cy="110" r="7" fill="#5F5E5A" stroke="#ffffff" stroke-width="2"/>' in svg
     assert 'stroke="#888780" stroke-width="6" stroke-linecap="round"' in svg and 'stroke="#002975" stroke-width="6"' in svg
-    assert '<circle cx="107.4" cy="30" r="7" fill="#002975"' in svg
-    assert '<circle cx="50.3" cy="150" r="7" fill="#B4B2A9"' in svg          # median-only row: single light dot
-    assert any(t[4] == "17%" and t[2] == "start" and t[3] == "12" for t in _texts(svg))
+    assert '<circle cx="107.4" cy="40" r="7" fill="#002975"' in svg
+    assert '<circle cx="50.3" cy="180" r="7" fill="#B4B2A9"' in svg          # median-only row: single light dot
+    assert any(t[4] == "17%" and t[2] == "middle" and t[3] == "12" for t in _texts(svg))      # its label sits above the dot
 
 
 def test_the_chart_has_no_axis_grid_tick_legend_or_background():
-    svg = cr.svg(cr.range_spec(ARR, "$5-20M"))
+    svg = _narrow(cr.svg(cr.range_spec(ARR, "$5-20M")))
     assert "<rect" not in svg and svg.count("<line") == 2 and "<path" not in svg and "<g " not in svg
 
 
-def test_an_end_label_within_28px_of_the_typical_label_is_dropped():
+def test_an_end_label_close_to_the_typical_label_is_kept_and_sits_on_its_own_line_below_the_bar():
+    """E1 (2026-12-09): the typical label goes ABOVE its dot, the weak and good labels BELOW the bar ends; nothing is dropped."""
     rows = trio("ha", "High Alpha", "Q2 2026", "30", "32", "100") + trio("bk", "Benchmarkit", "CY-25", "10", "50", "90")
     spec = cr.range_spec(rows, "$5-20M")
-    row0 = [t for t in _texts(cr.svg(spec)) if t[1] == "50.0" or t[1] == "50"]       # labels row 0 (y = 50)
-    assert [t[4] for t in row0] == ["32%", "100%"]                                  # the weak 30% label collides and is gone
+    texts = _texts(cr.svg(spec))
+    above = [t[4] for t in texts if float(t[1]) == 28.0]
+    below = [t[4] for t in texts if float(t[1]) == 61.0]
+    assert above == ["32%"] and below == ["30%", "100%"]
 
 
 def test_labels_never_clip_at_the_edges():
@@ -288,25 +298,27 @@ def test_labels_never_clip_at_the_edges():
 
 def test_pair_labels_sit_outside_the_pair_and_close_values_do_not_collide():
     spec = cr.ai_spec(NRR)
-    svg = cr.svg(spec)
+    svg = _narrow(cr.svg(spec))
     low = re.search(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)" style="fill:var\(--ink,#1a1a1a\)"><tspan font-size="12" font-weight="500">100%</tspan>', svg)
     high = re.search(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)" style="fill:var\(--ink,#1a1a1a\)"><tspan font-size="12" font-weight="500">102%</tspan>', svg)
-    assert (low.group(3), high.group(3)) == ("end", "start") and low.group(2) == high.group(2)     # 100% against 102% (KeyBanc)
-    assert float(low.group(1)) < float(high.group(1))        # the lower value's label to the left, the higher to the right
+    # 100% against 102% (KeyBanc): the dots are within two dot widths, so the AI-native label goes above its dot and the other
+    # below (E8), never side by side and never over a dot.
+    assert low.group(2) != high.group(2) and float(low.group(2)) < float(high.group(2)) or float(high.group(2)) < float(low.group(2))
     assert 'fill="#ffffff" stroke="#5F5E5A" stroke-width="2"' in svg       # hollow gray dot for the unprinted pair
     assert 'fill="#ffffff" stroke="#002975" stroke-width="2"' in svg       # hollow navy dot
 
 
 def test_a_pair_label_that_would_leave_the_width_moves_under_its_dot():
-    svg = cr.svg(cr.ai_spec(NRR))
-    # ChartMogul's 35.5% dot sits near the left edge: its left label would clip, so it is drawn under the dot (y = row + 50).
-    assert re.search(r'<text x="[\d.]+" y="50" text-anchor="(?:middle|start)" style="fill:var\(--ink,#1a1a1a\)"><tspan font-size="12" font-weight="500">35.5%', svg)
+    svg = _narrow(cr.svg(cr.ai_spec(NRR)))
+    # ChartMogul's 35.5% dot sits near the left edge: its left label would clip, so it goes above or below the dot, inside the chart.
+    m = re.search(r'<text x="([\d.]+)" y="[\d.]+" text-anchor="(middle|start)" style="fill:var\(--ink,#1a1a1a\)"><tspan font-size="12" font-weight="500">35.5%', svg)
+    assert m and float(m.group(1)) >= 0
 
 
 def test_chart_text_is_fixed_size_and_the_svg_is_capped_at_one_to_one():
     svg = cr.svg(cr.range_spec(ARR, "$5-20M"))
     assert {int(s) for _x, _y, _a, s, _t in _texts(svg)} <= {11, 12}
-    assert ".ask-chart{max-width:420px" in cr.CSS and "max-width:330px" in cr.CSS
+    assert ".ask-chart{margin:14px 0 0" in cr.CSS and "max-width:330px" in cr.CSS and "max-width:660px" in cr.CSS
 
 
 def test_the_svg_names_itself_for_a_screen_reader_with_every_value():
@@ -459,7 +471,7 @@ def _label_rows(svg):
 
 def test_a_pair_row_grows_when_a_label_moves_under_its_dot_so_it_never_touches_the_next_row():
     spec = cr.ai_spec(NRR)
-    svg = cr.svg(spec)
+    svg = _narrow(cr.svg(spec))
     # Row labels are the x="0" texts; everything between two of them belongs to the first one's row.
     marks = [(float(y), float(x)) for x, y in re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="start" font-size="12" style="fill:var\(--ink,#1a1a1a\)">[^<]*\(?[^<]*</text>', svg) if float(x) == 0.0]
     assert len(marks) == len(spec["rows"])
@@ -477,7 +489,7 @@ def test_a_pair_row_grows_when_a_label_moves_under_its_dot_so_it_never_touches_t
 
 
 def test_the_rows_in_the_screenshots_no_longer_overlap():
-    svg = cr.svg(cr.ai_spec(NRR))
+    svg = _narrow(cr.svg(cr.ai_spec(NRR)))
     texts = re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="start" font-size="12" style="fill:var\(--ink,#1a1a1a\)">', svg)
     labels = [(x, float(y)) for x, y in texts if float(x) == 0.0]
     under = [float(y) for x, y in re.findall(r'<text x="([\d.]+)" y="([\d.]+)"', svg) if (x, float(y)) not in labels]
