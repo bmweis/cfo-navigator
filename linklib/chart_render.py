@@ -670,6 +670,8 @@ def _plot_rows(live: list[dict], asked, band: str = "") -> list[dict]:
         label = _short(top) + (", " + tr._cell(top.get("data_period")) if tr._cell(top.get("data_period")) else "")
         if asked is not None and fg._band_key(top.get("band")) != asked and b:
             label += f" ({tr.band_display(b)})"
+        if top.get("older_edition"):
+            label += " (older edition)"
         it = {"label": label, "lo": lv.get(0), "mid": lv.get(1), "hi": lv.get(2), "_k": (_band_pref(top, band)[0],) + _edition_key(top), "_s": slug}
         if 1 not in lv:                                   # only a good end printed
             it = {"label": label, "lo": None, "mid": None, "hi": None, "good_only": lv[2], "_k": (_band_pref(top, band)[0],) + _edition_key(top), "_s": slug}

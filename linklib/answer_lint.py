@@ -723,6 +723,48 @@ def article_lead_problems(text: str, report_numbers: set | None) -> list[dict]:
     return []
 
 
+# E7 (2026-12): a figure in the prose that no sent row carries. The 2026-12-09 gross margin answer cited 79% from an older
+# edition's digest while the chart drew a different band's row; this catches the number, whatever article it came from. Only
+# percent, month and multiple figures are read (not years, counts, sample sizes or points). Flag only. Known false
+# positives: a figure from a cited article that is not a benchmark report, a figure computed in the answer's own words.
+_PROSE_FIGURE = re.compile(r"(?<![\w.$])(\d+(?:\.\d+)?)\s?(%|percent\b|[- ]months?\b|\s?mo\b|x\b)", re.I)
+
+
+def prose_figure_problems(text: str, rows: list | None, shifts: list | None = None) -> list[dict]:
+    if not rows:
+        return []
+    known: set[float] = set()
+    for r in rows:
+        v = _row_value(r)
+        if v is not None:
+            known.add(round(float(v), 1))
+    for sh in shifts or []:
+        for k in ("from", "to"):
+            try:
+                known.add(round(float(re.sub(r"[^\d.]", "", str((sh.get(k) or {}).get("value") or ""))), 1))
+            except ValueError:
+                pass
+        try:
+            known.add(round(float(sh.get("size")), 1))
+        except (TypeError, ValueError):
+            pass
+    out: list[dict] = []
+    for sent in _SENTENCE.split(text or ""):
+        sent = sent.strip()
+        if not sent or sent.startswith("|") or sent.startswith(":::"):
+            continue
+        for m in _PROSE_FIGURE.finditer(sent):
+            tail = sent[m.end():m.end() + 12].lower()
+            if tail.lstrip().startswith(("of companies", "of respondents")) or re.match(r"\s*(?:of )?(?:the )?companies", tail):
+                continue
+            v = round(float(m.group(1)), 1)
+            if v in known or any(abs(v - k) < 0.05 for k in known):
+                continue
+            out.append({"phrase": "figure in the prose that no sent row carries", "snippet": sent[:200]})
+            break
+    return out
+
+
 def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None,
                 report_numbers: set | None = None, driver_dims: list | None = None) -> list[dict]:
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
@@ -732,7 +774,8 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                          + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question) + plan_in_lead_problems(text, rows) + unprinted_statistic_problems(text, rows) + spread_lead_problems(text, rows)
                          + (lead_without_figure_problems(text) if rows else []) + bottom_line_problems(text, rows, shifts)
                          + statistic_shorthand_problems(text) + article_lead_problems(text, report_numbers)
-                         + _drv.driver_dimension_problems(text, driver_dims) + _drv.lower_quartile_problems(text, rows))
+                         + _drv.driver_dimension_problems(text, driver_dims) + _drv.lower_quartile_problems(text, rows)
+                         + prose_figure_problems(text, rows, shifts))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):

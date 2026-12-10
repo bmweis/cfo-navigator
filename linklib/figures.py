@@ -1513,7 +1513,7 @@ def _window_keep(years: list, anchor: int, back: int, grace: set | None = None) 
     # A row whose period names no year is left out here: the part has readable periods (there is an anchor), so an
     # undated row ("historical") must not crowd dated ones. With no readable period at all there is no window.
     grace = grace or set()
-    return [r for r, y in years if y is not None and (is_estimate(r) or y >= anchor - back or id(r) in grace)]
+    return [r for r, y in years if y is not None and (is_estimate(r) or y >= anchor - back or id(r) in grace or r.get("older_edition"))]
 
 
 def _window_reports(kept: list[dict]) -> set:
@@ -3570,6 +3570,47 @@ def apply_digest_window(lib, hits: list[dict], window_from: int, keep_slugs=()) 
     return kept, info
 
 
+OLDER_EDITION_GRACE_MONTHS = 24
+
+
+def older_edition_exact_rows(all_rows: list[dict], newest_rows: list[dict], ed: dict, newest: dict, band) -> list[dict]:
+    """E7 (2026-12): the PRIOR edition's exact-band rows for a metric whose newest edition prints no exact-band row.
+    Per (family, metric): when the newest edition has only adjacent-band (or no) rows for the asked band and the next older
+    edition of that family prints an exact one, within OLDER_EDITION_GRACE_MONTHS of the newest edition, those rows are kept
+    and marked (older_edition=True, a plain gap). Only for a plain band question; the newest edition's adjacent row stays
+    too (the chart draws the exact row first and the table keeps both). One older edition per (family, metric)."""
+    if not band:
+        return []
+    out: list[dict] = []
+    seen: set = set()
+    exact_new = {(_family(r), name_key(r.get("metric") or "")) for r in newest_rows if r.get("match") == "exact"}
+    for r in all_rows:
+        if r.get("match") != "exact" or r.get("band_context"):
+            continue
+        slug = r.get("report_slug") or r.get("report")
+        fam = _family(r)
+        key = (fam, name_key(r.get("metric") or ""))
+        if key in exact_new or ed[slug] >= newest[fam]:
+            continue
+        if (newest[fam][0] - ed[slug][0]) * 12 > OLDER_EDITION_GRACE_MONTHS:
+            continue
+        seen.add((key, slug))
+        out.append(r)
+    if not out:
+        return []
+    best: dict = {}
+    for r in out:
+        key = (_family(r), name_key(r.get("metric") or ""))
+        e = ed[r.get("report_slug") or r.get("report")]
+        if key not in best or e > best[key]:
+            best[key] = e
+    kept = [r for r in out if ed[r.get("report_slug") or r.get("report")] == best[(_family(r), name_key(r.get("metric") or ""))]]
+    for r in kept:
+        r["older_edition"] = True
+        r["gaps"] = list(r.get("gaps") or []) + ["older edition: the newest edition prints no figure in this band"]
+    return kept
+
+
 def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year=None,
                  basis=None, denominator=None, all_editions: bool = False,
                  limit: int = DEFAULT_LIMIT, include_illustrative: bool = False,
@@ -3883,7 +3924,16 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
                 newest[f] = e
         older = sorted({(r["report"], r["report_year"]) for r in rows
                         if ed[r.get("report_slug") or r.get("report")] < newest[_family(r)]})
+        before_editions = rows
         rows = [r for r in rows if ed[r.get("report_slug") or r.get("report")] == newest[_family(r)]]
+        kept_older = older_edition_exact_rows(before_editions, rows, ed, newest, band)
+        if kept_older:
+            rows = rows + kept_older
+            _kept_names = {(r["report"], r["report_year"]) for r in kept_older}
+            older = [o for o in older if o not in _kept_names]
+            for fam_name in sorted({r["report"] for r in kept_older}):
+                notes.append(f"{fam_name} is an older edition, kept because the newest edition prints only an adjacent band "
+                             "and this one prints the band asked. It is marked (older edition).")
         if default_window and newest:
             # The recent window also applies to the newest edition of each report: one whose newest
             # edition is more than EDITION_WINDOW_YEARS before the newest on file (any publisher) is
