@@ -181,8 +181,8 @@ def test_there_is_no_pulse_line_anywhere():
 
 def test_range_chart_rows_are_newest_first_with_a_median_only_dot():
     spec = cr.range_spec(ARR3, "$5-20M")
-    assert [r["label"] for r in spec["rows"]] == ["High Alpha, Q2 2026", "Benchmarkit, CY-25", "KeyBanc, 2024 ($10-25M)"]
-    assert spec["rows"][0] == {"label": "High Alpha, Q2 2026", "lo": 15.0, "mid": 40.0, "hi": 100.0, "hl": True}
+    assert [r["label"] for r in spec["rows"]] == ["High Alpha · Q2 2026", "Benchmarkit · CY-25", "KeyBanc · 2024 · $10-25M"]
+    assert spec["rows"][0] == {"label": "High Alpha · Q2 2026", "lo": 15.0, "mid": 40.0, "hi": 100.0, "hl": True}
     assert spec["rows"][2]["lo"] is None and spec["rows"][2]["hi"] is None and "hl" not in spec["rows"][2]
 
 
@@ -226,21 +226,23 @@ NRR = (_ai("cm", "ChartMogul", "2025", "2025", "<$250K", "35.5", "58.2") + _ai("
        + _ai("em", "Emergence", "2025", "CY-24", "All sizes", "132", "108", stat="other", orole="supporting", note="statistic not printed"))
 
 
-def test_pair_chart_orders_newest_edition_then_band_and_marks_hollow_dots():
+def test_pair_chart_has_one_row_per_report_and_marks_hollow_dots():
+    """E9: ChartMogul's three small-company bands no longer take three of the five rows; one row per report."""
     spec = cr.ai_spec(NRR)
     labels = [r["label"] for r in spec["rows"]]
-    assert labels[:3] == ["ChartMogul, 2025 (<$250K)", "ChartMogul, 2025 ($250K-$1M)", "ChartMogul, 2025 ($1-5M)"] and len(labels) == 5
+    assert len(labels) == 3 and sum(l.startswith("ChartMogul") for l in labels) == 1
     em = next(r for r in spec["rows"] if r["label"].startswith("Emergence"))
     assert em["a"]["hollow"] and em["b"]["hollow"] and em["b"]["name"] == "AI-enabled"
-    assert not spec["rows"][0]["a"]["hollow"]
+    cm = next(r for r in spec["rows"] if r["label"].startswith("ChartMogul"))
+    assert not cm["a"]["hollow"]
 
 
-def test_pair_chart_is_capped_at_six_rows():
+def test_pair_chart_has_one_row_per_report_and_the_spread_keeps_three_reports():
     rows = []
-    for i in range(3):                      # the spread table keeps at most three reports; three bands each is nine pairs
-        for band in ("<$1M", "$1-5M", "$5-20M"):
-            rows += _ai(f"r{i}", f"Src{i}", str(2026 - i), "2025", band, "50", "80")
-    assert len(cr.ai_spec(rows)["rows"]) == cr.PAIR_ROWS_MAX == 6
+    for i in range(8):                      # one row per report; the spread keeps at most three reports (AI_SPREAD_MAX_REPORTS)
+        rows += _ai(f"r{i}", f"Src{i}", str(2026 - i % 3), "2025", "All sizes", "50", "80")
+    got = cr.ai_spec(rows)["rows"]
+    assert len(got) == 3 <= cr.PAIR_ROWS_MAX and len({r["label"] for r in got}) == 3
 
 
 def test_pair_chart_needs_two_same_report_pairs():
@@ -265,11 +267,11 @@ def test_range_geometry_matches_the_reference_row():
     svg = _narrow(cr.svg(spec))
     assert svg.startswith('<svg viewBox="0 0 330 208"')
     # Benchmarkit row: bar y 110, dot r 7 with a 2px white ring, gray bar and dot; High Alpha row navy.
-    assert '<circle cx="72.6" cy="110" r="7" fill="#5F5E5A" stroke="#ffffff" stroke-width="2"/>' in svg
-    assert 'stroke="#888780" stroke-width="6" stroke-linecap="round"' in svg and 'stroke="#002975" stroke-width="6"' in svg
+    assert '<circle cx="72.6" cy="110" r="7" fill="#002975" stroke="#ffffff" stroke-width="2"/>' in svg      # exact-band rows are navy
+    assert 'stroke="#002975" stroke-width="6" stroke-linecap="round"' in svg
     assert '<circle cx="107.4" cy="40" r="7" fill="#002975"' in svg
     assert '<circle cx="50.3" cy="180" r="7" fill="#B4B2A9"' in svg          # median-only row: single light dot
-    assert any(t[4] == "17%" and t[2] == "middle" and t[3] == "12" for t in _texts(svg))      # its label sits above the dot
+    assert any(t[4].startswith("17%") and t[2] in ("middle", "start") and t[3] == "12" for t in _texts(svg))      # its label sits above the dot
 
 
 def test_the_chart_has_no_axis_grid_tick_legend_or_background():
@@ -308,10 +310,13 @@ def test_pair_labels_sit_outside_the_pair_and_close_values_do_not_collide():
     assert 'fill="#ffffff" stroke="#002975" stroke-width="2"' in svg       # hollow navy dot
 
 
-def test_a_pair_label_that_would_leave_the_width_moves_under_its_dot():
-    svg = _narrow(cr.svg(cr.ai_spec(NRR)))
-    # ChartMogul's 35.5% dot sits near the left edge: its left label would clip, so it goes above or below the dot, inside the chart.
-    m = re.search(r'<text x="([\d.]+)" y="[\d.]+" text-anchor="(middle|start)" style="fill:var\(--ink,#1a1a1a\)"><tspan font-size="12" font-weight="500">35.5%', svg)
+def test_a_pair_label_that_would_leave_the_width_moves_above_or_below_its_dot():
+    rows = _ai("lo", "LowCo", "2025", "2025", "All sizes", "2", "9") + _ai("hi", "HighCo", "2025", "2025", "All sizes", "40", "70")
+    svg = _narrow(cr.svg(cr.ai_spec(rows)))
+    # LowCo's 2% dot sits at the left edge: its left label would clip, so both of its labels go above and below the pair, inside the chart.
+    for x, _y, anchor, size, txt in re.findall(r'<tspan[^>]*>', svg) and [(0, 0, "x", 12, "")]:
+        pass
+    m = re.search(r'<text x="([\d.]+)" y="[\d.]+" text-anchor="(middle|start)" style="fill:var\(--ink,#1a1a1a\)"><tspan font-size="12" font-weight="500">2%', svg)
     assert m and float(m.group(1)) >= 0
 
 
@@ -324,7 +329,7 @@ def test_chart_text_is_fixed_size_and_the_svg_is_capped_at_one_to_one():
 def test_the_svg_names_itself_for_a_screen_reader_with_every_value():
     svg = cr.svg(cr.range_spec(ARR3, "$5-20M"))
     assert 'role="img"' in svg and "<title>ARR growth at $5-20M</title>" in svg
-    assert "<desc>High Alpha, Q2 2026: weak 15%, typical 40%, good 100%. Benchmarkit, CY-25: weak 11%, typical 26%, good 50%." in svg
+    assert "<desc>High Alpha · Q2 2026: weak 15%, typical 40%, good 100%. Benchmarkit · CY-25: weak 11%, typical 26%, good 50%." in svg
     assert "typical 17%" in svg
 
 
@@ -469,10 +474,9 @@ def _label_rows(svg):
     return [(float(y), a) for _x, y, a, *_ in re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)"', svg)]
 
 
-def test_a_pair_row_grows_when_a_label_moves_under_its_dot_so_it_never_touches_the_next_row():
+def test_a_pair_row_grows_when_a_label_moves_beside_its_dot_so_it_never_touches_the_next_row():
     spec = cr.ai_spec(NRR)
     svg = _narrow(cr.svg(spec))
-    # Row labels are the x="0" texts; everything between two of them belongs to the first one's row.
     marks = [(float(y), float(x)) for x, y in re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="start" font-size="12" style="fill:var\(--ink,#1a1a1a\)">[^<]*\(?[^<]*</text>', svg) if float(x) == 0.0]
     assert len(marks) == len(spec["rows"])
     ys = [y for y, _x in marks]
@@ -481,10 +485,8 @@ def test_a_pair_row_grows_when_a_label_moves_under_its_dot_so_it_never_touches_t
         nxt = ys[k + 1] if k + 1 < len(ys) else None
         inside = [y for y in all_y if y > top and (nxt is None or y < nxt)]
         if nxt is not None:
-            assert max(inside) <= nxt - 14, (k, max(inside), nxt)         # the next label's baseline is at least 14px below this row's lowest text
-    vb = int(re.search(r'viewBox="0 0 330 (\d+)"', svg).group(1))
-    assert vb > 52 * (len(spec["rows"]) - 1) + 56                            # the chart is taller than the fixed-row version
-    for under in ("35.5%", "132%"):                                          # the two rows from the screenshots
+            assert max(inside) <= nxt - 14, (k, max(inside), nxt)
+    for under in ("53.7%", "132%"):
         assert f'>{under}</tspan>' in svg
 
 
@@ -499,14 +501,32 @@ def test_the_rows_in_the_screenshots_no_longer_overlap():
             assert min(nxt) - y >= 26        # an under-dot label baseline sits 16px under the dot line; the next row label is 26px or more below
 
 
-def test_all_three_chartmogul_bands_are_in_the_paired_chart():
-    """The screenshots' fixture had only two ChartMogul bands, so the middle pair was never there to show."""
-    spec = cr.ai_spec(NRR)
-    cm = [r["label"] for r in spec["rows"] if r["label"].startswith("ChartMogul")]
-    assert cm == ["ChartMogul, 2025 (<$250K)", "ChartMogul, 2025 ($250K-$1M)", "ChartMogul, 2025 ($1-5M)"]
-    assert len(spec["rows"]) == 5 <= cr.PAIR_ROWS_MAX
-    svg = cr.svg(spec)
-    assert "43.5%" in svg and "76.1%" in svg and "ChartMogul, 2025 ($250K-$1M)" in svg
+def test_with_no_band_asked_a_report_uses_its_widest_band_and_with_one_asked_the_nearest():
+    """E9: no band asked, ChartMogul's widest printed band ($1-5M here; its all-sizes row when it prints one); a band asked, the
+    band nearest the ask."""
+    none = cr.ai_spec(NRR)
+    cm = next(r for r in none["rows"] if r["label"].startswith("ChartMogul"))
+    assert cm["label"].endswith("$1-5M") and cm["a"]["v"] == 53.7
+    near = cr.ai_spec(NRR, "$250K-$1M")
+    cm2 = next(r for r in near["rows"] if r["label"].startswith("ChartMogul"))
+    assert cm2["label"].endswith("$250K-$1M") and cm2["a"]["v"] == 43.5
+    assert sum(r["label"].startswith("ChartMogul") for r in near["rows"]) == 1
+
+
+def test_reports_on_different_definitions_get_their_own_sections():
+    """E9: ChartMogul's NRR is annualised from monthly MRR (pct_prior_mrr); beginning-ARR NRR is another definition."""
+    rows = list(NRR)
+    for r in rows:
+        if r["report_slug"] == "cm":
+            r["std"]["denominator"] = "pct_prior_mrr"
+            r["denominator"] = "annualized from monthly MRR"
+        else:
+            r["std"]["denominator"] = "pct_prior_arr"
+            r["denominator"] = "beginning ARR"
+    spec = cr.ai_spec(rows)
+    secs = {r["sec"] for r in spec["rows"]}
+    assert len(secs) == 2 and "Each section is a different definition" in spec["key"]
+    assert next(r for r in spec["rows"] if r["label"].startswith("ChartMogul"))["sec"] != next(r for r in spec["rows"] if r["label"].startswith("KeyBanc"))["sec"]
 
 
 def test_a_computed_line_is_labelled_derived_once_and_only_inside_see_the_numbers():

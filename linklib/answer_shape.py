@@ -109,7 +109,7 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     tinfo.pop("_cited_rows", None)
     about = tinfo.pop("about", "")
     shown_shifts = list(shifts or [])[:max_shift_lines]
-    shift_chart = chart_render.shift_spec(shown_shifts) if shown_shifts else None
+    shift_chart = chart_render.shift_spec(shown_shifts, main=chart, band=band) if shown_shifts else None
     # "What moves it": the driver charts (one report's own split, never part of the main chart or the tables).
     drv = getattr(ps, "drivers", None) or {}
     driver_specs = [d["spec"] for d in drv.get("drawn", []) if d.get("spec")] if chart and chart.get("kind") == "range" else []

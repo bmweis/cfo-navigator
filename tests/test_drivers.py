@@ -320,7 +320,7 @@ def test_rows_in_the_asked_size_bucket_lead_the_range_chart_and_carry_the_highli
     spec = cr.range_spec(ic + mm + ha, "$20M-$50M")
     labels = [r["label"] for r in spec["rows"]]
     assert labels[0].startswith("Mostly Metrics") and labels[-1].startswith("ICONIQ")
-    assert [bool(r.get("hl")) for r in spec["rows"]] == [True, False, False]
+    assert [bool(r.get("hl")) for r in spec["rows"]] == [True, True, False]      # navy: the asked band or one inside it; grey: a wider band
 
 
 def test_band_pref_has_three_tiers_in_the_bucket_then_containing_then_adjacent():

@@ -808,9 +808,27 @@ def _band_pref(r: dict, band: str) -> tuple:
     return (tier, 0 if r.get("match") == "exact" else 1, -overlap, width)
 
 
+def _row_level_stats(same: list[dict]) -> dict:
+    """{level index: the printed statistic, in words} for the rows of one report, band and period."""
+    out: dict[int, str] = {}
+    for r in same:
+        i, _ = tr.level_of(r)
+        if i in (0, 1, 2) and i not in out:
+            out[i] = tr.statistic_display(fg.stat_of(r)) or str(r.get("statistic") or "")
+    return out
+
+
+def _lone_label(idx: int, stat: str, neutral: bool) -> str:
+    word = ("Low", "Typical", "High")[idx] if neutral else ("Weak", "Typical", "Good")[idx]
+    return f"{word} ({stat})" if stat else word
+
+
 def _plot_rows(live: list[dict], asked, band: str = "") -> list[dict]:
     """One chart row per report: its best band for the ask (the exact band before an adjacent one), newest period, the
-    levels it prints. A report that prints only a median is a lone dot; one that prints only a good end is a hollow dot."""
+    levels it prints. A report that prints only a median is a lone dot; one that prints only a good end is a hollow dot, and
+    either carries its level word and printed statistic (E2). The label is one line joined with " · " (source, period, band
+    when it is not the asked one). A row is navy when its band is the asked one or inside it (the standard view's size
+    bucket), grey otherwise."""
     by: dict = {}
     for r in live:
         by.setdefault(r.get("report_slug"), []).append(r)
@@ -822,15 +840,23 @@ def _plot_rows(live: list[dict], asked, band: str = "") -> list[dict]:
         lv = _row_levels(same)
         if 1 not in lv and 2 not in lv:
             continue
+        stats = _row_level_stats(same)
+        neutral = fg.metric_direction(top) == "neutral"
         b = tr._cell(top.get("band"))
-        label = _short(top) + (", " + tr._cell(top.get("data_period")) if tr._cell(top.get("data_period")) else "")
+        parts = [_short(top)]
+        if tr._cell(top.get("data_period")):
+            parts.append(tr._cell(top.get("data_period")))
         if asked is not None and fg._band_key(top.get("band")) != asked and b:
-            label += f" ({tr.band_display(b)})"
-        if top.get("older_edition"):
-            label += " (older edition)"
-        it = {"label": label, "lo": lv.get(0), "mid": lv.get(1), "hi": lv.get(2), "_k": (_band_pref(top, band)[0],) + _edition_key(top), "_s": slug}
+            parts.append(tr.band_display(b))
+        label = " · ".join(parts) + (" (older edition)" if top.get("older_edition") else "")
+        tier = _band_pref(top, band)[0]
+        key = (tier,) + _edition_key(top)
+        it = {"label": label, "lo": lv.get(0), "mid": lv.get(1), "hi": lv.get(2), "_k": key, "_s": slug, "_t": tier}
         if 1 not in lv:                                   # only a good end printed
-            it = {"label": label, "lo": None, "mid": None, "hi": None, "good_only": lv[2], "_k": (_band_pref(top, band)[0],) + _edition_key(top), "_s": slug}
+            it = {"label": label, "lo": None, "mid": None, "hi": None, "good_only": lv[2], "_k": key, "_s": slug, "_t": tier,
+                  "lone_label": _lone_label(2, stats.get(2, ""), neutral)}
+        elif 0 not in lv and 2 not in lv:                 # only a median printed
+            it["lone_label"] = _lone_label(1, stats.get(1, ""), neutral)
         items.append(it)
     return items
 
@@ -851,7 +877,14 @@ def _group_items(live: list[dict], band: str) -> list[dict]:
     items.sort(key=lambda x: x["_k"])
     items = items[:RANGE_ROWS_MAX]
     if items:
-        items[0]["hl"] = True
+        if band:
+            for it in items:                              # navy: the asked band or one inside it; grey: a nearby or wider band
+                if it.get("_t") == 0:
+                    it["hl"] = True
+            if not any(it.get("hl") for it in items):
+                items[0]["hl"] = True
+        else:
+            items[0]["hl"] = True
     return items
 
 
@@ -881,6 +914,7 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
     for n, (k, rs, items) in enumerate(parts):
         for x in items:
             x.pop("_k")
+            x.pop("_t", None)
             slugs.append(x.pop("_s"))
             if titles:
                 x["sec"] = titles[n]
@@ -888,11 +922,18 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
     bt = tr.band_display(tr._cell(band)) if band else ""
     unit, direction = unit_suffix(live[0].get("unit")), fg.metric_direction(live[0])
     key = _dir_key(direction, unit)
+    if band and any(x.get("hl") for x in flat) and not all(x.get("hl") for x in flat):
+        key += " Navy: your band or a band inside it. Grey: a nearby or wider band."
+    if any(x.get("good_only") is not None for x in flat):
+        key += " An open dot is a single printed figure, not a median."
+    elif any(x.get("lone_label") and x.get("mid") is not None and x.get("lo") is None and x.get("hi") is None for x in flat):
+        key += " A single grey dot is the only figure that report prints."
     if len(parts) > 1:
         key += " Each section is a different definition; both share one scale."
     if dropped:
         key += " Not charted, a different definition: " + ", ".join(dropped) + " (see the numbers)."
     return layout({"kind": "range", "title": f"{metric}{' at ' + bt if bt else ''}", "unit": unit, "dir": direction,
+                   "subtitle": "Each report's typical figure, with its weak and good ends where it prints them",
                    "key": key, "rows": flat, "slugs": slugs})
 
 
@@ -946,12 +987,28 @@ def metrics_spec(rows: list[dict], band: str = "") -> dict | None:
                    "slugs": [top.get("report_slug")]})
 
 
-def ai_spec(rows: list[dict]) -> dict | None:
-    """The AI spread: per report and band, the AI-native figure against the other group's, same-report pairs only (the cells
-    ai_spread builds). Hollow dots when the report does not print the statistic. At most PAIR_ROWS_MAX rows, newest edition
-    first, then band ascending. None under two rows."""
+def _all_sizes_rank(a: dict) -> tuple:
+    """No band asked (E9): a report's all-sizes row first, then its widest band (an unbounded one is the widest)."""
+    b = tr._cell(a.get("band"))
+    if not b or b.lower() in ("all", "all sizes"):
+        return (0, 0.0)
+    pb = fg.parse_band(b)
+    if not pb:
+        return (1, 0.0)
+    try:
+        return (1, -(float(pb["hi"]) - float(pb["lo"])))
+    except (TypeError, ValueError, OverflowError):
+        return (1, float("-inf"))
+
+
+def ai_spec(rows: list[dict], band: str = "") -> dict | None:
+    """The AI spread: per report, ONE row of the AI-native figure against the other group's, same-report pairs only (the cells
+    ai_spread builds). With no band asked the report's all-sizes row (else its widest band); with a band asked the band nearest
+    the ask (E9). Reports on different definitions are drawn in labelled sections, as the range chart does (ChartMogul's NRR
+    annualised from monthly MRR is not beginning-ARR NRR). Hollow dots when the report does not print the statistic. At most
+    PAIR_ROWS_MAX rows, newest edition first. None under two rows."""
     from . import ai_spread as sp
-    out = []
+    cand: dict = {}
     units = set()
     for c in sp.cells(rows):
         if c["kind"] != "same":
@@ -970,30 +1027,55 @@ def ai_spec(rows: list[dict]) -> dict | None:
         b = tr._cell(a.get("band"))
         band_txt = tr.band_display(b) if b and b.lower() not in ("all", "all sizes") else ""
         per = tr._cell(a.get("data_period"))
-        label = _short(a) + (f", {per}" if per else "") + (f" ({band_txt})" if band_txt else "")
-        out.append({"label": label,
-                    "a": {"name": sp.LABELS["core"], "v": _num(a), "hollow": fg.statistic_not_printed(a)},
-                    "b": {"name": sp.LABELS[orole], "v": _num(o), "hollow": fg.statistic_not_printed(o)},
-                    "_k": (-fg._year_num(a.get("report_year")),) + _edition_key(a)[:2] + (str(a.get("report_slug")), tr._size_rank(a)),
-                    "_d": fg.metric_direction(a), "_s": a.get("report_slug")})
+        label = " · ".join(x for x in (_short(a), per, band_txt) if x)
+        pref = _band_pref(a, band)[:1] + _band_pref(a, band)[2:] if band else _all_sizes_rank(a)
+        item = {"label": label, "band": a.get("band") or "",
+                "a": {"name": sp.LABELS["core"], "v": _num(a), "hollow": fg.statistic_not_printed(a)},
+                "b": {"name": sp.LABELS[orole], "v": _num(o), "hollow": fg.statistic_not_printed(o)},
+                "_k": (-fg._year_num(a.get("report_year")),) + _edition_key(a)[:2] + (str(a.get("report_slug")), tr._size_rank(a)),
+                "_d": fg.metric_direction(a), "_s": a.get("report_slug"), "_r": pref + (_edition_key(a),), "_def": _def_key(a, True), "_row": a}
+        cur = cand.get(a.get("report_slug"))
+        if cur is None or item["_r"] < cur["_r"]:
+            cand[a.get("report_slug")] = item           # one row per report
     if len(units) != 1:
         return None
-    out.sort(key=lambda x: x["_k"])
-    out = out[:PAIR_ROWS_MAX]
-    if len(out) < 2:
+    items = sorted(cand.values(), key=lambda x: x["_k"])
+    groups: dict = {}
+    for it in items:
+        groups.setdefault(it["_def"], []).append(it)
+    known = {k: v for k, v in groups.items() if k is not None}
+    order = sorted(known.items(), key=lambda kv: (-len({x["_s"] for x in kv[1]}), kv[1][0]["_k"]))[:SECTIONS_MAX]
+    if order:
+        order[0][1].extend(groups.get(None, []))        # an unknown definition goes with the first group
+        shown = [(k, v) for k, v in order]
+    else:
+        shown = [(None, groups.get(None, []))]
+    total = sum(len(v) for _, v in shown)
+    if total < 2:
         return None
-    direction = out[0]["_d"]
-    slugs = []
-    for x in out:
-        x.pop("_k")
-        x.pop("_d")
-        slugs.append(x.pop("_s"))
+    # cap at PAIR_ROWS_MAX, newest first overall, keeping each group's rows together
+    keep = {id(x) for x in sorted((x for _, v in shown for x in v), key=lambda x: x["_k"])[:PAIR_ROWS_MAX]}
+    shown = [(k, [x for x in v if id(x) in keep]) for k, v in shown]
+    shown = [(k, v) for k, v in shown if v]
+    direction = shown[0][1][0]["_d"]
     metric = canon([r for r in rows if (r.get("std") or {}).get("ai_role")] or rows)
+    titles = section_titles([(k, [x["_row"] for x in v]) for k, v in shown], metric) if len(shown) > 1 else []
+    out, slugs = [], []
+    for n, (k, v) in enumerate(shown):
+        for x in sorted(v, key=lambda x: x["_k"]):
+            slugs.append(x["_s"])
+            row = {kk: vv for kk, vv in x.items() if not kk.startswith("_")}
+            if titles:
+                row["sec"] = titles[n]
+            out.append(row)
     unit = units.pop()
     key = "Same report only. A hollow dot means the report does not print the statistic."
+    if len(shown) > 1:
+        key += " Each section is a different definition; both share one scale."
     if direction == "lower":
         key = _dir_key(direction, unit) + " " + key
     return layout({"kind": "pair", "title": f"{metric}, AI-native against other SaaS", "unit": unit, "dir": direction,
+                   "subtitle": "One row per report: its all-sizes figures, or the band nearest your ask",
                    "key": key, "rows": out, "slugs": slugs})
 
 
@@ -1155,28 +1237,105 @@ def stack_spec(rows: list[dict], band: str = "") -> dict | None:
     return layout(spec)
 
 
-def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX) -> dict | None:
+_MONTH3 = {"january": "Jan", "february": "Feb", "march": "Mar", "april": "Apr", "may": "May", "june": "Jun", "july": "Jul",
+           "august": "Aug", "september": "Sep", "sept": "Sep", "october": "Oct", "november": "Nov", "december": "Dec"}
+_LTM_PERIOD = re.compile(r"^LTM(?:,)?(?:\s+(?:through|to|submitted|ending|thru))?\s+([A-Za-z]+)\s+(\d{4})$", re.I)
+
+
+def short_period(period, other="") -> str:
+    """One short form for a data period ("LTM May 2026", "LTM Jul 2025", "Q2 2025", "CY-22"). A bare year next to a CY- period
+    reads as CY-YY, so "2022 to CY-25" is "CY-22 to CY-25"."""
+    p = " ".join(str(period or "").split())
+    m = _LTM_PERIOD.match(p)
+    if m and m.group(1).lower() in _MONTH3:
+        return f"LTM {_MONTH3[m.group(1).lower()]} {m.group(2)}"
+    if re.fullmatch(r"(?:19|20)\d{2}", p) and re.match(r"CY-\d{2}\b", str(other or "").strip()):
+        return "CY-" + p[2:]
+    return p
+
+
+def _span_words(a_period, b_period) -> str:
+    sp = fg.span_text({"data_period": a_period}, {"data_period": b_period})
+    m = re.match(r"a span of about (\d+) months?", sp)
+    if m:
+        return f"{m.group(1)} months"
+    m = re.match(r"a (\d+)-year span", sp)
+    if m:
+        return "1 year" if m.group(1) == "1" else f"{m.group(1)} years"
+    return ""
+
+
+_CHANGE_UNIT = {" mo": ("mo", "longer", "shorter"), " wk": ("wk", "longer", "shorter")}
+
+
+def change_line(delta: float, unit: str, direction: str, span: str) -> str:
+    """The size and sense of one shift, in words (never colour): "9 mo shorter · better · 1 year", "+4 pts · better · 3 years"."""
+    u = (unit or "").strip()
+    d = abs(delta)
+    if u == "%":
+        size = f"{'+' if delta > 0 else '-'}{fmt(d)} pts"
+    elif f" {u}" in _CHANGE_UNIT:
+        size = f"{fmt(d)} {u} {'longer' if delta > 0 else 'shorter'}"
+    else:
+        size = f"{fmt(d)}{u} {'higher' if delta > 0 else 'lower'}"
+    sense = ""
+    if direction == "lower":
+        sense = "better" if delta < 0 else "worse"
+    elif direction == "higher":
+        sense = "better" if delta > 0 else "worse"
+    return " · ".join(x for x in (size, sense, span) if x)
+
+
+def _chart_bands(main: dict | None, band: str) -> set:
+    keys = {fg._band_key(band)} if band else set()
+    for r in (main or {}).get("rows", []) or []:
+        if r.get("band") is not None:
+            keys.add(fg._band_key(r.get("band")))
+    return keys
+
+
+def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | None = None, band: str = "") -> dict | None:
     """Before and after, one small dumbbell per computed shift line: the older figure to the newer, each labelled with its value
-    and period, outside the pair. Per-row scale; a lower-is-better metric runs its axis high to low. None when no shift has
-    two numeric ends in a unit a chart draws."""
+    and period on its dot's outer side, with a change line under it (size, better or worse, time). Per-row scale; a
+    lower-is-better metric runs its axis high to low. Only rows about what the main chart draws (E4, E10): the asked band or a
+    band the chart draws, and on an AI-spread turn only the AI-split shifts. The other lines stay in "See the numbers".
+    None when no shift has two numeric ends in a unit a chart draws."""
+    allowed = _chart_bands(main, band)
+    ai_turn = bool(main and main.get("kind") == "pair")
     out, slugs = [], []
-    for sh in (shifts or [])[:max_rows]:
+    for sh in (shifts or []):
+        if len(out) >= max_rows:
+            break
+        if ai_turn and not sh.get("ai_role"):
+            continue
+        if allowed and not ai_turn and fg._band_key(sh.get("band")) not in allowed:
+            continue
         a, b = sh.get("from") or {}, sh.get("to") or {}
         va, vb = _num({"value": a.get("value")}), _num({"value": b.get("value")})
         u = unit_suffix(sh.get("unit") or ("%" if "%" in str(a.get("value")) else ""))
         if va is None or vb is None or u is None or not a.get("period") or not b.get("period"):
             continue
-        who = str(sh.get("source") or b.get("source") or a.get("source") or "").strip()
+        who = str(sh.get("short") or sh.get("source") or b.get("source") or a.get("source") or "").strip()
         stat = str(sh.get("statistic") or "").strip()
-        band = str(sh.get("band") or "").strip()
-        label = " ".join(x for x in (who, stat, sh.get("metric") or "") if x) + (f", {tr.band_display(band)}" if band else "")
+        name = tr.canonical_display(sh.get("canonical") or sh.get("metric") or "")
+        bt = tr.band_display(str(sh.get("band") or "").strip()) if str(sh.get("band") or "").strip() else "all sizes"
+        seg = str(sh.get("segment") or "").strip()
+        parts = [who, " ".join(x for x in (stat.lower(), name[:1].lower() + name[1:] if name and not name[:2].isupper() else name) if x), bt]
+        if seg and seg.lower() not in ("all", "total population", "overall", "all respondents") and seg.lower() not in bt.lower():
+            parts.append(seg)
+        label = " · ".join(x for x in parts if x)
+        direction = fg.metric_direction(str(sh.get("canonical") or sh.get("metric") or ""))
+        pa, pb = short_period(a["period"], b["period"]), short_period(b["period"], a["period"])
         slugs.extend(x for x in (a.get("report_slug"), b.get("report_slug")) if x)
-        out.append({"label": label, "unit": u, "dir": fg.metric_direction(str(sh.get("metric") or "")),
-                    "a": {"v": va, "period": str(a["period"])}, "b": {"v": vb, "period": str(b["period"])}})
+        out.append({"label": label, "unit": u, "dir": direction, "a": {"v": va, "period": pa}, "b": {"v": vb, "period": pb},
+                    "band": sh.get("band") or "",
+                    "change": change_line(vb - va, u, direction, _span_words(a["period"], b["period"]))})
     if not out:
         return None
     return layout({"kind": "shift", "title": "Change between editions", "unit": "%",
-                   "key": "Open dot is the older edition, filled dot the newer. Computed from stored reports.", "rows": out, "slugs": slugs})
+                   "subtitle": "Each row compares one report's older edition with its newer one",
+                   "key": "Open dot is the older edition, filled dot the newer. Each row has its own scale, so arrow lengths do not compare across rows.",
+                   "rows": out, "slugs": slugs})
 
 
 def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | None:
@@ -1184,7 +1343,7 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | N
     headcount mix gets the stacked bar; several metrics get the metric-rows range chart from the newest report that prints
     two; one metric gets the range chart. Never more than one."""
     if "ai_spread" in kinds:
-        return ai_spec(rows)
+        return ai_spec(rows, band)
     if "mix" in kinds:
         spec = stack_spec(rows, band)
         if spec:

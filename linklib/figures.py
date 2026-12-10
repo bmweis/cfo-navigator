@@ -2708,7 +2708,9 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                        "to": {"report_slug": b.get("report_slug", ""), "source": b["source"], "report": b["report"], "year": b["report_year"], "period": b["data_period"],
                               "value": b["value"], "report_named": bool(b.get("report_named"))},
                        "newest_edition": newest, "line": line, "_norm": size / thr,
-                       "level": shift_level(b), "series": a.get("series") or a["source"], "stat_std": stat_of(b)})
+                       "level": shift_level(b), "series": a.get("series") or a["source"], "stat_std": stat_of(b),
+                       "ai_role": (b.get("std") or {}).get("ai_role", ""), "short": b.get("short_name", ""),
+                       "canonical": (b.get("std") or {}).get("metric") or b.get("canonical_metric", "")})
 
     def _cross(a: dict, b: dict, series_rows: list[dict], newest: bool = False) -> tuple[bool, bool]:
         """Pair two editions of one series, judged against the chart-total guard. Returns (made, tried)."""
