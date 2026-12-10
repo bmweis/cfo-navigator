@@ -699,6 +699,9 @@ def _layout_cost(spec: dict) -> None:
             else:
                 under.append((x + w / 2, t))
             x += w
+        if r.get("outline"):                                  # a printed total that differs from its parts: a thin outline over them
+            ox = X(r["outline"]["from"])
+            ops.append(_R(ox, by - 3, X(r["outline"]["to"]) - ox, bh + 6, "none", "#1a1a1a", 1))
         for cx, _t in under:
             ops.append(_L(cx, by + bh, cx, by + bh + 5, GRAY_LINE, 1))
         n_under = _put_labels(ops, [(cx, t, 11, 500, "ink") for cx, t in under], by + bh + 17, max_lines=3) if under else 0
@@ -851,9 +854,9 @@ def _plot_rows(live: list[dict], asked, band: str = "") -> list[dict]:
         label = " · ".join(parts) + (" (older edition)" if top.get("older_edition") else "")
         tier = _band_pref(top, band)[0]
         key = (tier,) + _edition_key(top)
-        it = {"label": label, "lo": lv.get(0), "mid": lv.get(1), "hi": lv.get(2), "_k": key, "_s": slug, "_t": tier}
+        it = {"label": label, "lo": lv.get(0), "mid": lv.get(1), "hi": lv.get(2), "_k": key, "_s": slug, "_t": tier, "_b": top.get("band") or ""}
         if 1 not in lv:                                   # only a good end printed
-            it = {"label": label, "lo": None, "mid": None, "hi": None, "good_only": lv[2], "_k": key, "_s": slug, "_t": tier,
+            it = {"label": label, "lo": None, "mid": None, "hi": None, "good_only": lv[2], "_k": key, "_s": slug, "_t": tier, "_b": top.get("band") or "",
                   "lone_label": _lone_label(2, stats.get(2, ""), neutral)}
         elif 0 not in lv and 2 not in lv:                 # only a median printed
             it["lone_label"] = _lone_label(1, stats.get(1, ""), neutral)
@@ -910,11 +913,13 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
     metric = canon(live)
     flat: list[dict] = []
     slugs: list = []
+    drawn_bands: list = []
     titles = section_titles([(k, rs) for k, rs, _ in parts], metric) if len(parts) > 1 else []
     for n, (k, rs, items) in enumerate(parts):
         for x in items:
             x.pop("_k")
             x.pop("_t", None)
+            drawn_bands.append(x.pop("_b", ""))
             slugs.append(x.pop("_s"))
             if titles:
                 x["sec"] = titles[n]
@@ -934,7 +939,7 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
         key += " Not charted, a different definition: " + ", ".join(dropped) + " (see the numbers)."
     return layout({"kind": "range", "title": f"{metric}{' at ' + bt if bt else ''}", "unit": unit, "dir": direction,
                    "subtitle": "Each report's typical figure, with its weak and good ends where it prints them",
-                   "key": key, "rows": flat, "slugs": slugs})
+                   "key": key, "rows": flat, "slugs": slugs, "bands": sorted({b for b in drawn_bands if b})})
 
 
 def metrics_spec(rows: list[dict], band: str = "") -> dict | None:
@@ -1289,8 +1294,10 @@ def change_line(delta: float, unit: str, direction: str, span: str) -> str:
 def _chart_bands(main: dict | None, band: str) -> set:
     keys = {fg._band_key(band)} if band else set()
     for r in (main or {}).get("rows", []) or []:
-        if r.get("band") is not None:
+        if r.get("band"):
             keys.add(fg._band_key(r.get("band")))
+    for b in (main or {}).get("bands", []) or []:
+        keys.add(fg._band_key(b))
     return keys
 
 
@@ -1338,6 +1345,164 @@ def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | 
                    "rows": out, "slugs": slugs})
 
 
+# --- cost structure against revenue (Part A, 2026-12) -----------------------------------------------------------------
+
+_COGS_NAME = re.compile(r"\b(?:cogs|cost of (?:revenue|goods sold|sales))\b", re.I)
+_OPEX_TOTAL_NAME = re.compile(r"opex margin|operating expense margin|total opex|total operating expenses?|^operating expenses?$|^opex$", re.I)
+_GM_NAME = re.compile(r"gross margin|gross profit margin", re.I)
+_COST_UNITS = ("percent", "%")
+COST_ROWS_MAX = 4
+
+
+def _cost_role(r: dict) -> str:
+    """"cogs", "gm" (a gross margin on total revenue), "gm_sub" (a subscription or software gross margin), "opex" (total), or a
+    department key: "sm", "sales", "mkt", "rd", "ga", "cs"; "" for anything else."""
+    if unit_suffix(r.get("unit")) != "%":
+        return ""
+    name, den, unit = str(r.get("metric") or ""), str(r.get("denominator") or ""), str(r.get("unit") or "")
+    if _COGS_NAME.search(name) and not _GM_NAME.search(name):
+        return "cogs"
+    if _GM_NAME.search(name) or (r.get("std") or {}).get("metric") == "Gross Margin":
+        return "gm_sub" if (_SUBDEF.search(name) or _SUBDEF.search(den) or (r.get("std") or {}).get("denominator") == "pct_subscription_revenue") else "gm"
+    line = fg.expense_line_of(name, den, unit)
+    if line:
+        return {"mkt": "mkt"}.get(line, line)
+    if _OPEX_TOTAL_NAME.search(name.strip()):
+        return "opex"
+    return ""
+
+
+def _is_derived(r: dict) -> bool:
+    return "derived" in str(r.get("note") or "").lower()
+
+
+def _cost_basis(r: dict) -> str:
+    return fg.denominator_basis(str(r.get("denominator") or ""), str(r.get("metric") or "")) or ""
+
+
+def cost_spec(rows: list[dict], band: str = "") -> dict | None:
+    """Cost structure against revenue: one horizontal bar per report (newest first, at most COST_ROWS_MAX), COGS then either total
+    opex or S&M, R&D and G&A, on a scale from 0 to the larger of 100% and the bar's total, with a marker at 100% ("Revenue").
+    Revenue-basis rows only (a percent-of-ARR report is named, not drawn); a derived row ("derived, not in report") is never a
+    segment; COGS is the printed COGS or 100% minus the same report's TOTAL-revenue gross margin; one report, band, period and
+    statistic per bar. Departments when the report prints at least two of the three core lines, else total opex. A balance
+    (operating margin) is drawn only when all three departments, or the total opex, are printed. None when no bar can be drawn."""
+    live = [r for r in rows if not _is_plan(r) and r.get("match") != "related_metric" and _num(r) is not None
+            and not fg.statistic_not_printed(r) and chart_segment_ok(r) and not tr._is_top_tier(r) and not fg.is_company_row(r)]
+    if band:
+        live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and not r.get("band_context")]
+    arr_named: list[str] = []
+    derived_named: list[str] = []
+    groups: dict = {}
+    for r in live:
+        role = _cost_role(r)
+        if not role:
+            continue
+        if _cost_basis(r) == "arr":
+            if _short(r) not in arr_named:
+                arr_named.append(_short(r))
+            continue
+        if role not in ("gm", "gm_sub") and _cost_basis(r) not in ("revenue", ""):
+            continue
+        if _is_derived(r) and role not in ("gm", "gm_sub", "cogs"):
+            if _short(r) not in derived_named:
+                derived_named.append(_short(r))
+            continue
+        st = str(fg.stat_of(r) or "").lower()
+        if st not in ("median", "mean", "other", "", "value", "single value"):
+            continue
+        groups.setdefault((r.get("report_slug"), fg._band_key(r.get("band")), r.get("data_period")), []).append((role, r))
+    bars = []
+    notes_all: list[str] = []
+    for key, items in groups.items():
+        by: dict = {}
+        for role, r in items:
+            by.setdefault(role, r)
+        sub_only = "gm_sub" in by and "gm" not in by and "cogs" not in by
+        if "cogs" in by:
+            cogs, cogs_note = _num(by["cogs"]), None
+        elif "gm" in by:
+            cogs = round(100.0 - _num(by["gm"]), 4)
+            cogs_note = f"COGS {fmt(cogs)}% is 100% minus the report's gross margin of {fmt(_num(by['gm']))}%."
+        else:
+            cogs, cogs_note = None, None
+        sm_parts = [("S&M", by["sm"])] if "sm" in by else ([("Sales", by["sales"])] if "sales" in by else []) + ([("Marketing", by["mkt"])] if "mkt" in by else [])
+        have_sm = "sm" in by or ("sales" in by and "mkt" in by)
+        dept_have = {"S&M": have_sm, "R&D": "rd" in by, "G&A": "ga" in by}
+        n_dept = sum(1 for v in dept_have.values() if v)
+        head = next(iter(by.values()))
+        sts = {str(fg.stat_of(r) or "").lower() for r in by.values()}
+        if n_dept >= 2:
+            segs = [{"name": n, "v": _num(r)} for n, r in sm_parts] + ([{"name": "R&D", "v": _num(by["rd"])}] if "rd" in by else []) \
+                   + ([{"name": "G&A", "v": _num(by["ga"])}] if "ga" in by else [])
+            variant = "dept"
+        elif "opex" in by:
+            segs, variant = [{"name": "Total opex", "v": _num(by["opex"])}], "total"
+        else:
+            continue
+        if cogs is None and not sub_only:
+            continue                                    # no COGS and no gross margin: nothing to put against revenue
+        bar_segs = ([{"name": "COGS", "v": cogs, "kind": "cogs"}] if cogs is not None else []) + segs
+        if cogs is None and not sub_only:
+            continue
+        total = round(sum(s["v"] for s in bar_segs), 4)
+        missing = [n for n, ok in dept_have.items() if not ok] if variant == "dept" else []
+        notes = []
+        if cogs_note:
+            notes.append(cogs_note)
+        if sub_only:
+            notes.append("Only a subscription gross margin is printed, so no COGS segment is drawn.")
+        if missing:
+            notes.append(", ".join(missing) + (" is" if len(missing) == 1 else " are") + " not printed in this report, so " + ("it is" if len(missing) == 1 else "they are") + " left out and nothing is inferred.")
+        row = {"label": " · ".join(x for x in (_short(head), tr._cell(head.get("data_period")), tr.band_display(tr._cell(head.get("band"))) if tr._cell(head.get("band")) else "") if x),
+               "segs": bar_segs, "notes": notes, "_stats": sts, "_tot": total, "_order": _edition_key(head), "_slug": head.get("report_slug"),
+               "_exact": 0 if head.get("match") == "exact" else 1, "_pref": _band_pref(head, band) if band else (0, 0, 0, 0)}
+        if variant == "dept" and "opex" in by and abs(_num(by["opex"]) - sum(s["v"] for s in segs)) > 0.5 and cogs is not None:
+            row["outline"] = {"from": cogs, "to": cogs + _num(by["opex"])}
+            notes.append(f"The report prints total opex of {fmt(_num(by['opex']))}%; its department lines add to {fmt(sum(s['v'] for s in segs))}%.")
+        complete = variant == "total" or not missing
+        if cogs is not None:
+            if total > 100:
+                over = round(total - 100, 4)
+                row["loss"] = over
+                row["loss_label"] = (f"Operating loss {fmt(over)}% (balance)" if complete
+                                     else f"Operating loss at least {fmt(over)}% ({', '.join(missing)} not printed)")
+            elif complete and total < 100:
+                row["balance"] = round(100 - total, 4)
+        bars.append(row)
+    if not bars:
+        return None
+    # one bar per report (its best band for the ask), newest first
+    best: dict = {}
+    for b in bars:
+        k = b["_slug"]
+        rank = (b["_pref"], b["_order"])
+        if k not in best or rank < best[k][0]:
+            best[k] = (rank, b)
+    chosen = sorted((v for _, v in best.values()), key=lambda b: (b["_pref"][:1], b["_order"]))[:COST_ROWS_MAX]
+    chosen.sort(key=lambda b: b["_order"], reverse=True)
+    stats = set().union(*(b["_stats"] for b in chosen))
+    if stats <= {"mean"}:
+        caption = "Each part is that line's mean, so the parts add and the total is real."
+    elif stats <= {"median"}:
+        caption = "Each part is that line's own median, so the total is indicative, not a typical company's P&L."
+    else:
+        caption = "A report's statistic is not always labelled, so the totals are indicative, not a typical company's P&L."
+    key = caption + " The black line is revenue (100%)."
+    if arr_named:
+        key += " Stated as a percent of ARR, not drawn: " + ", ".join(arr_named) + "."
+    if derived_named:
+        key += " Department lines that are derived, not printed, are not drawn as segments: " + ", ".join(derived_named) + "."
+    slugs = [b["_slug"] for b in chosen]
+    rows_out = []
+    for b in chosen:
+        rows_out.append({k: v for k, v in b.items() if not k.startswith("_")})
+    return layout({"kind": "cost", "title": "Cost structure against revenue",
+                   "subtitle": "Cost of revenue plus operating expenses as a percent of revenue, one report per bar",
+                   "unit": "%", "dir": "neutral", "key": key, "rows": rows_out, "slugs": slugs,
+                   "not_drawn": {"arr": arr_named, "derived": derived_named}})
+
+
 def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | None:
     """The one main chart for a turn, or None (the answer still gets the shape). The AI spread gets the paired-dot chart; a
     headcount mix gets the stacked bar; several metrics get the metric-rows range chart from the newest report that prints
@@ -1349,6 +1514,9 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | N
         if spec:
             return spec
     if len({tr._metric_id(r) for r in _chartable(rows)}) > 1:
+        spec = cost_spec(rows, band)
+        if spec:
+            return spec
         return metrics_spec(rows, band)
     return range_spec(rows, band)
 
