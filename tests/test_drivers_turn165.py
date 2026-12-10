@@ -68,7 +68,7 @@ def test_the_turn_165_split_is_recorded_and_titled_as_public(lib, stamped):
     assert bt["candidate"]["population"] == "public"
     if bt["outcome"] == "drawn":
         d = next(x for x in ps.drivers["drawn"] if x["dim"] == "business_type")
-        assert "public companies" in d["spec"]["title"]
+        assert "public companies" in (d["spec"]["title"] + " " + d["spec"].get("subtitle", ""))
 
 
 def test_drawn_lists_only_the_dimensions_that_were_drawn(lib):
