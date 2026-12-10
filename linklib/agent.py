@@ -578,6 +578,38 @@ def _rrf_merge(ranked_lists: list[list[dict]], limit: int, k: int = RRF_K) -> li
 _UNSET = object()
 
 
+def _title_host_key(h: dict) -> tuple:
+    from urllib.parse import urlparse
+    host = (urlparse(h.get("url") or "").netloc or "").lower().split(":")[0]
+    if host.startswith("www."):
+        host = host[4:]
+    title = re.sub(r"\s+", " ", str(h.get("title") or "")).strip().lower()
+    return (title, host)
+
+
+def collapse_duplicate_articles(hits: list[dict]) -> list[dict]:
+    """One hit per (title, host): the same article saved twice (a tracking-parameter URL, a repost) would otherwise take two
+    numbered sources. Keeps the newest by `saved_at` (else the higher id) in the first copy's rank position. Runs before
+    sources are numbered. An untitled hit is never collapsed."""
+    best: dict[tuple, dict] = {}
+    for h in hits:
+        k = _title_host_key(h)
+        if not k[0]:
+            continue
+        cur = best.get(k)
+        if cur is None or (str(h.get("saved_at") or ""), h.get("id") or 0) > (str(cur.get("saved_at") or ""), cur.get("id") or 0):
+            best[k] = h
+    out, seen = [], set()
+    for h in hits:
+        k = _title_host_key(h)
+        if not k[0]:
+            out.append(h)
+        elif k not in seen:
+            seen.add(k)
+            out.append(best[k])
+    return out
+
+
 def retrieve(lib: Library, question: str, max_sources: int = 8, *, embedded=_UNSET,
              exclude_reprints: bool = False) -> tuple[list[dict], int, float]:
     """Hybrid library retrieval: FTS5 keyword search plus vector semantic
@@ -603,7 +635,7 @@ def retrieve(lib: Library, question: str, max_sources: int = 8, *, embedded=_UNS
     fts_hits = _ok(lib.search(_safe_fts_query(question), limit=max_sources * 2 + len(ref_ids)))
 
     if not lib.vector_search_available():
-        return fts_hits[:max_sources], 0, 0.0
+        return collapse_duplicate_articles(fts_hits)[:max_sources], 0, 0.0
 
     if embedded is _UNSET:
         # `embedded` lets a caller that retrieves for several sub-queries embed
@@ -611,10 +643,10 @@ def retrieve(lib: Library, question: str, max_sources: int = 8, *, embedded=_UNS
         from .embeddings import embed_text
         embedded = embed_text(question)
     if embedded is None or not embedded.vectors:
-        return fts_hits[:max_sources], 0, 0.0
+        return collapse_duplicate_articles(fts_hits)[:max_sources], 0, 0.0
 
     vec_hits = _ok(lib.vector_search(embedded.vectors[0], limit=max_sources * 2 + len(ref_ids)))
-    merged = _rrf_merge([fts_hits, vec_hits], limit=max_sources)
+    merged = collapse_duplicate_articles(_rrf_merge([fts_hits, vec_hits], limit=max_sources * 2))[:max_sources]
     return merged, embedded.input_tokens, embedded.cost_usd
 
 
@@ -1284,6 +1316,9 @@ def answer_question(
             from .answer_strip import strip_no_cause
             text, nocause = strip_no_cause(text)
             stripped = list(stripped) + nocause
+            from .answer_strip import strip_pipeline_vocab
+            text, pvocab = strip_pipeline_vocab(text)
+            stripped = list(stripped) + pvocab
         except Exception:
             _log.exception("answer strip failed; answer left as written")
         try:

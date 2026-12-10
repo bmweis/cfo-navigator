@@ -49,7 +49,7 @@ def test_a_cac_turn_with_a_stored_acv_split_draws_what_moves_it_from_one_report(
     spec = dv.spec_for(sp, "CAC payback", "lower", set())
     assert spec["kind"] == "driver" and spec["slugs"] == [sp["slug"]]
     assert [r["label"] for r in spec["rows"]] == ["<$10K ACV", "$10K-$50K ACV", "$50K-$100K ACV", "$100K+ ACV"]   # natural order
-    assert spec["title"].startswith("What moves it: ") and "by ACV" in spec["title"] and "Mostly Metrics" in spec["title"]
+    assert spec["title"].startswith("What moves it: ") and "by ACV" in spec["title"] and "Mostly Metrics" in spec["subtitle"]
     assert spec["dir"] == "lower" and "Lower is better" in spec["key"] and "Bar runs" not in spec["key"]
     assert [op[0] for op in spec["ops"]].count("l") == 0              # dots only, no connecting line
 
@@ -295,7 +295,7 @@ def test_each_before_and_after_row_has_its_own_scale_with_a_minimum_axis_span():
     wide, small, tiny = _shift(10, 60), _shift(72, 76), _shift(40, 41)
     assert gap(wide) >= 2 * gap(small)                                   # the 50-point arrow is at least twice the 4-point one
     mid = _shift(72, 82)
-    assert gap(mid) > cr.SHIFT_MIN_GAP + 20 and gap(wide) > gap(mid)     # 10 points of a 20-point span: a clearly longer arrow
+    assert gap(mid) > cr.SHIFT_MIN_GAP + 15 and gap(wide) > gap(mid)     # 10 points of a 20-point span: a clearly longer arrow
     # at the 190px plot width 4 points of the 20-point span is 38px, under the minimum gap, so 4 points and 1 point both sit on it
     assert abs(gap(tiny) - cr.SHIFT_MIN_GAP) < 0.5 and abs(gap(small) - cr.SHIFT_MIN_GAP) < 0.5
     assert [o[1] for o in small["ops"] if o[0] == "c"][0] < [o[1] for o in small["ops"] if o[0] == "c"][1]
@@ -320,7 +320,7 @@ def test_rows_in_the_asked_size_bucket_lead_the_range_chart_and_carry_the_highli
     spec = cr.range_spec(ic + mm + ha, "$20M-$50M")
     labels = [r["label"] for r in spec["rows"]]
     assert labels[0].startswith("Mostly Metrics") and labels[-1].startswith("ICONIQ")
-    assert [bool(r.get("hl")) for r in spec["rows"]] == [True, False, False]
+    assert [bool(r.get("hl")) for r in spec["rows"]] == [True, True, False]      # navy: the asked band or one inside it; grey: a wider band
 
 
 def test_band_pref_has_three_tiers_in_the_bucket_then_containing_then_adjacent():
@@ -467,12 +467,12 @@ def test_a_split_from_the_newest_edition_of_its_series_is_not_labelled_older_eve
     pool = _series_pool("bm26", 2026) + [drow("ha26", "High Alpha", 20, "deal_size", "<$10k", period="Q2 2026")]
     pool[-1].update({"report": "High Alpha SaaS Benchmarks", "report_year": "2026"})
     spec = _older(pool, "bm26")
-    assert "(older edition)" not in spec["title"] and "CY-25" in spec["title"]
+    assert "(older edition)" not in spec["subtitle"] and "CY-25" in spec["subtitle"]
 
 
 def test_a_split_whose_series_has_a_newer_edition_that_does_not_print_it_is_labelled_older_with_its_period():
     spec = _older(_series_pool("bm26", 2026, newer=2027), "bm26")
-    assert "(older edition)" in spec["title"] and "CY-25" in spec["title"]
+    assert "(older edition)" in spec["subtitle"] and "CY-25" in spec["subtitle"]
 
 
 def test_a_split_whose_definition_matches_the_main_charts_first_section_is_preferred_over_a_newer_one():

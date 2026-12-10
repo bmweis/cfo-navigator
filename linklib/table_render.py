@@ -110,7 +110,7 @@ def _basis_text(r: dict) -> str:
 
 
 def _is_target(r: dict) -> bool:
-    return fg.is_estimate(r) or _stat_is_target(r)
+    return fg.is_estimate(r) or fg.is_rule_of_thumb(r) or _stat_is_target(r)
 
 
 def _stat_is_target(r: dict) -> bool:
@@ -396,6 +396,10 @@ def level_of(r: dict):
         return None, "target"
     st = sv.normalize_statistic(fg.stat_of(r)).casefold().replace(" ", "_")
     d = fg.metric_direction(r)
+    if d == "lower" and (r.get("std") or {}).get("statistic_note") == "quartile_by_default":
+        # A printed p25/p75 that the standard view read as a quartile is still POSITIONAL: for a lower-is-better metric
+        # the lower percentile is the good end (E5). Quartiles a report prints in words keep their performance meaning.
+        st = {"bottom_quartile": "p25", "top_quartile": "p75"}.get(st, st)
     hit = None
     if d == "lower":
         hit = _LEVEL_OF_STAT_LOWER.get(st)
@@ -752,7 +756,7 @@ def _prefer(rows: list[dict]) -> dict:
 
 def _not_a_count(r: dict) -> bool:
     """A hiring target, a plan or an estimate is not a total headcount figure: it never goes in the total headcount table."""
-    return _is_target(r) or fg.is_estimate(r) or str(r.get("statistic") or "").strip().lower() in ("context", "target", "plan", "goal")
+    return _is_target(r) or fg.is_estimate(r) or fg.is_rule_of_thumb(r) or str(r.get("statistic") or "").strip().lower() in ("context", "target", "plan", "goal")
 
 
 def excluded_counts(rows: list[dict]) -> list[dict]:
@@ -1008,6 +1012,7 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, 
     at the end; a repeated placeholder is dropped after its first use; an unknown or row-less placeholder is
     removed. Nothing the model wrote outside a placeholder is touched."""
     info: dict = {"rendered": {}, "fallback": []}
+    rows = [r for r in rows if r.get("match") != "related_metric"]     # a name that only partly matches is never a table row
     present = kinds_present(rows)
     done: set = set()
     cited: list[dict] = []      # every row a table printed (for the "About these reports" block)

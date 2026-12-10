@@ -212,3 +212,38 @@ def strip_no_cause(text: str) -> tuple[str, list[dict]]:
     if not record:
         return text, []
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip(), record
+
+
+# Pipeline vocabulary the reader should never see ("No source on file attributes ...", "the archive has no ..."): a sentence
+# that reports what the site's own store lacks, in the site's own words. Removed and recorded, like the no-cause sentence.
+_PIPELINE_ABSENCE = re.compile(
+    r"\b(?:no|none of the|not any)\b[^.\n]{0,60}\b(?:on file|in (?:the|our) (?:archive|library|database)|in the (?:pre-step|digests?))\b"
+    r"|\b(?:the|our)\s+(?:archive|library|database)\s+(?:has|contains|holds)\s+no\b"
+    r"|\bnot\s+on\s+file\b", re.I)
+PIPELINE_VOCAB = "pipeline vocabulary"
+
+
+def strip_pipeline_vocab(text: str) -> tuple[str, list[dict]]:
+    """(clean text, record) with each sentence that states an absence in pipeline words removed. Table rows and headings stay."""
+    if not text:
+        return text or "", []
+    out_lines: list[str] = []
+    record: list[dict] = []
+    for line in text.split("\n"):
+        s = line.strip()
+        if not s or s.startswith("|") or s.startswith("#") or not _PIPELINE_ABSENCE.search(s):
+            out_lines.append(line)
+            continue
+        m = _BULLET.match(line)
+        prefix = m.group(1) if m else ""
+        kept = []
+        for sent in _SENT.split(line[len(prefix):]):
+            if _PIPELINE_ABSENCE.search(sent):
+                record.append({"sentence": sent.strip(), "pattern": PIPELINE_VOCAB, "action": "removed"})
+            else:
+                kept.append(sent)
+        if kept:
+            out_lines.append(prefix + " ".join(k.strip() for k in kept))
+    if not record:
+        return text, []
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip(), record

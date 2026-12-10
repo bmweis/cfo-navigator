@@ -313,8 +313,11 @@ def spec_for(split: dict, metric: str, direction: str, main_defs: set, older: bo
     period = tr._cell(top.get("data_period"))
     low = metric if metric[:2].isupper() else metric[:1].lower() + metric[1:]      # "CAC payback" keeps its capitals
     pub = split.get("population") == "public"
-    title = (f"What moves it: {low} by {DIM_NAMES[split['dim']]}, "
-             f"{cr._short(top)}{', ' + period if period else ''}{' (older edition)' if older else ''}{' (public companies)' if pub else ''}")
+    title = f"What moves it: {low} by {DIM_NAMES[split['dim']]}"
+    # The wide layout carries the source, period and statistic in a subtitle (E3), so the title stays short; a public split
+    # says so there, as #839 did in the title.
+    sub = ", ".join(x for x in (cr._short(top), period, stat.lower() if stat else "") if x)
+    subtitle = f"{sub}{' (older edition)' if older else ''}{' (public companies)' if pub else ''}"
     order = ("Sorted from the good end." if split["dim"] not in ORDERED and direction != "neutral"
              else "Sorted high to low." if split["dim"] not in ORDERED
              else "Sales-led first, then hybrid, then product-led." if split["dim"] == "motion"
@@ -334,7 +337,7 @@ def spec_for(split: dict, metric: str, direction: str, main_defs: set, older: bo
             if sc and sc not in scopes:
                 scopes.append(sc)
     key = f"{stat}{', public companies' if pub else ''}.{basis} {' '.join(scopes) + ' ' if scopes else ''}{order} {good}"
-    return cr.layout({"kind": "driver", "title": title, "unit": unit, "dir": direction, "key": key.strip(),
+    return cr.layout({"kind": "driver", "title": title, "subtitle": subtitle, "unit": unit, "dir": direction, "key": key.strip(),
                       "rows": [{"label": label_of(r, split["dim"], v), "v": cr._num(r)} for v, r in items],
                       "slugs": [split["slug"]]})
 

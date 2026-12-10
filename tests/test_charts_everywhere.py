@@ -102,7 +102,7 @@ def test_lower_is_better_reverses_the_axis_and_says_so():
     spec = cr.range_spec(rows, "$20-50M")
     assert spec["dir"] == "lower" and spec["unit"] == " mo"
     assert spec["key"] == "Lower is better, so the scale runs from longer on the left to shorter on the right."
-    bar = next(op for op in spec["ops"] if op[0] == "l" and op[2] == 30)            # High Alpha's bar (first row)
+    bar = next(op for op in spec["ops"] if op[0] == "l" and op[2] == 40)            # High Alpha's bar (first row)
     xs = sorted([bar[1], bar[3]])
     dot = _dots(spec)[0]                                                              # its median dot
     assert xs[0] < dot[1] < xs[1]
@@ -142,10 +142,14 @@ def test_a_bar_is_drawn_from_whatever_ends_the_report_prints():
 
 
 def test_a_lone_good_end_is_a_hollow_dot_labelled_good_end():
-    spec = _range([R("a", 21, 11, 8), R("b", good_only=12)], direction="lower", unit=" mo")
+    lone = R("b", good_only=12)
+    lone["lone_label"] = "Good (top quartile)"
+    spec = _range([R("a", 21, 11, 8), lone], direction="lower", unit=" mo")
     hollow = [op for op in spec["ops"] if op[0] == "c" and op[4] == "#ffffff"]
     assert len(hollow) == 1
-    assert any(op[0] == "t" and "12 mo good end" in op[3] for op in spec["ops"])
+    # E2: a lone figure carries its level word and printed statistic; "good end" never appears in visible text
+    assert any(op[0] == "t" and "12 mo · Good (top quartile)" in op[3] for op in spec["ops"])
+    assert not any(op[0] == "t" and "good end" in op[3] for op in spec["ops"])
 
 
 def test_an_outlier_end_is_clipped_with_an_arrow_and_its_real_value():
@@ -181,9 +185,9 @@ def test_no_two_labels_in_a_row_overlap_at_330px():
         items.sort()
         for (b0, t0), (b1, t1) in zip(items, items[1:]):
             assert b0[1] <= b1[0] + 0.01, (y, t0, t1)
-    # a label that would collide moves to a second line and the chart grows by 16px
-    assert spec["h"] > 58 * 3 + 4 and (spec["h"] - (58 * 3 + 4)) % 16 == 0       # each row that needed a second label line grew by 16
-    assert any(op[0] == "t" and op[2] in (66.0, 142.0) for op in spec["ops"])
+    # E1: a label that would collide is nudged sideways on its own line; no row grows and nothing moves to a second line
+    assert spec["h"] == 68 * 3 + 2 * 2
+    assert not any(op[0] == "t" and op[2] in (66.0, 142.0) for op in spec["ops"])
 
 
 # --- stacked bar: shares of a whole add to 100% --------------------------------------------------------------------
@@ -415,13 +419,23 @@ def test_a_turn_with_no_chartable_figures_still_gets_the_shape(tmp_path, monkeyp
     assert not [ln for ln in outside.split("\n") if ln.startswith("|")]          # no benchmark table outside the collapse
 
 
-def test_an_ai_spread_turn_that_also_has_a_metric_table_gets_the_paired_dot_chart_and_no_table_outside_the_collapse():
-    rows = NRR + ARR
-    kinds = tr.kinds_present(rows)
-    assert "ai_spread" in kinds and "spend" in kinds
-    chart = cr.build_chart(rows, "", tuple(kinds))
-    assert chart["kind"] == "pair"
-    out, info = sh.assemble_chart_answer("AI-native companies retain less [1].", _ps(rows, chart, []), [], cite_of(rows))
+def test_an_ai_spread_turn_that_also_has_a_metric_table_gets_the_paired_dot_chart_and_no_table_outside_the_collapse(tmp_path):
+    """The 2026-12-07 NRR turn shape, driven through the real pre-step (plan_turn): an AI spread AND a metric table in one
+    turn. The first version of this test called build_chart directly and passed on the commit before the fix, because it never
+    ran the gate in benchmark_prestep that decided whether a chart was built at all (#834)."""
+    from linklib import benchmark_prestep as bp
+    from tests.test_ai_spread_window_plans import Q, lib as _lib, seed_emergence  # noqa: F401
+    db = Library(str(tmp_path / "t.db"))
+    fx.seed_registry(db)
+    seed_emergence(db)
+    from tests.test_ai_spread_window_plans import nrr                  # a second report that prints both groups (KeyBanc's shape)
+    fx.load_report(db, "kb-2025", [nrr("KeyBanc", "KeyBanc 2025", "2025", "2024", "", "AI-native", "100"),
+                                   nrr("KeyBanc", "KeyBanc 2025", "2025", "2024", "", "Non-AI companies", "102")])
+    ps = bp.plan_turn(db, Q, tier="standard", settings={}, model="claude-sonnet-4-6", remaining_usd=None)
+    kinds = set(ps.table_kinds)
+    assert "ai_spread" in kinds and len(kinds) >= 2, kinds             # an AI spread and a metric table together
+    assert ps.chart and ps.chart["kind"] == "pair"
+    out, info = sh.assemble_chart_answer("AI-native companies retain less [1].", ps, [], cite_of(ps.table_rows))
     assert ":::chart" in out
     outside = re.sub(r"::: See the numbers.*?\n:::\n", "", out, flags=re.S)
     assert not [ln for ln in outside.split("\n") if ln.startswith("|")]

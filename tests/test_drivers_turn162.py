@@ -90,7 +90,7 @@ PRIVATE = [gm_row("mp", v, k, f"private, {k}") for k, v in (("cloud_infra", 55),
 def test_a_public_only_split_is_drawn_and_says_public_companies():
     sp = dv.find_split(PUBLIC, "business_type", set(), allow_public=True)
     spec = dv.spec_for(sp, "Gross margin", "higher", set())
-    assert sp["population"] == "public" and "public companies" in spec["title"] and "public companies" in spec["key"]
+    assert sp["population"] == "public" and "public companies" in spec["subtitle"] and "public companies" in spec["key"]
 
 
 def test_a_private_split_wins_over_a_public_one_and_never_mixes_with_it():

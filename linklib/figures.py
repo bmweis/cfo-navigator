@@ -1514,7 +1514,7 @@ def _window_keep(years: list, anchor: int, back: int, grace: set | None = None) 
     # A row whose period names no year is left out here: the part has readable periods (there is an anchor), so an
     # undated row ("historical") must not crowd dated ones. With no readable period at all there is no window.
     grace = grace or set()
-    return [r for r, y in years if y is not None and (is_estimate(r) or y >= anchor - back or id(r) in grace)]
+    return [r for r, y in years if y is not None and (is_estimate(r) or y >= anchor - back or id(r) in grace or r.get("older_edition"))]
 
 
 def _window_reports(kept: list[dict]) -> set:
@@ -2236,6 +2236,15 @@ _EXPECTATION_NOTE = re.compile(r"\brespondent expectations?\b|\bexpectations?\b"
 _PLAN_TEXT = re.compile(r"\b(?:expected|expectations?|ntm|forward|next[\s-]12[\s-]months?|next[\s-]twelve[\s-]months?)\b", re.I)
 
 
+_RULE_OF_THUMB = re.compile(r"rule[\s-]of[\s-]thumb|planning heuristic", re.I)
+
+
+def is_rule_of_thumb(r: dict) -> bool:
+    """A planning heuristic a report states (Mostly Metrics' pipeline coverage of 2x, 2.5x and 3x by segment): not survey
+    data, so never placed among actuals: its own chart and line, out of the actuals tables."""
+    return bool(_RULE_OF_THUMB.search(str(r.get("data_period") or "")) or _RULE_OF_THUMB.search(str(r.get("note") or "")))
+
+
 def is_estimate(r: dict) -> bool:
     """A row that is a plan, estimate, forecast, target, budget or expectation rather than an actual: its data period
     or metric name says so ("2026E", "2026 estimate", "2023 targets"), its denominator or note speaks of what is
@@ -2709,7 +2718,9 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                        "to": {"report_slug": b.get("report_slug", ""), "source": b["source"], "report": b["report"], "year": b["report_year"], "period": b["data_period"],
                               "value": b["value"], "report_named": bool(b.get("report_named"))},
                        "newest_edition": newest, "line": line, "_norm": size / thr,
-                       "level": shift_level(b), "series": a.get("series") or a["source"], "stat_std": stat_of(b)})
+                       "level": shift_level(b), "series": a.get("series") or a["source"], "stat_std": stat_of(b),
+                       "ai_role": (b.get("std") or {}).get("ai_role", ""), "short": b.get("short_name", ""),
+                       "canonical": (b.get("std") or {}).get("metric") or b.get("canonical_metric", "")})
 
     def _cross(a: dict, b: dict, series_rows: list[dict], newest: bool = False) -> tuple[bool, bool]:
         """Pair two editions of one series, judged against the chart-total guard. Returns (made, tried)."""
@@ -3571,6 +3582,65 @@ def apply_digest_window(lib, hits: list[dict], window_from: int, keep_slugs=()) 
     return kept, info
 
 
+OLDER_EDITION_GRACE_MONTHS = 24
+
+
+def older_edition_exact_rows(all_rows: list[dict], newest_rows: list[dict], ed: dict, newest: dict, band) -> list[dict]:
+    """E7 (2026-12): the PRIOR edition's exact-band rows for a metric whose newest edition prints no exact-band row.
+    Per (family, metric): when the newest edition has only adjacent-band (or no) rows for the asked band and the next older
+    edition of that family prints an exact one, within OLDER_EDITION_GRACE_MONTHS of the newest edition, those rows are kept
+    and marked (older_edition=True, a plain gap). Only for a plain band question; the newest edition's adjacent row stays
+    too (the chart draws the exact row first and the table keeps both). One older edition per (family, metric)."""
+    if not band:
+        return []
+    out: list[dict] = []
+    seen: set = set()
+    exact_new = {(_family(r), name_key(r.get("metric") or "")) for r in newest_rows if r.get("match") == "exact"}
+    for r in all_rows:
+        if r.get("match") != "exact" or r.get("band_context"):
+            continue
+        slug = r.get("report_slug") or r.get("report")
+        fam = _family(r)
+        key = (fam, name_key(r.get("metric") or ""))
+        if key in exact_new or ed[slug] >= newest[fam]:
+            continue
+        if (newest[fam][0] - ed[slug][0]) * 12 > OLDER_EDITION_GRACE_MONTHS:
+            continue
+        seen.add((key, slug))
+        out.append(r)
+    if not out:
+        return []
+    best: dict = {}
+    for r in out:
+        key = (_family(r), name_key(r.get("metric") or ""))
+        e = ed[r.get("report_slug") or r.get("report")]
+        if key not in best or e > best[key]:
+            best[key] = e
+    kept = [r for r in out if ed[r.get("report_slug") or r.get("report")] == best[(_family(r), name_key(r.get("metric") or ""))]]
+    for r in kept:
+        r["older_edition"] = True
+        r["gaps"] = list(r.get("gaps") or []) + ["older edition: the newest edition prints no figure in this band"]
+    return kept
+
+
+def formula_for(lib, canonical: str) -> dict | None:
+    """{"formula": str, "inputs": [str, ...]} for a registry metric that is a formula of other metrics (round 2, Part C), else
+    None. An input that resolves to no registry metric (the user's own opportunity count) is named but never looked up."""
+    try:
+        row = lib.conn.execute("SELECT formula_inputs FROM metric_registry WHERE canonical_metric = ?", (canonical,)).fetchone()
+    except sqlite3.OperationalError:
+        return None
+    if not row or not (row["formula_inputs"] or "").strip():
+        return None
+    try:
+        d = json.loads(row["formula_inputs"])
+    except ValueError:
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("inputs"), list) or not d["inputs"]:
+        return None
+    return {"formula": str(d.get("formula") or ""), "inputs": [str(x) for x in d["inputs"]]}
+
+
 def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year=None,
                  basis=None, denominator=None, all_editions: bool = False,
                  limit: int = DEFAULT_LIMIT, include_illustrative: bool = False,
@@ -3884,7 +3954,16 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
                 newest[f] = e
         older = sorted({(r["report"], r["report_year"]) for r in rows
                         if ed[r.get("report_slug") or r.get("report")] < newest[_family(r)]})
+        before_editions = rows
         rows = [r for r in rows if ed[r.get("report_slug") or r.get("report")] == newest[_family(r)]]
+        kept_older = older_edition_exact_rows(before_editions, rows, ed, newest, band)
+        if kept_older:
+            rows = rows + kept_older
+            _kept_names = {(r["report"], r["report_year"]) for r in kept_older}
+            older = [o for o in older if o not in _kept_names]
+            for fam_name in sorted({r["report"] for r in kept_older}):
+                notes.append(f"{fam_name} is an older edition, kept because the newest edition prints only an adjacent band "
+                             "and this one prints the band asked. It is marked (older edition).")
         if default_window and newest:
             # The recent window also applies to the newest edition of each report: one whose newest
             # edition is more than EDITION_WINDOW_YEARS before the newest on file (any publisher) is
