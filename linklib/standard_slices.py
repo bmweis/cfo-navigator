@@ -27,7 +27,7 @@ FOLD_HEADER = ("from_metric", "to_metric", "form", "variant")
 # Which stored string each dimension reads. A non-size band is a band whose band_basis is not ARR or revenue.
 SOURCES = {
     "market": ("segment",), "pricing": ("segment",), "stage": ("segment",), "cohort": ("segment",),
-    "ai_role": ("segment",), "entity": ("segment",), "motion": ("segment",), "business_type": ("segment",),
+    "ai_role": ("segment",), "entity": ("segment",), "motion": ("segment", "band"), "business_type": ("segment",),
     "employees": ("band", "segment"), "deal_size": ("band",), "rate_period": ("denominator",), "denominator": ("denominator",),
 }
 
@@ -117,21 +117,28 @@ def slice_values(row: dict, slices: dict) -> dict:
     out = {d: "" for d in fg.SLICE_DIMENSIONS}
     if not slices or (not slices.get("global") and not slices.get("scoped")):
         return out
-    slug = row.get("report_slug") or ""
-    glob, scoped = slices["global"], slices["scoped"]
-    non_size_band = not fg.size_basis_comparable(row.get("band_basis"))
     for dim in fg.SLICE_DIMENSIONS:
-        for src in SOURCES[dim]:
-            if src == "band" and not non_size_band:
-                continue
-            raw = _lc(row.get(src))
-            if not raw:
-                continue
-            v = scoped.get((dim, slug, raw)) or glob.get((dim, raw))
-            if v:
-                out[dim] = v
-                break
+        out[dim] = slice_lookup(row, slices, dim)[0]
     return out
+
+
+def slice_lookup(row: dict, slices: dict, dim: str) -> tuple[str, str]:
+    """(value, source) for one dimension: the standard value and which stored string it was read from ("segment", "band" or
+    "denominator"), or ("", ""). Segment comes before band. A band is read only when its basis is not company size
+    (ACV, ARPA, a price tier, headcount; `motion` reads it for splits printed as band strings such as "Field Sales")."""
+    slug = row.get("report_slug") or ""
+    glob, scoped = (slices or {}).get("global") or {}, (slices or {}).get("scoped") or {}
+    non_size_band = not fg.size_basis_comparable(row.get("band_basis"))
+    for src in SOURCES[dim]:
+        if src == "band" and not non_size_band:
+            continue
+        raw = _lc(row.get(src))
+        if not raw:
+            continue
+        v = scoped.get((dim, slug, raw)) or glob.get((dim, raw))
+        if v:
+            return v, src
+    return "", ""
 
 
 def profile_values(row: dict, slices: dict) -> dict:

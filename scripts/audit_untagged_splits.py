@@ -21,6 +21,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from linklib import drivers as dv  # noqa: E402
 from linklib import figures as fg  # noqa: E402
 from linklib.standard_view import standard_view  # noqa: E402
 from scripts.audit_benchmark_alignment import TABLES, _die, _Shim, _write_csv, open_readonly  # noqa: E402
@@ -29,12 +30,30 @@ from scripts.audit_benchmark_alignment import TABLES, _die, _Shim, _write_csv, o
 SPLIT_BASES = frozenset({"acv", "arpa", "price", "other"})
 
 
-def untagged_by_report(rows: list[dict]) -> dict:
-    """{report_slug: {"source", "count", "bands"}} for rows on a deal-size-like basis with an empty std.deal_size. `rows` carry
-    `std` (the standard-view stamp). Bands are the printed strings, smallest first."""
+def _motion_unstamped(r: dict) -> bool:
+    """A row whose printed band (on a non-size basis) or segment reads like a sales motion and has no std.motion."""
+    if (r.get("std") or {}).get("motion"):
+        return False
+    texts = [r.get("segment")]
+    if not fg.size_basis_comparable(r.get("band_basis")):
+        texts.append(r.get("band"))
+    return any(t and dv.MOTION_PRINTED.search(str(t)) for t in texts)
+
+
+def untagged_by_report(rows: list[dict], dimension: str = "deal_size") -> dict:
+    """{report_slug: {"source", "count", "bands"}} for rows with an empty std stamp on `dimension`. For deal_size: rows on a
+    deal-size-like basis (ACV, ARPA, price, other) with an empty std.deal_size. For motion: rows whose printed band (non-size
+    basis) or segment matches the motion pattern in drivers.py and whose std.motion is empty. `rows` carry `std` (the
+    standard-view stamp). Bands are the printed strings (the band, or the segment when only the segment reads as a motion),
+    smallest first."""
     out: dict = {}
     for r in rows:
-        if fg._basis_key(r.get("band_basis")) not in SPLIT_BASES or (r.get("std") or {}).get("deal_size"):
+        if dimension == "motion":
+            if not _motion_unstamped(r):
+                continue
+            shown = r.get("band") if (not fg.size_basis_comparable(r.get("band_basis")) and dv.MOTION_PRINTED.search(str(r.get("band") or ""))) else r.get("segment")
+            r = dict(r, band=shown)
+        elif fg._basis_key(r.get("band_basis")) not in SPLIT_BASES or (r.get("std") or {}).get("deal_size"):
             continue
         d = out.setdefault(r.get("report_slug"), {"source": r.get("source") or "", "count": 0, "bands": set()})
         d["count"] += 1
@@ -45,18 +64,20 @@ def untagged_by_report(rows: list[dict]) -> dict:
     return out
 
 
-def build(conn, out_dir: str) -> str:
+def build(conn, out_dir: str, dimension: str = "deal_size") -> str:
     shim = _Shim(conn)
     idx = fg._load_metric_index(shim)
     rows = [dict(r) for r in conn.execute("SELECT * FROM benchmark_figures ORDER BY id")]
     for r in rows:
         r["std"] = standard_view(r, idx)
     names = {x["report_slug"]: x["report"] for x in (dict(r) for r in conn.execute("SELECT report_slug, report FROM benchmark_reports"))}
-    found = untagged_by_report(rows)
+    found = untagged_by_report(rows, dimension)
     table = [(slug, d["source"], names.get(slug, ""), d["count"], "; ".join(d["bands"])) for slug, d in sorted(found.items())]
     os.makedirs(out_dir, exist_ok=True)
     _write_csv(out_dir, "untagged_splits.csv", ["report_slug", "source", "report", "rows", "bands"], table)
-    lines = [f"Reports with figures on an ACV, deal-size or price-point basis and no std.deal_size: {len(table)}",
+    what = ("a printed sales motion and no std.motion" if dimension == "motion"
+            else "an ACV, deal-size or price-point basis and no std.deal_size")
+    lines = [f"Reports with figures on {what}: {len(table)}",
              f"Figures: {sum(t[3] for t in table)}"]
     lines += [f"  {t[0]}: {t[3]} rows; {t[4]}" for t in table]
     return "\n".join(lines) + "\n"
@@ -66,6 +87,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--db", required=True, help="absolute path to library.db, e.g. /data/library.db")
     ap.add_argument("--out-dir", required=True, help="directory for the output file (must not exist or be empty)")
+    ap.add_argument("--dimension", choices=("deal_size", "motion"), default="deal_size",
+                    help="deal_size (default): ACV-like bands with no std.deal_size; motion: printed sales-motion strings with no std.motion")
     args = ap.parse_args(argv)
     if not os.path.isabs(args.db):
         return _die(f"--db must be an absolute path (got {args.db!r}); use /data/library.db in production.")
@@ -80,7 +103,7 @@ def main(argv=None) -> int:
         missing = [t for t in TABLES if t not in have]
         if missing:
             return _die("This database has no benchmark figure tables (missing: " + ", ".join(missing) + ").")
-        print(build(conn, out_dir), end="")
+        print(build(conn, out_dir, args.dimension), end="")
     finally:
         conn.close()
     return 0
