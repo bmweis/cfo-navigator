@@ -160,4 +160,4 @@ def standard_view(row: dict, idx: dict) -> dict:
             "market": slices["market"], "pricing": slices["pricing"], "employees": slices["employees"],
             "stage": slices["stage"], "deal_size": slices["deal_size"], "rate_period": slices["rate_period"], "denominator": slices["denominator"],
             "ai_role": slices["ai_role"], "entity": entity, "motion": slices["motion"], "motion_src": motion_src, "business_type": slices["business_type"], "from_profile": from_profile,
-            "level": ss.level_for(statistic, note), "level_split": ss.level_split(statistic, printed)}
+            "level": ss.level_for(statistic, note, fg.metric_direction(metric or stored_name)), "level_split": ss.level_split(statistic, printed)}

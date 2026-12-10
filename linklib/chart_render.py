@@ -124,8 +124,16 @@ def _def_key(r: dict, use_groups: bool):
     if d:
         return ("sub",) if d == "pct_subscription_revenue" else ("std", str(d))
     raw = str(r.get("denominator") or "").strip()
-    if use_groups and raw and not _UNSTATED.search(raw):
-        return ("sub",) if _SUBDEF.search(raw) else ("grp", str(fg.denominator_group(raw)[0]))
+    if raw and not _UNSTATED.search(raw):
+        if _SUBDEF.search(raw):
+            return ("sub",)
+        g = str(fg.denominator_group(raw)[0])
+        if g == "revenue":
+            # "percent of revenue" and "percent of GAAP revenue" are stated TOTAL-revenue bases (E6): the same definition a stamped
+            # pct_revenue row carries, so a row with no stamp still reads it when other rows in the set are stamped.
+            return ("std", "pct_revenue")
+        if use_groups:
+            return ("grp", g)
     if _SUBDEF.search(str(r.get("metric") or "")):
         return ("sub",)
     return None

@@ -396,6 +396,10 @@ def level_of(r: dict):
         return None, "target"
     st = sv.normalize_statistic(fg.stat_of(r)).casefold().replace(" ", "_")
     d = fg.metric_direction(r)
+    if d == "lower" and (r.get("std") or {}).get("statistic_note") == "quartile_by_default":
+        # A printed p25/p75 that the standard view read as a quartile is still POSITIONAL: for a lower-is-better metric
+        # the lower percentile is the good end (E5). Quartiles a report prints in words keep their performance meaning.
+        st = {"bottom_quartile": "p25", "top_quartile": "p75"}.get(st, st)
     hit = None
     if d == "lower":
         hit = _LEVEL_OF_STAT_LOWER.get(st)

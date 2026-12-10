@@ -67,10 +67,21 @@ LEVELS = {"p90": "elite", "p75": "strong", "top_quartile": "strong", "median": "
           "p25": "weak", "bottom_quartile": "weak", "p10": "lagging"}
 
 
-def level_for(statistic: str, statistic_note: str = "") -> str:
+_LEVEL_MIRROR = {"p75": "weak", "top_quartile": "weak", "p25": "strong", "bottom_quartile": "strong", "p90": "lagging", "p10": "elite"}
+
+
+def level_for(statistic: str, statistic_note: str = "", direction: str = "") -> str:
     """The pulse level of a standard statistic: p90 elite, p75/top quartile strong, median/mean typical,
-    p25/bottom quartile weak, p10 lagging, anything else empty. Derived only from the statistic (the note
-    says how p75 was read, and either reading is strong)."""
+    p25/bottom quartile weak, p10 lagging, anything else empty.
+
+    Direction (E5, 2026-12): a percentile is POSITIONAL, so for a lower-is-better metric (CAC payback, churn, sales
+    cycle) the lower percentile is the good end. A percentile read as a quartile by default (statistic_note
+    quartile_by_default) or kept as a percentile is positional; a statistic a report prints in words ("top quartile",
+    printed that way) is a performance label and stays as printed."""
+    if direction == "lower" and statistic_note in ("quartile_by_default", "percentile_kept"):
+        return _LEVEL_MIRROR.get(statistic or "", "")
+    if direction == "lower" and statistic in ("p90", "p10", "p75", "p25"):
+        return _LEVEL_MIRROR[statistic]
     return LEVELS.get(statistic or "", "")
 
 
