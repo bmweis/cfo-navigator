@@ -1423,7 +1423,6 @@ def cost_spec(rows: list[dict], band: str = "") -> dict | None:
             continue
         groups.setdefault((r.get("report_slug"), fg._band_key(r.get("band")), r.get("data_period")), []).append((role, r))
     bars = []
-    notes_all: list[str] = []
     for key, items in groups.items():
         by: dict = {}
         for role, r in items:
