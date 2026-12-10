@@ -118,7 +118,8 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     alt_md = [t for t in (drivers_mod.alt_table(drv, d, cite) for d in drv.get("drawn", []) if d.get("spec")) if t] if driver_specs else []
     # The reports the answer cites: the prose's markers, the charts and every table row printed in the collapse.
     cited_slugs = set()
-    for spec in (chart, shift_chart, *driver_specs):
+    extra_specs = list(getattr(ps, "extra_charts", None) or [])
+    for spec in (chart, shift_chart, *driver_specs, *extra_specs):
         cited_slugs.update(x for x in ((spec or {}).get("slugs") or []) if x)
     if alt_md:
         cited_slugs.update((d["alt"]["slug"]) for d in drv.get("drawn", []) if d.get("alt") and d.get("spec"))
@@ -149,6 +150,8 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     parts = [prose]
     if chart:
         parts.append(chart_render.block(chart))
+    for espec in extra_specs:
+        parts.append(chart_render.block(espec))
     for dspec in driver_specs:
         parts.append(chart_render.block(dspec))
     if shift_chart:

@@ -214,6 +214,8 @@ class Prestep:
     table_rows: list = field(default_factory=list, repr=False)   # rows really sent in the figures documents (the code-built tables read these)
     table_kinds: list = field(default_factory=list)          # which tables the code builds this turn: "spend", "margins"
     chart: dict | None = field(default=None, repr=False)     # the one chart for this turn (chart_render.build_chart), or None
+    formulas: list = field(default_factory=list, repr=False)   # formula metrics named in the question (round 2, Part C)
+    extra_charts: list = field(default_factory=list, repr=False)  # a formula turn's second input chart (at most two charts in all)
     see_clauses: list = field(default_factory=list)          # lines "See the numbers" ends with when there is a chart: older data, population, left out
     period_note: dict = field(default_factory=dict)          # the 2020 to 2022 site note: shown or not, the periods that triggered it (admin row)
     tables: dict = field(default_factory=dict)               # what the renderer did: rendered / fallback / selfcheck (admin row)
@@ -334,6 +336,17 @@ def distinct_metric_count(found: list[dict], extra_names: list[str]) -> int:
     return len(roots) + len(extra_keys)
 
 
+def formula_note(fm: dict) -> str:
+    """The lookup note for a formula metric: say the formula, never compute it, and offer to compute the user's own."""
+    name = fm["canonical"]
+    return (f"FORMULA METRIC: {name} = {fm['formula']}. No report prints a {name.lower()} figure, so none is computed here: never "
+            "multiply inputs from different reports, or from different populations in one report, into one number. Answer in this "
+            f"order: (1) the formula in one plain sentence that names ALL its inputs ({', '.join(fm['inputs'])}); (2) what the stored "
+            "figures say for each input that has one (the charts follow); (3) one sentence offering to compute the user's own "
+            f"{name.lower()} if they give their own numbers. A figure whose name only partly matches (for example a survey share "
+            f"about benefits) is not a {name.lower()} figure and is never cited as one.")
+
+
 def detect(lib, question: str) -> dict:
     """Rules-only signals for a question; no model call."""
     found = fg.detect_metrics(lib, question)
@@ -343,6 +356,19 @@ def detect(lib, question: str) -> dict:
     # Only the size phrase is masked for the stored-name search: a stored name may itself
     # contain a denominator ("Expense as a percent of revenue").
     masked = _mask_spans(question or "", _size_spans(question or ""))
+    # A formula metric (pipeline velocity) is looked up through its inputs (win rate, deal size, sales cycle): one term per
+    # input the registry knows. An input it does not know (the user's own opportunity count) is named, never looked up.
+    formulas = []
+    for d in list(found):
+        fi = fg.formula_for(lib, d["canonical"])
+        if fi and not any(x["canonical"] == d["canonical"] for x in formulas):
+            formulas.append({"canonical": d["canonical"], **fi})
+            have = {x["canonical"] for x in found}
+            for phrase in fi["inputs"]:
+                got = fg.resolve_metric(lib, phrase)
+                if len(got) == 1 and got[0]["canonical"] not in have:
+                    found.append({"canonical": got[0]["canonical"], "term": phrase, "match": "formula_input"})
+                    have.add(got[0]["canonical"])
     canon = []
     for d in found:
         if d["canonical"] not in canon:
@@ -442,8 +468,8 @@ def detect(lib, question: str) -> dict:
         reasons.append("a benchmark ask inside a broader question")
     return {"metrics": canon, "terms": terms, "via_fts": via_fts, "found": found, "bands": bands, "over_time": over_time,
             "history": history, "definition": definition, "mixed": mixed, "rest_words": len(rest_words), "split_reasons": reasons,
-            "n_metrics": n_metrics,
-            "needs_split": bool(canon) and bool(reasons)}
+            "n_metrics": n_metrics, "formulas": formulas,
+            "needs_split": bool(canon) and bool(reasons) and not formulas}
 
 
 # --- step 2: the split call ------------------------------------------------------
@@ -1609,6 +1635,9 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                  year="all" if sig["over_time"] else "")
     ps.subs = [single]
     ps.requested_subs = 1
+    ps.formulas = list(sig.get("formulas") or [])
+    for fm in ps.formulas:
+        single.notes.append(formula_note(fm))
 
     if sig["needs_split"]:
         smodel = split_model or SPLIT_DEFAULT_MODEL
@@ -1727,12 +1756,24 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     ps.stat_wants = fg.statistic_wants(" ".join(getattr(x, "text", "") or "" for x in todo))
     ps.table_kinds = table_render.kinds_present(ps.table_rows)
     _bands = {b for b in ((getattr(x, "band", "") or "").strip() for x in todo) if b}
-    if ps.table_rows:
+    if ps.table_rows and ps.formulas:
+        # A formula metric draws one chart per input from the report's own printed figures, at most two (round 2, Part C).
+        fch = chart_render.formula_charts(ps.table_rows)
+        if fch:
+            ps.chart, ps.extra_charts = fch[0], fch[1:2]
+    elif ps.table_rows:
         # One main chart per answer: the AI spread (paired dots), a headcount mix (stacked bar), several metrics from one
         # report (metric rows) or one metric (range). None when nothing plots; the shape still applies.
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "", tuple(ps.table_kinds))
     if ps.drivers_record.get("tried"):
         drivers_mod.settle_record(ps.drivers_record, ps.drivers, (ps.chart or {}).get("kind"))
+    if ps.table_rows:
+        rot = chart_render.rule_of_thumb_spec(ps.table_rows)          # a planning rule of thumb: its own chart, never among actuals
+        if rot:
+            if ps.chart is None:
+                ps.chart = rot
+            elif len(ps.extra_charts) < 1:
+                ps.extra_charts.append(rot)
     if ps.drivers and (not ps.chart or ps.chart.get("kind") != "range"):
         ps.drivers = {}                  # a driver chart sits under a one-metric range chart; with none, nothing is drawn
     ps.driver_note = drivers_mod.note(ps.drivers, asked_drivers=bool(_ASKS_DRIVERS.search(" ".join(getattr(x, "text", "") or "" for x in todo)))) if ps.drivers else ""

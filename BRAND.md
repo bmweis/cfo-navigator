@@ -1330,6 +1330,8 @@ colors for status only," §6, still holds everywhere else).
   --navy:#002975;          /* primary base */
   --navy-light:#3F5C9A;    /* lighter navy — secondary accents, borders */
   --navy-wash:#EEF1F7;     /* soft navy fill — chip/ghost hovers */
+  /* Navy ramp — six sequential steps for a Buddy chart with more than four parts (a coverage distribution); no coral */
+  --ramp-1:#002975; --ramp-2:#27458B; --ramp-3:#4E6AA8; --ramp-4:#7487BB; --ramp-5:#9DADD2; --ramp-6:#C9D2E8;
   --accent:#002975;        /* legacy name now = navy (keeps old markup working) */
   --accent-light:#EEF1F7;  /* legacy name now = --navy-wash */
   /* Brand — Seafoam/Green (cool accent). deep · mid · base · wash */

@@ -2090,6 +2090,8 @@ class Library:
             "ALTER TABLE metric_name_map ADD COLUMN statistic_std TEXT",
             "ALTER TABLE metric_name_map ADD COLUMN cohort TEXT",
             "ALTER TABLE metric_registry ADD COLUMN shift_threshold REAL",
+            # Round 2, Part C: a formula metric names its inputs (JSON {"formula": "...", "inputs": [...]}); empty for every other metric.
+            "ALTER TABLE metric_registry ADD COLUMN formula_inputs TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE metric_registry ADD COLUMN shift_kind TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE tools ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE tools ADD COLUMN advisor INTEGER NOT NULL DEFAULT 0",
@@ -11744,6 +11746,38 @@ class Library:
 
         self.set_setting("current_feed_order_seeded", "1")
         return {"seeded": True, "feeds": updated}
+
+    # Round 2 (2026-12): registry rows for pipeline coverage and pipeline velocity, seeded once. Seeds never overwrite: a row or
+    # alias that already exists (loaded from the registry TSV, or edited by hand) is left exactly as it is.
+    PIPELINE_METRIC_SEEDS = (
+        ("Pipeline Coverage", "Contains: pipeline coverage, pipeline coverage ratio, pipeline-to-target, pipeline to quota, "
+                              "pipeline cover, coverage target, to-go coverage", ""),
+        ("Pipeline Velocity", "Contains: pipeline velocity, sales velocity, deal velocity",
+         '{"formula": "opportunities x win rate x average deal size / sales cycle length", '
+         '"inputs": ["opportunities", "win rate", "ACV", "sales cycle"]}'),
+    )
+
+    def seed_pipeline_metrics(self) -> dict:
+        """Add the Pipeline Coverage and Pipeline Velocity registry rows (and their aliases) once per database, gated by the
+        settings flag pipeline_metrics_seeded, never by "is it empty". INSERT OR IGNORE throughout, so an existing row, alias
+        or formula_inputs value is never touched. Returns {"seeded": bool, "metrics_added": n, "aliases_added": n}."""
+        if self.get_setting("pipeline_metrics_seeded") == "1":
+            return {"seeded": False, "metrics_added": 0, "aliases_added": 0}
+        from .figures import split_aliases
+        added_m = added_a = 0
+        for name, contains, formula in self.PIPELINE_METRIC_SEEDS:
+            cur = self.conn.execute(
+                "INSERT OR IGNORE INTO metric_registry (canonical_metric, card_url, aliases_line, formula_inputs) VALUES (?, '', ?, ?)",
+                (name, contains, formula))
+            added_m += cur.rowcount
+            for alias in [name.lower(), *split_aliases(contains)]:
+                taken = self.conn.execute("SELECT 1 FROM metric_aliases WHERE alias = ?", (alias,)).fetchone()
+                if not taken:
+                    self.conn.execute("INSERT INTO metric_aliases (alias, canonical_metric) VALUES (?, ?)", (alias, name))
+                    added_a += 1
+        self.conn.commit()
+        self.set_setting("pipeline_metrics_seeded", "1")
+        return {"seeded": True, "metrics_added": added_m, "aliases_added": added_a}
 
     def seed_voice_prompts(self) -> dict:
         """Populate voice_core/voice_fpa_buddy/voice_matchmaker from their

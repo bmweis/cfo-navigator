@@ -57,7 +57,7 @@ HARD_RULES = (
     "Exception: on a question about change, growth, a trend or which line grows fastest, when the notes carry COMPUTED SHIFTS lines, "
     "the bottom line states the biggest computed change in words, with the numbers from that line.\n"
     "- Plain words, no pipeline vocabulary. Never write \"prints\", \"printed\", \"stored\", \"derived\", \"basis\", \"band context\", "
-    "\"left out\", \"not sent\" or \"the lookup\" in your prose: say what a report says and who says it. Good: \"High Alpha puts the "
+    "\"left out\", \"not sent\", \"the lookup\", \"archive\", \"library\", \"database\", \"digest\", \"pre-step\" or \"on file\" in your prose: say what a report says and who says it. Never write that no source \"on file\" says something. Good: \"High Alpha puts the "
     "median at 40% for Q2 2026 [1].\" Bad: \"High Alpha prints a median of 40% in its stored figures.\"\n"
     "- Never write a table. The tables are rendered below your text from the stored figures; a table you write duplicates "
     "them and can mix plan rows into actuals. Say the figures in sentences; on a turn where the notes name a table placeholder, put it where "

@@ -2235,6 +2235,15 @@ _EXPECTATION_NOTE = re.compile(r"\brespondent expectations?\b|\bexpectations?\b"
 _PLAN_TEXT = re.compile(r"\b(?:expected|expectations?|ntm|forward|next[\s-]12[\s-]months?|next[\s-]twelve[\s-]months?)\b", re.I)
 
 
+_RULE_OF_THUMB = re.compile(r"rule[\s-]of[\s-]thumb", re.I)
+
+
+def is_rule_of_thumb(r: dict) -> bool:
+    """A planning rule of thumb a report states (Mostly Metrics' pipeline coverage of 2x, 2.5x and 3x by segment): not survey
+    data, so never placed among actuals: its own chart and line, out of the actuals tables."""
+    return bool(_RULE_OF_THUMB.search(str(r.get("data_period") or "")) or _RULE_OF_THUMB.search(str(r.get("note") or "")))
+
+
 def is_estimate(r: dict) -> bool:
     """A row that is a plan, estimate, forecast, target, budget or expectation rather than an actual: its data period
     or metric name says so ("2026E", "2026 estimate", "2023 targets"), its denominator or note speaks of what is
@@ -3611,6 +3620,24 @@ def older_edition_exact_rows(all_rows: list[dict], newest_rows: list[dict], ed: 
         r["older_edition"] = True
         r["gaps"] = list(r.get("gaps") or []) + ["older edition: the newest edition prints no figure in this band"]
     return kept
+
+
+def formula_for(lib, canonical: str) -> dict | None:
+    """{"formula": str, "inputs": [str, ...]} for a registry metric that is a formula of other metrics (round 2, Part C), else
+    None. An input that resolves to no registry metric (the user's own opportunity count) is named but never looked up."""
+    try:
+        row = lib.conn.execute("SELECT formula_inputs FROM metric_registry WHERE canonical_metric = ?", (canonical,)).fetchone()
+    except sqlite3.OperationalError:
+        return None
+    if not row or not (row["formula_inputs"] or "").strip():
+        return None
+    try:
+        d = json.loads(row["formula_inputs"])
+    except ValueError:
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("inputs"), list) or not d["inputs"]:
+        return None
+    return {"formula": str(d.get("formula") or ""), "inputs": [str(x) for x in d["inputs"]]}
 
 
 def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year=None,

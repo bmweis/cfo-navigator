@@ -775,7 +775,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                          + (lead_without_figure_problems(text) if rows else []) + bottom_line_problems(text, rows, shifts)
                          + statistic_shorthand_problems(text) + article_lead_problems(text, report_numbers)
                          + _drv.driver_dimension_problems(text, driver_dims) + _drv.lower_quartile_problems(text, rows)
-                         + prose_figure_problems(text, rows, shifts))
+                         + prose_figure_problems(text, rows, shifts) + pipeline_vocab_problems(text))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):
@@ -821,3 +821,16 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                     flags.append({"phrase": phrase, "snippet": sent[:200]})
                     break
     return flags
+
+
+# Words that belong to the site's plumbing, not to a reader's answer. Flag-only here; the strip removes the plain
+# "no source on file" sentences, this catches the rest.
+_PIPE_WORDS = re.compile(r"\b(?:pre-step|on file|the (?:archive|library|database)|digests?)\b", re.I)
+
+
+def pipeline_vocab_problems(text: str) -> list[dict]:
+    out = []
+    for sent in _SENTENCE.split(text or ""):
+        if not sent.strip().startswith("|") and _PIPE_WORDS.search(sent):
+            out.append({"phrase": "pipeline vocabulary", "snippet": sent.strip()[:200]})
+    return out

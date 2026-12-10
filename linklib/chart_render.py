@@ -65,7 +65,7 @@ def _num(r: dict):
 
 def _is_plan(r: dict) -> bool:
     """A plan, estimate, expectation or forecast, however its period is written ("CY-26E", "2026 plan")."""
-    return (fg.is_estimate(r) or bool(_PLAN_WORDS.search(str(r.get("data_period") or "")))
+    return (fg.is_estimate(r) or fg.is_rule_of_thumb(r) or bool(_PLAN_WORDS.search(str(r.get("data_period") or "")))
             or bool(re.search(r"plan|expect|forecast", str(r.get("note") or ""), re.I)))
 
 
@@ -495,6 +495,16 @@ def _layout_pair(spec: dict) -> None:
 
 STACK_FILLS = ("#002975", "#4E6AA8", "#9DADD2", "#B4B2A9")
 STACK_TEXT = ("#ffffff", "#ffffff", "ink", "ink")
+# Six sequential navy steps for a bar of more than four parts (BRAND.md section 7, --ramp-1 to --ramp-6). No coral.
+RAMP_FILLS = ("#002975", "#27458B", "#4E6AA8", "#7487BB", "#9DADD2", "#C9D2E8")
+RAMP_TEXT = ("#ffffff", "#ffffff", "#ffffff", "ink", "ink", "ink")
+
+
+def _fill_for(i: int, n: int) -> tuple[str, str]:
+    """(fill, text colour) of part i of n in a stacked bar: the four-step set up to four parts, the six-step navy ramp beyond."""
+    if n > 4:
+        return RAMP_FILLS[min(i, 5)], RAMP_TEXT[min(i, 5)]
+    return STACK_FILLS[min(i, 3)], STACK_TEXT[min(i, 3)]
 BALANCE_FILL = "#E4E8F2"
 
 
@@ -512,10 +522,10 @@ def _layout_stack(spec: dict) -> None:
             w = X(sg["v"])
             bal = bool(sg.get("balance"))
             t = f'{sg["name"]} {fmt(sg["v"])}%' + (" (balance)" if bal else "")
-            fill = BALANCE_FILL if bal else STACK_FILLS[min(i, 3)]
+            fill = BALANCE_FILL if bal else _fill_for(i, len(r["segs"]))[0]
             ops.append(_R(x, by, w, bh, fill, "#9DADD2" if bal else "#ffffff", 1))
             if tw(t, 11) + 8 <= w:
-                ops.append(_T(x + w / 2, by + 17, t, 11, 500, "ink" if bal else STACK_TEXT[min(i, 3)], "middle"))
+                ops.append(_T(x + w / 2, by + 17, t, 11, 500, "ink" if bal else _fill_for(i, len(r["segs"]))[1], "middle"))
             else:
                 under.append((x + w / 2, t))
             x += w
@@ -1503,6 +1513,134 @@ def cost_spec(rows: list[dict], band: str = "") -> dict | None:
                    "not_drawn": {"arr": arr_named, "derived": derived_named}})
 
 
+def printed_change_spec(rows: list[dict], title: str, subtitle: str, max_rows: int = 4) -> dict | None:
+    """Before-and-after rows from a report's OWN two figures for one thing (a win rate in the 2025 and the 2026 survey, a
+    sales cycle in two half-years). Shown as printed by the report: never a computed shift, so the 9-month floor for computed
+    shifts does not apply. One row per (report, segment, statistic); the older period against the newer. None under one row."""
+    groups: dict = {}
+    for r in rows:
+        if r.get("match") == "related_metric" or _num(r) is None or _is_plan(r) or unit_suffix(r.get("unit")) is None:
+            continue
+        k = (r.get("report_slug"), fg._lc(r.get("segment")), fg._lc(fg.stat_of(r)), unit_suffix(r.get("unit")), fg._band_key(r.get("band")))
+        groups.setdefault(k, {}).setdefault(str(r.get("data_period") or ""), r)
+    out, slugs = [], []
+    for k, byp in sorted(groups.items(), key=lambda kv: str(kv[0])):
+        ordered = sorted(byp.values(), key=lambda r: (fg.period_end_month(r.get("data_period")) or 0, str(r.get("data_period"))))
+        if len(ordered) < 2 or fg.period_end_month(ordered[0].get("data_period")) is None \
+                or fg.period_end_month(ordered[0].get("data_period")) == fg.period_end_month(ordered[-1].get("data_period")):
+            continue
+        a, b = ordered[-2], ordered[-1]
+        u = unit_suffix(a.get("unit"))
+        direction = fg.metric_direction(a)
+        seg = tr._cell(a.get("segment"))
+        stat = tr.statistic_display(fg.stat_of(a)) or ""
+        label = " · ".join(x for x in (_short(a), seg.lower() if seg and seg.lower() not in ("all", "all respondents") else "", stat) if x)
+        out.append({"label": label, "unit": u, "dir": direction,
+                    "a": {"v": _num(a), "period": short_period(a.get("data_period"), b.get("data_period"))},
+                    "b": {"v": _num(b), "period": short_period(b.get("data_period"), a.get("data_period"))},
+                    "change": change_line(_num(b) - _num(a), u, direction, f"as printed by {_short(a)}")})
+        slugs.append(a.get("report_slug"))
+        if len(out) >= max_rows:
+            break
+    if not out:
+        return None
+    return layout({"kind": "shift", "title": title, "unit": "%", "subtitle": subtitle,
+                   "key": "Open dot is the report's earlier figure, filled dot its later one. These are the report's own figures, not a change "
+                          "worked out here. Each row has its own scale, so arrow lengths do not compare across rows.",
+                   "rows": out, "slugs": slugs})
+
+
+FORMULA_CHART_METRICS = (("Deal Conversion Rate (win rate)", "Win rate by opportunity source"), ("Sales Cycle", "Sales cycle"),
+                         ("ACV (annual contract value)", "Average deal size"))
+
+
+def formula_charts(rows: list[dict]) -> list[dict]:
+    """One chart per input of a formula metric, from the sent rows of that input, in input order; callers keep at most two.
+    An input with no pair of printed figures draws no chart (its figures stay in "See the numbers")."""
+    out = []
+    for canonical, title in FORMULA_CHART_METRICS:
+        mine = [r for r in rows if canonical.lower() in (str((r.get("std") or {}).get("metric") or r.get("canonical_metric") or "")).lower()]
+        spec = printed_change_spec(mine, title, "The report's own two figures for each row, as printed")
+        if spec:
+            out.append(spec)
+    return out
+
+
+def _bucket_key(label: str) -> tuple:
+    """Order of a printed bucket ("<2.5x", "2.5x-3x", "3x-3.5x", ">5x"): by its lower bound, "<" first and ">" last."""
+    s = str(label or "").strip()
+    nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", s)]
+    if s.startswith(("<", "under", "Under")):
+        return (-1.0, 0.0)
+    if s.startswith((">", "over", "Over", "above")) or s.endswith("+"):
+        return (1e9, 0.0)
+    return (nums[0] if nums else 1e8, nums[1] if len(nums) > 1 else 0.0)
+
+
+def distribution_spec(rows: list[dict]) -> dict | None:
+    """A distribution the report prints as shares of companies in buckets (Benchmarkit's pipeline coverage ratio, the share of
+    companies in each coverage bucket): one stacked bar per report and period, the buckets in their printed order, adding to
+    100% as the report prints it (99 to 101%, noted). Six or more buckets use the six-step navy ramp. None unless a group has
+    three or more buckets that add up to about 100."""
+    groups: dict = {}
+    for r in rows:
+        stat = str(fg.stat_of(r) or "").lower()
+        den = str(r.get("denominator") or "").lower()
+        if r.get("match") == "related_metric" or _is_plan(r) or unit_suffix(r.get("unit")) != "%" or _num(r) is None:
+            continue
+        if "share" not in stat and "share of" not in den and "% of companies" not in den and "percent of companies" not in den:
+            continue
+        label = tr._cell(r.get("segment")) or tr._cell(r.get("band"))
+        if not label or label.lower() in ("all", "all sizes", "all respondents"):
+            continue
+        groups.setdefault((r.get("report_slug"), tr._metric_id(r), r.get("data_period"), den), {}).setdefault(label, r)
+    out, slugs = [], []
+    metric = ""
+    for key, byl in sorted(groups.items(), key=lambda kv: str(kv[0])):
+        if len(byl) < 3:
+            continue
+        total = sum(_num(r) for r in byl.values())
+        if not 97 <= total <= 103:
+            continue
+        ordered = sorted(byl.items(), key=lambda kv: _bucket_key(kv[0]))
+        head = ordered[0][1]
+        metric = metric or canon(list(byl.values()))
+        row = {"label": " · ".join(x for x in (_short(head), tr._cell(head.get("data_period"))) if x),
+               "segs": [{"name": n, "v": _num(r)} for n, r in ordered]}
+        if abs(total - 100) > 0.5:
+            row["note"] = f"The report's shares add to {fmt(total)}%, as printed."
+        out.append(row)
+        slugs.append(head.get("report_slug"))
+    if not out:
+        return None
+    return layout({"kind": "stack", "title": f"{metric}, share of companies", "unit": "%", "dir": "neutral",
+                   "subtitle": "Each bar is one report's distribution: the share of its companies in each bucket",
+                   "key": "Each bar adds to 100%, as the report prints it.", "rows": out[:STACK_ROWS_MAX], "slugs": slugs[:STACK_ROWS_MAX]})
+
+
+def rule_of_thumb_spec(rows: list[dict]) -> dict | None:
+    """A planning rule of thumb a report states (2x for SMB, 2.5x mid-market, 3x enterprise) is its own chart, one dot per
+    segment, and never part of a chart of actuals. None under two values."""
+    live = [r for r in rows if fg.is_rule_of_thumb(r) and r.get("match") != "related_metric" and _num(r) is not None
+            and unit_suffix(r.get("unit")) is not None]
+    if len({tr._cell(r.get("segment")) for r in live}) < 2:
+        return None
+    head = live[0]
+    by = {}
+    for r in live:
+        if r.get("report_slug") == head.get("report_slug"):
+            by.setdefault(tr._cell(r.get("segment")), r)
+    if len(by) < 2:
+        return None
+    ordered = sorted(by.items(), key=lambda kv: _num(kv[1]))
+    u = unit_suffix(head.get("unit"))
+    metric = canon(live)
+    return layout({"kind": "driver", "title": f"{metric}, rule of thumb by segment", "unit": u, "dir": "neutral",
+                   "subtitle": f"{_short(head)}: a planning rule of thumb, not survey data",
+                   "key": "A rule of thumb the report states. It is not a measured result and is not shown with the survey figures.",
+                   "rows": [{"label": seg, "v": _num(r)} for seg, r in ordered], "slugs": [head.get("report_slug")]})
+
+
 def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | None:
     """The one main chart for a turn, or None (the answer still gets the shape). The AI spread gets the paired-dot chart; a
     headcount mix gets the stacked bar; several metrics get the metric-rows range chart from the newest report that prints
@@ -1513,6 +1651,9 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | N
         spec = stack_spec(rows, band)
         if spec:
             return spec
+    dist = distribution_spec(rows)
+    if dist:
+        return dist
     if len({tr._metric_id(r) for r in _chartable(rows)}) > 1:
         spec = cost_spec(rows, band)
         if spec:

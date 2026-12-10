@@ -942,6 +942,19 @@ def _seed_voice_prompts():
 
 
 @app.on_event("startup")
+def _seed_pipeline_metrics():
+    """Pipeline Coverage and Pipeline Velocity registry rows, once (round 2, 2026-12). Seeds never overwrite; a failure only
+    means the rows are not added this boot."""
+    lib = _lib()
+    try:
+        lib.seed_pipeline_metrics()
+    except Exception:
+        pass
+    finally:
+        lib.close()
+
+
+@app.on_event("startup")
 def _seed_metric_drivers():
     """Fill metric_drivers from the built-in driver map once (settings flag, never an emptiness check). Never blocks boot."""
     lib = _lib()
@@ -1695,6 +1708,8 @@ _CSS = """
   --navy:#002975;          /* primary base */
   --navy-light:#3F5C9A;    /* lighter navy — secondary accents, borders */
   --navy-wash:#EEF1F7;     /* soft navy fill — chip/ghost hovers */
+  /* Navy ramp — six sequential steps for a Buddy chart with more than four parts (a coverage distribution); no coral */
+  --ramp-1:#002975; --ramp-2:#27458B; --ramp-3:#4E6AA8; --ramp-4:#7487BB; --ramp-5:#9DADD2; --ramp-6:#C9D2E8;
   --accent:#002975;        /* legacy name now = navy (keeps old markup working) */
   --accent-light:#EEF1F7;  /* legacy name now = --navy-wash */
   /* Brand — Seafoam/Green (cool accent). deep · mid · base · wash */
