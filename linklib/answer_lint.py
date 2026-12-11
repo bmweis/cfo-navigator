@@ -573,6 +573,8 @@ def plan_in_lead_problems(text: str, rows: list | None) -> list[dict]:
     return out
 
 
+# A sentence that joins a measured claim and a heuristic claim with a semicolon, "while" or "whereas" is two claims: each is checked alone.
+_CLAUSE = re.compile(r"\s*;\s+|\s+(?:while|whereas)\s+", re.I)
 _HVALUE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(?:x|\u00d7|%|percent)\b|(?<![\w.])(\d+\.\d+)(?![\w.])", re.I)
 
 
@@ -604,7 +606,7 @@ def heuristic_problems(text: str, rows: list | None) -> list[dict]:
     for line in (text or "").split("\n"):
         if line.strip().startswith(("|", "#")):
             continue
-        for sent in _SENTENCE.split(line):
+        for sent in (c for s_ in _SENTENCE.split(line) for c in _CLAUSE.split(s_)):
             plain = re.sub(r"\[\d+\]", "", sent)
             vals = {float(a or b) for a, b in _HVALUE.findall(plain)}
             hv = {v for v in vals if v in by_val and v not in measured}

@@ -1275,6 +1275,8 @@ def statistic_not_printed(row: dict) -> bool:
     A target or plan is a different case (it says what it is) and is not "not printed"."""
     if re.search(r"\b(?:targets?|plan|goal)\b", str(row.get("statistic") or ""), re.I):
         return False
+    if is_rule_of_thumb(row):
+        return False             # a planning heuristic has no statistic to be missing: it is a heuristic, not a measured figure
     if _NOTE_STAT_NOT_PRINTED.search(str(row.get("note") or "")):
         return True
     return (stat_of(row) or "").strip().lower() == "other"

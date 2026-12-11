@@ -4,6 +4,7 @@ known definitions get two labelled sections; before-and-after arrows have a mini
 after one in the asked bucket; quartile words are flagged on lower-is-better answers. Publishers and figures are invented
 (the shapes are the ones the gallery used)."""
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -114,7 +115,10 @@ def test_a_driver_split_never_enters_the_main_chart_or_the_tables():
     assert len(blocks) == 2 and info["driver_charts"] == ["deal_size"]
     main_block = json.loads(blocks[0].split("\n:::")[0])
     assert main_block["kind"] == "range" and not any("ACV" in r["label"] for r in main_block["rows"])
-    assert "ACV" not in out[out.index("::: See the numbers"):out.index("::: About these reports")]
+    # The split's rows are printed in "See the numbers" under their own heading, with the report's citation, and nowhere else.
+    see = out[out.index("::: See the numbers"):out.index("::: About these reports")]
+    assert re.search(r"\*\*ARR growth by [^*]+\*\*: .*\[\d+\]", see) and see.count("ACV") >= 1
+    assert "ACV" not in out[:out.index("::: See the numbers")].split(":::chart")[0]
 
 
 def test_a_metric_with_no_stored_split_draws_nothing_and_names_a_driver_only_from_an_article(monkeypatch, lib):

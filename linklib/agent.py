@@ -1335,7 +1335,8 @@ def answer_question(
                     _snums |= numbers_in(str((_b.get("source") or {}).get("data") or ""))
             lint = lint_answer(text, shifts=list(shifts_all), question=question, report_numbers=_rnums, source_numbers=_snums,
                                driver_dims=[d["dim"] for d in (getattr(prestep, "drivers", None) or {}).get("drawn", []) if d.get("spec")],
-                               rows=[r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])])
+                               rows=[r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])]
+                               + list((getattr(prestep, "drivers", None) or {}).get("rows") or []))
             if dropped_markers:
                 lint.append({"phrase": "marker with no source",
                              "snippet": "Dropped from the answer, no Sources entry: " + ", ".join(dropped_markers)})

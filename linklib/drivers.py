@@ -464,6 +464,12 @@ def plan(lib, main_rows: list[dict], question: str = "") -> dict | None:
     return _plan(lib, main_rows, question)[0]
 
 
+# A driver chart sits under a one-metric range chart, under a turn's planning-heuristic chart (a heuristic is not a measured
+# range, so the survey split beside it is the only measured chart), or under no chart at all. Any other main chart (a pair,
+# a stack, a cost bar, several metrics) is several line items, never one metric.
+CHART_KINDS_OK = (None, "range", "driver")
+
+
 def settle_record(record: dict, finalized: dict | None, chart_kind: str | None) -> dict:
     """The final admin record: a split planned but not drawn gets the reason (rows cut for length, fewer than three values, or the
     main chart is not a range chart). Mutates and returns `record`."""
@@ -476,8 +482,8 @@ def settle_record(record: dict, finalized: dict | None, chart_kind: str | None) 
             t["outcome"], t["reason"] = "dropped", "the split's rows were cut for length before the answer was built"
         elif not d.get("spec"):
             t["outcome"], t["reason"] = "dropped", f"fewer than {CHART_MIN_VALUES} values: named in a sentence only, no chart"
-        elif chart_kind != "range":
-            t["outcome"], t["reason"] = "dropped", "the turn's main chart is not a one-metric range chart, so no driver chart is drawn"
+        elif chart_kind not in CHART_KINDS_OK:
+            t["outcome"], t["reason"] = "dropped", f"the turn's main chart is a {chart_kind} chart (several line items), so no driver chart is drawn"
     return record
 
 
@@ -520,6 +526,26 @@ def alt_table(plan_: dict, d: dict, cite) -> str:
     name = (lambda r, v: acv_band(tr._cell(r.get("band")))) if alt["dim"] == "deal_size" else (lambda r, v: label_of(r, alt["dim"], v))
     rows = "\n".join(f"| {name(r, v)} | {cr.fmt(cr._num(r))}{unit} |" for v, r in items)
     return f"{head}\n\n| {DIM_NAMES[alt['dim']].capitalize()} | {fg.stat_of(top).capitalize()} |\n| --- | ---: |\n{rows}"
+
+
+def split_table(plan_: dict, d: dict, cite) -> str:
+    """"See the numbers": the rows behind a drawn driver chart, named with the report, period and definition and cited, so every
+    figure the chart and the sentence carry is also printed with its source. "" when the split has no chart."""
+    sp = d.get("split")
+    if not sp or not d.get("spec"):
+        return ""
+    top = sp["top"]
+    unit = cr.unit_suffix(top.get("unit")) or ""
+    den = tr._cell(str(top.get("denominator") or ""))
+    n = cite(top) if cite else None
+    mark = f" [{n}]" if n else ""
+    pub = ", public companies" if sp.get("population") == "public" else ""
+    head = (f"**{plan_['metric']} by {DIM_NAMES[sp['dim']]}**: {cr._short(top)}, {tr._cell(top.get('data_period'))}{pub}"
+            f"{', ' + den if den else ''}.{mark}")
+    items = _direction_sort(sp, plan_.get("direction", "higher"))
+    name = (lambda r, v: acv_band(tr._cell(r.get("band")))) if sp["dim"] == "deal_size" else (lambda r, v: label_of(r, sp["dim"], v))
+    rows = "\n".join(f"| {name(r, v)} | {cr.fmt(cr._num(r))}{unit} |" for v, r in items)
+    return f"{head}\n\n| {DIM_NAMES[sp['dim']].capitalize()} | {fg.stat_of(top).capitalize()} |\n| --- | ---: |\n{rows}"
 
 
 def note(finalized: dict | None, asked_drivers: bool = False) -> str:

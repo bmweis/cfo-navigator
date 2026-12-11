@@ -135,6 +135,8 @@ def statistic_text(r: dict) -> str:
     Report and period cell."""
     if _stat_is_target(r) or (r.get("std") or {}).get("statistic") == "target":
         return "target"
+    if fg.is_rule_of_thumb(r):
+        return "planning heuristic"
     if fg.statistic_not_printed(r):
         return fg.STAT_NOT_PRINTED_TEXT
     return statistic_display(fg.stat_of(r)) or "not stated"

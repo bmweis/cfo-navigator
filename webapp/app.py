@@ -25338,6 +25338,9 @@ def fpa_buddy_page(request: Request, q: str = "", pq: str = "", helpful: str = "
 .fu .ask-dd-row{{justify-content:flex-start;}}
 .fu .ask-dd-col{{flex:0 1 280px;}}
 @media(max-width:640px){{.fu{{max-width:100%;padding:8px 10px;}} .fu-meta{{font-size:11.5px;}}}}
+/* Phone width: 24px page padding plus a card at 88% of the column plus 24px card padding left 251px of text on a 390px phone,
+   narrower than the 330px narrow drawing. Both pad 12px and the card takes the whole column, so the drawing shows 1:1 (BRAND.md). */
+@media(max-width:480px){{#fpa-page{{padding-left:12px;padding-right:12px;}} #ask-thread .ask-answer{{max-width:100%;padding:20px 12px;}}}}
 .ask-answer p{{margin:0 0 14px;}}
 .ask-answer h3,.ask-answer h4,.ask-answer h5,.ask-answer h6{{font-family:var(--font-head);color:var(--navy);font-weight:600;margin:18px 0 8px;letter-spacing:-0.01em;}}
 .ask-answer h3:first-child,.ask-answer h4:first-child{{margin-top:0;}}
