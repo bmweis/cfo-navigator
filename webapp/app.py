@@ -2247,10 +2247,7 @@ details[open] > summary .disclosure-caret{transform:rotate(90deg);}
 .ask-sh details.ask-about>summary::before{box-sizing:content-box;width:6px!important;height:6px!important;margin:4px 5px 0 2px;background:none;border-right:1.5px solid var(--navy);border-bottom:1.5px solid var(--navy);transform:rotate(-45deg);}
 .ask-sh details.ask-about[open]>summary::before{transform:rotate(45deg);margin-top:1px;}
 .ask-sh p.ask-srcline{font-size:12px;color:var(--ink-soft);line-height:1.5;margin:2px 0 0;}
-.ask-chart{max-width:420px;margin:14px 0 0;text-align:left;}
-.ask-chart-title{font-size:13px;font-weight:500;color:var(--ink);line-height:1.4;}
-.ask-chart-key{font-size:12px;color:var(--ink-soft);line-height:1.4;margin:8px 0 10px;}
-.ask-chart svg{overflow:visible;max-width:330px;}   /* 1:1, so text never scales up */
+/* The chart rules (narrow and wide layout switch included) are appended from linklib.chart_render.CSS below: one copy. */
 .ask-src-list{list-style:none;margin:0;padding:4px 0 2px;display:flex;flex-direction:column;gap:9px;}
 .ask-src-row{display:grid;grid-template-columns:2.4em 1.5em minmax(0,1fr);column-gap:6px;font-size:13px;line-height:1.45;scroll-margin-top:96px;border-radius:6px;}
 .ask-src-row:target,.ask-src-row.ask-src-hit{background:var(--seafoam-wash);}
@@ -2631,6 +2628,9 @@ _ASK_CITE_JS = """(function(){
 
 from linklib import chart_render as _chart_render
 _ASK_CHART_JS = _chart_render.CHART_JS
+# The one copy of the chart CSS. A second copy here once lacked the rules that hide the inactive layout, so every chart drew
+# twice on a desktop browser (2026-12-11); `_CSS` is only read when a page renders, so appending it here is safe.
+_CSS = _CSS + "\n" + _chart_render.CSS
 
 _CHAR_BUDGET_JS = """(function(){
   function len(v){ return Array.from((v || '').replace(/\\r\\n/g, '\\n')).length; }
