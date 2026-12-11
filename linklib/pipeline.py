@@ -106,7 +106,7 @@ def ingest_url(
     # A page-chrome title ("Sitemap", "Sign up") is replaced by the first line of the content when that names the real title.
     from .chrome_titles import fix_chrome_title
     chrome_was = page_title
-    page_title, chrome_fixed = fix_chrome_title(page_title, content)
+    page_title, chrome_fixed = fix_chrome_title(page_title, content, url)
 
     art = Article(
         url=url,
@@ -119,7 +119,7 @@ def ingest_url(
     article_id = lib.upsert(art)
     if chrome_fixed:
         try:
-            lib.record_archive_audit(None, "edit", article_id, f"title was page chrome {chrome_was!r}; set from the content's first line: {page_title!r}")
+            lib.record_archive_audit(None, "edit", article_id, f"title was page chrome {chrome_was!r}; set from the content's first line or the URL: {page_title!r}")
         except Exception:
             pass
 

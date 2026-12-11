@@ -184,7 +184,13 @@ def normalize_spaced_em_dashes(text: str) -> tuple[str, list[dict]]:
 # A sentence saying that no source gives a cause ("No source states a cause for the shift."). It is an empty statement
 # the rules ban; the sentence after it should state the change itself. Removed whatever the answer's length, cited or not.
 _NO_CAUSE = re.compile(r"\b(?:no|none of the)\s+(?:source|report|survey|data|figure)s?\s+(?:\w+\s+){0,3}?"
-                       r"(?:states?|gives?|provides?|offers?|explains?|names?|identif(?:y|ies)|say|says)\b[^.]*?\b(?:cause|reason|explanation|why)\b", re.I)
+                       r"(?:states?|gives?|provides?|offers?|explains?|names?|identif(?:y|ies)|say|says)\b[^.]*?\b(?:cause|reason|explanation|why)\b"
+                       # the same statement turned round: "do not carry a stated cause", "does not give a reason", "carry no stated cause",
+                       # "without a stated cause" (2026-12-11, turn 175)
+                       r"|\b(?:do(?:es)?\s+not|don't|doesn't|did\s+not|cannot|can't)\s+(?:\w+\s+)?(?:carry|state|give|provide|offer|explain|name|identify|include|have|show|say)\s+"
+                       r"(?:\w+\s+){0,3}?(?:cause|reason|explanation)s?\b"
+                       r"|\b(?:carr(?:y|ies)|has|have|with)\s+no\s+(?:\w+\s+)?(?:cause|reason|explanation)s?\b"
+                       r"|\bwithout\s+(?:a|an|any)\s+(?:\w+\s+)?(?:cause|reason|explanation)s?\b", re.I)
 NO_CAUSE = "no-cause statement"
 
 

@@ -2247,10 +2247,7 @@ details[open] > summary .disclosure-caret{transform:rotate(90deg);}
 .ask-sh details.ask-about>summary::before{box-sizing:content-box;width:6px!important;height:6px!important;margin:4px 5px 0 2px;background:none;border-right:1.5px solid var(--navy);border-bottom:1.5px solid var(--navy);transform:rotate(-45deg);}
 .ask-sh details.ask-about[open]>summary::before{transform:rotate(45deg);margin-top:1px;}
 .ask-sh p.ask-srcline{font-size:12px;color:var(--ink-soft);line-height:1.5;margin:2px 0 0;}
-.ask-chart{max-width:420px;margin:14px 0 0;text-align:left;}
-.ask-chart-title{font-size:13px;font-weight:500;color:var(--ink);line-height:1.4;}
-.ask-chart-key{font-size:12px;color:var(--ink-soft);line-height:1.4;margin:8px 0 10px;}
-.ask-chart svg{overflow:visible;max-width:330px;}   /* 1:1, so text never scales up */
+/* The chart rules (narrow and wide layout switch included) are appended from linklib.chart_render.CSS below: one copy. */
 .ask-src-list{list-style:none;margin:0;padding:4px 0 2px;display:flex;flex-direction:column;gap:9px;}
 .ask-src-row{display:grid;grid-template-columns:2.4em 1.5em minmax(0,1fr);column-gap:6px;font-size:13px;line-height:1.45;scroll-margin-top:96px;border-radius:6px;}
 .ask-src-row:target,.ask-src-row.ask-src-hit{background:var(--seafoam-wash);}
@@ -2631,6 +2628,9 @@ _ASK_CITE_JS = """(function(){
 
 from linklib import chart_render as _chart_render
 _ASK_CHART_JS = _chart_render.CHART_JS
+# The one copy of the chart CSS. A second copy here once lacked the rules that hide the inactive layout, so every chart drew
+# twice on a desktop browser (2026-12-11); `_CSS` is only read when a page renders, so appending it here is safe.
+_CSS = _CSS + "\n" + _chart_render.CSS
 
 _CHAR_BUDGET_JS = """(function(){
   function len(v){ return Array.from((v || '').replace(/\\r\\n/g, '\\n')).length; }
@@ -27539,12 +27539,14 @@ _SCRIPT_REGISTRY = [
      ["python -m scripts.audit_duplicate_articles --db /data/library.db"]),
     ("fix_chrome_titles.py", "scripts.fix_chrome_titles", "Reusable diagnostic",
      "Lists every article saved under a page-chrome title (Sitemap, Sign up, Just a moment...) with the title it would take from "
-     "the first line of its content, and writes nothing unless run with --apply. Writes only articles.title, then reads each row "
+     "the first line of its content (a glued leading \"Medium\" and a teaser after an ellipsis removed) or, failing that, the URL slug, and writes nothing unless run with --apply. "
+     "--titles FILE takes a TSV of id and title and applies each title as given (also only with --apply). Writes only articles.title, then reads each row "
      "back, checks the search index, re-embeds when OPENAI_API_KEY is set (otherwise left for embed_backfill) and logs one "
      "archive_audit_log row per article.",
      "Once after the chrome-title guard ships; archive it when the run is confirmed.",
      ["OPENAI_API_KEY (optional, for the embedding refresh)"],
-     ["python -m scripts.fix_chrome_titles --db /data/library.db", "python -m scripts.fix_chrome_titles --db /data/library.db --apply"]),
+     ["python -m scripts.fix_chrome_titles --db /data/library.db", "python -m scripts.fix_chrome_titles --db /data/library.db --apply",
+      "python -m scripts.fix_chrome_titles --db /data/library.db --titles /data/chrome-title-fixes-v1.tsv --apply"]),
     ("report_figure_landings.py", "scripts.report_figure_landings", "Reusable diagnostic",
      "Read-only report of how many loaded benchmark reports resolve to a landing URL, by which "
      "rule (set on /admin/reader/figures, stored, linked digest, or digest slug), and which do "

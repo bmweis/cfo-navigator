@@ -211,18 +211,18 @@ def section_titles(groups: list[tuple], metric: str) -> list[str]:
     return out
 
 
-def _exact_first(live: list[dict], band: str = "") -> list[dict]:
+def _exact_first(live: list[dict], band: str = "", trim: bool = True) -> list[dict]:
     """Which reports the range chart draws. A report whose best row is exact, or whose printed band is in the asked size
     bucket (std.size_bucket), counts as exact whatever its match tag says. Those come first; the rest of the RANGE_ROWS_MAX
     slots fill from adjacent reports, ranked by bucket, then the larger overlap with the ask, then the narrower band, then
     the newest edition. Never stops at two."""
     # A kept older edition stands for its series: the NEWER edition's adjacent-band row is not drawn beside it (it stays in
     # "See the numbers"). The rule: an older exact row beats a newer adjacent one.
+    # It applies inside every definition section on its own (a section holding only the older exact row and the newer adjacent
+    # row used to keep both). `range_spec` turns it off only when applying it would leave the whole chart under two rows.
     older_fams = {fg._family(r) for r in live if r.get("older_edition")}
-    if older_fams:
-        trimmed = [r for r in live if r.get("older_edition") or fg._family(r) not in older_fams or r.get("match") == "exact"]
-        if len({r.get("report_slug") for r in trimmed}) >= 2:         # never below a two-report chart
-            live = trimmed
+    if older_fams and trim:
+        live = [r for r in live if r.get("older_edition") or fg._family(r) not in older_fams or r.get("match") == "exact"]
     best: dict = {}
     for r in live:
         k = _band_pref(r, band)
@@ -895,11 +895,11 @@ def _plot_rows(live: list[dict], asked, band: str = "") -> list[dict]:
     return items
 
 
-def _group_items(live: list[dict], band: str) -> list[dict]:
+def _group_items(live: list[dict], band: str, trim: bool = True) -> list[dict]:
     """The chart rows (one per report, best band for the ask, newest period) of one definition's rows, in display order,
     at most RANGE_ROWS_MAX; the first row carries the highlight. [] when none plots."""
     if band:
-        live = _exact_first(live, band)
+        live = _exact_first(live, band, trim)
     else:
         keys: dict = {}
         for r in live:
@@ -937,6 +937,9 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
     groups, dropped = split_definitions(live)
     parts = [(k, rs, _group_items(rs, band)) for k, rs in groups]
     parts = [p for p in parts if p[2]]
+    if sum(len(p[2]) for p in parts) < 2:                 # trimming the newer adjacent rows left under two rows: keep them
+        parts = [(k, rs, _group_items(rs, band, trim=False)) for k, rs in groups]
+        parts = [p for p in parts if p[2]]
     if sum(len(p[2]) for p in parts) < 2:
         return None
     if len(parts) == 1 and len(parts[0][2]) < 2:
@@ -1332,6 +1335,19 @@ def _chart_bands(main: dict | None, band: str) -> set:
     return keys
 
 
+def shift_in_scope(sh: dict, main: dict | None, band: str = "", allowed: set | None = None) -> bool:
+    """E10's band-and-population filter: a computed shift line is about what the main chart draws only when it is in the asked
+    band or a band the chart draws, and, on an AI-spread turn, when it is an AI-split shift. The chart draws only these, and
+    (2026-12-11) the lines handed to the model use the same test, so the prose never discusses a shift the chart left out."""
+    allowed = _chart_bands(main, band) if allowed is None else allowed
+    ai_turn = bool(main and main.get("kind") == "pair")
+    if ai_turn and not sh.get("ai_role"):
+        return False
+    if allowed and not ai_turn and fg._band_key(sh.get("band")) not in allowed:
+        return False
+    return True
+
+
 def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | None = None, band: str = "") -> dict | None:
     """Before and after, one small dumbbell per computed shift line: the older figure to the newer, each labelled with its value
     and period on its dot's outer side, with a change line under it (size, better or worse, time). Per-row scale; a
@@ -1339,14 +1355,11 @@ def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | 
     band the chart draws, and on an AI-spread turn only the AI-split shifts. The other lines stay in "See the numbers".
     None when no shift has two numeric ends in a unit a chart draws."""
     allowed = _chart_bands(main, band)
-    ai_turn = bool(main and main.get("kind") == "pair")
     out, slugs = [], []
     for sh in (shifts or []):
         if len(out) >= max_rows:
             break
-        if ai_turn and not sh.get("ai_role"):
-            continue
-        if allowed and not ai_turn and fg._band_key(sh.get("band")) not in allowed:
+        if not shift_in_scope(sh, main, band, allowed):
             continue
         a, b = sh.get("from") or {}, sh.get("to") or {}
         va, vb = _num({"value": a.get("value")}), _num({"value": b.get("value")})

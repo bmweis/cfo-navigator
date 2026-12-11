@@ -32,28 +32,54 @@ def is_chrome_title(title) -> bool:
 
 
 _MAX_TITLE = 200
+_GLUED_MEDIUM = re.compile(r"^Medium(?=[A-Z0-9\"'(\[])")
+_ELLIPSIS = re.compile(r"\s*(?:…|\.\.\.)\s*$")
+_HEX_TAIL = re.compile(r"-[0-9a-f]{8,14}$")
+
+
+def clean_title(line) -> str:
+    """Tidy a first line taken from page content. Medium prints its own name glued to the front of the title
+    ("MediumHow to ...") and, when the page is a card, the subtitle teaser after the title ("Title. Teaser text…"). A leading
+    "Medium" glued to a capital is removed; a line that ends in an ellipsis keeps only the part before its first ". ", or, with
+    no such split, loses the ellipsis and any colon or dash before it."""
+    t = re.sub(r"\s+", " ", str(line or "")).strip()
+    t = _GLUED_MEDIUM.sub("", t).strip()
+    if _ELLIPSIS.search(t):
+        head, sep, _ = t.partition(". ")
+        t = head if sep else _ELLIPSIS.sub("", t)
+        t = t.rstrip(" :;,-\u2013\u2014").strip()
+    return t
+
+
+def title_from_url(url) -> str:
+    """A readable title from the URL's last path segment: Medium's trailing hex id removed, words title-cased. "" when none."""
+    path = re.sub(r"[?#].*$", "", str(url or "")).rstrip("/")
+    seg = path.rsplit("/", 1)[-1] if "//" in path and path.count("/") > 2 else ""
+    seg = _HEX_TAIL.sub("", seg.lower())
+    words = [w for w in re.split(r"[-_]+", seg) if w]
+    return " ".join(w.capitalize() for w in words) if len(words) >= 2 else ""
 
 
 def title_from_content(content) -> str:
     """The title the content's first line names, or "". The first non-empty line, markdown heading marks removed; a pipe-
-    separated line ("Title | by Author | Publication | Medium") gives its first part. "" when the line is empty, is itself page
-    chrome, or is too long to be a title."""
+    separated line ("Title | by Author | Publication | Medium") gives its first part, then `clean_title`. "" when the line is
+    empty, is itself page chrome, or is too long to be a title."""
     for line in str(content or "").splitlines():
         line = line.strip().lstrip("#").strip()
         if not line:
             continue
         first = line.split(" | ")[0].strip() if " | " in line else line
-        first = re.sub(r"\s+", " ", first)
+        first = clean_title(first)
         if not first or len(first) > _MAX_TITLE or is_chrome_title(first):
             return ""
         return first
     return ""
 
 
-def fix_chrome_title(title, content) -> tuple[str, bool]:
+def fix_chrome_title(title, content, url="") -> tuple[str, bool]:
     """(title to store, whether it was substituted). A chrome title is replaced by the content's first line when that line
-    names a real title; otherwise the title is returned unchanged."""
+    names a real title, else by the URL's slug; otherwise the title is returned unchanged."""
     if not is_chrome_title(title):
         return title, False
-    new = title_from_content(content)
+    new = title_from_content(content) or title_from_url(url)
     return (new, True) if new else (title, False)

@@ -59,6 +59,10 @@ _EXACT = {
 }
 
 
+_NAME_STAT = re.compile(r"^\s*(average|avg|mean|median)\b", re.I)
+_NAME_STAT_MAP = {"average": "mean", "avg": "mean", "mean": "mean", "median": "median"}
+
+
 def _lc(s) -> str:
     return " ".join(str(s or "").split()).casefold()
 
@@ -137,6 +141,13 @@ def standard_view(row: dict, idx: dict) -> dict:
         elif stored_stat != std_stat:
             conflict = (f"name map says {std_stat}, row prints {' '.join(str(row.get('statistic') or '').split())}; "
                         "the printed statistic is kept")
+
+    # A report that prints the statistic in the metric's name ("average pipeline coverage ratio for account executives") leaves
+    # the statistic column "other"; the name says it. Only a leading word, only when nothing else filled the statistic.
+    if _lc(statistic) in UNINFORMATIVE_STATISTICS:
+        lead = _NAME_STAT.match(stored_name)
+        if lead:
+            statistic, note = _NAME_STAT_MAP[lead.group(1).lower()], note or "from_metric_name"
 
     slices = ss.slice_values(row, idx.get("slices") or {})
     # SV4.2: the report's profile fills only what the row left empty. A name-map cohort is the row's own tag too.

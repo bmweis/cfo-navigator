@@ -1982,6 +1982,18 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
             ps.shifts_outliers.append(f"endpoint basis differs: {sh['metric_from']} (from) vs {sh['metric']} (to) in one computed line; check they are the same line item")
     if not ps.shifts:
         return NO_SHIFTS_NOTE
+    # The model is handed only the lines the main chart's scope allows (the same band-and-population filter the shift chart
+    # applies); code still prints every computed line under "See the numbers". A turn that drew no chart filters nothing.
+    if ps.chart:
+        bands = {b for b in ((getattr(x, "band", "") or "").strip() for x in subs) if b}
+        band = next(iter(bands)) if len(bands) == 1 else ""
+        allowed = chart_render._chart_bands(ps.chart, band)
+        given = [sh for sh in ps.shifts if chart_render.shift_in_scope(sh, ps.chart, band, allowed)]
+        if len(given) < len(ps.shifts):
+            ps.shifts_skipped.append(f"{len(ps.shifts) - len(given)} computed shift(s) not given to the model: outside the main chart's band or population")
+        if not given:
+            return NO_SHIFTS_NOTE
+        return shifts_block(given)
     return shifts_block(ps.shifts)
 
 
