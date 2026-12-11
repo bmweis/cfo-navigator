@@ -195,6 +195,13 @@ _CHANGE_FROM = re.compile(
     r"|\bfrom\s+\$?\d[\d.,]*\s*%?[^.\n|]{0,40}?\bto\s+\$?\d", re.I)
 
 
+# "The range runs from 2.0x to 3.9x" is a spread across sources, not a change over time (2026-12-11, turn 173).
+_RANGE_FROM = re.compile(r"\b(?:range[sd]?|runs?|spans?|stretch(?:es)?|extends?)\b[^.\n|]{0,40}?\bfrom\b", re.I)
+_CHANGE_VERB = re.compile(
+    r"\b(?:down|up|fell|fall(?:s|en)?|rose|risen?|increased?|decreased?|declined?|dropped?|grew|grown|shr[ua]nk|gained|climbed|slipped|"
+    r"moved|changed|shifted)\b", re.I)
+
+
 def change_claim_problems(text: str, shifts: list | None) -> list[dict]:
     """Flag-only, whole answer. A sentence that states a change over time between two figures ("down from
     200 in Q2 2024", "fell from 78% to 73%") when no computed shift line carries those two figures: the model
@@ -218,6 +225,8 @@ def change_claim_problems(text: str, shifts: list | None) -> list[dict]:
         for sent in _SENTENCE.split(line):
             low = sent.lower()
             if not _CHANGE_FROM.search(sent) or any(lab in low for lab in DERIVED_LABELS):
+                continue
+            if _RANGE_FROM.search(sent) and not _CHANGE_VERB.search(sent):
                 continue
             clean = _YEAR.sub(" ", _LABEL_NUMBERS.sub(" ", re.sub(r"\[\d+\]", "", sent)))
             nums = [n.strip("$,%").rstrip(".").replace(",", "") for n in _NUMBER.findall(clean)]
@@ -564,6 +573,53 @@ def plan_in_lead_problems(text: str, rows: list | None) -> list[dict]:
     return out
 
 
+_HVALUE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(?:x|\u00d7|%|percent)\b|(?<![\w.])(\d+\.\d+)(?![\w.])", re.I)
+
+
+def _norm_seg(s) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(s or "").lower())
+
+
+def heuristic_problems(text: str, rows: list | None) -> list[dict]:
+    """Flag-only. A heuristic a report states (Mostly Metrics' pipeline coverage by segment) is never measured data. Two
+    breaches, each judged per sentence against the rows that were sent: (1) a sentence puts a value that only a heuristic row
+    carries beside a value that only a measured row carries (a range from a heuristic to a survey mean); (2) a sentence
+    attributes a heuristic value to a segment the report does not print beside it (3.0x is the report's enterprise figure,
+    written as mid-market). Skipped: table rows; a value that a measured row also carries; a heuristic row with no segment
+    (it speaks for any). Known false positive: a sentence that states both on purpose and says which is which."""
+    if not rows:
+        return []
+    from . import figures as fg
+    heur = [r for r in rows if fg.is_rule_of_thumb(r)]
+    if not heur:
+        return []
+    measured = {_row_value(r) for r in rows if not fg.is_rule_of_thumb(r) and not fg.is_estimate(r) and _row_value(r) is not None}
+    by_val: dict = {}
+    for r in heur:
+        v = _row_value(r)
+        if v is not None:
+            by_val.setdefault(v, set()).add(_norm_seg(r.get("segment")))
+    all_segs = {s for segs in by_val.values() for s in segs if s}
+    out: list[dict] = []
+    for line in (text or "").split("\n"):
+        if line.strip().startswith(("|", "#")):
+            continue
+        for sent in _SENTENCE.split(line):
+            plain = re.sub(r"\[\d+\]", "", sent)
+            vals = {float(a or b) for a, b in _HVALUE.findall(plain)}
+            hv = {v for v in vals if v in by_val and v not in measured}
+            if not hv:
+                continue
+            if any(v in measured for v in vals if v not in by_val):
+                out.append({"phrase": "heuristic mixed with measured figures", "snippet": sent.strip()[:200]})
+                continue
+            norm = _norm_seg(plain)
+            mentioned = {s for s in all_segs if s in norm}
+            if mentioned and any("" not in by_val[v] and not (mentioned & by_val[v]) for v in hv):
+                out.append({"phrase": "heuristic attributed to another segment", "snippet": sent.strip()[:200]})
+    return out
+
+
 def _row_value(r: dict):
     v = r.get("value_num")
     if v is None:
@@ -791,7 +847,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                          + (lead_without_figure_problems(text) if rows else []) + bottom_line_problems(text, rows, shifts)
                          + statistic_shorthand_problems(text) + article_lead_problems(text, report_numbers)
                          + _drv.driver_dimension_problems(text, driver_dims) + _drv.lower_quartile_problems(text, rows)
-                         + prose_figure_problems(text, rows, shifts, source_numbers) + pipeline_vocab_problems(text))
+                         + prose_figure_problems(text, rows, shifts, source_numbers) + pipeline_vocab_problems(text) + heuristic_problems(text, rows))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):

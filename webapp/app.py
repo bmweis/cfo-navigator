@@ -27539,12 +27539,14 @@ _SCRIPT_REGISTRY = [
      ["python -m scripts.audit_duplicate_articles --db /data/library.db"]),
     ("fix_chrome_titles.py", "scripts.fix_chrome_titles", "Reusable diagnostic",
      "Lists every article saved under a page-chrome title (Sitemap, Sign up, Just a moment...) with the title it would take from "
-     "the first line of its content, and writes nothing unless run with --apply. Writes only articles.title, then reads each row "
+     "the first line of its content (a glued leading \"Medium\" and a teaser after an ellipsis removed) or, failing that, the URL slug, and writes nothing unless run with --apply. "
+     "--titles FILE takes a TSV of id and title and applies each title as given (also only with --apply). Writes only articles.title, then reads each row "
      "back, checks the search index, re-embeds when OPENAI_API_KEY is set (otherwise left for embed_backfill) and logs one "
      "archive_audit_log row per article.",
      "Once after the chrome-title guard ships; archive it when the run is confirmed.",
      ["OPENAI_API_KEY (optional, for the embedding refresh)"],
-     ["python -m scripts.fix_chrome_titles --db /data/library.db", "python -m scripts.fix_chrome_titles --db /data/library.db --apply"]),
+     ["python -m scripts.fix_chrome_titles --db /data/library.db", "python -m scripts.fix_chrome_titles --db /data/library.db --apply",
+      "python -m scripts.fix_chrome_titles --db /data/library.db --titles /data/chrome-title-fixes-v1.tsv --apply"]),
     ("report_figure_landings.py", "scripts.report_figure_landings", "Reusable diagnostic",
      "Read-only report of how many loaded benchmark reports resolve to a landing URL, by which "
      "rule (set on /admin/reader/figures, stored, linked digest, or digest slug), and which do "

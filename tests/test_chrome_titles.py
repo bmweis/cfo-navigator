@@ -106,7 +106,7 @@ def test_preview_lists_every_chrome_title_and_writes_nothing(tmp_path):
     p = _db(tmp_path)
     out = _run(p)
     assert out.returncode == 0, out.stderr
-    assert "articles with a page-chrome title: 6; fixable from the first content line: 5" in out.stdout
+    assert "articles with a page-chrome title: 6; fixable from the first content line or the URL: 5" in out.stdout
     assert "A Guide to SaaS Pricing Strategy" in out.stdout and "Preview only" in out.stdout
     lib = Library(p)
     assert lib.conn.execute("SELECT count(*) FROM articles WHERE title IN ('Sitemap', 'Sign up')").fetchone()[0] == 6
@@ -127,3 +127,76 @@ def test_apply_writes_only_the_title_reads_back_and_logs(tmp_path):
     assert "search index ok" in out.stdout and "left for embed_backfill" in out.stdout
     assert lib.get_article(4741 if False else lib.conn.execute("SELECT id FROM articles WHERE title='eShares Series A'").fetchone()[0])["content"].startswith("eShares Series A |")
     lib.close()
+
+
+# 4. Follow-up to #842 (2026-12-11): the preview proposed glued and teaser titles
+GLUED = "MediumHow to Be a Good Board Member. Startups have exploded meaning a ton of…"
+SLUG_URL = "https://medium.com/@someone/what-a-seed-investor-looks-for-8f3a1c2d9e4b"
+
+
+def test_a_glued_medium_prefix_and_a_teaser_after_the_title_are_removed():
+    assert chrome_titles.title_from_content(GLUED) == "How to Be a Good Board Member"
+    assert chrome_titles.title_from_content("MediumA Guide to SaaS Pricing Strategy: …") == "A Guide to SaaS Pricing Strategy"
+    assert chrome_titles.title_from_content("eShares Series A. I'm sorry this blog is 6 months late…") == "eShares Series A"
+
+
+def test_a_real_title_is_not_touched_by_the_cleanup():
+    assert chrome_titles.clean_title("Medium Rare Margins") == "Medium Rare Margins"          # a space after Medium: a real word
+    assert chrome_titles.clean_title("Mediumship in SaaS") == "Mediumship in SaaS"              # lowercase after: not glued
+    assert chrome_titles.clean_title("Series A. Then what?") == "Series A. Then what?"           # no ellipsis: the whole line stays
+
+
+def test_no_usable_line_falls_back_to_the_url_slug():
+    assert chrome_titles.title_from_url(SLUG_URL) == "What A Seed Investor Looks For"
+    assert chrome_titles.fix_chrome_title("Sitemap", "Sign up\nnothing", SLUG_URL) == ("What A Seed Investor Looks For", True)
+    assert chrome_titles.fix_chrome_title("Sitemap", "", "https://x.com/blank") == ("Sitemap", False)   # one word: no guess
+
+
+def test_the_script_preview_and_apply_use_the_url_slug_for_a_row_with_no_usable_line(tmp_path):
+    p = str(tmp_path / "s.db")
+    lib = Library(p)
+    lib.upsert(Article(url=SLUG_URL, title="Sitemap", content="Sign up\nnothing", tags=[], saved_at="2026-12-01T00:00:00+00:00"))
+    lib.upsert(Article(url="https://medium.com/@a/b-aa11bb22cc33", title="Sign up", content=GLUED, tags=[], saved_at="2026-12-01T00:00:00+00:00"))
+    lib.close()
+    out = _run(p)
+    assert "'What A Seed Investor Looks For'" in out.stdout and "'How to Be a Good Board Member'" in out.stdout
+    assert "MediumHow" not in out.stdout.split("->", 1)[1]
+    assert _run(p, "--apply").returncode == 0
+    lib = Library(p)
+    assert sorted(r[0] for r in lib.conn.execute("SELECT title FROM articles")) == ["How to Be a Good Board Member", "What A Seed Investor Looks For"]
+    lib.close()
+
+
+# 5. --titles FILE
+def test_titles_file_previews_then_applies_exactly_what_it_says(tmp_path):
+    p = _db(tmp_path)
+    lib = Library(p)
+    ids = {r["title"] + str(r["id"]): r["id"] for r in lib.conn.execute("SELECT id, title FROM articles")}
+    a = lib.conn.execute("SELECT id FROM articles WHERE url LIKE '%eshares%'").fetchone()[0]
+    b = lib.conn.execute("SELECT id FROM articles WHERE url = 'https://x.com/blank'").fetchone()[0]
+    lib.close()
+    f = tmp_path / "fixes.tsv"
+    f.write_text(f"id\ttitle\n{a}\teShares Series A: What I Learned\n{b}\tBlank, Named By Hand\n99999\tNo Such Row\n", encoding="utf-8")
+    pre = _run(p, "--titles", str(f))
+    assert pre.returncode == 0, pre.stderr
+    assert "to write: 2" in pre.stdout and "no such article" in pre.stdout and "Preview only" in pre.stdout
+    lib = Library(p)
+    assert lib.conn.execute("SELECT title FROM articles WHERE id = ?", (a,)).fetchone()[0] == "Sign up"      # nothing written
+    lib.close()
+    out = _run(p, "--titles", str(f), "--apply")
+    assert out.returncode == 0, out.stderr + out.stdout
+    lib = Library(p)
+    assert lib.conn.execute("SELECT title FROM articles WHERE id = ?", (a,)).fetchone()[0] == "eShares Series A: What I Learned"
+    assert lib.conn.execute("SELECT title FROM articles WHERE id = ?", (b,)).fetchone()[0] == "Blank, Named By Hand"   # as given, no cleaning
+    assert lib.conn.execute("SELECT count(*) FROM archive_audit_log WHERE action = 'edit'").fetchone()[0] == 2
+    assert lib.conn.execute("SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?", ('"Named By Hand"',)).fetchall()
+    assert "search index ok" in out.stdout and "left for embed_backfill" in out.stdout
+    lib.close()
+
+
+def test_titles_file_with_a_bad_row_writes_nothing_and_says_which_line(tmp_path):
+    p = _db(tmp_path)
+    f = tmp_path / "bad.tsv"
+    f.write_text("4741\tFine\nnot-a-number\tBroken\n", encoding="utf-8")
+    out = _run(p, "--titles", str(f), "--apply")
+    assert out.returncode == 2 and "line 2" in out.stderr
