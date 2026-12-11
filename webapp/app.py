@@ -955,6 +955,19 @@ def _seed_pipeline_metrics():
 
 
 @app.on_event("startup")
+def _seed_round2_followup():
+    """Driver rows for Pipeline Coverage and CAC Ratio and the ICONIQ pipeline-coverage alias, once. Seeds never overwrite."""
+    lib = _lib()
+    try:
+        lib.seed_pipeline_metrics()          # the alias needs the Pipeline Coverage row
+        lib.seed_round2_followup()
+    except Exception:
+        pass
+    finally:
+        lib.close()
+
+
+@app.on_event("startup")
 def _seed_metric_drivers():
     """Fill metric_drivers from the built-in driver map once (settings flag, never an emptiness check). Never blocks boot."""
     lib = _lib()
@@ -27517,12 +27530,21 @@ _SCRIPT_REGISTRY = [
      ["None beyond the database path"],
      ["python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-splits-YYYY-MM-DD"]),
     ("audit_duplicate_articles.py", "scripts.audit_duplicate_articles", "Reusable diagnostic",
-     "Read-only count of articles saved more than once (same title, same host). FP&amp;A Buddy collapses such copies to the "
+     "Read-only count of articles saved more than once (same host and title, and the same last URL segment or the same first "
+     "500 characters of content, so different articles under one page-chrome title are not counted). FP&amp;A Buddy collapses such copies to the "
      "newest before sources are numbered; this shows how many exist so the older copies can be deleted by hand. Opens the "
      "database with mode=ro and never the Library class.",
      "Once after the duplicate collapse ships, then when a Buddy answer lists the same article twice.",
      ["None beyond the database path"],
      ["python -m scripts.audit_duplicate_articles --db /data/library.db"]),
+    ("fix_chrome_titles.py", "scripts.fix_chrome_titles", "Reusable diagnostic",
+     "Lists every article saved under a page-chrome title (Sitemap, Sign up, Just a moment...) with the title it would take from "
+     "the first line of its content, and writes nothing unless run with --apply. Writes only articles.title, then reads each row "
+     "back, checks the search index, re-embeds when OPENAI_API_KEY is set (otherwise left for embed_backfill) and logs one "
+     "archive_audit_log row per article.",
+     "Once after the chrome-title guard ships; archive it when the run is confirmed.",
+     ["OPENAI_API_KEY (optional, for the embedding refresh)"],
+     ["python -m scripts.fix_chrome_titles --db /data/library.db", "python -m scripts.fix_chrome_titles --db /data/library.db --apply"]),
     ("report_figure_landings.py", "scripts.report_figure_landings", "Reusable diagnostic",
      "Read-only report of how many loaded benchmark reports resolve to a landing URL, by which "
      "rule (set on /admin/reader/figures, stored, linked digest, or digest slug), and which do "

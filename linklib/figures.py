@@ -1514,7 +1514,7 @@ def _window_keep(years: list, anchor: int, back: int, grace: set | None = None) 
     # A row whose period names no year is left out here: the part has readable periods (there is an anchor), so an
     # undated row ("historical") must not crowd dated ones. With no readable period at all there is no window.
     grace = grace or set()
-    return [r for r, y in years if y is not None and (is_estimate(r) or y >= anchor - back or id(r) in grace or r.get("older_edition"))]
+    return [r for r, y in years if is_rule_of_thumb(r) or (y is not None and (is_estimate(r) or y >= anchor - back or id(r) in grace or r.get("older_edition")))]
 
 
 def _window_reports(kept: list[dict]) -> set:
@@ -3330,6 +3330,15 @@ def band_sort_key(band) -> tuple:
 _PER_HEAD_NAME = re.compile(r"\bper\b|/|%|percent|growth|attrition|turnover")
 
 
+def value_key(r: dict) -> str:
+    """The value of a row as one comparable string: the same number printed with or without a decimal ("2" and "2.0",
+    "3.60") is ONE value, never a conflict. A value that is not one plain number compares as its lowercased text."""
+    n = parse_value_num(str(r.get("value") or ""))
+    if n is None:
+        n = r.get("value_num") if isinstance(r.get("value_num"), (int, float)) else None
+    return repr(round(float(n), 9)) if n is not None else _lc(r.get("value"))
+
+
 def _unique_cells(rows: list[dict]) -> tuple[list[dict], int, dict]:
     """The one place a "cell" is defined: (report, data_period, band_basis, band, segment, metric,
     denominator, statistic, unit). Returns (rows kept in figure_key order with exact duplicates dropped,
@@ -3341,7 +3350,7 @@ def _unique_cells(rows: list[dict]) -> tuple[list[dict], int, dict]:
     for r in sorted(rows, key=lambda x: x["figure_key"]):
         cell = (r["report_slug"], _lc(r["data_period"]), _basis_key(r["band_basis"]), _lc(r["band"]), _lc(r["segment"]),
                 _lc(r["metric"]), _lc(r["denominator"]), _lc(r["statistic"]), _lc(r["unit"]))
-        full = cell + (_lc(r["value"]),)
+        full = cell + (value_key(r),)
         if full in seen:
             removed += 1
             continue
@@ -3416,7 +3425,7 @@ def dedupe_std_cells(rows: list[dict]) -> tuple[list[dict], int, int]:
             continue
         by_val: dict = {}
         for r in grp:
-            by_val.setdefault(_lc(r.get("value")), []).append(r)
+            by_val.setdefault(value_key(r), []).append(r)
         for dups in by_val.values():
             if len(dups) < 2:
                 continue
@@ -3585,42 +3594,46 @@ def apply_digest_window(lib, hits: list[dict], window_from: int, keep_slugs=()) 
 OLDER_EDITION_GRACE_MONTHS = 24
 
 
-def older_edition_exact_rows(all_rows: list[dict], newest_rows: list[dict], ed: dict, newest: dict, band) -> list[dict]:
-    """E7 (2026-12): the PRIOR edition's exact-band rows for a metric whose newest edition prints no exact-band row.
-    Per (family, metric): when the newest edition has only adjacent-band (or no) rows for the asked band and the next older
-    edition of that family prints an exact one, within OLDER_EDITION_GRACE_MONTHS of the newest edition, those rows are kept
-    and marked (older_edition=True, a plain gap). Only for a plain band question; the newest edition's adjacent row stays
-    too (the chart draws the exact row first and the table keeps both). One older edition per (family, metric)."""
+def older_edition_exact_rows(all_rows: list[dict], newest_rows: list[dict], ed: dict, newest: dict, band, family_reports=None) -> list[dict]:
+    """E7 (2026-12): the PRIOR edition's exact-band rows for a series whose newest edition prints no exact-band row.
+    The rule, per family (a series of editions of one report, any metric name in it): keep only when the newest edition
+    prints no exact-band row at all (a row whose metric is named differently in another edition still counts), only from the
+    IMMEDIATELY prior edition of the series on file (`family_reports`, the benchmark_reports records; without it the prior
+    edition among `all_rows`), and only within OLDER_EDITION_GRACE_MONTHS of the newest. An edition two back is never kept.
+    Kept rows are marked (older_edition=True, a plain gap). Only for a plain band question."""
     if not band:
         return []
+    exact_new = {_family(r) for r in newest_rows if r.get("match") == "exact" and not r.get("band_context")
+                 and r.get("match") != "related_metric"}
+    # A carried-in row never adds a metric to the turn: only rows of a metric the newest editions already carry.
+    mid = lambda r: (r.get("std") or {}).get("metric") or name_key(r.get("metric") or "") or _lc(r.get("metric"))
+    allowed = {mid(r) for r in newest_rows if r.get("match") != "related_metric"}
+    prior: dict = {}
+    for fam, e in newest.items():
+        if fam in exact_new:
+            continue
+        pool = [_edition_order(x)[:2] for x in (family_reports or []) if _family(x) == fam] or \
+               [v[:2] for sl, v in ed.items() if any(_family(r) == fam and (r.get("report_slug") or r.get("report")) == sl for r in all_rows)]
+        older = [v for v in pool if v < e[:2]]
+        if older:
+            prior[fam] = max(older)
     out: list[dict] = []
-    seen: set = set()
-    exact_new = {(_family(r), name_key(r.get("metric") or "")) for r in newest_rows if r.get("match") == "exact"}
     for r in all_rows:
         if r.get("match") != "exact" or r.get("band_context"):
             continue
         slug = r.get("report_slug") or r.get("report")
         fam = _family(r)
-        key = (fam, name_key(r.get("metric") or ""))
-        if key in exact_new or ed[slug] >= newest[fam]:
+        if fam not in prior or ed[slug][:2] != prior[fam]:
+            continue
+        if allowed and mid(r) not in allowed:
             continue
         if (newest[fam][0] - ed[slug][0]) * 12 > OLDER_EDITION_GRACE_MONTHS:
             continue
-        seen.add((key, slug))
         out.append(r)
-    if not out:
-        return []
-    best: dict = {}
     for r in out:
-        key = (_family(r), name_key(r.get("metric") or ""))
-        e = ed[r.get("report_slug") or r.get("report")]
-        if key not in best or e > best[key]:
-            best[key] = e
-    kept = [r for r in out if ed[r.get("report_slug") or r.get("report")] == best[(_family(r), name_key(r.get("metric") or ""))]]
-    for r in kept:
         r["older_edition"] = True
         r["gaps"] = list(r.get("gaps") or []) + ["older edition: the newest edition prints no figure in this band"]
-    return kept
+    return out
 
 
 def formula_for(lib, canonical: str) -> dict | None:
@@ -3956,7 +3969,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
                         if ed[r.get("report_slug") or r.get("report")] < newest[_family(r)]})
         before_editions = rows
         rows = [r for r in rows if ed[r.get("report_slug") or r.get("report")] == newest[_family(r)]]
-        kept_older = older_edition_exact_rows(before_editions, rows, ed, newest, band)
+        kept_older = older_edition_exact_rows(before_editions, rows, ed, newest, band, list(lib.list_benchmark_reports()))
         if kept_older:
             rows = rows + kept_older
             _kept_names = {(r["report"], r["report_year"]) for r in kept_older}

@@ -216,6 +216,13 @@ def _exact_first(live: list[dict], band: str = "") -> list[dict]:
     bucket (std.size_bucket), counts as exact whatever its match tag says. Those come first; the rest of the RANGE_ROWS_MAX
     slots fill from adjacent reports, ranked by bucket, then the larger overlap with the ask, then the narrower band, then
     the newest edition. Never stops at two."""
+    # A kept older edition stands for its series: the NEWER edition's adjacent-band row is not drawn beside it (it stays in
+    # "See the numbers"). The rule: an older exact row beats a newer adjacent one.
+    older_fams = {fg._family(r) for r in live if r.get("older_edition")}
+    if older_fams:
+        trimmed = [r for r in live if r.get("older_edition") or fg._family(r) not in older_fams or r.get("match") == "exact"]
+        if len({r.get("report_slug") for r in trimmed}) >= 2:         # never below a two-report chart
+            live = trimmed
     best: dict = {}
     for r in live:
         k = _band_pref(r, band)
@@ -449,6 +456,9 @@ def _layout_range(spec: dict) -> None:
     spec["ops"], spec["h"] = ops, int(math.ceil(h))
 
 
+DOT_CLEAR = 16.0          # two 7px-radius dots closer than this (centre to centre) would touch
+
+
 def _layout_pair(spec: dict) -> None:
     """The AI-spread pair rows (E8). Labels sit on the OUTER sides of the two dots; when the dots are within about two dot
     widths, or a label would leave the chart, the AI-native label goes above its dot and the other below. Wide layout: the row
@@ -457,7 +467,13 @@ def _layout_pair(spec: dict) -> None:
     X = _axis([r[k]["v"] for r in rows for k in ("a", "b")], rev)
     ops: list = []
     y = 0.0
+    sec = None
     for r in rows:
+        if r.get("sec") and r["sec"] != sec:                  # a labelled definition section; one shared scale (as the range chart)
+            sec = r["sec"]
+            y += 6 if y else 0
+            ops.append(_T(0, y + 14, sec, 13, 600, "ink"))
+            y += 26
         a, b = r["a"], r["b"]
         xa, xb = X(a["v"]), X(b["v"])
         lo_side, hi_side = (a, b) if xa <= xb else (b, a)
@@ -473,20 +489,23 @@ def _layout_pair(spec: dict) -> None:
             cy = y + (46 if close else 36)
             ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
         ops.append(_L(xl, cy, xr, cy, GRAY_LINE, 2))
-        for d, col in ((b, GRAY_DOT), (a, NAVY)):
+        # two dots that would overlap are nudged apart vertically on the same row (AI-native up, the other down); x stays exact
+        gap = max(0.0, DOT_CLEAR - (xr - xl))
+        nud = round(math.sqrt(DOT_CLEAR ** 2 - (xr - xl) ** 2) / 2, 1) if gap > 0 else 0.0
+        for d, col, dyd in ((b, GRAY_DOT, nud), (a, NAVY, -nud)):
             x = X(d["v"])
-            ops.append(_C(x, cy, 7, "#ffffff", col, 2) if d.get("hollow") else _C(x, cy, 7, col, "#ffffff", 2))
+            ops.append(_C(x, cy + dyd, 7, "#ffffff", col, 2) if d.get("hollow") else _C(x, cy + dyd, 7, col, "#ffffff", 2))
         if not close:
             for d, x, lx, an in ((left, xl, xl - 12, "end"), (right, xr, xr + 12, "start")):
                 v, g = txt(d)
                 ops.append(_TT(lx, cy + 4, an, [[v, 12, 500, "ink"], [g, 11, 0, "soft"]]))
             rowh = 56.0 if not WIDE else 52.0
         else:
-            for d, x, dy in ((a, xa, -13), (b, xb, 24)):                   # AI-native above its dot, the other below
+            for d, x, dy in ((a, xa, -13 - nud), (b, xb, 24 + nud)):                   # AI-native above its dot, the other below
                 v, g = txt(d)
                 px, an = _place(x, v + g, 12)
                 ops.append(_TT(px, cy + dy, an, [[v, 12, 500, "ink"], [g, 11, 0, "soft"]]))
-            rowh = 84.0 if not WIDE else 72.0
+            rowh = (84.0 if not WIDE else 72.0) + 2 * nud
         y += rowh
     spec["ops"], spec["h"] = ops, int(math.ceil(y - 4))
 
@@ -1646,6 +1665,11 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | N
     """The one main chart for a turn, or None (the answer still gets the shape). The AI spread gets the paired-dot chart; a
     headcount mix gets the stacked bar; several metrics get the metric-rows range chart from the newest report that prints
     two; one metric gets the range chart. Never more than one."""
+    # A carried-in older edition never adds a metric: it is drawn only for a metric the newest editions carry (a second
+    # metric from an older edition once tipped a cross-report range chart into a one-report metrics chart).
+    base_metrics = {tr._metric_id(r) for r in rows if not r.get("older_edition")}
+    if base_metrics:
+        rows = [r for r in rows if not r.get("older_edition") or tr._metric_id(r) in base_metrics]
     if "ai_spread" in kinds:
         return ai_spec(rows, band)
     if "mix" in kinds:

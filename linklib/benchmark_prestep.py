@@ -1809,8 +1809,9 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     closing = left_out_line([ps.left_out_detail]) if ps.left_out_detail else ""
     older = older_data_clause(todo)
     pop_clause = population_left_out_clause(todo)
-    if ps.chart:
-        # Code puts these lines at the end of "See the numbers"; the model is not asked to copy them.
+    if ps.chart or ps.table_rows:
+        # Code puts these lines at the end of "See the numbers" (the shape runs whenever rows were sent, chart or not); the
+        # model is not asked to copy them, so the clause never lands in the prose.
         ps.see_clauses = [x for x in (older, pop_clause, closing) if x]
     else:
         if pop_clause:

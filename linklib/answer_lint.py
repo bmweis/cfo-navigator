@@ -730,10 +730,26 @@ def article_lead_problems(text: str, report_numbers: set | None) -> list[dict]:
 _PROSE_FIGURE = re.compile(r"(?<![\w.$])(\d+(?:\.\d+)?)\s?(%|percent\b|[- ]months?\b|\s?mo\b|x\b)", re.I)
 
 
-def prose_figure_problems(text: str, rows: list | None, shifts: list | None = None) -> list[dict]:
+_ANY_NUMBER = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)")
+
+
+def numbers_in(text: str) -> set[float]:
+    """Every number in a passage, rounded to one decimal (the form prose_figure_problems compares)."""
+    out: set[float] = set()
+    for m in _ANY_NUMBER.finditer((text or "").replace(",", "")):
+        try:
+            out.add(round(float(m.group(1)), 1))
+        except ValueError:
+            pass
+    return out
+
+
+def prose_figure_problems(text: str, rows: list | None, shifts: list | None = None, source_numbers: set | None = None) -> list[dict]:
+    """A number the answer prints that no sent row, computed shift or SENT SOURCE PASSAGE carries (an article's own figure,
+    quoted with its marker, is carried by that article's text). Spacing is not part of a figure ("3.6x" is "3.6 x")."""
     if not rows:
         return []
-    known: set[float] = set()
+    known: set[float] = set(source_numbers or ())
     for r in rows:
         v = _row_value(r)
         if v is not None:
@@ -766,7 +782,7 @@ def prose_figure_problems(text: str, rows: list | None, shifts: list | None = No
 
 
 def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None,
-                report_numbers: set | None = None, driver_dims: list | None = None) -> list[dict]:
+                report_numbers: set | None = None, driver_dims: list | None = None, source_numbers: set | None = None) -> list[dict]:
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
@@ -775,7 +791,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                          + (lead_without_figure_problems(text) if rows else []) + bottom_line_problems(text, rows, shifts)
                          + statistic_shorthand_problems(text) + article_lead_problems(text, report_numbers)
                          + _drv.driver_dimension_problems(text, driver_dims) + _drv.lower_quartile_problems(text, rows)
-                         + prose_figure_problems(text, rows, shifts) + pipeline_vocab_problems(text))
+                         + prose_figure_problems(text, rows, shifts, source_numbers) + pipeline_vocab_problems(text))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):
