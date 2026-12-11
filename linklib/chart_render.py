@@ -1355,7 +1355,6 @@ def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | 
     band the chart draws, and on an AI-spread turn only the AI-split shifts. The other lines stay in "See the numbers".
     None when no shift has two numeric ends in a unit a chart draws."""
     allowed = _chart_bands(main, band)
-    ai_turn = bool(main and main.get("kind") == "pair")
     out, slugs = [], []
     for sh in (shifts or []):
         if len(out) >= max_rows:
