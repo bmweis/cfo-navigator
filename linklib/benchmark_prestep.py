@@ -1867,12 +1867,15 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         _use = _dn.approved_for(_all_notes, ps.table_rows)
         if _use:
             _q = " ".join(getattr(x, "text", "") or "" for x in todo)
+            _dn.mark_unstated(_use, ps.table_rows)
             ps.definition_block, ps.table_rows, ps.definition_rec = _dn.block(_use, ps.table_rows, _q)
             _lab = {(n["definition_key"]): n["label"] for n in _use}
             for r_ in ps.table_rows:
                 k_ = _dn.row_key(r_, _use)
                 if k_ in _lab:
                     r_["def_label"] = _lab[k_]
+                elif r_.get("def_label") != _dn.NOT_STATED:
+                    r_.pop("def_label", None)
     except Exception:
         _log.exception("definition notes failed; the answer is built without them")
     if dplan:

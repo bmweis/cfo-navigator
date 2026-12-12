@@ -11330,6 +11330,8 @@ it supersedes the old "`/save` is token-gated" note.
   A full retry still needs a first draft that failed the lead rules; `lint_rows` now includes the rendered table rows, so a
   statistic-not-printed figure is a sent figure for the bottom-line check.
 
+- **Round 2, magic number definitions and fail-first proof (2026-12-12, PR #848 review).** The seed TSV is four report-scoped rows (KeyBanc 2024 and 2025, Emergence 2026 gross; Battery 2024 net); Benchmarkit 2026 and Battery 2023 stay unmapped and draw under "Definition not stated", their own last section (`definition_notes.mark_unstated`, `chart_render.split_definitions`). `tests/test_round2_failfirst.py` is the base-compatible proof: 18 behaviour tests that import only modules and call shapes that exist on the base commit; 18 fail on base, 18 pass on head. Items not shown on base: 11 (new module and table), 14 (the behaviour lives in `agent`'s answer glue, not in a function a base-only test can call).
+
 ## Authentication & security
 
 The site is one app with a **public face** and a **private back office**. Auth is a

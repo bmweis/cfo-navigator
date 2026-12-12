@@ -124,6 +124,8 @@ def _def_key(r: dict, use_groups: bool):
     share of subscription (or software) revenue is ONE definition, ("sub",), however it is stamped or worded. A blank or "not
     stated" denominator is read from the metric's own name ("Subscription gross margin") before it is called unknown; with no
     such word it is compatible with any definition."""
+    if r.get("def_label") == "Definition not stated":
+        return ("nostate",)                                      # a report that prints no definition: its own section
     d = (r.get("std") or {}).get("denominator")
     if d:
         return ("sub",) if d == "pct_subscription_revenue" else ("std", str(d))
@@ -204,12 +206,15 @@ def split_definitions(live: list[dict]) -> tuple[list[tuple], list[str]]:
             unknown.append(r)
         else:
             groups.setdefault(k, []).append(r)
+    nostate = groups.pop(("nostate",), [])
     if not groups:
         return [(None, live)], []
     ordered = sorted(groups.items(), key=lambda kv: (-len({r.get("report_slug") for r in kv[1]}),
                                                      min(_edition_key(r) for r in kv[1]), kv[0]))
     shown = ordered[:SECTIONS_MAX]
     shown[0] = (shown[0][0], shown[0][1] + unknown)
+    if nostate:
+        shown.append((("nostate",), nostate))                    # always last, never inside the gross or net section
     dropped = sorted({_short(r) for _, rs in ordered[SECTIONS_MAX:] for r in rs})
     return shown, dropped
 

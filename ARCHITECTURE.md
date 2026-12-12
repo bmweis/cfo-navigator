@@ -12431,3 +12431,6 @@ drew the wrong row and rounded ratios, and unsourced "why" sentences. What chang
   (a count beside a level word) as a figure once years, quarter and period labels, size bands, "top 10" and markers are removed.
   A full retry still needs a first draft that failed the lead rules; `lint_rows` now includes the rendered table rows, so a
   statistic-not-printed figure is a sent figure for the bottom-line check.
+
+**Round 2, magic number definitions (2026-12-12).** `scripts/seed_data/slice_map_magic_number_denominators.tsv` holds four report-scoped rows: KeyBanc 2024 and 2025 and Emergence 2026 are `ratio_gross_new_arr` (KeyBanc 2025's note says gross or net is not stated; the 2024 edition of the same series printed gross, and an unprinted method is assumed unchanged), Battery 2024 is `ratio_net_new_arr`. Benchmarkit 2026's "SaaS magic number" and Battery 2023's "Magic Number (Net New)" (both denominator `x`, no printed definition) are left unmapped on purpose: a slice row on a raw `x` would tag every `x` row of that report. `definition_notes.mark_unstated` labels the rows of a described metric that carry no mapped definition "Definition not stated"; `chart_render.split_definitions` draws them as their own last section, never inside the gross or net one, and the "How these differ" block says so.
+

@@ -40,6 +40,24 @@ ASK_ONE_LINE = "Ask about one definition (for example \"{example}\") to see only
 _STOP = {"the", "of", "a", "an", "and", "for", "number", "ratio", "rule", "cac", "magic", "payback", "adjusted", "customer", "new", "arr"}
 
 
+NOT_STATED = "Definition not stated"
+
+
+def mark_unstated(notes: list[dict], rows: list[dict]) -> int:
+    """Label every row of a metric these notes describe whose own definition is not mapped (a report that prints no
+    definition, a raw denominator such as "x") "Definition not stated". They then draw in their own section, never inside
+    the gross or net one. Returns how many rows were labelled."""
+    metrics = {_metric_norm(n["metric"]) for n in notes}
+    have = {n["definition_key"] for n in notes}
+    n = 0
+    for r in rows:
+        m = _metric_norm((r.get("std") or {}).get("metric") or r.get("canonical_metric"))
+        if m in metrics and not (set(row_keys(r)) & have):
+            r["def_label"] = NOT_STATED
+            n += 1
+    return n
+
+
 def row_keys(r: dict) -> list[str]:
     """The definition keys a row can carry: its standard denominator and its variant (CAC Ratio rows have both)."""
     s = r.get("std") or {}
@@ -115,13 +133,16 @@ def block(notes: list[dict], rows: list[dict], question: str) -> tuple[str, list
     if len(notes) < 2:
         return "", rows, {}
     pick = named(question, notes)
+    unstated = any(r.get("def_label") == NOT_STATED for r in rows)
+    tail = (" Some reports do not state which definition they use; those figures sit under \"" + NOT_STATED +
+            "\" and are not part of either one.") if unstated else ""
     if pick is None:
         lines = [f"- **{n['label']}**: {n['how_calculated'].rstrip('.')}. {_use(n['when_to_use'])}" for n in notes]
         ex = notes[0]["label"].lower()
-        txt = "**How these differ**\n\n" + "\n".join(lines) + "\n\n" + ASK_ONE_LINE.format(example=ex)
+        txt = "**How these differ**\n\n" + "\n".join(lines) + "\n\n" + ASK_ONE_LINE.format(example=ex) + tail
         return txt, rows, {"mode": "both", "keys": [n["definition_key"] for n in notes]}
     keys = {n["definition_key"] for n in notes}
     keep = [r for r in rows if row_key(r, notes) in ("", pick["definition_key"]) or not (set(row_keys(r)) & keys)]
     others = [n for n in notes if n is not pick]
     parts = [f"A {n['label'][:1].lower() + n['label'][1:]} also exists: {n['how_calculated'].rstrip('.')}. Ask about it to see it." for n in others]
-    return " ".join(parts), keep, {"mode": "named", "key": pick["definition_key"], "also": [n["definition_key"] for n in others]}
+    return " ".join(parts) + tail, keep, {"mode": "named", "key": pick["definition_key"], "also": [n["definition_key"] for n in others]}
