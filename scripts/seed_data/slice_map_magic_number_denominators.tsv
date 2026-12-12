@@ -1,0 +1,5 @@
+dimension	raw_name	std_value	status	report_slug
+denominator	new ARR / S&M spend	ratio_gross_new_arr	safe	kbcm-2024
+denominator	new ARR per $ of S&M	ratio_gross_new_arr	safe	kbcm-2025
+denominator	new annualized revenue per $1 of prior-quarter S&M	ratio_gross_new_arr	safe	emergence-beyond-benchmarks-2026
+denominator	net new ARR / S&M expense	ratio_net_new_arr	safe	battery-opencloud-2024

@@ -16,6 +16,7 @@ import re
 
 from . import drivers as _drv
 from . import prose_lint as _prose
+from . import ai_spread as _ais
 
 WINDOW_WORDS = 12
 TRIGGERS = ("driven by", "reflects", "reflecting", "likely", "almost certainly", "good threshold", "should")
@@ -76,7 +77,7 @@ DERIVED_LABEL = "derived, not in report"
 # A computed shift line is labelled this way instead (figures.compute_shifts).
 DERIVED_LABELS = (DERIVED_LABEL, "derived from stored reports")
 
-_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+from .sentences import SPLITTER as _SENTENCE  # noqa: E402  (splits after a citation marker too)
 
 # A change the sentence states is a computed one when its magnitude AND unit match a computed shift line
 # (points against percent). Magnitude and unit only: it does not check which metric the sentence names, so a
@@ -203,6 +204,10 @@ _CHANGE_VERB = re.compile(
     r"moved|changed|shifted)\b", re.I)
 
 
+_LEVEL_WORDS = re.compile(r"\b(?:median|mean|average|typical|quartile|decile|percentile|top|bottom|p\d{2})\b", re.I)
+_POINTS_CLAIM = re.compile(r"\b(\d+(?:\.\d+)?)\s*(?:percentage\s+)?(?:points?|pts)\b", re.I)
+
+
 def change_claim_problems(text: str, shifts: list | None) -> list[dict]:
     """Flag-only, whole answer. A sentence that states a change over time between two figures ("down from
     200 in Q2 2024", "fell from 78% to 73%") when no computed shift line carries those two figures: the model
@@ -229,13 +234,22 @@ def change_claim_problems(text: str, shifts: list | None) -> list[dict]:
                 continue
             if _RANGE_FROM.search(sent) and not _CHANGE_VERB.search(sent):
                 continue
+            # A sentence that lists levels (median, quartiles, groups) states no change, whatever "from X to Y" it holds.
+            if not _CHANGE_VERB.search(sent) and _LEVEL_WORDS.search(sent):
+                continue
+            # "rose 9 points" is the computed line's own size, said in the model's words: the shift-claim check owns that.
+            mp = _POINTS_CLAIM.search(sent)
+            if mp and any(abs(float(mp.group(1)) - float(x.get("size", -99))) < 0.1 for x in shifts):
+                continue
             clean = _YEAR.sub(" ", _LABEL_NUMBERS.sub(" ", re.sub(r"\[\d+\]", "", sent)))
             nums = [n.strip("$,%").rstrip(".").replace(",", "") for n in _NUMBER.findall(clean)]
             if len(nums) < 2:
                 continue
             if any(a in nums and b in nums for a, b in pairs):
                 continue
-            out.append({"phrase": "change written by the model with no computed line", "snippet": sent.strip()[:200]})
+            mm = _CHANGE_FROM.search(sent)
+            out.append({"phrase": "change written by the model with no computed line", "snippet": sent.strip()[:200],
+                        "matched": (mm.group(0) if mm else "")[:80]})
     return out
 
 
@@ -701,6 +715,21 @@ def band_opener_problems(text: str, question: str | None) -> list[dict]:
 _FIGURE_IN_LEAD = re.compile(r"\d[\d.,]*\s?(?:%|x\b|percent|percentage points?|points?|months?|FTEs?|employees|people)", re.I)
 
 
+_NOT_A_FIGURE = re.compile(r"\b(?:19|20)\d{2}\b|\bq[1-4]\b|\bcy-?\d{2}\b|\bfy-?\d{2,4}\b|<?\$\s?\d[\d.,]*\s?[mkb]?(?:\s?[-\u2013\u2014]\s?\$?\s?\d[\d.,]*\s?[mkb]?)?\+?|\btop\s+\d+\b|\[\d+\]", re.I)
+_LEVEL_NUMBER = re.compile(r"\b(?:median|mean|average|typical|quartile|decile|percentile|p\d{2})\b", re.I)
+_BARE_NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?(?![\w.]*\d)")
+
+
+def has_figure(sent: str) -> bool:
+    """A figure is a number with a unit (a percent, a ratio, months, people), or a plain number once years, quarter and
+    period labels, size bands, "top 10" and citation markers are taken out: "the median total headcount is 99, with the bottom
+    quartile at 53" has figures (turn 197) and "figures for the $5M-$20M band cover Q2 2026" has none."""
+    if _FIGURE_IN_LEAD.search(sent):
+        return True
+    rest = _NOT_A_FIGURE.sub(" ", sent)
+    return bool(_BARE_NUMBER.search(rest))
+
+
 def lead_without_figure_problems(text: str) -> list[dict]:
     """Flag-only: the first sentence of the answer has no figure (a percent, a ratio, a count of people or months).
     "Figures for the $5M-$20M band cover Q2 2026 as the newest actual period" names a band and a year and says nothing.
@@ -711,7 +740,7 @@ def lead_without_figure_problems(text: str) -> list[dict]:
     if not first:
         return []
     sent = _SENTENCE.split(first)[0]
-    if _FIGURE_IN_LEAD.search(sent):
+    if has_figure(sent):
         return []
     return [{"phrase": "first sentence has no figure", "snippet": sent[:200]}]
 
@@ -845,7 +874,7 @@ def prose_figure_problems(text: str, rows: list | None, shifts: list | None = No
 
 def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None,
                 report_numbers: set | None = None, driver_dims: list | None = None, source_numbers: set | None = None,
-                pair_groups: list | None = None) -> list[dict]:
+                pair_groups: list | None = None, pair_dirs: list | None = None) -> list[dict]:
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
@@ -857,7 +886,8 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                          + prose_figure_problems(text, rows, shifts, source_numbers) + pipeline_vocab_problems(text) + heuristic_problems(text, rows)
                          + _prose.quarter_problems(text, rows) + _prose.percent_change_problems(text, shifts) + _prose.vague_range_problems(text)
                          + (_prose.lead_names_report_problems(text, rows) if rows else []) + _prose.article_scope_problems(text, question, report_numbers)
-                         + _prose.pair_names_problems(text, pair_groups))
+                         + _prose.pair_names_problems(text, pair_groups) + _ais.lead_direction_problems(text, pair_dirs)
+                         + _prose.unsourced_explanation_problems(text))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):
@@ -907,7 +937,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
 
 # Words that belong to the site's plumbing, not to a reader's answer. Flag-only here; the strip removes the plain
 # "no source on file" sentences, this catches the rest.
-_PIPE_WORDS = re.compile(r"\b(?:pre-step|on file|the (?:archive|library|database)|digests?)\b", re.I)
+_PIPE_WORDS = re.compile(r"\b(?:pre-step|on file|the (?:archive|library|database)|digests?|computed (?:shifts?|lines?))\b", re.I)
 
 
 def pipeline_vocab_problems(text: str) -> list[dict]:

@@ -1005,6 +1005,18 @@ def _seed_metric_drivers():
 
 
 @app.on_event("startup")
+def _seed_definition_notes():
+    """Insert the draft "How these differ" notes once (settings flag; a row that exists is never overwritten). Never blocks boot."""
+    lib = _lib()
+    try:
+        lib.seed_definition_notes()
+    except Exception:
+        pass
+    finally:
+        lib.close()
+
+
+@app.on_event("startup")
 def _seed_report_kinds():
     """Mark the glossary and metrics-reference reports kind='reference' once (SV3). Settings-flagged, so a later
     admin edit of a report's kind is never undone. Never blocks boot."""
@@ -27167,6 +27179,7 @@ _LIBRARY_TOOLS = [
     ("/admin/reader/enrich",       "Enrich archive",      "Uses Claude to draft a summary and tags for each saved article. This is where new tags get created."),
     ("/admin/reader/digests",      "Benchmark digests",   "Load digests of third-party benchmark reports into the Archive from a text bundle, so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs; each digest is stored as written and skipped by every automatic rewrite."),
     ("/admin/reader/figures",      "Benchmark figures",   "Load the figures extracted from benchmark reports (a zip of CSVs with a manifest), stored exactly as written, plus the metric registry. Checked against the manifest. Each report has an edit page for its name, year, landing URL and republished-from source."),
+    ("/admin/reader/figures/definitions", "Metric definitions", "The &ldquo;How these differ&rdquo; notes shown when a metric is stored under more than one definition (gross and net magic number, Rule of 40 on free cash flow or EBITDA). Draft until you approve; only approved text is shown in an answer."),
     ("/admin/reader/bulk-delete",   "Bulk delete articles", "Permanently remove a specific list of articles you've already decided aren't needed&mdash;paste their URLs into the CSV template, mark <code>confirm_delete</code>, and re-upload. For a known list, not a scan&mdash;different from the &lt;60-word Purge tool under Reader content backfill. A single article can also be removed straight from its Reader toolbar."),
 ]
 
@@ -28312,7 +28325,7 @@ _TABLE_GROUPS: list[tuple[str, list[str]]] = [
                             "content_refetch_log", "url_correction_log",
                             "feed_sections", "feeds"]),
     ("Benchmark figures", ["benchmark_reports", "benchmark_report_deletes", "benchmark_figures", "benchmark_figures_fts",
-                           "metric_registry", "metric_aliases", "metric_name_map", "slice_map", "metric_fold", "metric_drivers",
+                           "metric_registry", "metric_aliases", "metric_name_map", "slice_map", "metric_fold", "metric_drivers", "metric_definition_notes",
                            "question_phrase_map"]),
     ("Site utilities and system", ["settings", "contacts", "contact_audit_log", "archive_audit_log",
                                   "email_failures", "backup_log", "integrity_check_log", "job_run_log",
@@ -32323,7 +32336,7 @@ def _reader_admin_quadrants(task_counts: dict) -> list[str]:
         "Manage archive",
         ["/admin/reader/backfill-content", "/admin/reader/dedupe",
          "/admin/reader/bulk-delete", "/admin/reader/digests",
-         "/admin/reader/figures"],
+         "/admin/reader/figures", "/admin/reader/figures/definitions"],
         "Working with what's already saved, including the benchmark digests and figures loaders.")
 
     tag_mgmt_html = _lib_section(
@@ -39842,6 +39855,90 @@ def admin_figures(request: Request):
     if gate is not None:
         return gate
     return _figures_page()
+
+
+_DEF_LABEL_MAX, _DEF_HOW_MAX, _DEF_WHEN_MAX = 60, 300, 400
+
+
+def _definitions_page(error: str = "", notice: str = "", status: int = 200) -> HTMLResponse:
+    lib = _lib()
+    try:
+        notes = lib.list_definition_notes()
+    finally:
+        lib.close()
+    rows = []
+    for n in notes:
+        badge = ('<span style="font-size:12px;padding:2px 8px;border-radius:6px;background:var(--seafoam);color:var(--navy);">Approved</span>'
+                 if n["status"] == "approved" else
+                 '<span style="font-size:12px;padding:2px 8px;border-radius:6px;background:var(--line);color:var(--ink);">Draft, never shown</span>')
+        hid = (f'<input type="hidden" name="metric" value="{_esc(n["metric"])}">'
+               f'<input type="hidden" name="key" value="{_esc(n["definition_key"])}">')
+        inp = "width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;"
+        rows.append(f"""<form method="post" action="/admin/reader/figures/definitions/save"
+      style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:0 0 12px;max-width:900px;">
+  {hid}
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">
+    <strong>{_esc(n["metric"])}</strong><code>{_esc(n["definition_key"])}</code>{badge}
+    <span style="font-size:12.5px;color:var(--muted);">{_esc(('Approved by ' + n['decided_by'] + ' ' + n['decided_at'][:10]) if n['status'] == 'approved' else '')}</span>
+  </div>
+  <label style="display:block;font-size:13px;font-weight:600;margin:0 0 4px;">Label (the section title)</label>
+  <input name="label" value="{_esc(n["label"])}" style="{inp}margin:0 0 10px;">
+  <label style="display:block;font-size:13px;font-weight:600;margin:0 0 4px;">How it is calculated</label>
+  <textarea name="how" rows="2" style="{inp}margin:0 0 10px;">{_esc(n["how_calculated"])}</textarea>
+  <label style="display:block;font-size:13px;font-weight:600;margin:0 0 4px;">When to use it</label>
+  <textarea name="when" rows="2" style="{inp}margin:0 0 12px;">{_esc(n["when_to_use"])}</textarea>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+    <button type="submit" name="action" value="save" class="btn btn-ghost">Save as draft</button>
+    <button type="submit" name="action" value="approve" class="btn">Save and approve</button>
+    {'<button type="submit" name="action" value="unapprove" class="btn btn-ghost">Withdraw approval</button>' if n["status"] == "approved" else ''}
+  </div>
+</form>""")
+    msg = ""
+    if error:
+        msg = f'<p style="background:var(--alert-wash);color:var(--alert);padding:10px 14px;border-radius:8px;max-width:900px;">{_esc(error)}</p>'
+    elif notice:
+        msg = f'<p style="background:var(--seafoam-wash);padding:10px 14px;border-radius:8px;max-width:900px;">{_esc(notice)}</p>'
+    body = f"""<div class="page page-standard">
+<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<h1>Metric definitions</h1>
+<p style="color:var(--muted);max-width:760px;">When a metric is stored under more than one definition, an answer shows each apart and adds a
+&ldquo;How these differ&rdquo; note built from the approved text below. A draft never shows. Any edit puts a note back to draft, so
+approval always refers to the words you see. Limits: label {_DEF_LABEL_MAX}, calculation {_DEF_HOW_MAX}, use {_DEF_WHEN_MAX} characters.</p>
+{msg}{"".join(rows) or '<p>No notes yet.</p>'}
+</div>"""
+    return HTMLResponse(_page("Metric definitions—Admin", "Admin", body, authed=True), status_code=status)
+
+
+@app.get("/admin/reader/figures/definitions", response_class=HTMLResponse)
+def admin_definitions(request: Request, saved: str = ""):
+    gate = _digest_gate(request, post=False)
+    if gate is not None:
+        return gate
+    return _definitions_page(notice="Saved." if saved == "1" else "")
+
+
+@app.post("/admin/reader/figures/definitions/save", response_class=HTMLResponse)
+async def admin_definitions_save(request: Request):
+    _digest_gate(request, post=True)
+    form = await request.form()
+    metric, key = str(form.get("metric") or ""), str(form.get("key") or "")
+    label, how, when = (str(form.get(k) or "").strip() for k in ("label", "how", "when"))
+    action = str(form.get("action") or "save")
+    for name, val, mx in (("Label", label, _DEF_LABEL_MAX), ("How it is calculated", how, _DEF_HOW_MAX), ("When to use it", when, _DEF_WHEN_MAX)):
+        if len(val) > mx:
+            return _definitions_page(error=f"{name} is {len(val)} characters; the limit is {mx}. Nothing was saved.", status=400)
+    claims = _current_claims(request)
+    who = (claims.get("username") if claims else "") or "admin"
+    lib = _lib()
+    try:
+        if not lib.save_definition_note(metric, key, label, how, when, who):
+            return _definitions_page(error="That note does not exist. Nothing was saved.", status=404)
+        if action == "approve" and not lib.set_definition_note_status(metric, key, "approved", who):
+            return _definitions_page(error="A note needs a label, a calculation and a use before it can be approved. It was saved as a draft.", status=400)
+    finally:
+        lib.close()
+    return RedirectResponse("/admin/reader/figures/definitions?saved=1", status_code=303)
+
 
 
 @app.post("/admin/reader/figures/preview", response_class=HTMLResponse)

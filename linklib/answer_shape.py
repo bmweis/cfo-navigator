@@ -157,6 +157,9 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
         parts.append(chart_render.block(espec))
     for dspec in driver_specs:
         parts.append(chart_render.block(dspec))
+    if getattr(ps, "definition_block", ""):
+        parts.append(ps.definition_block)
+        tinfo["definitions"] = getattr(ps, "definition_rec", {})
     if shift_chart:
         parts.append(chart_render.block(shift_chart))
     if see.strip():

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-_SENT = re.compile(r"(?<=[.!?])\s+|\n+")
+from .sentences import SPLITTER as _SENT
 _MARK = re.compile(r"\[(\d{1,3})\]")
 
 # C1: a quartile is not a quarter ("the best quarter recovering in 8 months").
@@ -159,3 +159,31 @@ def pair_names_problems(text: str, groups: list[list[str]] | None) -> list[dict]
     low = (text or "").lower()
     miss = [g[0] for g in groups if g and not any(n and n.lower() in low for n in g)]
     return [{"phrase": "pair chart report not named in the prose", "snippet": "Not named: " + ", ".join(miss)}] if miss else []
+
+
+# Item 8 (2026-12-12): a reason why figures differ, or why a pattern holds, that no cited source states. The model reaches for
+# one in nearly every comparison ("so this runs slightly lower than a revenue-based figure", "which is the typical pattern
+# since expanding an account skips ...", "largely definitional: ... mechanically extends payback"). The connectors below,
+# in a sentence that also compares or carries a figure, are the tell. A sentence that says a report states or notes it is
+# attributed and is not flagged. Fitted to turns 182 to 192; see the PR for hits and precision on those turns.
+_EXPLAIN = re.compile(
+    r"\bso (?:this|it|that)\b"
+    r"|\bsince (?!\d|q[1-4]\b|the (?:\d|latest|first|last)|then\b)"
+    r"|\bbecause\b"
+    r"|\bwhich is the (?:typical|usual|common|normal) (?:pattern|case|reason)\b"
+    r"|\blargely (?:definitional|explained|driven)\b"
+    r"|\bmechanically\b"
+    r"|\btends? to (?:produce|run|be|yield|extend|raise|lower)\b"
+    r"|\ba reminder that\b"
+    r"|\bthat(?:'s| is) why\b"
+    r"|\bwhich explains\b", re.I)
+_COMPARES = re.compile(r"\b(?:higher|lower|longer|shorter|slower|faster|more|less|than|gap|differ\w*|runs?|versus|vs\.?|wider|narrower)\b|\d", re.I)
+_ATTRIBUTED = re.compile(r"\b(?:report|survey|study|author|source)s?\s+(?:state|note|say|explain|attribute|name)s?\b|\b(?:states|notes|explains|attributes it)\b", re.I)
+
+
+def unsourced_explanation_problems(text: str) -> list[dict]:
+    out = []
+    for sent in _prose_sentences(text):
+        if _EXPLAIN.search(sent) and _COMPARES.search(sent) and not _ATTRIBUTED.search(sent):
+            out.append({"phrase": "unsourced explanation", "snippet": sent[:200], "matched": _EXPLAIN.search(sent).group(0)})
+    return out

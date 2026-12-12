@@ -45,6 +45,8 @@ TRIGGER_PHRASES = frozenset({
     "article claim on a metric the question did not ask about",
     "pair chart report not named in the prose",
     "citation ambiguous",
+    "unsourced explanation",
+    "lead direction contradicts a report's own comparison",
     "first sentence has no figure",
     "lead opens on a report name",
 })
@@ -69,6 +71,8 @@ RULE_TEXT = {
     "article claim about public companies, not asked": "The user did not ask about public companies. Drop the sentence.",
     "article claim on a metric the question did not ask about": "Stay on the asked metric. Drop the sentence.",
     "pair chart report not named in the prose": "Name each report the chart draws, with its figure.",
+    "unsourced explanation": "Remove the clause that explains why the figures differ. Keep every figure and its citation. A reason stays only if a cited source states it, and then names that source.",
+    "lead direction contradicts a report's own comparison": "The reports do not all point the same way. Say so in the first sentence and give each report's direction, using the DIRECTION lines only.",
     "citation ambiguous": "Two sources carry that figure. Name the report in the sentence and cite the one you mean.",
     "first sentence has no figure": "The first sentence is a bottom line with at least one figure from the sent rows.",
     "lead opens on a report name": "The first sentence is a bottom line with numbers, not a report's details. Name reports after the figures.",
@@ -229,10 +233,110 @@ def fix_changes(text: str, flags: list[dict], shifts: list | None) -> tuple[str,
     return text, fixes
 
 
-def code_fixes(text: str, flags: list[dict], rows: list | None, shifts: list | None) -> tuple[str, list[dict]]:
+_STAT_WORD = re.compile(r"\b(median|mean|average|typical)\s+", re.I)
+_STAT_NOUN = re.compile(r"\b(a|an|the)\s+(?:median|mean|average|typical)\s+(?=(?:of|at|is|was|stands|sits|comes)\b)", re.I)
+_PCT_FIG = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s?(?:%|percent\b)", re.I)
+
+
+def fix_unprinted_statistic(text: str, rows: list | None) -> tuple[str, list[dict]]:
+    """A sentence that puts "median", "mean", "average" or "typical" beside a figure whose row prints no statistic loses the
+    word (turn 189: "Emergence puts AI-native median NRR at 132%" for a figure the report does not label). A value that a
+    row with a printed statistic also carries is left alone, and so is a sentence that says "not printed"."""
+    from . import figures as fg
+    from .answer_lint import _row_value
+    unprinted: set[float] = set()
+    printed: set[float] = set()
+    for r in rows or []:
+        v = _row_value(r)
+        if v is None:
+            continue
+        (unprinted if fg.statistic_not_printed(r) else printed).add(round(float(v), 1))
+    unprinted -= printed
+    if not unprinted:
+        return text, []
+    fixes: list[dict] = []
+    out_lines = []
+    for line in (text or "").split("\n"):
+        if line.strip().startswith(("|", "#", "{{", ":::")):
+            out_lines.append(line)
+            continue
+        segs = _SPLIT.split(line)
+        for i, sent in enumerate(segs):
+            if "not printed" in sent.lower() or not _STAT_WORD.search(sent):
+                continue
+            figs = [(m.start(), round(float(m.group(1)), 1)) for m in _PCT_FIG.finditer(sent)]
+
+            def hits_unprinted(m):
+                """True when the first figure after the word (within 60 characters) is an unprinted-statistic value."""
+                nxt = next(((pos, v) for pos, v in figs if m.end() <= pos <= m.end() + 60), None)
+                return bool(nxt) and nxt[1] in unprinted
+
+            def noun(m):
+                return m.group(1) + " figure " if hits_unprinted(m) else m.group(0)
+
+            new = _STAT_NOUN.sub(noun, sent)
+            figs = [(m.start(), round(float(m.group(1)), 1)) for m in _PCT_FIG.finditer(new)]       # offsets moved
+            lead_cap = bool(re.match(r"\s*(?:median|mean|average|typical)\b", new, re.I)) and any(
+                hits_unprinted(m) for m in _STAT_WORD.finditer(new[:40]))
+            new = _STAT_WORD.sub(lambda m: "" if hits_unprinted(m) else m.group(0), new)
+            if lead_cap:
+                new = new[:1].upper() + new[1:]
+            if new != sent:
+                fixes.append({"kind": "unprinted_statistic", "before": sent.strip()[:200], "after": new.strip()[:200]})
+                segs[i] = new
+        out_lines.append(" ".join(segs))
+    return "\n".join(out_lines), fixes
+
+
+_MARK = re.compile(r"\[(\d{1,3})\]")
+_BAND_MENTION = re.compile(r"\$\s?\d[\d.,]*\s?[MKB]?\s?[\u2013\u2014\-]\s?\$?\s?\d[\d.,]*\s?[MKB]\b")
+
+
+def fix_bands(text: str, rows: list | None, cite) -> tuple[str, list[dict]]:
+    """A sentence names a size band that the row it cites does not carry ("at $10M-$20M ARR ran 26%" under a $5-20M row,
+    turn 190): the band is replaced with the row's own printed band. Only when the sentence cites a sent row whose figure it
+    states, every such row carries one band, and no row carries the band the sentence names."""
+    from . import figures as fg, table_render as tr
+    if not rows or cite is None:
+        return text, []
+    from .answer_lint import _row_value
+    fixes: list[dict] = []
+    out_lines = []
+    for line in (text or "").split("\n"):
+        if line.strip().startswith(("|", "#", "{{", ":::")):
+            out_lines.append(line)
+            continue
+        segs = _SPLIT.split(line)
+        for i, sent in enumerate(segs):
+            marks = {int(m) for m in _MARK.findall(sent)}
+            mentions = list(_BAND_MENTION.finditer(sent))
+            if not marks or not mentions:
+                continue
+            clean = _MARK.sub("", sent)
+            nums = {round(float(m.group(1)), 1) for m in _PCT_FIG.finditer(clean)}
+            cand = [r for r in rows if cite(r) in marks and _row_value(r) is not None and round(float(_row_value(r)), 1) in nums]
+            bands = {fg._band_key(r.get("band")): r.get("band") for r in cand if str(r.get("band") or "").strip().lower() not in ("", "all", "all sizes")}
+            if len(bands) != 1:
+                continue
+            (bkey, braw), = bands.items()
+            new = sent
+            for m in reversed(mentions):
+                if fg._band_key(m.group(0)) == bkey:
+                    continue
+                new = new[:m.start()] + tr.band_display(str(braw)) + new[m.end():]
+            if new != sent:
+                fixes.append({"kind": "band", "before": sent.strip()[:200], "after": new.strip()[:200]})
+                segs[i] = new
+        out_lines.append(" ".join(segs))
+    return "\n".join(out_lines), fixes
+
+
+def code_fixes(text: str, flags: list[dict], rows: list | None, shifts: list | None, cite=None) -> tuple[str, list[dict]]:
     text, a = fix_quarters(text, rows)
     text, b = fix_changes(text, flags, shifts)
-    return text, a + b
+    text, c = fix_unprinted_statistic(text, rows)
+    text, d = fix_bands(text, rows, cite)
+    return text, a + b + c + d
 
 
 # --- step 2: sentence repair ----------------------------------------------------------------------------------
@@ -240,7 +344,11 @@ def code_fixes(text: str, flags: list[dict], rows: list | None, shifts: list | N
 REPAIR_SYSTEM = (
     "You repair single sentences in an answer about SaaS benchmarks. You are given flagged sentences, the rule each broke, "
     "and the only facts you may use: stored figure rows and computed change lines. Use no other number. Cite with the [n] "
-    "shown on the row you use. Keep each replacement short, plain and in the voice guide. If a sentence cannot be fixed "
+    "shown on the row you use. Never add a statistic word (median, mean, average, typical, quartile) the row's statistic does "
+    "not state; a row marked 'statistic not printed' is quoted as a figure only. A flagged LEAD stays a bottom line with at least "
+    "one figure from the rows and keeps the figures it already states. Never say that something is missing, unavailable or "
+    "cannot be confirmed: the rows you see are not every row the answer shows (it also has charts and tables you cannot see). "
+    "Fix only the flagged words; a sentence whose figures are all in the rows keeps them. Keep each replacement short, plain and in the voice guide. If a sentence cannot be fixed "
     "from the rows given, drop it (null). For kind \"add\", write one new sentence to go after the lead. Reply with JSON "
     "only: {\"repairs\":[{\"id\":1,\"text\":\"...\"}]}, text null to drop.\n\nVOICE GUIDE\n")
 
@@ -254,6 +362,7 @@ def build_items(text: str, flags: list[dict]) -> list[dict]:
     for line in (text or "").split("\n"):
         if not line.strip().startswith(("|", ":::", "{{", "#")):
             all_segs.extend(s for s in _SPLIT.split(line) if s.strip())
+    lead = all_segs[0].strip() if all_segs else ""
     for f in flags:
         snip = f.get("snippet") or ""
         hit = _locate(text, snip)
@@ -270,11 +379,36 @@ def build_items(text: str, flags: list[dict]) -> list[dict]:
             by_snip[seg]["rules"].append(f["phrase"])
             continue
         k = all_segs.index(seg) if seg in all_segs else -1
-        it = {"id": len(items) + 1, "kind": "replace", "sentence": seg.strip(), "rules": [f["phrase"]], "snippet": snip,
+        it = {"id": len(items) + 1, "kind": "replace", "sentence": seg.strip(), "rules": [f["phrase"]], "snippet": snip, "lead": seg.strip() == lead,
               "before": all_segs[k - 1].strip() if k > 0 else "", "after": all_segs[k + 1].strip() if 0 <= k < len(all_segs) - 1 else ""}
         by_snip[seg] = it
         items.append(it)
     return items
+
+
+def row_line(n, r: dict) -> str:
+    """One stored row for the repair prompt, with the statistic the report actually prints ("statistic not printed" when it
+    prints none, so the model never adds one)."""
+    from . import figures as fg
+    stat = "statistic not printed" if fg.statistic_not_printed(r) else (r.get("statistic") or "")
+    return (f"[{n or '-'}] {fg.report_cite_name(r)} | {r.get('metric')} | {r.get('band') or 'all'} | "
+            f"{r.get('segment') or 'all'} | {r.get('data_period')} | {stat} | {r.get('value')} {r.get('unit') or ''}")
+
+
+def lead_guard(rows: list | None):
+    """A splice guard: refuse a replacement that makes the first sentence break a lead rule the text did not already break."""
+    from . import answer_lint as al, prose_lint as pl
+
+    def phrases(t):
+        found = {f["phrase"] for f in al.lead_without_figure_problems(t)}
+        found |= {f["phrase"] for f in al.bottom_line_problems(t, rows or [])}
+        found |= {f["phrase"] for f in pl.lead_names_report_problems(t, rows or [])}
+        return found
+
+    def guard(old: str, new: str) -> str:
+        added = phrases(new) - phrases(old)
+        return ("would break the lead rule: " + ", ".join(sorted(added))) if added else ""
+    return guard
 
 
 def build_prompt(items: list[dict], row_lines: list[str], shift_lines: list[str]) -> str:
@@ -284,7 +418,9 @@ def build_prompt(items: list[dict], row_lines: list[str], shift_lines: list[str]
         if it["kind"] == "add":
             out.append(f"[{it['id']}] kind: add. Rule: {rules}\n  Note: {it.get('note', '')}")
         else:
-            out.append(f"[{it['id']}] kind: replace. Rule: {rules}\n  Sentence before: {it['before']}\n"
+            out.append(f"[{it['id']}] kind: replace. Rule: {rules}"
+                       + ("\n  This is the LEAD: keep it a bottom line with figures, and keep every figure and the range it states." if it.get("lead") else "")
+                       + f"\n  Sentence before: {it['before']}\n"
                        f"  FLAGGED: {it['sentence']}\n  Sentence after: {it['after']}")
     out.append("\nSTORED ROWS you may use ([n] is the citation number)")
     out.extend(row_lines[:80] or ["(none)"])
@@ -315,9 +451,70 @@ def parse_repairs(raw: str, items: list[dict]) -> dict[int, str | None]:
     return out
 
 
-def splice(text: str, items: list[dict], repl: dict[int, str | None]) -> tuple[str, list[dict]]:
-    """Put each replacement where its sentence was. Returns (text, [{rule, before, after}])."""
+def _same(a: str, b: str) -> bool:
+    return re.sub(r"\s+", " ", (a or "").strip()) == re.sub(r"\s+", " ", (b or "").strip())
+
+
+_MISSING_CLAIM = re.compile(
+    r"\bno\b[^.\n]{0,60}\b(?:appears?|appear|found|printed|stated|available|on file|in the (?:stored|sent) rows)\b"
+    r"|\b(?:can(?:'|\u2019)?t|cannot|could not|unable to) be (?:confirmed|verified|checked|determined)\b"
+    r"|\b(?:isn(?:'|\u2019)?t|is not|aren(?:'|\u2019)?t|are not) (?:available|in the (?:stored|sent) rows|printed|stated)\b"
+    r"|\bnot (?:in|among) the (?:stored|sent) (?:rows|data|figures)\b", re.I)
+
+
+def claims_missing(text: str | None) -> bool:
+    """A repair may never tell the reader something is missing ("No ACV-band breakdown appears in the stored rows", turn 196):
+    the repair cannot see what the answer's own charts and tables hold, and the claim was false."""
+    return bool(text) and bool(_MISSING_CLAIM.search(text))
+
+
+def _figs(sent: str):
+    from . import citation_check as cc
+    clean = cc._MARK.sub("", sent or "")
+    return [(cc._round(m.group(1)), cc.fam_of(m.group(2))) for m in cc._FIG.finditer(clean)]
+
+
+def protected(rows: list | None, shifts: list | None = None):
+    """A function(sentence) -> bool: True when the sentence states at least one figure and EVERY figure traces to a row the
+    answer renders (or an endpoint or size of a computed shift). Such a sentence is never dropped or rewritten by a repair,
+    except to keep its figures (turn 196: a true sentence about the ACV split was replaced by a false one)."""
+    from . import citation_check as cc
+    carry: set = set()
+    for r in rows or []:
+        c = cc.row_carry(r)
+        if c:
+            carry.add(c)
+    for x in shifts or []:
+        for k in ("size",):
+            try:
+                carry.add((round(float(x.get(k)), 1), "*"))
+            except (TypeError, ValueError):
+                pass
+        for end in ("from", "to"):
+            try:
+                carry.add((round(float(re.sub(r"[^\d.]", "", str((x.get(end) or {}).get("value", "")))), 1), "*"))
+            except ValueError:
+                pass
+
+    def check(sent: str) -> bool:
+        figs = [f for f in _figs(sent) if f[0] is not None and f[1]]
+        return bool(figs) and all(cc._carries(carry, f) for f in figs)
+    return check
+
+
+def splice(text: str, items: list[dict], repl: dict[int, str | None], guard=None, discarded: list | None = None,
+           keep=None) -> tuple[str, list[dict]]:
+    """Put each replacement where its sentence was. Returns (text, [{rule, before, after}]).
+
+    `guard(old_text, new_text) -> reason or ""` can refuse a replacement (the lead must stay a bottom line with figures): the
+    original sentence is kept with its flag and the refusal goes to `discarded`. A reply that returns the sentence unchanged is
+    not spliced and is recorded in `discarded` as "unchanged" (it was charged for and fixed nothing)."""
     repairs: list[dict] = []
+
+    def drop(it, new, why):
+        if discarded is not None:
+            discarded.append({"rule": "; ".join(dict.fromkeys(it["rules"])), "before": it.get("sentence", ""), "after": new or "", "why": why})
+
     for it in items:
         if it["id"] not in repl:
             continue
@@ -337,10 +534,30 @@ def splice(text: str, items: list[dict], repl: dict[int, str | None]) -> tuple[s
             text = "\n".join(paras)
             repairs.append({"rule": rule, "before": "", "after": new})
             continue
+        if new is not None and _same(new, it["sentence"]):
+            drop(it, new, "unchanged")
+            continue
+        if claims_missing(new):
+            drop(it, new, "claims something is missing")
+            continue
+        if keep is not None and it["kind"] != "add" and keep(it["sentence"]):
+            # Every figure of this sentence traces to a rendered row: it is dropped or rewritten only if the new text keeps
+            # every one of its figures.
+            old_f = {f for f in _figs(it["sentence"]) if f[0] is not None and f[1]}
+            new_f = {f for f in _figs(new or "") if f[0] is not None and f[1]}
+            if new is None or not old_f <= new_f:
+                drop(it, new, "every figure traces to a rendered row")
+                continue
         out = _replace(text, it["snippet"], new)
-        if out is not None:
-            text = out
-            repairs.append({"rule": rule, "before": it["sentence"], "after": new})
+        if out is None:
+            continue
+        if guard is not None:
+            why = guard(text, out)
+            if why:
+                drop(it, new, why)
+                continue
+        text = out
+        repairs.append({"rule": rule, "before": it["sentence"], "after": new})
     return text, repairs
 
 

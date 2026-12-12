@@ -198,6 +198,9 @@ class Prestep:
     est_extra_usd: float = 0.0
     remaining_usd: float | None = None
     plan_text: str = ""                  # extra text block sent before the question
+    pair_dirs: list = field(default_factory=list)   # AI-spread direction lines (code-built), for the lead lint
+    definition_block: str = ""          # the "How these differ" note (approved text only), appended by code after the charts
+    definition_rec: dict = field(default_factory=dict)
     system_rules: bool = False
     # What the pre-step did this turn, always recorded: "ran", "skipped: <reason>" or
     # "error: <class>". An empty record is not allowed.
@@ -1856,6 +1859,25 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                 uniq_rows[k] = r
     # A related_metric row (a name that only partly matches the ask) is text for the model, never a table or chart row.
     ps.table_rows = [r for r in uniq_rows.values() if r.get("match") != "related_metric"]
+    # A metric stored under more than one definition: each shows apart, with an approved "How these differ" note; a question
+    # that names one leads with it (rows filtered) and the other gets one line. Draft notes never render.
+    try:
+        from . import definition_notes as _dn
+        _all_notes = lib.list_definition_notes("approved") + [n for n in lib.list_definition_notes("draft")]
+        _use = _dn.approved_for(_all_notes, ps.table_rows)
+        if _use:
+            _q = " ".join(getattr(x, "text", "") or "" for x in todo)
+            _dn.mark_unstated(_use, ps.table_rows)
+            ps.definition_block, ps.table_rows, ps.definition_rec = _dn.block(_use, ps.table_rows, _q)
+            _lab = {(n["definition_key"]): n["label"] for n in _use}
+            for r_ in ps.table_rows:
+                k_ = _dn.row_key(r_, _use)
+                if k_ in _lab:
+                    r_["def_label"] = _lab[k_]
+                elif r_.get("def_label") != _dn.NOT_STATED:
+                    r_.pop("def_label", None)
+    except Exception:
+        _log.exception("definition notes failed; the answer is built without them")
     if dplan:
         ps.drivers = drivers_mod.finalize(dplan, sent_keys, " ".join(getattr(x, "text", "") or "" for x in todo)) or {}
     ps.stat_wants = fg.statistic_wants(" ".join(getattr(x, "text", "") or "" for x in todo))
@@ -1958,6 +1980,18 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
             plan.append(table_placeholder_note(ps.table_kinds))
     if ps.driver_note:
         plan.append(ps.driver_note)
+    if ps.definition_rec:
+        if ps.definition_rec.get("mode") == "both":
+            plan.append("This metric is stored under more than one definition. Name each definition separately and give each its own "
+                        "figures; never put figures of two definitions in one range, one sentence comparison or one pair. Do not "
+                        "explain how they differ or which to use: the system adds a \"How these differ\" note after the chart.")
+        else:
+            plan.append("The question names one definition of this metric. Lead with it. The system adds one line that the other "
+                        "definition exists; do not describe the other definition yourself.")
+    from . import ai_spread as _ais
+    ps.pair_dirs = _ais.direction_lines(ps.chart)
+    if ps.pair_dirs:
+        plan.append(_ais.DIRECTION_NOTE.format(lines="\n".join("  - " + d["line"] for d in ps.pair_dirs)))
     if ps.variant_pair and (ps.chart or {}).get("kind") == "pair":
         vn = (ps.chart.get("key") or "")
         if "all companies only" in vn:

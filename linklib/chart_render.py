@@ -124,6 +124,8 @@ def _def_key(r: dict, use_groups: bool):
     share of subscription (or software) revenue is ONE definition, ("sub",), however it is stamped or worded. A blank or "not
     stated" denominator is read from the metric's own name ("Subscription gross margin") before it is called unknown; with no
     such word it is compatible with any definition."""
+    if r.get("def_label") == "Definition not stated":
+        return ("nostate",)                                      # a report that prints no definition: its own section
     d = (r.get("std") or {}).get("denominator")
     if d:
         return ("sub",) if d == "pct_subscription_revenue" else ("std", str(d))
@@ -204,12 +206,15 @@ def split_definitions(live: list[dict]) -> tuple[list[tuple], list[str]]:
             unknown.append(r)
         else:
             groups.setdefault(k, []).append(r)
+    nostate = groups.pop(("nostate",), [])
     if not groups:
         return [(None, live)], []
     ordered = sorted(groups.items(), key=lambda kv: (-len({r.get("report_slug") for r in kv[1]}),
                                                      min(_edition_key(r) for r in kv[1]), kv[0]))
     shown = ordered[:SECTIONS_MAX]
     shown[0] = (shown[0][0], shown[0][1] + unknown)
+    if nostate:
+        shown.append((("nostate",), nostate))                    # always last, never inside the gross or net section
     dropped = sorted({_short(r) for _, rs in ordered[SECTIONS_MAX:] for r in rs})
     return shown, dropped
 
@@ -221,7 +226,9 @@ def section_titles(groups: list[tuple], metric: str) -> list[str]:
     keys = [g[0] for g in groups]
     out = []
     for k, rows in groups:
-        if k == ("sub",):
+        if rows and rows[0].get("def_label"):
+            out.append(str(rows[0]["def_label"]))               # an approved definition note's own label (the method is in it)
+        elif k == ("sub",):
             out.append(f"Subscription {low}")
         elif ("sub",) in keys:
             out.append(f"Total {low}")
@@ -262,7 +269,7 @@ def _chartable(rows: list[dict]) -> list[dict]:
     # a velocity): never drawn (round 2, Part C).
     return [r for r in rows if not _is_plan(r) and not fg.is_long_run(r) and not fg.is_company_row(r)
             and r.get("match") != "related_metric"
-            and unit_suffix(r.get("unit")) is not None and _num(r) is not None]
+            and unit_suffix(fg.unit_of(r)) is not None and _num(r) is not None]
 
 
 # --- specs --------------------------------------------------------------------------------------------------------
@@ -380,8 +387,42 @@ def _put_labels(ops: list, labels: list, base_y: float, step: float = 16, max_li
     return used
 
 
+_X_DECIMALS = 1          # set per chart by layout(): 2 when any ratio on the chart needs two decimals
+
+
+def _chart_values(spec: dict) -> list[float]:
+    vals: list[float] = []
+    for r in spec.get("rows") or []:
+        for k in ("lo", "mid", "hi", "good_only", "v"):
+            if isinstance(r.get(k), (int, float)):
+                vals.append(float(r[k]))
+        for k in ("a", "b"):
+            if isinstance(r.get(k), dict) and isinstance(r[k].get("v"), (int, float)):
+                vals.append(float(r[k]["v"]))
+    return vals
+
+
+def _set_x_decimals(spec: dict) -> None:
+    global _X_DECIMALS
+    _X_DECIMALS = 2 if str(spec.get("unit") or "").strip() == "x" and any(round(v, 2) != round(v, 1) for v in _chart_values(spec)) else 1
+
+
+def _reset_x_decimals() -> None:
+    global _X_DECIMALS
+    _X_DECIMALS = 1
+
+
+def fmt_u(v: float, unit: str) -> str:
+    """A value as the chart prints it. A ratio (unit "x") on a chart where any ratio has two decimals prints every ratio on
+    that chart with two, as the reports print them: 1.63x and 0.80x, never 1.6x and 1x (turn 192). Otherwise one trimmed
+    decimal ("2x", "3.6x"). Percent, months and weeks keep one trimmed decimal."""
+    if str(unit or "").strip() == "x" and _X_DECIMALS == 2:
+        return f"{float(v):.2f}"
+    return fmt(v)
+
+
 def _num_text(v: float, unit: str) -> str:
-    return f"{fmt(v)}{unit}"
+    return f"{fmt_u(v, unit)}{unit}"
 
 
 def _nudge(items: list[tuple], gap: float = 6.0) -> list[float]:
@@ -407,7 +448,7 @@ def _nudge(items: list[tuple], gap: float = 6.0) -> list[float]:
     return [xs[i] for i in range(n)]
 
 
-LEFT_LABEL_KINDS = ("range", "pair", "shift", "driver")
+LEFT_LABEL_KINDS = ("range", "shift", "driver")     # the pair chart puts its row label above the dots in both layouts
 
 
 def _layout_range(spec: dict) -> None:
@@ -503,12 +544,13 @@ def _layout_pair(spec: dict) -> None:
         left, right = lo_side, hi_side
         xl, xr = min(xa, xb), max(xa, xb)
         close = (xr - xl) < 28 or (xl - 12 - wid(left)) < 0 or (xr + 12 + wid(right)) > W
-        if WIDE:
-            cy = y + (34 if close else 26)
-            ops.append(_T(0, cy + 4, r["label"], 12, 0, "ink"))
-        else:
-            cy = y + (46 if close else 36)
-            ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
+        # The row label sits on its own line (wrapped to the chart width) above the dots in both layouts, so a long label
+        # ("Benchmarkit · CY-25 · new: $20-50M, expansion: all companies") never runs into the value labels (turn 192).
+        lab_lines = _wrap(r["label"], 12, W - 2)
+        extra = 15.0 * (len(lab_lines) - 1)
+        for i, ln in enumerate(lab_lines):
+            ops.append(_T(0, y + 14 + 15 * i, ln, 12, 0, "ink"))
+        cy = y + extra + (46 if close else 36)
         ops.append(_L(xl, cy, xr, cy, GRAY_LINE, 2))
         # two dots that would overlap are nudged apart vertically on the same row (AI-native up, the other down); x stays exact
         gap = max(0.0, DOT_CLEAR - (xr - xl))
@@ -520,13 +562,13 @@ def _layout_pair(spec: dict) -> None:
             for d, x, lx, an in ((left, xl, xl - 12, "end"), (right, xr, xr + 12, "start")):
                 v, g = txt(d)
                 ops.append(_TT(lx, cy + 4, an, [[v, 12, 500, "ink"], [g, 11, 0, "soft"]]))
-            rowh = 56.0 if not WIDE else 52.0
+            rowh = 56.0 + extra
         else:
             for d, x, dy in ((a, xa, -13 - nud), (b, xb, 24 + nud)):                   # AI-native above its dot, the other below
                 v, g = txt(d)
                 px, an = _place(x, v + g, 12)
                 ops.append(_TT(px, cy + dy, an, [[v, 12, 500, "ink"], [g, 11, 0, "soft"]]))
-            rowh = (84.0 if not WIDE else 72.0) + 2 * nud
+            rowh = 84.0 + extra + 2 * nud
         y += rowh
     spec["ops"], spec["h"] = ops, int(math.ceil(y - 4))
 
@@ -808,6 +850,7 @@ def layout(spec: dict) -> dict:
     """Attach the drawing to a spec: `ops`/`h` for the narrow layout (330px wide) and `wide` {w, h, ops} for the layout used above
     480px (660px wide). Both are laid out here, once, and only serialised by the two renderers."""
     fn = globals()[_LAYOUT_FNS[spec["kind"]]]
+    _set_x_decimals(spec)
     _geo(False)
     fn(spec)
     wide = {k: v for k, v in spec.items() if k not in ("ops", "h", "wide")}
@@ -817,6 +860,7 @@ def layout(spec: dict) -> dict:
     finally:
         _geo(False)
     spec["wide"] = {"w": WIDE_W, "h": wide["h"], "ops": wide["ops"]}
+    _reset_x_decimals()
     spec["v"] = BLOCK_VERSION
     return spec
 
@@ -954,7 +998,7 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
     if band:
         live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and not r.get("band_context")]
     live, v_dropped = one_variant(live)
-    if not live or len({tr._metric_id(r) for r in live}) > 1 or len({unit_suffix(r.get("unit")) for r in live}) > 1:
+    if not live or len({tr._metric_id(r) for r in live}) > 1 or len({unit_suffix(fg.unit_of(r)) for r in live}) > 1:
         return None
     groups, dropped = split_definitions(live)
     parts = [(k, rs, _group_items(rs, band)) for k, rs in groups]
@@ -1084,9 +1128,9 @@ def ai_spec(rows: list[dict], band: str = "") -> dict | None:
         o = got[orole]
         if _num(a) is None or _num(o) is None or _is_plan(a) or _is_plan(o) or fg.is_long_run(a):
             continue
-        if unit_suffix(a.get("unit")) is None or unit_suffix(a.get("unit")) != unit_suffix(o.get("unit")):
+        if unit_suffix(fg.unit_of(a)) is None or unit_suffix(fg.unit_of(a)) != unit_suffix(fg.unit_of(o)):
             continue
-        units.add(unit_suffix(a.get("unit")))
+        units.add(unit_suffix(fg.unit_of(a)))
         b = tr._cell(a.get("band"))
         band_txt = tr.band_display(b) if b and b.lower() not in ("all", "all sizes") else ""
         per = tr._cell(a.get("data_period"))
@@ -1142,6 +1186,13 @@ def ai_spec(rows: list[dict], band: str = "") -> dict | None:
                    "key": key, "rows": out, "slugs": slugs})
 
 
+def _stat_pref(r: dict) -> int:
+    """Median first, then mean, then a row with no stated statistic: the chart's dot is the typical figure (turn 192 drew a row
+    with no statistic, 1.0, beside a stored median of 0.80)."""
+    st = str((r.get("std") or {}).get("statistic") or fg.stat_of(r) or "").lower()
+    return 0 if st == "median" else (1 if st == "mean" else 2)
+
+
 def variant_pair_spec(rows: list[dict], band: str = "") -> dict | None:
     """New customer against expansion for one metric (CAC Ratio): per report that prints both, ONE row of the paired-dot
     chart. The new-customer figure is the band nearest the ask; the expansion figure is the same band when the report prints
@@ -1157,13 +1208,13 @@ def variant_pair_spec(rows: list[dict], band: str = "") -> dict | None:
         exp = [r for r in mine if var(r) == "expansion"]
         if not new or not exp:
             continue
-        n = sorted(new, key=lambda r: ((_band_pref(r, band) if band else _all_sizes_rank(r)), str(r.get("data_period") or "")))[0]
+        n = sorted(new, key=lambda r: (_stat_pref(r), (_band_pref(r, band) if band else _all_sizes_rank(r)), str(r.get("data_period") or "")))[0]
         same = [r for r in exp if fg._band_key(r.get("band")) == fg._band_key(n.get("band"))
                 and str(r.get("data_period") or "") == str(n.get("data_period") or "")]
-        e = same[0] if same else sorted(exp, key=lambda r: (_all_sizes_rank(r), str(r.get("data_period") or "")))[0]
-        if unit_suffix(n.get("unit")) is None or unit_suffix(n.get("unit")) != unit_suffix(e.get("unit")):
+        e = sorted(same, key=_stat_pref)[0] if same else sorted(exp, key=lambda r: (_stat_pref(r), _all_sizes_rank(r), str(r.get("data_period") or "")))[0]
+        if unit_suffix(fg.unit_of(n)) is None or unit_suffix(fg.unit_of(n)) != unit_suffix(fg.unit_of(e)):
             continue
-        units.add(unit_suffix(n.get("unit")))
+        units.add(unit_suffix(fg.unit_of(n)))
         nb = tr.band_display(tr._cell(n.get("band"))) if tr._cell(n.get("band")) and tr._cell(n.get("band")).lower() not in ("all", "all sizes") else ""
         per = tr._cell(n.get("data_period"))
         mixed = bool(nb) and not same
@@ -1473,7 +1524,7 @@ COST_ROWS_MAX = 4
 def _cost_role(r: dict) -> str:
     """"cogs", "gm" (a gross margin on total revenue), "gm_sub" (a subscription or software gross margin), "opex" (total), or a
     department key: "sm", "sales", "mkt", "rd", "ga", "cs"; "" for anything else."""
-    if unit_suffix(r.get("unit")) != "%":
+    if unit_suffix(fg.unit_of(r)) != "%":
         return ""
     name, den, unit = str(r.get("metric") or ""), str(r.get("denominator") or ""), str(r.get("unit") or "")
     if _COGS_NAME.search(name) and not _GM_NAME.search(name):
@@ -1624,9 +1675,9 @@ def printed_change_spec(rows: list[dict], title: str, subtitle: str, max_rows: i
     shifts does not apply. One row per (report, segment, statistic); the older period against the newer. None under one row."""
     groups: dict = {}
     for r in rows:
-        if r.get("match") == "related_metric" or _num(r) is None or _is_plan(r) or unit_suffix(r.get("unit")) is None:
+        if r.get("match") == "related_metric" or _num(r) is None or _is_plan(r) or unit_suffix(fg.unit_of(r)) is None:
             continue
-        k = (r.get("report_slug"), fg._lc(r.get("segment")), fg._lc(fg.stat_of(r)), unit_suffix(r.get("unit")), fg._band_key(r.get("band")))
+        k = (r.get("report_slug"), fg._lc(r.get("segment")), fg._lc(fg.stat_of(r)), unit_suffix(fg.unit_of(r)), fg._band_key(r.get("band")))
         groups.setdefault(k, {}).setdefault(str(r.get("data_period") or ""), r)
     out, slugs = [], []
     for k, byp in sorted(groups.items(), key=lambda kv: str(kv[0])):
@@ -1635,7 +1686,7 @@ def printed_change_spec(rows: list[dict], title: str, subtitle: str, max_rows: i
                 or fg.period_end_month(ordered[0].get("data_period")) == fg.period_end_month(ordered[-1].get("data_period")):
             continue
         a, b = ordered[-2], ordered[-1]
-        u = unit_suffix(a.get("unit"))
+        u = unit_suffix(fg.unit_of(a))
         direction = fg.metric_direction(a)
         seg = tr._cell(a.get("segment"))
         stat = tr.statistic_display(fg.stat_of(a)) or ""
@@ -1691,7 +1742,7 @@ def distribution_spec(rows: list[dict]) -> dict | None:
     for r in rows:
         stat = str(fg.stat_of(r) or "").lower()
         den = str(r.get("denominator") or "").lower()
-        if r.get("match") == "related_metric" or _is_plan(r) or unit_suffix(r.get("unit")) != "%" or _num(r) is None:
+        if r.get("match") == "related_metric" or _is_plan(r) or unit_suffix(fg.unit_of(r)) != "%" or _num(r) is None:
             continue
         if "share" not in stat and "share of" not in den and "% of companies" not in den and "percent of companies" not in den:
             continue
@@ -1727,7 +1778,7 @@ def rule_of_thumb_spec(rows: list[dict]) -> dict | None:
     """A planning heuristic a report states (2x for SMB, 2.5x mid-market, 3x enterprise) is its own chart, one dot per
     segment, and never part of a chart of actuals. None under two values."""
     live = [r for r in rows if fg.is_rule_of_thumb(r) and r.get("match") != "related_metric" and _num(r) is not None
-            and unit_suffix(r.get("unit")) is not None]
+            and unit_suffix(fg.unit_of(r)) is not None]
     if len({tr._cell(r.get("segment")) for r in live}) < 2:
         return None
     head = live[0]
@@ -1738,7 +1789,7 @@ def rule_of_thumb_spec(rows: list[dict]) -> dict | None:
     if len(by) < 2:
         return None
     ordered = sorted(by.items(), key=lambda kv: _num(kv[1]))
-    u = unit_suffix(head.get("unit"))
+    u = unit_suffix(fg.unit_of(head))
     metric = canon(live)
     return layout({"kind": "driver", "title": f"{metric}, planning heuristic by segment", "unit": u, "dir": "neutral",
                    "subtitle": f"{_short(head)}: a planning heuristic, not survey data",
@@ -1843,26 +1894,34 @@ def _place(cx: float, text: str, size: float) -> tuple[float, str]:
 
 
 def _desc(spec: dict) -> str:
+    _set_x_decimals(spec)
+    try:
+        return _desc_text(spec)
+    finally:
+        _reset_x_decimals()
+
+
+def _desc_text(spec: dict) -> str:
     out = []
     u = spec.get("unit", "%")
     names = ("low", "typical", "high") if spec.get("dir") == "neutral" else ("weak", "typical", "good")
     for r in spec["rows"]:
         k = spec["kind"]
         if k == "range":
-            seg = [f"{n} {fmt(r[key])}{u}" for key, n in (("lo", names[0]), ("mid", names[1]), ("hi", names[2])) if r.get(key) is not None]
+            seg = [f"{n} {fmt_u(r[key], u)}{u}" for key, n in (("lo", names[0]), ("mid", names[1]), ("hi", names[2])) if r.get(key) is not None]
             if r.get("good_only") is not None:
-                seg.append(f"good end {fmt(r['good_only'])}{u}")
+                seg.append(f"good end {fmt_u(r['good_only'], u)}{u}")
             out.append(f"{r['label']}: " + ", ".join(seg))
         elif k == "driver":
-            out.append(f"{r['label']}: {fmt(r['v'])}{u}")
+            out.append(f"{r['label']}: {fmt_u(r['v'], u)}{u}")
         elif k == "pair":
             tail = " (statistic not printed)" if r["a"].get("hollow") or r["b"].get("hollow") else ""
-            out.append(f"{r['label']}: {r['a']['name']} {fmt(r['a']['v'])}{u}, {r['b']['name']} {fmt(r['b']['v'])}{u}{tail}")
+            out.append(f"{r['label']}: {r['a']['name']} {fmt_u(r['a']['v'], u)}{u}, {r['b']['name']} {fmt_u(r['b']['v'], u)}{u}{tail}")
         elif k in ("stack", "cost"):
             out.append(f"{r['label']}: " + ", ".join(f"{g['name']} {fmt(g['v'])}%" + (" (balance)" if g.get("balance") else "") for g in r["segs"]))
         else:
             ru = r.get("unit") or u
-            out.append(f"{r['label']}: {fmt(r['a']['v'])}{ru} ({r['a']['period']}) to {fmt(r['b']['v'])}{ru} ({r['b']['period']})")
+            out.append(f"{r['label']}: {fmt_u(r['a']['v'], ru)}{ru} ({r['a']['period']}) to {fmt_u(r['b']['v'], ru)}{ru} ({r['b']['period']})")
     return ". ".join(out) + "."
 
 

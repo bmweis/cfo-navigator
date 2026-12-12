@@ -136,3 +136,67 @@ def split_units(rows: list[dict]) -> list[list[int]]:
         kept[c["slug"]] = kept.get(c["slug"], 0) + 1
         out.append([pos[id(r)] for _, r in c["rows"] if id(r) in pos])
     return out
+
+
+# --- direction lines (2026-12-12, turn 189) -----------------------------------------------------------------------
+
+def direction_lines(spec: dict | None) -> list[dict]:
+    """One line per report in the AI-spread pair chart saying which group is higher, by how much, and on what basis, worked
+    out by code from the two printed figures (same report, never across reports). [{line, sign, report, a, b}] where sign is
+    +1 when the AI group (the first dot) is higher, -1 when lower, 0 when equal. [] for any other chart."""
+    if not spec or spec.get("kind") != "pair" or "AI-native" not in str(spec.get("title") or ""):
+        return []
+    unit = str(spec.get("unit") or "").strip()
+    out: list[dict] = []
+    for r in spec.get("rows") or []:
+        a, b = r.get("a") or {}, r.get("b") or {}
+        try:
+            va, vb = float(a["v"]), float(b["v"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        gap = round(abs(va - vb), 2)
+        sign = 0 if gap == 0 else (1 if va > vb else -1)
+        unit_word = "points" if unit == "%" else unit
+        word = "equal" if sign == 0 else f"{a.get('name', 'first group')} {'higher' if sign > 0 else 'lower'} by {gap:g} {unit_word}".strip()
+        fmt = lambda v: f"{v:g}{unit}"
+        nop = " (statistic not printed)" if a.get("hollow") or b.get("hollow") else ""
+        basis = f", basis: {r['sec']}" if r.get("sec") else ""
+        out.append({"line": f"{r.get('label')}: {a.get('name')} {fmt(va)} vs {b.get('name')} {fmt(vb)}{nop}, {word}{basis}",
+                    "sign": sign, "report": str(r.get("label") or ""), "a": a.get("name"), "b": b.get("name")})
+    return out
+
+
+DIRECTION_NOTE = ("AI SPREAD DIRECTION (worked out by the system, same report each; use these, never subtract figures yourself):\n"
+                  "{lines}\nIf the reports do not point the same way, the first sentence says the reports disagree and gives each "
+                  "direction with its report. Do not call one group ahead of the other across reports.")
+
+_HIGHER = re.compile(r"\b(?:higher|ahead|above|stronger|better|outperform\w*|exceed\w*|gap over|premium|leads?|more)\b", re.I)
+_LOWER = re.compile(r"\b(?:lower|behind|below|weaker|worse|trail\w*|lags?|lagging|less|underperform\w*)\b", re.I)
+_DISAGREE = re.compile(r"\b(?:disagree\w*|differ\w*|split|mixed|opposite|conflict\w*|diverg\w*|vary|varies|not (?:all )?(?:agree|point))\b", re.I)
+
+
+def lead_direction_problems(text: str, dirs: list[dict] | None) -> list[dict]:
+    """Flag-only: the lead says the AI group is ahead of (or behind) the others while a report's own computed direction line
+    shows the opposite, and the lead does not say the reports disagree (turn 189 said "a wide NRR gap over the broader SaaS
+    population" while ChartMogul and KeyBanc ran the other way). Known false positive: a lead about a different pair of groups."""
+    dirs = [d for d in dirs or [] if d.get("sign")]
+    if not dirs:
+        return []
+    lead = ""
+    for block in re.split(r"\n\s*\n", text or ""):
+        b = block.strip()
+        if b and not b.startswith(("|", "#", "{{", ":::")):
+            lead = re.split(r"(?<=[.!?])\s+", b)[0]
+            break
+    if not lead or _DISAGREE.search(lead):
+        return []
+    names = {str(d.get("a") or "").lower() for d in dirs} | {"ai-native"}
+    if not any(n and n in lead.lower() for n in names):
+        return []
+    up, down = bool(_HIGHER.search(lead)), bool(_LOWER.search(lead))
+    if up == down:
+        return []
+    want = 1 if up else -1
+    if any(d["sign"] == -want for d in dirs):
+        return [{"phrase": "lead direction contradicts a report's own comparison", "snippet": lead[:200]}]
+    return []

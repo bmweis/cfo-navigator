@@ -68,10 +68,30 @@ def _carries(carrier: set, fig: tuple) -> bool:
     return fig in carrier or (fig[0], "*") in carrier or any(v == fig[0] and f == "*" for v, f in carrier)
 
 
-def check_citations(text: str, carriers: dict[int, set]) -> tuple[str, list[dict], list[dict]]:
-    """(text, changes, ambiguous). `carriers` maps a Sources number to the set of (value, family) it carries."""
-    if not carriers:
+def _spans(sent: str):
+    """[(figure, family, end offset in the marker-free sentence)] for every figure the sentence states."""
+    clean = _MARK.sub("", sent)
+    out = []
+    for m in _FIG.finditer(clean):
+        f = (_round(m.group(1)), fam_of(m.group(2)))
+        if f[0] is not None and f[1]:
+            out.append((f, m.end()))
+    return out, clean
+
+
+def check_citations(text: str, carriers: dict[int, set], weak: dict[int, set] | None = None) -> tuple[str, list[dict], list[dict]]:
+    """(text, changes, ambiguous). `carriers` maps a Sources number to the (value, family) figures its stored report rows carry.
+    `weak` is the looser evidence (a driver split's rows, an article's text, where any number matches any unit). A figure is
+    resolved by the first tier that has a carrier, so a digest that happens to print "68" no longer makes a report's 68%
+    ambiguous (turn 188). A figure is ambiguous only when more than one source in that tier carries it and none of them is
+    already cited in the sentence.
+
+    A sentence whose figures resolve to more than one source cites each at its own figure ("68%[2] to 79%[1]"); one source is
+    cited at the end of the sentence as before."""
+    weak = weak or {}
+    if not carriers and not weak:
         return text, [], []
+    both = {n: set(carriers.get(n, ())) | set(weak.get(n, ())) for n in set(carriers) | set(weak)}
     changes: list[dict] = []
     ambiguous: list[dict] = []
     lines = (text or "").split("\n")
@@ -82,39 +102,60 @@ def check_citations(text: str, carriers: dict[int, set]) -> tuple[str, list[dict
         sents = _SPLIT.split(line)
         new_sents = []
         for sent in sents:
-            figs = [(_round(m.group(1)), fam_of(m.group(2))) for m in _FIG.finditer(_MARK.sub("", sent))]
-            figs = [f for f in figs if f[0] is not None and f[1]]
-            if not figs:
+            spans, clean = _spans(sent)
+            if not spans:
                 new_sents.append(sent)
                 continue
             marks = {int(m) for m in _MARK.findall(sent)}
-            targets: set[int] = set()
+            per_fig: list[tuple[int, int]] = []          # (end offset, source) for a figure resolved to one source
             keep: set[int] = set()
             amb = False
-            for fig in figs:
-                carry_n = {n for n, c in carriers.items() if _carries(c, fig)}
-                if not carry_n:
+            for fig, end in spans:
+                tier = next((n_set for n_set in ({n for n, c in carriers.items() if _carries(c, fig)},
+                                                 {n for n, c in both.items() if _carries(c, fig)}) if n_set), set())
+                if not tier:
                     continue
-                if marks & carry_n:
-                    keep |= marks & carry_n
-                elif len(carry_n) == 1:
-                    targets |= carry_n
+                if marks & tier:
+                    keep |= marks & tier
+                elif len(tier) == 1:
+                    per_fig.append((end, next(iter(tier))))
                 else:
                     amb = True
+            targets = {n for _, n in per_fig}
             if amb and not (targets or keep):
                 ambiguous.append({"phrase": "citation ambiguous", "snippet": sent.strip()[:200]})
                 new_sents.append(sent)
                 continue
-            if not targets:
+            if not targets or sorted(keep | targets) == sorted(marks):
                 new_sents.append(sent)
                 continue
-            new_marks = sorted(keep | targets)
-            if new_marks == sorted(marks):
-                new_sents.append(sent)
-                continue
-            base = _MARK.sub("", sent).rstrip()
-            fixed = base + "".join(f"[{n}]" for n in new_marks)
-            changes.append({"from": sorted(marks), "to": new_marks, "snippet": base.strip()[:200]})
+            if len(targets | keep) > 1 and not marks:
+                # one marker after each figure, in reading order, each source once
+                seen: set[int] = set()
+                pieces, last = [], 0
+                for end, n in sorted(per_fig):
+                    if n in seen:
+                        continue
+                    seen.add(n)
+                    pieces.append(clean[last:end] + f"[{n}]")
+                    last = end
+                fixed = "".join(pieces) + clean[last:]
+                new_marks = sorted(seen)
+            else:
+                new_marks = sorted(keep | targets)
+                fixed = clean.rstrip() + "".join(f"[{n}]" for n in new_marks)
+            changes.append({"from": sorted(marks), "to": new_marks, "snippet": clean.strip()[:200]})
             new_sents.append(fixed)
         lines[li] = " ".join(new_sents) if len(new_sents) > 1 else new_sents[0]
     return "\n".join(lines), changes, ambiguous
+
+
+def report_citation_numbers(citations: list | None) -> set[int]:
+    """Sources numbers whose entry is a report: a loaded benchmark report or a benchmark DIGEST of one (its citation label
+    kind is "report"). A digest is a report source, never an article, for the article rules (turn 194: a KeyBanc digest
+    sentence was deleted as "an article claim about public companies")."""
+    out: set[int] = set()
+    for c in citations or []:
+        if (c.get("label") or {}).get("kind") == "report" and c.get("n") is not None:
+            out.add(int(c["n"]))
+    return out

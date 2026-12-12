@@ -52,7 +52,7 @@ def _stat_ok(r: dict) -> bool:
 
 def _eligible(r: dict) -> bool:
     return (not fg.is_estimate(r) and not fg.is_company_row(r) and not fg.is_long_run(r) and not fg.statistic_not_printed(r)
-            and cr.unit_suffix(r.get("unit")) is not None and cr._num(r) is not None and _stat_ok(r))
+            and cr.unit_suffix(fg.unit_of(r)) is not None and cr._num(r) is not None and _stat_ok(r))
 
 
 def value_of(r: dict, dim: str):
@@ -207,7 +207,7 @@ def _group_key(r: dict, dim: str) -> tuple:
     band_is_driver = dim in ("size", "deal_size", "employees") or (dim == "motion" and std.get("motion_src") == "band")
     band = "" if band_is_driver else fg._band_key(r.get("band"))   # for these the band IS the driver
     return (r.get("report_slug"), std.get("metric") or fg.name_key(r.get("metric")) or "", cr._def_key(r, True),
-            str(r.get("data_period") or "").strip().lower(), fg.stat_of(r).strip().lower(), cr.unit_suffix(r.get("unit")),
+            str(r.get("data_period") or "").strip().lower(), fg.stat_of(r).strip().lower(), cr.unit_suffix(fg.unit_of(r)),
             fg.denominator_group(r.get("denominator"))[0], std.get("rate_period") or "", band, others, _pop(r))
 
 
@@ -318,7 +318,7 @@ def spec_for(split: dict, metric: str, direction: str, main_defs: set, older: bo
     if len(items) < CHART_MIN_VALUES:
         return None
     top = split["top"]
-    unit = cr.unit_suffix(top.get("unit"))
+    unit = cr.unit_suffix(fg.unit_of(top))
     stat = fg.stat_of(top).strip().capitalize()
     period = tr._cell(top.get("data_period"))
     low = metric if metric[:2].isupper() else metric[:1].lower() + metric[1:]      # "CAC payback" keeps its capitals
@@ -515,7 +515,7 @@ def alt_table(plan_: dict, d: dict, cite) -> str:
     if not alt:
         return ""
     top = alt["top"]
-    unit = cr.unit_suffix(top.get("unit")) or ""
+    unit = cr.unit_suffix(fg.unit_of(top)) or ""
     den = tr._cell(str(top.get("denominator") or "")) or "another definition"
     n = cite(top) if cite else None
     mark = f" [{n}]" if n else ""
@@ -535,7 +535,7 @@ def split_table(plan_: dict, d: dict, cite) -> str:
     if not sp or not d.get("spec"):
         return ""
     top = sp["top"]
-    unit = cr.unit_suffix(top.get("unit")) or ""
+    unit = cr.unit_suffix(fg.unit_of(top)) or ""
     den = tr._cell(str(top.get("denominator") or ""))
     n = cite(top) if cite else None
     mark = f" [{n}]" if n else ""
@@ -567,7 +567,7 @@ def note(finalized: dict | None, asked_drivers: bool = False) -> str:
         top = sp["top"]
         drawn.add(sp["dim"])
         items = _direction_sort(sp, finalized["direction"])
-        vals = "; ".join(f"{label_of(r, sp['dim'], v)} {cr.fmt(cr._num(r))}{cr.unit_suffix(r.get('unit'))}" for v, r in items)
+        vals = "; ".join(f"{label_of(r, sp['dim'], v)} {cr.fmt(cr._num(r))}{cr.unit_suffix(fg.unit_of(r))}" for v, r in items)
         dkey = cr._def_key(top, True)
         den = tr._cell(str(top.get("denominator") or ""))
         diff = ""
@@ -609,7 +609,7 @@ MOTION_PRINTED = re.compile(_DIM_WORDS["motion"].pattern + r"|\binternet sales\b
                             r"\bcontact sales\b|\brequest (?:a )?demo\b|\bfree[\s-]trial\b|\bfreemium\b", re.I)
 _CAUSAL = re.compile(r"\b(?:drive[sn]?|driving|because|due to|explains?|explained|reflects?|rises? with|falls? with|depends? on|"
                      r"tends? to|take longer|run longer|run shorter|moves?|moving)\b", re.I)
-_SENT = re.compile(r"(?<=[.!?])\s+")
+from .sentences import SPLITTER as _SENT
 
 
 def driver_dimension_problems(text: str, dims_drawn) -> list[dict]:
@@ -633,15 +633,37 @@ def driver_dimension_problems(text: str, dims_drawn) -> list[dict]:
 _QUARTILE = re.compile(r"\b(?:top|bottom)[\s-]quartile\b", re.I)
 
 
+_Q_WORD = re.compile(r"\b(top|bottom)[\s-]+quartile\b", re.I)
+_Q_NUM = re.compile(r"(?<![\w.$])(\d+(?:\.\d+)?)\s?(?:x\b|%|[- ]?months?\b|\s?mo\b|weeks?\b)", re.I)
+_Q_MEDIAN = re.compile(r"\bmedian\b[^.\d]{0,40}?(\d+(?:\.\d+)?)", re.I)
+
+
 def lower_quartile_problems(text: str, rows: list | None) -> list[dict]:
-    """Flag-only: "top quartile" or "bottom quartile" in the prose of a lower-is-better answer. For CAC payback the best
-    quarter has the SHORTEST payback, so the words read backwards; say the best quarter, the slowest quarter, or Good and Weak."""
+    """Flag-only: on a lower-is-better metric (CAC payback, CAC ratio) "top quartile" means the BEST end, the SHORTEST payback or
+    smallest ratio. "top quartile at 8 months and the bottom quartile at 21 months" is correct and is not flagged (turns 187
+    and 192). Flagged only when a sentence attaches the word to the wrong end: a top quartile figure above its bottom quartile
+    figure, or above the median it states (and a bottom quartile figure below it). A sentence with only one end and no median
+    cannot be judged and is left alone."""
     if not rows or not any(fg.metric_direction(r) == "lower" for r in rows):
         return []
     out = []
     for sent in _SENT.split(text or ""):
         if sent.lstrip().startswith("|"):
             continue
-        if _QUARTILE.search(sent):
+        hits = list(_Q_WORD.finditer(sent))
+        if not hits:
+            continue
+        tops: list[float] = []
+        bots: list[float] = []
+        for k, m in enumerate(hits):
+            end = hits[k + 1].start() if k + 1 < len(hits) else len(sent)
+            n = _Q_NUM.search(sent, m.end(), min(end, m.end() + 60))
+            if n:
+                (tops if m.group(1).lower() == "top" else bots).append(float(n.group(1)))
+        med = _Q_MEDIAN.search(sent)
+        mv = float(med.group(1)) if med else None
+        wrong = (tops and bots and max(tops) > min(bots)) or \
+                (mv is not None and ((tops and min(tops) > mv) or (bots and max(bots) < mv)))
+        if wrong:
             out.append({"phrase": "quartile words on a lower-is-better metric", "snippet": sent.strip()[:200]})
     return out
