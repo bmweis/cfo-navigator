@@ -1764,6 +1764,24 @@ CREATE TABLE IF NOT EXISTS metric_aliases (
     edited           INTEGER NOT NULL DEFAULT 0
 );
 
+-- Approved and rejected question phrases (2026-12 vocabulary). A leftover phrase from a Buddy turn (the text no detector
+-- used) is approved on /admin/fpa-buddy/vocabulary as a variant, a dimension ("pricing:usage") or a cue, which teaches
+-- the detectors one more way to say something they already know; or as a metric, which writes metric_aliases
+-- (edited=1). A rejected phrase stays rejected. Values come from linklib.figures' closed lists (phrase_value_error).
+-- One row per phrase (case-insensitive). `source` is 'seed' (shipped) or 'admin'; `edited` is 1 once an admin changed a
+-- seeded row, and a seed never rewrites any existing row.
+CREATE TABLE IF NOT EXISTS question_phrase_map (
+    phrase     TEXT NOT NULL COLLATE NOCASE PRIMARY KEY,
+    kind       TEXT NOT NULL DEFAULT '',
+    value      TEXT NOT NULL DEFAULT '',
+    status     TEXT NOT NULL DEFAULT 'approved',    -- 'approved' | 'rejected'
+    source     TEXT NOT NULL DEFAULT 'admin',
+    created_at TEXT NOT NULL,
+    decided_by TEXT NOT NULL DEFAULT '',
+    decided_at TEXT NOT NULL DEFAULT '',
+    edited     INTEGER NOT NULL DEFAULT 0
+);
+
 -- metric_name_map: raw metric names from benchmark_figures (lowercase) mapped
 -- to a canonical metric. Created empty in Phase A; a later job fills it.
 CREATE TABLE IF NOT EXISTS metric_name_map (
@@ -5272,6 +5290,113 @@ class Library:
         )
         self.conn.commit()
         return cur.lastrowid
+
+
+    # --- Question vocabulary (question_phrase_map) -----------------------------------------------------
+
+    @staticmethod
+    def _phrase_key(phrase: str) -> str:
+        return " ".join(str(phrase or "").lower().split())
+
+    def get_question_phrase(self, phrase: str) -> dict | None:
+        r = self.conn.execute("SELECT * FROM question_phrase_map WHERE phrase = ?", (self._phrase_key(phrase),)).fetchone()
+        return dict(r) if r else None
+
+    def list_question_phrases(self, status: str | None = None) -> list[dict]:
+        sql, params = "SELECT * FROM question_phrase_map", ()
+        if status:
+            sql, params = sql + " WHERE status = ?", (status,)
+        return [dict(r) for r in self.conn.execute(sql + " ORDER BY status, kind, phrase", params)]
+
+    def decide_question_phrase(self, phrase: str, kind: str = "", value: str = "", *, status: str = "approved",
+                               by: str = "", source: str = "admin") -> dict:
+        """Approve, edit or reject one phrase and record who and when. Approve and edit validate (kind, value) against the
+        closed lists in linklib.figures; a metric value must be a registered metric and writes metric_aliases (edited=1).
+        A rejected phrase stays rejected: approving it again raises. Rejecting a phrase that was approved as a metric
+        removes the alias it wrote. Raises ValueError with a plain reason on a refusal; nothing is written then."""
+        from . import figures as fg
+        key = self._phrase_key(phrase)
+        if not key or len(key.split()) > 6:
+            raise ValueError("A phrase is one to six words.")
+        if status not in ("approved", "rejected"):
+            raise ValueError("Status is approved or rejected.")
+        cur = self.get_question_phrase(key)
+        if cur and cur["status"] == "rejected":
+            raise ValueError(f'"{key}" was rejected and stays rejected.')
+        if status == "approved":
+            err = fg.phrase_value_error(kind, value)
+            if err:
+                raise ValueError(err)
+            if kind == "metric":
+                canon = {r[0] for r in self.conn.execute("SELECT canonical_metric FROM metric_registry")}
+                if value not in canon:
+                    raise ValueError(f"'{value}' is not a registered metric.")
+                owner = self.conn.execute("SELECT canonical_metric, edited FROM metric_aliases WHERE alias = ?", (key,)).fetchone()
+                if owner and owner["canonical_metric"] != value and owner["edited"]:
+                    raise ValueError(f'"{key}" is already an alias of {owner["canonical_metric"]}.')
+        now = _now()
+        was_metric = bool(cur and cur["status"] == "approved" and cur["kind"] == "metric")
+        if was_metric and (status == "rejected" or kind != "metric" or value != cur["value"]):
+            self.conn.execute("DELETE FROM metric_aliases WHERE alias = ? AND canonical_metric = ? AND edited = 1", (key, cur["value"]))
+        if status == "approved" and kind == "metric":
+            self.conn.execute("INSERT INTO metric_aliases (alias, canonical_metric, edited) VALUES (?,?,1) "
+                              "ON CONFLICT(alias) DO UPDATE SET canonical_metric = excluded.canonical_metric, edited = 1", (key, value))
+        if status == "rejected":
+            kind, value = "", ""
+        if cur:
+            self.conn.execute(
+                "UPDATE question_phrase_map SET kind=?, value=?, status=?, decided_by=?, decided_at=?, "
+                "edited = CASE WHEN source='seed' THEN 1 ELSE edited END, source = CASE WHEN source='seed' THEN 'seed' ELSE ? END "
+                "WHERE phrase=?", (kind, value, status, by, now, source, key))
+        else:
+            self.conn.execute(
+                "INSERT INTO question_phrase_map (phrase, kind, value, status, source, created_at, decided_by, decided_at) "
+                "VALUES (?,?,?,?,?,?,?,?)", (key, kind, value, status, source, now, by, now))
+        self.conn.commit()
+        return self.get_question_phrase(key)
+
+    def seed_question_phrases(self, rows: list[tuple[str, str, str]]) -> int:
+        """Insert shipped (phrase, kind, value) rows that are not there yet. A phrase that has ANY row (approved, edited or
+        rejected) is left exactly as it is. Returns how many were added."""
+        from . import figures as fg
+        added = 0
+        for phrase, kind, value in rows:
+            key = self._phrase_key(phrase)
+            if not key or fg.phrase_value_error(kind, value) or self.get_question_phrase(key):
+                continue
+            self.conn.execute("INSERT INTO question_phrase_map (phrase, kind, value, status, source, created_at, decided_by, decided_at) "
+                              "VALUES (?,?,?,'approved','seed',?,'seed',?)", (key, kind, value, _now(), _now()))
+            added += 1
+        self.conn.commit()
+        return added
+
+    def leftover_phrase_report(self, limit_turns: int = 1500) -> list[dict]:
+        """Leftover phrases across recent Buddy turns, most common first: [{phrase, count, turns: [{id, question, rating}]}].
+        Read from each turn's stored prestep_json.signals.leftover; a phrase that already has a decision is left out.
+        Display only."""
+        import json as _json
+        decided = {r["phrase"] for r in self.conn.execute("SELECT phrase FROM question_phrase_map")}
+        rows = self.conn.execute(
+            "SELECT id, question, prestep_json FROM ask_questions WHERE prestep_json LIKE '%leftover%' "
+            "ORDER BY id DESC LIMIT ?", (limit_turns,)).fetchall()
+        rate = {}
+        for r in self.conn.execute("SELECT question_id, rating FROM ask_feedback"):
+            rate.setdefault(r["question_id"], r["rating"])
+        out: dict[str, dict] = {}
+        for r in rows:
+            try:
+                sig = (_json.loads(r["prestep_json"] or "{}").get("signals") or {})
+            except ValueError:
+                continue
+            for ph in sig.get("leftover") or []:
+                k = self._phrase_key(ph)
+                if not k or k in decided:
+                    continue
+                e = out.setdefault(k, {"phrase": k, "count": 0, "turns": []})
+                e["count"] += 1
+                if len(e["turns"]) < 5:
+                    e["turns"].append({"id": r["id"], "question": r["question"], "rating": rate.get(r["id"], "")})
+        return sorted(out.values(), key=lambda e: (-e["count"], e["phrase"]))
 
     # --- Voice review queue: globally-approved terms ("Always allow") ------
 

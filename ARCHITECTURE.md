@@ -6885,6 +6885,28 @@ key) and no Claude or Exa call. For each depth it prints the top 15 with the
 full-text and vector rank, `SENT` / `budget` / `not sent`, grounding characters,
 and how many characters of the depth's global cap are left for feed and web.
 
+#### Question vocabulary (2026-12-12)
+
+What a question says, taught one phrase at a time. Detection stays rules only (no model call); a person approves every
+new way of saying something.
+
+| Piece | What it does |
+|---|---|
+| Detection fixes | `_OVER_TIME` gains "growing fastest", "fastest-growing", "trending", "trends", "trend line", "year on year", "in recent years", "lately" ("getting better" stays out: it also means better than peers). Headcount words set the employees population only when they read as a size ("200 employees") and no `$` band is named (`figures.headcount_names_size`). "Leader(s)" is a top-performer cue only beside a performance word (`_LEADER_CUE`). "Public market(s)" sets the public cohort only with a word that says company figures (company, SaaS, comps, peers, benchmark). A price increase, uplift, hike or realization is cut out before the pricing patterns run (`_PRICE_ACTION`): it is expansion revenue, never a pricing model. New-customer against expansion/upsell asked of S&M spend adds the CAC Ratio term, so #846's variant pair is looked up. "new biz" is a new-customer variant cue. |
+| Leftover capture | `benchmark_prestep.leftover_phrases` blanks every matched term, band and cue pattern, then keeps the 2- and 3-word runs of what is left (stopwords break a run). `prestep_json.signals` gains `leftover`, `near_miss` (a metric word the question used that no term covered), `stat_cue` (which statistic cue won: typical, best, or "typical over best") and `approved_hits`. A turn that matched no metric stores them too (`Prestep.log`). No table, no model call. |
+| `question_phrase_map` | `phrase` (case-insensitive key), `kind` (variant, dimension, cue, metric), `value`, `status` (approved, rejected), `source` (seed, admin), `created_at`, `decided_by`, `decided_at`, `edited`. Values come from the closed lists the standard view already uses (`figures.phrase_value_error`: `SV_ALLOWED["variant"]`, `dimension` = `dim:value` from `SV_ALLOWED`, `CUE_VALUES`); a metric value must be in `metric_registry` and writes `metric_aliases` with `edited=1`. A rejected phrase stays rejected (approving it raises). Seeds insert only missing rows. |
+| One load | `_load_metric_index` reads the approved variant, dimension and cue rows into `idx["phrases"]`. `plan_turn` loads the index once, sets the phrases in a context variable for the whole turn (`figures.set_approved_phrases`, reset in `finally`), and passes the index to `detect` and `detect_metrics`; the detectors (`detect_variants`, `asks_for_tiers`, `asked_populations`, `statistic_wants`, `asks_about_past`) read it with `approved_hits`. A turn makes one `question_phrase_map` query. |
+| Review page | `/admin/fpa-buddy/vocabulary` (hub card "Question vocabulary"): leftover phrases grouped across turns with counts, the questions and their ratings (`Library.leftover_phrase_report`, read from `ask_questions.prestep_json`), then Approved and Rejected tables. `POST /admin/fpa-buddy/vocabulary/decide` approves, edits or rejects; a refusal re-renders with the reason and writes nothing. |
+
+```mermaid
+flowchart LR
+  Q[question] --> D[detect: rules + approved phrases]
+  D --> L[leftover phrases in prestep_json]
+  L --> P[review page: approve / edit / reject]
+  P --> M[question_phrase_map or metric_aliases]
+  M --> D
+```
+
 #### Metric variants (2026-12-12)
 
 `figures.SV_ALLOWED["variant"]` (`new_customer`, `expansion`, `blended`) is the closed list `plan_name_map` enforces for new or changed name-map rows. `find_figures` calls `detect_variants` on the metric and the question, then `apply_variants` stamps `row["variant"]`, sorts the asked form first and flags the others (`different_definition`, plain-words gap). `chart_render.one_variant` keeps one form per range chart; `variant_pair_spec` draws new customer against expansion from one report (the pair chart, `Prestep.variant_pair`). `scripts/audit_metric_variants.py` is the read-only audit that feeds the name-map batches (`scripts/seed_data/name_map_cac_ratio_variants.tsv` is the first).
