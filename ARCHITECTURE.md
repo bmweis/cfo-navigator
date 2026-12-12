@@ -12422,3 +12422,12 @@ drew the wrong row and rounded ratios, and unsourced "why" sentences. What chang
 - **Hub badge**: `/admin/fpa-buddy/vocabulary` is in `webapp/tasks.py::open_task_counts` through
   `Library.count_pending_question_phrases()`: distinct undecided phrases seen in at least `Library.PHRASE_BADGE_MIN_TURNS` (2) turns,
   one per phrase, cleared only by approve or reject. The FP&A Buddy group badge sums its children's hrefs, so it rolls up.
+
+- **Addendum (turns 193 to 197).** A repair now sees every row the answer renders (main table and driver splits, `render_rows`), may never
+  say something is missing (`answer_repair.claims_missing`), and may not drop or rewrite a sentence whose every figure traces to a
+  rendered row or computed shift except to keep those figures (`answer_repair.protected`, applied in `splice(..., keep=)`); the lead
+  guard also refuses a lead with a figure no sent row carries. A benchmark digest is a report source for the article rules
+  (`citation_check.report_citation_numbers`: citations whose label kind is "report"). `answer_lint.has_figure` counts a plain number
+  (a count beside a level word) as a figure once years, quarter and period labels, size bands, "top 10" and markers are removed.
+  A full retry still needs a first draft that failed the lead rules; `lint_rows` now includes the rendered table rows, so a
+  statistic-not-printed figure is a sent figure for the bottom-line check.

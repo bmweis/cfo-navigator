@@ -1309,7 +1309,11 @@ def answer_question(
         # steps as the first one.
         figures_turn = bool(prestep.active and getattr(prestep, "table_rows", None))
         lint_rows = ([r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])]
+                     + list(getattr(prestep, "table_rows", None) or [])
                      + list((getattr(prestep, "drivers", None) or {}).get("rows") or []))
+        # Every row the answer renders (main tables, driver splits), for the repair: a repair that only sees some of them
+        # reports a row it cannot see as missing (turn 196).
+        render_rows = list(getattr(prestep, "table_rows", None) or []) + list((getattr(prestep, "drivers", None) or {}).get("rows") or [])
 
         def _carriers() -> tuple[dict, dict]:
             """(strong, weak): Sources number -> the (value, unit) figures that source carries. Strong is the stored rows of a
@@ -1386,6 +1390,9 @@ def answer_question(
                     try:
                         _c = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
                         _rnums = {_c(r) for r in prestep.table_rows if _c(r)}
+                        # A benchmark digest is a report source, never an article (turn 194): C5 and "article leads" skip it.
+                        from .citation_check import report_citation_numbers
+                        _rnums |= report_citation_numbers(citations)
                     except Exception:
                         _rnums = None
                 from .answer_lint import numbers_in
@@ -1459,7 +1466,11 @@ def answer_question(
                         items = _ar.build_items(text, trig)
                         rows_for_prompt = []
                         _cr = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
-                        for r in (getattr(prestep, "table_rows", None) or [])[:80]:
+                        _seen_keys = set()
+                        for r in render_rows:
+                            if len(rows_for_prompt) >= 120 or (r.get("report_slug"), r.get("figure_key")) in _seen_keys:
+                                continue
+                            _seen_keys.add((r.get("report_slug"), r.get("figure_key")))
                             rows_for_prompt.append(_ar.row_line(_cr(r), r))
                         shift_lines = [str(x.get("line")) for x in shifts_all if x.get("line")]
                         voice = require_voice_setting(lib, "voice_core")
@@ -1487,7 +1498,8 @@ def answer_question(
                                 retry_rec["repair_tokens"] = [getattr(ru, "input_tokens", 0) or 0, getattr(ru, "output_tokens", 0) or 0]
                                 _disc: list = []
                                 text2, reps = _ar.splice(text, items, _ar.parse_repairs(rtext, items),
-                                                         guard=_ar.lead_guard(lint_rows), discarded=_disc)
+                                                         guard=_ar.lead_guard(lint_rows),
+                                                         keep=_ar.protected(render_rows, list(shifts_all)), discarded=_disc)
                                 if _disc:
                                     retry_rec["repairs_discarded"] = _disc
                                     retry_rec["repair_unchanged"] = sum(1 for d in _disc if d.get("why") == "unchanged")

@@ -346,7 +346,9 @@ REPAIR_SYSTEM = (
     "and the only facts you may use: stored figure rows and computed change lines. Use no other number. Cite with the [n] "
     "shown on the row you use. Never add a statistic word (median, mean, average, typical, quartile) the row's statistic does "
     "not state; a row marked 'statistic not printed' is quoted as a figure only. A flagged LEAD stays a bottom line with at least "
-    "one figure from the rows and keeps the figures it already states. Keep each replacement short, plain and in the voice guide. If a sentence cannot be fixed "
+    "one figure from the rows and keeps the figures it already states. Never say that something is missing, unavailable or "
+    "cannot be confirmed: the rows you see are not every row the answer shows (it also has charts and tables you cannot see). "
+    "Fix only the flagged words; a sentence whose figures are all in the rows keeps them. Keep each replacement short, plain and in the voice guide. If a sentence cannot be fixed "
     "from the rows given, drop it (null). For kind \"add\", write one new sentence to go after the lead. Reply with JSON "
     "only: {\"repairs\":[{\"id\":1,\"text\":\"...\"}]}, text null to drop.\n\nVOICE GUIDE\n")
 
@@ -399,6 +401,7 @@ def lead_guard(rows: list | None):
 
     def phrases(t):
         found = {f["phrase"] for f in al.lead_without_figure_problems(t)}
+        found |= {f["phrase"] for f in al.bottom_line_problems(t, rows or [])}
         found |= {f["phrase"] for f in pl.lead_names_report_problems(t, rows or [])}
         return found
 
@@ -452,7 +455,55 @@ def _same(a: str, b: str) -> bool:
     return re.sub(r"\s+", " ", (a or "").strip()) == re.sub(r"\s+", " ", (b or "").strip())
 
 
-def splice(text: str, items: list[dict], repl: dict[int, str | None], guard=None, discarded: list | None = None) -> tuple[str, list[dict]]:
+_MISSING_CLAIM = re.compile(
+    r"\bno\b[^.\n]{0,60}\b(?:appears?|appear|found|printed|stated|available|on file|in the (?:stored|sent) rows)\b"
+    r"|\b(?:can(?:'|\u2019)?t|cannot|could not|unable to) be (?:confirmed|verified|checked|determined)\b"
+    r"|\b(?:isn(?:'|\u2019)?t|is not|aren(?:'|\u2019)?t|are not) (?:available|in the (?:stored|sent) rows|printed|stated)\b"
+    r"|\bnot (?:in|among) the (?:stored|sent) (?:rows|data|figures)\b", re.I)
+
+
+def claims_missing(text: str | None) -> bool:
+    """A repair may never tell the reader something is missing ("No ACV-band breakdown appears in the stored rows", turn 196):
+    the repair cannot see what the answer's own charts and tables hold, and the claim was false."""
+    return bool(text) and bool(_MISSING_CLAIM.search(text))
+
+
+def _figs(sent: str):
+    from . import citation_check as cc
+    clean = cc._MARK.sub("", sent or "")
+    return [(cc._round(m.group(1)), cc.fam_of(m.group(2))) for m in cc._FIG.finditer(clean)]
+
+
+def protected(rows: list | None, shifts: list | None = None):
+    """A function(sentence) -> bool: True when the sentence states at least one figure and EVERY figure traces to a row the
+    answer renders (or an endpoint or size of a computed shift). Such a sentence is never dropped or rewritten by a repair,
+    except to keep its figures (turn 196: a true sentence about the ACV split was replaced by a false one)."""
+    from . import citation_check as cc
+    carry: set = set()
+    for r in rows or []:
+        c = cc.row_carry(r)
+        if c:
+            carry.add(c)
+    for x in shifts or []:
+        for k in ("size",):
+            try:
+                carry.add((round(float(x.get(k)), 1), "*"))
+            except (TypeError, ValueError):
+                pass
+        for end in ("from", "to"):
+            try:
+                carry.add((round(float(re.sub(r"[^\d.]", "", str((x.get(end) or {}).get("value", "")))), 1), "*"))
+            except ValueError:
+                pass
+
+    def check(sent: str) -> bool:
+        figs = [f for f in _figs(sent) if f[0] is not None and f[1]]
+        return bool(figs) and all(cc._carries(carry, f) for f in figs)
+    return check
+
+
+def splice(text: str, items: list[dict], repl: dict[int, str | None], guard=None, discarded: list | None = None,
+           keep=None) -> tuple[str, list[dict]]:
     """Put each replacement where its sentence was. Returns (text, [{rule, before, after}]).
 
     `guard(old_text, new_text) -> reason or ""` can refuse a replacement (the lead must stay a bottom line with figures): the
@@ -486,6 +537,17 @@ def splice(text: str, items: list[dict], repl: dict[int, str | None], guard=None
         if new is not None and _same(new, it["sentence"]):
             drop(it, new, "unchanged")
             continue
+        if claims_missing(new):
+            drop(it, new, "claims something is missing")
+            continue
+        if keep is not None and it["kind"] != "add" and keep(it["sentence"]):
+            # Every figure of this sentence traces to a rendered row: it is dropped or rewritten only if the new text keeps
+            # every one of its figures.
+            old_f = {f for f in _figs(it["sentence"]) if f[0] is not None and f[1]}
+            new_f = {f for f in _figs(new or "") if f[0] is not None and f[1]}
+            if new is None or not old_f <= new_f:
+                drop(it, new, "every figure traces to a rendered row")
+                continue
         out = _replace(text, it["snippet"], new)
         if out is None:
             continue

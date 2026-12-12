@@ -11321,6 +11321,14 @@ it supersedes the old "`/save` is token-gated" note.
   one per phrase, cleared only by approve or reject, never by viewing; the FP&A Buddy group badge sums it with its other children.
   Disclosed: the brief's KeyBanc 2024 and Battery 2023 magic-number rows were not found in production, so the seed TSV maps only the
   verified Battery 2024 row; turn 192's chart drew 1.0 because a row with no statistic outranked the stored median (fixed), not only rounding.
+- **Addendum (turns 193 to 197).** A repair now sees every row the answer renders (main table and driver splits, `render_rows`), may never
+  say something is missing (`answer_repair.claims_missing`), and may not drop or rewrite a sentence whose every figure traces to a
+  rendered row or computed shift except to keep those figures (`answer_repair.protected`, applied in `splice(..., keep=)`); the lead
+  guard also refuses a lead with a figure no sent row carries. A benchmark digest is a report source for the article rules
+  (`citation_check.report_citation_numbers`: citations whose label kind is "report"). `answer_lint.has_figure` counts a plain number
+  (a count beside a level word) as a figure once years, quarter and period labels, size bands, "top 10" and markers are removed.
+  A full retry still needs a first draft that failed the lead rules; `lint_rows` now includes the rendered table rows, so a
+  statistic-not-printed figure is a sent figure for the bottom-line check.
 
 ## Authentication & security
 

@@ -715,6 +715,21 @@ def band_opener_problems(text: str, question: str | None) -> list[dict]:
 _FIGURE_IN_LEAD = re.compile(r"\d[\d.,]*\s?(?:%|x\b|percent|percentage points?|points?|months?|FTEs?|employees|people)", re.I)
 
 
+_NOT_A_FIGURE = re.compile(r"\b(?:19|20)\d{2}\b|\bq[1-4]\b|\bcy-?\d{2}\b|\bfy-?\d{2,4}\b|<?\$\s?\d[\d.,]*\s?[mkb]?(?:\s?[-\u2013\u2014]\s?\$?\s?\d[\d.,]*\s?[mkb]?)?\+?|\btop\s+\d+\b|\[\d+\]", re.I)
+_LEVEL_NUMBER = re.compile(r"\b(?:median|mean|average|typical|quartile|decile|percentile|p\d{2})\b", re.I)
+_BARE_NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?(?![\w.]*\d)")
+
+
+def has_figure(sent: str) -> bool:
+    """A figure is a number with a unit (a percent, a ratio, months, people), or a plain number once years, quarter and
+    period labels, size bands, "top 10" and citation markers are taken out: "the median total headcount is 99, with the bottom
+    quartile at 53" has figures (turn 197) and "figures for the $5M-$20M band cover Q2 2026" has none."""
+    if _FIGURE_IN_LEAD.search(sent):
+        return True
+    rest = _NOT_A_FIGURE.sub(" ", sent)
+    return bool(_BARE_NUMBER.search(rest))
+
+
 def lead_without_figure_problems(text: str) -> list[dict]:
     """Flag-only: the first sentence of the answer has no figure (a percent, a ratio, a count of people or months).
     "Figures for the $5M-$20M band cover Q2 2026 as the newest actual period" names a band and a year and says nothing.
@@ -725,7 +740,7 @@ def lead_without_figure_problems(text: str) -> list[dict]:
     if not first:
         return []
     sent = _SENTENCE.split(first)[0]
-    if _FIGURE_IN_LEAD.search(sent):
+    if has_figure(sent):
         return []
     return [{"phrase": "first sentence has no figure", "snippet": sent[:200]}]
 

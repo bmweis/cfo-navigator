@@ -148,3 +148,14 @@ def check_citations(text: str, carriers: dict[int, set], weak: dict[int, set] | 
             new_sents.append(fixed)
         lines[li] = " ".join(new_sents) if len(new_sents) > 1 else new_sents[0]
     return "\n".join(lines), changes, ambiguous
+
+
+def report_citation_numbers(citations: list | None) -> set[int]:
+    """Sources numbers whose entry is a report: a loaded benchmark report or a benchmark DIGEST of one (its citation label
+    kind is "report"). A digest is a report source, never an article, for the article rules (turn 194: a KeyBanc digest
+    sentence was deleted as "an article claim about public companies")."""
+    out: set[int] = set()
+    for c in citations or []:
+        if (c.get("label") or {}).get("kind") == "report" and c.get("n") is not None:
+            out.add(int(c["n"]))
+    return out

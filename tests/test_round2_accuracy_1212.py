@@ -68,7 +68,7 @@ def test_a_repair_that_would_strip_the_figures_from_the_lead_is_discarded_and_th
     ans, calls = base.run(monkeypatch, tmp_path, LEAD_VAGUE, repair=repair)
     assert ans.text.startswith("Sales and marketing runs 30% to 38%")           # the original lead stays
     rec = ans.prestep["retry"]
-    assert rec["repairs_discarded"][0]["why"].startswith("would break the lead rule")
+    assert rec["repairs_discarded"][0]["why"].startswith(("would break the lead rule", "every figure traces"))   # either guard keeps the lead
     assert not rec["full_retry"]                                               # the first draft's lead was fine: no retry
     assert any(f["phrase"] == "vague range instead of figures" for f in ans.lint_flags)
 
@@ -443,3 +443,100 @@ def test_badge_is_in_the_hub_map_rolls_into_the_buddy_group_and_viewing_the_page
         assert c.get(href).status_code == 200
     assert counts().get(href) == 1                                                # viewing never clears it
     assert href in [h for h, _, _ in a._FPA_BUDDY_TOOLS]                          # the group badge sums its children's hrefs
+
+
+# --- addendum 13: a repair sees every rendered row and never claims something is missing (turn 196) ------------------
+
+S196 = ("On the new customer CAC basis, ACV drives the spread: the median runs from 1.17x at under $5K ACV up to 2.81x at "
+        "$50K to $100K ACV for CY-25.")
+
+
+def _drv_rows():
+    return [row("b", "Benchmarkit", value="1.17", unit="x", metric="CAC Ratio", denom="ratio"),
+            row("b", "Benchmarkit", value="2.81", unit="x", metric="CAC Ratio", denom="ratio")]
+
+
+def _items(text, phrase="change written by the model with no computed line"):
+    return ar.build_items(text, [{"phrase": phrase, "snippet": S196[:90]}])
+
+
+def test_a_repair_may_not_claim_something_is_missing():
+    for t in ("No ACV-band breakdown appears in the stored rows for CY-25, so that spread can't be confirmed here.",
+              "That split isn't available.", "The figure cannot be confirmed."):
+        assert ar.claims_missing(t), t
+    assert not ar.claims_missing("The median runs from 1.17x to 2.81x.")
+
+
+def test_a_sentence_whose_figures_all_trace_to_rendered_rows_is_not_dropped_or_rewritten_without_its_figures():
+    text = "Lead sentence with 30% of revenue.\n\n" + S196
+    items = _items(text)
+    keep = ar.protected(_drv_rows())
+    bad = "No ACV-band breakdown appears in the stored rows for CY-25, so that spread can't be confirmed here."
+    disc: list = []
+    out, reps = ar.splice(text, items, {items[0]["id"]: bad}, keep=keep, discarded=disc)
+    assert out == text and not reps and disc[0]["why"] == "claims something is missing"
+    disc = []
+    out, reps = ar.splice(text, items, {items[0]["id"]: "ACV drives the spread."}, keep=keep, discarded=disc)
+    assert out == text and disc[0]["why"] == "every figure traces to a rendered row"
+    out, reps = ar.splice(text, items, {items[0]["id"]: None}, keep=keep, discarded=[])
+    assert out == text
+    ok = "ACV drives the spread: 1.17x at under $5K ACV up to 2.81x at $50K to $100K ACV."
+    out, reps = ar.splice(text, items, {items[0]["id"]: ok}, keep=keep, discarded=[])
+    assert ok in out and reps                                              # the figures are kept, so a rewrite is allowed
+
+
+def test_a_sentence_with_an_untraced_figure_can_still_be_repaired():
+    keep = ar.protected(_drv_rows())
+    assert keep(S196) is True and keep("The median runs 99% across the board.") is False
+
+
+def test_the_repair_prompt_lists_every_rendered_row_not_only_the_main_table(monkeypatch, tmp_path):
+    ans, calls = base.run(monkeypatch, tmp_path, base.VAGUE, repair=lambda p: json.dumps({"repairs": []}))
+    (rc,) = base.repair_calls(calls)
+    assert "Never say that something is missing" in rc["system"] and "STORED ROWS" in rc["messages"][0]["content"]
+
+
+# --- addendum 14: a digest is a report source, not an article (turn 194) -----------------------------------------------
+
+def test_a_digest_citation_counts_as_a_report_for_the_article_rules():
+    cites = [{"n": 1, "label": {"kind": "report"}}, {"n": 2, "label": {"kind": "article"}}, {"n": 4, "label": {"kind": "report"}}]
+    assert cc.report_citation_numbers(cites) == {1, 4}
+    s = "KeyBanc shows the $10M to $25M band at S&M 41%, R&D 29%, G&A 25% of public company comps.[4]"
+    assert pl.article_scope_problems(s, "S&M spend at $20M", report_numbers={1}) != []             # as an article: deleted
+    assert pl.article_scope_problems(s, "S&M spend at $20M", report_numbers=cc.report_citation_numbers(cites)) == []
+    assert al.article_lead_problems("Digest figure is 41%.[4]", {4}) == []
+
+
+# --- addendum 15: a count with a level word is a figure (turn 197) -----------------------------------------------------
+
+L197 = ("At $20M to $50M ARR, the median total headcount is 99 (High Alpha, Q2 2026), with the bottom quartile at 53 and the top "
+        "quartile at 156.")
+
+
+def test_a_plain_number_beside_a_level_word_is_a_figure_in_the_lead():
+    assert al.has_figure(L197)
+    assert al.lead_without_figure_problems(L197 + "\n\nMore.") == []
+    flags = al.lint_answer(L197 + "\n\nBody.", rows=[row("ha", "High Alpha", value="99", unit="count", metric="Total headcount")])
+    assert not [f for f in flags if f["phrase"] == "first sentence has no figure"]
+
+
+def test_labels_years_and_bands_are_still_not_figures():
+    assert not al.has_figure("Figures for the $5M-$20M band cover Q2 2026 as the newest actual period.")
+    assert not al.has_figure("The top 10 companies in CY-25 are shown [1].")
+    assert al.has_figure("Gross margin was 74%.") and al.has_figure("CAC payback runs 11 months.")
+
+
+# --- addendum 16: a repaired lead is judged by the sent figures, statistic-not-printed ones included ---------------
+
+def test_a_statistic_not_printed_figure_is_a_sent_figure_for_the_bottom_line_check():
+    rows = [row("em", "Emergence", stat="other", value="132", metric="NRR")]
+    assert al.bottom_line_problems("Emergence reports 132% (statistic not printed).", rows) == []
+    assert al.bottom_line_problems("Emergence reports 140%.", rows)
+
+
+def test_the_lead_guard_refuses_a_repair_that_adds_a_figure_no_row_carries_and_accepts_one_a_row_carries():
+    rows = [row("em", "Emergence", stat="other", value="132", metric="NRR")]
+    g = ar.lead_guard(rows)
+    old = "Spend looks healthy for this size."
+    assert g(old, "NRR is 140% at Emergence (statistic not printed).").startswith("would break the lead rule")
+    assert g(old, "NRR is 132% at Emergence (statistic not printed).") == ""
