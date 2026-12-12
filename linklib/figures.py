@@ -17,6 +17,7 @@ file is refused on its own and the other files can still load.
 """
 from __future__ import annotations
 
+import contextvars
 import csv
 import hashlib
 import io
@@ -457,16 +458,64 @@ NAME_MAP_HEADER = ("raw_name", "canonical_metric", "status")
 
 VARIANT_LABELS = {"new_customer": "new customer", "expansion": "expansion", "blended": "blended"}
 _VARIANT_PATTERNS = (
-    ("new_customer", re.compile(r"\bnew[- ](?:customers?|logos?|business)\b|\bnew[- ]cac\b|\bnew[- ]customer[- ]cac\b", re.I)),
+    ("new_customer", re.compile(r"\bnew[- ](?:customers?|logos?|business|biz)\b|\bnew[- ]cac\b|\bnew[- ]customer[- ]cac\b", re.I)),
     ("expansion", re.compile(r"\bexpansion\b|\bupsell\w*|\bcross-?sell\w*", re.I)),
     ("blended", re.compile(r"\bblended\b", re.I)),
 )
 
 
+# --- approved question phrases (2026-12 vocabulary) ----------------------------------------------------------
+# A phrase an admin approved on /admin/fpa-buddy/vocabulary (question_phrase_map) teaches a detector one more way to say
+# something it already knows. plan_turn sets the approved list for the whole turn (a context variable, reset when the
+# turn ends); the detectors below read it, so no call site passes it around. Values come from the lists the standard
+# view already uses (SV_ALLOWED), never free text.
+PHRASE_KINDS = ("variant", "dimension", "cue", "metric")
+CUE_VALUES = ("over_time", "top_performer", "typical", "best")
+# The dimensions a question can name as a population, each with the closed value list in SV_ALLOWED.
+PHRASE_DIMENSIONS = ("cohort", "market", "pricing", "employees", "stage", "ai_role", "entity", "motion", "business_type",
+                     "deal_size")
+_APPROVED_PHRASES: contextvars.ContextVar = contextvars.ContextVar("approved_question_phrases", default=())
+
+
+def phrase_value_error(kind: str, value: str) -> str:
+    """"" when (kind, value) is allowed, else the reason. A metric value is checked against the registry by the caller."""
+    if kind == "variant":
+        return "" if value in SV_ALLOWED["variant"] else f"'{value}' is not a variant ({', '.join(SV_ALLOWED['variant'])})"
+    if kind == "cue":
+        return "" if value in CUE_VALUES else f"'{value}' is not a cue ({', '.join(CUE_VALUES)})"
+    if kind == "dimension":
+        dim, _, val = (value or "").partition(":")
+        if dim not in PHRASE_DIMENSIONS:
+            return f"'{dim}' is not a dimension ({', '.join(PHRASE_DIMENSIONS)})"
+        return "" if val in SV_ALLOWED.get(dim, ()) else f"'{val}' is not a {dim} value ({', '.join(SV_ALLOWED.get(dim, ()))})"
+    if kind == "metric":
+        return "" if (value or "").strip() else "a metric phrase needs a metric"
+    return f"'{kind}' is not a kind ({', '.join(PHRASE_KINDS)})"
+
+
+def set_approved_phrases(rows):
+    """Set the approved phrases for this turn: rows of (phrase, kind, value). Returns the reset token."""
+    return _APPROVED_PHRASES.set(tuple((" ".join(str(p).lower().split()), k, v) for p, k, v in rows or ()))
+
+
+def reset_approved_phrases(token) -> None:
+    _APPROVED_PHRASES.reset(token)
+
+
+def approved_hits(text) -> set[tuple[str, str]]:
+    """The (kind, value) pairs an approved phrase names in `text` (whole words, case-insensitive). Empty when none."""
+    rows = _APPROVED_PHRASES.get()
+    if not rows:
+        return set()
+    low = " ".join(str(text or "").lower().split())
+    return {(k, v) for p, k, v in rows if p and re.search(r"(?<![a-z0-9])" + re.escape(p) + r"(?![a-z0-9])", low)}
+
+
 def detect_variants(text: str) -> list[str]:
     """The variants a question or metric name names ("new customer", "expansion", "blended"), in the order of VARIANT_LABELS."""
     t = text or ""
-    return [v for v, rx in _VARIANT_PATTERNS if rx.search(t)]
+    extra = {v for k, v in approved_hits(t) if k == "variant"}
+    return [v for v, rx in _VARIANT_PATTERNS if rx.search(t) or v in extra]
 
 
 def _variant_text(vs) -> str:
@@ -842,6 +891,13 @@ def _load_metric_index(lib) -> dict:
     from .standard_slices import load_slices, load_folds
     idx["slices"] = load_slices(lib)
     idx["folds"] = load_folds(lib)
+    # Approved question phrases (variant, dimension and cue kinds) ride in the same load; a metric phrase lives in
+    # metric_aliases already. A database not yet migrated has no table: no phrases.
+    try:
+        idx["phrases"] = [(r["phrase"], r["kind"], r["value"]) for r in lib.conn.execute(
+            "SELECT phrase, kind, value FROM question_phrase_map WHERE status = 'approved' AND kind IN ('variant','dimension','cue')")]
+    except sqlite3.OperationalError:
+        idx["phrases"] = []
     idx["fam"] = family_index(idx)      # name_key -> canonicals; built once with the index (standard_view reads it)
     return idx
 
@@ -910,12 +966,12 @@ def classify_metric_name(lib, raw: str, idx: dict | None = None, fam: dict | Non
     return "none", []
 
 
-def detect_metrics(lib, text: str) -> list[dict]:
+def detect_metrics(lib, text: str, _index: dict | None = None) -> list[dict]:
     """Metric mentions in free text, by rules only: every registry name or
     alias that appears as whole words, longest phrase first, a phrase inside a
     longer one already found is dropped. [{canonical, term, match}] in order of
     appearance. No model call."""
-    idx = _load_metric_index(lib)
+    idx = _index or _load_metric_index(lib)
     low = _lc(text)
     terms: dict[str, str] = {}
     for c in idx["canon"]:
@@ -1040,7 +1096,12 @@ def segment_is_all(segment) -> bool:
 # ICONIQ State of Scaling 2026, read from the stored rows). A tier median is not the typical company, so a plain question
 # leaves tier rows out when no segment was asked. Stored text is never changed; add a name only when a stored report prints it.
 PERFORMANCE_TIER_SEGMENTS = frozenset({"pacesetters", "others"})
-_TOP_PERFORMER_CUE = re.compile(r"top[\s-]*performer|best[\s-]*in[\s-]*class|high[\s-]*perform|pacesetter|leaders?\b|top[\s-]*quartile|top\s+decile", re.I)
+# "leader(s)" is a top-performer cue only next to a performance word ("top leaders", "market leaders", "leaders in the
+# category"); "finance leader" and "first-time finance leader" are job titles (2026-12 vocabulary fixes).
+_LEADER_CUE = (r"(?:top|best|market|category|industry|performance|class)[\s-]+leaders?\b|"
+               r"\bleaders?\s+(?:in|of)\s+(?:the\s+|their\s+)?(?:market|category|industry|space|class)\b")
+_TOP_PERFORMER_CUE = re.compile(r"top[\s-]*performer|best[\s-]*in[\s-]*class|high[\s-]*perform|pacesetter|" + _LEADER_CUE +
+                                r"|top[\s-]*quartile|top\s+decile", re.I)
 
 
 def segment_is_tier(segment) -> bool:
@@ -1050,7 +1111,7 @@ def segment_is_tier(segment) -> bool:
 
 def asks_for_tiers(text) -> bool:
     """True when the question is about top performers or best in class: tier rows are what was asked."""
-    return bool(_TOP_PERFORMER_CUE.search(str(text or "")))
+    return bool(_TOP_PERFORMER_CUE.search(str(text or ""))) or ("cue", "top_performer") in approved_hits(text)
 
 
 # The pulse levels a question can ask for (SV4), next to asks_for_tiers and built on the same top-performer cue: the one
@@ -1059,7 +1120,7 @@ def asks_for_tiers(text) -> bool:
 _LEVEL_CUES = (
     ("elite", re.compile(r"\belite\b|top[\s-]*decile|\bp\s?90\b|90th", re.I)),
     ("strong", re.compile(r"top[\s-]*quartile|upper[\s-]*quartile|\bp\s?75\b|75th|\bstrong(?:est)?\b|best[\s-]*in[\s-]*class|"
-                          r"top[\s-]*performer|high[\s-]*perform|pacesetter|\bleaders?\b", re.I)),
+                          r"top[\s-]*performer|high[\s-]*perform|pacesetter|" + _LEADER_CUE, re.I)),
     ("weak", re.compile(r"bottom[\s-]*quartile|lower[\s-]*quartile|\bp\s?25\b|25th|\bweak(?:est)?\b|\bunderperform|laggards?", re.I)),
     ("lagging", re.compile(r"bottom[\s-]*decile|\bp\s?10\b|10th|\blagging\b|\bworst\b", re.I)),
 )
@@ -1102,7 +1163,9 @@ def _pop_label(dim: str, value: str) -> str:
         return POPULATION_LABELS["infrastructure"]
     return POPULATION_LABELS.get(dim, dim)
 _ASK_POPULATION = (
-    (re.compile(r"\bpublic(?:ly)?\b|\blisted compan", re.I), (("cohort", "public"), ("stage", "public"))),
+    # "public market(s)" names public-company figures only with a word that says so; on its own it is about valuation or exits.
+    (re.compile(r"\bpublic(?:ly)?\b(?!\s+markets?\b(?!\s+(?:compan|saas|comps?\b|peers?|benchmark|figures?|data|metrics?|multiples?\s+(?:and|of)\s+(?:compan|saas))))|\blisted compan", re.I),
+     (("cohort", "public"), ("stage", "public"))),
     (re.compile(r"\bipo\b|\bs-?1\b|\bgoing public\b", re.I), (("cohort", "s1_ipo"),)),
     (re.compile(r"\bpe[\s-]?backed\b|\bprivate equity\b", re.I), (("stage", "pe_backed"),)),
     (re.compile(r"\bbootstrapped\b", re.I), (("stage", "bootstrapped"),)),
@@ -1161,18 +1224,42 @@ def is_company_row(row: dict) -> bool:
     return ("entity", "single_company") in row_populations(row)
 
 
+# A price increase, uplift, hike or realization is a source of expansion revenue, never a pricing MODEL: it is cut out
+# before the pricing patterns run, so "usage" or "per-seat" are set only by those words (2026-12 vocabulary).
+_PRICE_ACTION = re.compile(
+    r"\bpric(?:e|ing)[\s-]+(?:increases?|uplifts?|hikes?|realization|raises?|rises?)\b|\bprice[\s-]+changes?\b", re.I)
+# A size read from headcount: "200 employees", "50-100 FTEs", "a 200-person company".
+_SIZE_BY_HEADCOUNT = re.compile(
+    r"\b\d[\d,]*\s*k?\+?\s*(?:(?:-|\u2013|to)\s*\d[\d,]*\s*k?\s*)?(?:full[\s-]time\s+)?(?:employees|ftes?|people|headcount)\b|"
+    r"\b\d[\d,]*[\s-]person\b", re.I)
+_NAMES_OTHER_BASIS = re.compile(
+    r"\b(?:acv|arpa|arpu|price tiers?|pricing tiers?|price points?|plan tiers?|customer counts?|number of customers)\b", re.I)
+
+
+def headcount_names_size(text) -> bool:
+    """True when headcount reads as the size of the company ("companies with 200 employees") and no ARR or revenue band
+    is named. "Headcount mix at $20M" and "headcount by function" ask ABOUT headcount and name no size by it."""
+    t = str(text or "")
+    return bool(_SIZE_BY_HEADCOUNT.search(t)) and not re.search(r"\$\s?\d", t)
+
+
 def asked_populations(text) -> set[tuple[str, str]]:
     """The populations the question names, as (dimension, value) pairs ((dimension, "*") covers any value). One detector,
     next to asks_for_tiers (which supplies the top-performer cue); a company name is checked per row (company_named)."""
-    t = str(text or "")
+    raw = str(text or "")
+    t = _PRICE_ACTION.sub(" ", raw)
     out: set[tuple[str, str]] = set()
-    if asks_for_tiers(t):
+    if asks_for_tiers(raw):
         out.add(("cohort", "performance_tier"))
     for rx, pairs in _ASK_POPULATION:
         if rx.search(t):
             out.update(pairs)
-    if names_non_size_basis(t):
+    if _NAMES_OTHER_BASIS.search(t) or headcount_names_size(t):
         out.update((("employees", "*"), ("deal_size", "*")))
+    for k, v in approved_hits(raw):
+        if k == "dimension" and not phrase_value_error(k, v):
+            dim, _, val = v.partition(":")
+            out.add((dim, val))
     if any(d == "ai_role" for d, _ in out):
         # An AI group named (or "vs" one): the comparison groups of the same split are asked for too (the AI spread).
         out.add(("ai_role", "*"))
@@ -3118,9 +3205,21 @@ _WANT_TYPICAL = re.compile(r"\b(?:typical|typically|average|norm|normal|median|c
 
 def statistic_wants(text: str) -> dict:
     low = _lc(text)
-    typical = bool(_WANT_TYPICAL.search(low))
+    hits = approved_hits(text)
+    typical = bool(_WANT_TYPICAL.search(low)) or ("cue", "typical") in hits
+    best_cue = bool(_WANT_BEST.search(low)) or ("cue", "best") in hits
     return {"range": bool(_WANT_RANGE.search(low)), "extreme": bool(_WANT_EXTREME.search(low)),
-            "best": bool(_WANT_BEST.search(low)) and not typical, "typical": typical}
+            "best": best_cue and not typical, "typical": typical}
+
+
+def statistic_cue(text: str) -> str:
+    """Which statistic cue won, for the admin row: "typical", "best", "typical over best" (both words present; typical
+    wins, as it always has), or "" when neither."""
+    low = _lc(text)
+    hits = approved_hits(text)
+    typical = bool(_WANT_TYPICAL.search(low)) or ("cue", "typical") in hits
+    best = bool(_WANT_BEST.search(low)) or ("cue", "best") in hits
+    return "typical over best" if typical and best else "typical" if typical else "best" if best else ""
 
 
 _TOP_STAT = re.compile(r"^(?:top[\s_-]?quartile|upper[\s_-]?quartile|top[\s_-]?decile|p\s?(?:75|90)|q3|75th|90th)")

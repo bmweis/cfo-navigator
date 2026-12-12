@@ -477,7 +477,10 @@ def test_ordinary_turns_record_a_skipped_outcome_never_an_empty_log(lib, monkeyp
     uid = _user(lib)
     ask_orchestrator.run_ask(lib, uid, "How should I run quarterly planning?", use_feed=False)
     row = lib.list_ask_questions(user_id=None, limit=1)[0]
-    assert json.loads(row["prestep_json"]) == {"outcome": "skipped: no benchmark metric detected"}
+    log = json.loads(row["prestep_json"])
+    assert log["outcome"] == "skipped: no benchmark metric detected"
+    # A skipped turn also stores the text no detector used (2026-12 question vocabulary), and nothing else.
+    assert set(log) <= {"outcome", "signals"} and set(log.get("signals", {})) <= {"leftover", "near_miss", "stat_cue", "approved_hits"}
     assert row["prestep_cost_usd"] == 0
 
 

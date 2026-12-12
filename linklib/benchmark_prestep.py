@@ -93,7 +93,8 @@ _BENCH_CUE = re.compile(
     r"\b(benchmark\w*|median|percentile|quartile|peers?|typical|average|compare[ds]?|comparison|"
     r"industry|norms?)\b", re.I)
 _OVER_TIME = re.compile(
-    r"\b(trend|over time|year[- ]over[- ]year|yoy|historical|historically|history|has .{0,30} (changed|improved|declined)|"
+    r"\b(trends?|trending|trend line|over time|year[- ]over[- ]year|year[- ]on[- ]year|yoy|growing fastest|fastest[- ]growing|"
+    r"in recent years|lately|historical|historically|history|has .{0,30} (changed|improved|declined)|"
     r"changed? (since|from)|compared (to|with) (last|prior|previous) year|evolv|over the (last|past) \w+ years|"
     r"since (?:fy ?)?(?:19|20)\d{2}|all editions|every edition)\b", re.I)
 # How far back an over-time question goes. Default is a recent window; these widen it.
@@ -112,7 +113,7 @@ def asks_about_past(question: str) -> bool:
     """True when the question asks about the past, a shift or a comparison with an earlier time: the recency window
     is then off. "in <year>" counts only for a year before the current one."""
     q = question or ""
-    if _OVER_TIME.search(q) or _HISTORY_MORE.search(q):
+    if _OVER_TIME.search(q) or _HISTORY_MORE.search(q) or ("cue", "over_time") in fg.approved_hits(q):
         return True
     return any(int(m.group(1)) < datetime.date.today().year for m in _IN_YEAR.finditer(q))
 
@@ -228,7 +229,10 @@ class Prestep:
 
     def log(self) -> dict:
         if not self.active and not self.split_fallback:
-            return {"outcome": self.outcome or "skipped: no benchmark metric detected"}
+            out = {"outcome": self.outcome or "skipped: no benchmark metric detected"}
+            if self.signals:
+                out["signals"] = self.signals
+            return out
         mix: dict[str, int] = {}
         for s in self.subs:
             for k, v in s.match_mix.items():
@@ -348,9 +352,72 @@ def formula_note(fm: dict) -> str:
             f"about benefits) is not a {name.lower()} figure and is never cited as one.")
 
 
-def detect(lib, question: str) -> dict:
-    """Rules-only signals for a question; no model call."""
-    found = fg.detect_metrics(lib, question)
+def detect(lib, question: str, _idx: dict | None = None) -> dict:
+    """Rules-only signals for a question; no model call. The approved question phrases ride in the same index load as the
+    metric names (`idx["phrases"]`), so a turn pays no second query for them."""
+    idx = _idx or fg._load_metric_index(lib)
+    token = fg.set_approved_phrases(idx.get("phrases") or ())
+    try:
+        return _detect(lib, question, idx)
+    finally:
+        fg.reset_approved_phrases(token)
+
+
+# "S&M spend" asked as new-customer against expansion is a CAC ratio question (the new and expansion CAC ratio pair).
+_SM_SPEND = re.compile(
+    r"\b(?:sales\s*(?:and|&|\+)\s*marketing|s\s*&\s*m|marketing)\s+(?:spend\w*|budget|expenses?|costs?|dollars|investment)\b|"
+    r"\b(?:share|portion|percent\w*|split)\s+of\s+(?:sales\s*(?:and|&|\+)\s*marketing|s\s*&\s*m|marketing)\b", re.I)
+_NEAR_MISS_WORDS = ("expense", "expenses", "spend", "spending", "headcount", "cost", "costs", "margin", "retention", "churn",
+                    "growth", "payback", "efficiency", "productivity", "ratio")
+_PHRASE_STOP = frozenset("""a an the and or but of to in on at for from by with without as is are was were be been being it its this
+ that these those i we you they he she me my our your their us them what which who whom whose when where why how do does did
+ should would could can will shall may might must have has had not no nor so than then too very just also there here about
+ into over under between among per via vs versus if any some more most much many each other only own same such
+ give show tell list please around roughly""".split())
+_WORD = re.compile(r"[a-z][a-z'&-]*")
+
+
+def leftover_phrases(question: str, matched: list[str], cue_rxs: list, limit: int = 12) -> list[str]:
+    """The text no detector used, as 2- and 3-word phrases (stopwords break a phrase; a run of 4 or more words gives
+    its 3-word windows). A matched metric term, a band and every cue pattern are blanked first. No model call."""
+    low = " " + " ".join(str(question or "").lower().split()) + " "
+    for t in sorted({m.lower() for m in matched if m}, key=len, reverse=True):
+        low = re.sub(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])", " | ", low)
+    low = _BAND_RE.sub(" | ", low)
+    for rx in cue_rxs:
+        low = rx.sub(" | ", low)
+    out: list[str] = []
+    for seg in re.split(r"[|,;:.?!()\"]+", low):
+        run: list[str] = []
+        for w in _WORD.findall(seg) + [""]:
+            if w and w not in _PHRASE_STOP and len(w) > 1:
+                run.append(w)
+                continue
+            if len(run) == 2:
+                out.append(" ".join(run))
+            elif len(run) == 3:
+                out.append(" ".join(run))
+            elif len(run) >= 4:
+                out += [" ".join(run[i:i + 3]) for i in range(len(run) - 2)]
+            run = []
+    seen, uniq = set(), []
+    for ph in out:
+        if ph not in seen:
+            seen.add(ph)
+            uniq.append(ph)
+    return uniq[:limit]
+
+
+def _cue_patterns() -> list:
+    """Every pattern a detector reads, so the leftover capture skips what the question already matched."""
+    return [_OVER_TIME, _HISTORY_MORE, _BENCH_CUE, _DEFINITION, fg._TOP_PERFORMER_CUE, _SIZE_CTX, _DENOM_CTX,
+            fg._NAMES_NON_SIZE_BASIS, fg._WANT_TYPICAL, fg._WANT_BEST, fg._WANT_RANGE, fg._WANT_EXTREME,
+            *(rx for _v, rx in fg._VARIANT_PATTERNS), *(rx for rx, _p in fg._ASK_POPULATION),
+            *(rx for _l, rx in fg._LEVEL_CUES)]
+
+
+def _detect(lib, question: str, idx: dict) -> dict:
+    found = fg.detect_metrics(lib, question, _index=idx)
     ctx = _context_spans(question or "")
     if ctx:
         found = [d for d in found if not _only_in_context(question, d["term"], ctx)]
@@ -370,6 +437,13 @@ def detect(lib, question: str) -> dict:
                 if len(got) == 1 and got[0]["canonical"] not in have:
                     found.append({"canonical": got[0]["canonical"], "term": phrase, "match": "formula_input"})
                     have.add(got[0]["canonical"])
+    # New-customer acquisition against expansion/upsell, asked of S&M spend, is a CAC ratio question: the new and
+    # expansion variants are looked up as a pair (the spend rows still come from the expense families).
+    vs = fg.detect_variants(question or "")
+    if "new_customer" in vs and "expansion" in vs and _SM_SPEND.search(question or ""):
+        got = fg.resolve_metric(lib, "CAC Ratio", idx)
+        if len(got) == 1 and not any(x["canonical"] == got[0]["canonical"] for x in found):
+            found.append({"canonical": got[0]["canonical"], "term": "CAC Ratio", "match": "variant_pair"})
     canon = []
     for d in found:
         if d["canonical"] not in canon:
@@ -389,7 +463,6 @@ def detect(lib, question: str) -> dict:
     via_fts = False
     if bands or _BENCH_CUE.search(question or ""):
         covered: set[str] = set()
-        idx = fg._load_metric_index(lib)
         for c in canon:
             covered |= fg._names_for(idx, c)
         known_keys = {k for k in (_name_key(x) for x in list(covered) + terms + canon) if k}
@@ -470,7 +543,19 @@ def detect(lib, question: str) -> dict:
     return {"metrics": canon, "terms": terms, "via_fts": via_fts, "found": found, "bands": bands, "over_time": over_time,
             "history": history, "definition": definition, "mixed": mixed, "rest_words": len(rest_words), "split_reasons": reasons,
             "n_metrics": n_metrics, "formulas": formulas,
-            "needs_split": bool(canon) and bool(reasons) and not formulas}
+            "needs_split": bool(canon) and bool(reasons) and not formulas,
+            **_vocabulary_signals(question, terms, canon)}
+
+
+def _vocabulary_signals(question: str, terms: list[str], canon: list[str]) -> dict:
+    """What the admin vocabulary page reads: the text no detector used, a metric-word near miss, the statistic cue that
+    won, and which approved phrases fired. No model call."""
+    known = " ".join(_lc_text(x) for x in list(terms) + list(canon))
+    low = _lc_text(question)
+    near = [w for w in _NEAR_MISS_WORDS if re.search(r"(?<![a-z0-9])" + w + r"(?![a-z0-9])", low) and w not in known]
+    hits = sorted(f"{k}:{v}" for k, v in fg.approved_hits(question))
+    return {"leftover": leftover_phrases(question, list(terms), _cue_patterns()), "near_miss": near,
+            "stat_cue": fg.statistic_cue(question), "approved_hits": hits}
 
 
 # --- step 2: the split call ------------------------------------------------------
@@ -1606,9 +1691,21 @@ def _apply_part_families(subs: list) -> None:
         s.metrics = (fams + keep)[:MAX_SUBQUERIES]
 
 
-def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
-              remaining_usd: float | None, split_model: str | None = None,
-              client_factory=None, prior_band: str = "", prior_shifts: list[dict] | None = None) -> Prestep:
+def plan_turn(lib, question: str, **kw) -> Prestep:
+    """Decide and prepare the pre-step for one turn (see `_plan_turn`). The approved question phrases are loaded with the
+    metric index and set for the whole turn, so every detector sees them; they are reset when the turn ends."""
+    idx = fg._load_metric_index(lib)
+    token = fg.set_approved_phrases(idx.get("phrases") or ())
+    try:
+        return _plan_turn(lib, question, _idx=idx, **kw)
+    finally:
+        fg.reset_approved_phrases(token)
+
+
+def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
+               remaining_usd: float | None, split_model: str | None = None,
+               client_factory=None, prior_band: str = "", prior_shifts: list[dict] | None = None,
+               _idx: dict | None = None) -> Prestep:
     """Decide and prepare the pre-step for one turn. Reads the database,
     makes at most one small model call, writes nothing.
 
@@ -1618,16 +1715,19 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     `prior_shifts` are the computed shift lines stored on the conversation's earlier turn; they are merged into this
     turn's own (own first, duplicates dropped, at most MAX_MERGED_SHIFT_LINES), never recomputed."""
     ps = Prestep()
-    sig = detect(lib, question)
+    sig = detect(lib, question, _idx=_idx)
     inherit = prior_band if (prior_band and not sig["bands"]) else ""
+    vocab = {k: sig[k] for k in ("leftover", "near_miss", "stat_cue", "approved_hits") if sig.get(k)}
     if not sig["metrics"]:
         ps.outcome = "skipped: no benchmark metric detected"
+        ps.signals = vocab        # the leftover phrases of a turn no metric matched are what the vocabulary page reads
         return ps
     ps.active = True
     ps.outcome = "ran"
     ps.system_rules = True
     ps.detected = sig["metrics"]
     ps.signals = {k: sig[k] for k in ("bands", "over_time", "definition", "mixed", "rest_words", "split_reasons", "via_fts")}
+    ps.signals.update(vocab)
     if inherit:
         ps.signals["band_inherited"] = inherit
     ps.remaining_usd = remaining_usd

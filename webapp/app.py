@@ -942,6 +942,31 @@ def _seed_voice_prompts():
 
 
 @app.on_event("startup")
+def _seed_question_phrases():
+    """Shipped question phrases (the over-time cues), added once each and never over an existing row (an edited,
+    approved or rejected phrase is left as it is). A failure only means the phrases are not added this boot."""
+    lib = _lib()
+    try:
+        lib.seed_question_phrases(_question_phrase_seed())
+    except Exception:
+        pass
+    finally:
+        lib.close()
+
+
+def _question_phrase_seed() -> list[tuple[str, str, str]]:
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "seed_data", "question_phrases_seed.tsv")
+    rows = []
+    with open(path, encoding="utf-8") as fh:
+        for i, line in enumerate(fh):
+            parts = line.rstrip("\n").split("\t")
+            if i == 0 or len(parts) < 3 or not parts[0].strip():
+                continue
+            rows.append((parts[0], parts[1], parts[2]))
+    return rows
+
+
+@app.on_event("startup")
 def _seed_pipeline_metrics():
     """Pipeline Coverage and Pipeline Velocity registry rows, once (round 2, 2026-12). Seeds never overwrite; a failure only
     means the rows are not added this boot."""
@@ -27200,6 +27225,7 @@ _FPA_BUDDY_TOOLS = [
     ("/tools/fpa-buddy/how-it-works", "How FP&amp;A Buddy works", "The retrieval tiers, effort levels, citations, and cost model behind the Q&amp;A tool&mdash;for anyone who wants the real mechanism. Public page, not admin-only."),
     ("/admin/fpa-buddy/report",    "FP&A Buddy report",   "Every question asked, across every user—settings, cost, and a CSV export."),
     ("/admin/fpa-buddy/feedback",  "FP&A Buddy feedback", "User ratings on answers—triage flagged answers with the sources they cited."),
+    ("/admin/fpa-buddy/vocabulary", "Question vocabulary", "Phrases in questions the detectors did not use—approve each as a variant, population, cue or metric, or reject it."),
 ]
 
 # Content-page admin, nested as its own sub-group inside "Brand, voice, and
@@ -28286,7 +28312,8 @@ _TABLE_GROUPS: list[tuple[str, list[str]]] = [
                             "content_refetch_log", "url_correction_log",
                             "feed_sections", "feeds"]),
     ("Benchmark figures", ["benchmark_reports", "benchmark_report_deletes", "benchmark_figures", "benchmark_figures_fts",
-                           "metric_registry", "metric_aliases", "metric_name_map", "slice_map", "metric_fold", "metric_drivers"]),
+                           "metric_registry", "metric_aliases", "metric_name_map", "slice_map", "metric_fold", "metric_drivers",
+                           "question_phrase_map"]),
     ("Site utilities and system", ["settings", "contacts", "contact_audit_log", "archive_audit_log",
                                   "email_failures", "backup_log", "integrity_check_log", "job_run_log",
                                   "enrichment_cost", "manual_overhead", "field_reviews",
@@ -35804,6 +35831,135 @@ def admin_ask_feedback(request: Request, rating: str = "", reviewed: str = ""):
 <p style="font-size:12px;color:var(--muted);margin-top:10px;">Showing the most recent 200{' matching' if (rating or reviewed) else ''} ratings.</p>
 </div>"""
     return HTMLResponse(_page("FP&A Buddy feedback—Admin", "Admin", body, authed=True))
+
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Question vocabulary (2026-12): leftover phrases from Buddy turns, approved or rejected one click at a time.
+# ---------------------------------------------------------------------------------------------------------------
+
+def _vocab_choices(lib: Library) -> str:
+    """The <option>s an approval can pick: variants, dimension values, cues and (an alias) each registered metric."""
+    from linklib import figures as fg
+    out = ['<option value="">Choose a meaning</option>']
+    out.append('<optgroup label="Variant of a metric">' + "".join(
+        f'<option value="variant:{v}">{_esc(fg.VARIANT_LABELS.get(v, v))}</option>' for v in fg.SV_ALLOWED["variant"]) + "</optgroup>")
+    dims = []
+    for d in fg.PHRASE_DIMENSIONS:
+        dims.append(f'<optgroup label="Population: {_esc(d.replace("_", " "))}">' + "".join(
+            f'<option value="dimension:{d}:{v}">{_esc(d.replace("_", " "))}: {_esc(v)}</option>' for v in fg.SV_ALLOWED.get(d, ())) + "</optgroup>")
+    out += dims
+    out.append('<optgroup label="Cue">' + "".join(
+        f'<option value="cue:{c}">{_esc(c.replace("_", " "))}</option>' for c in fg.CUE_VALUES) + "</optgroup>")
+    canon = [r[0] for r in lib.conn.execute("SELECT canonical_metric FROM metric_registry ORDER BY canonical_metric")]
+    out.append('<optgroup label="Metric (a new name for it)">' + "".join(
+        f'<option value="metric:{_esc(c)}">{_esc(c)}</option>' for c in canon) + "</optgroup>")
+    return "".join(out)
+
+
+def _vocab_meaning(kind: str, value: str) -> str:
+    if kind == "dimension":
+        d, _, v = value.partition(":")
+        return f"population: {d.replace('_', ' ')} {v}"
+    return f"{kind}: {value.replace('_', ' ')}" if kind else "rejected"
+
+
+def _vocab_page(request: Request, error: str = "", status_code: int = 200) -> HTMLResponse:
+    lib = _lib()
+    try:
+        leftover = lib.leftover_phrase_report()
+        approved = lib.list_question_phrases("approved")
+        rejected = lib.list_question_phrases("rejected")
+        options = _vocab_choices(lib)
+    finally:
+        lib.close()
+    th = "padding:10px 12px;text-align:left;font-size:13px;"
+    td = "padding:10px 12px;vertical-align:top;font-size:14px;border-top:1px solid var(--line);"
+    sel = "padding:5px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;background:var(--bg);max-width:260px;"
+
+    def _decide_form(phrase: str, action: str, label: str, with_select: bool, ghost: bool = False) -> str:
+        pick = f'<select name="choice" class="ctl" style="{sel}" aria-label="Meaning for {_esc(phrase)}">{options}</select> ' if with_select else ""
+        cls = "btn btn-ghost" if ghost else "btn"
+        return (f'<form method="post" action="/admin/fpa-buddy/vocabulary/decide" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 6px;">'
+                f'<input type="hidden" name="phrase" value="{_esc(phrase)}"><input type="hidden" name="action" value="{action}">{pick}'
+                f'<button type="submit" class="{cls}">{label}</button></form>')
+
+    lrows = []
+    for e in leftover[:200]:
+        turns = "".join(
+            f'<div style="margin:0 0 6px;"><span style="color:var(--muted);">#{t["id"]}</span> {_esc(t["question"])}'
+            + (f' <span style="color:var(--muted);">({_esc(t["rating"].replace("_", " "))})</span>' if t["rating"] else "") + "</div>"
+            for t in e["turns"])
+        lrows.append(f'<tr><td style="{td}font-weight:600;">{_esc(e["phrase"])}</td><td style="{td}">{e["count"]}</td>'
+                     f'<td style="{td}">{turns}</td>'
+                     f'<td style="{td}">{_decide_form(e["phrase"], "approve", "Approve", True)}{_decide_form(e["phrase"], "reject", "Reject", False, True)}</td></tr>')
+    leftover_html = (f'<div class="table-frame" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;min-width:{_TABLE_FLOOR_WIDE}px;">'
+                     f'<thead><tr style="background:var(--accent-light);"><th style="{th}">Phrase</th><th style="{th}width:{_COL_WIDTH_COUNT}px;">Seen</th>'
+                     f'<th style="{th}">Questions</th>{_actions_th(th)}</tr></thead><tbody>{"".join(lrows)}</tbody></table></div>'
+                     if lrows else '<p style="color:var(--muted);">No leftover phrases yet. They appear after Buddy turns that carry some.</p>')
+    arows = []
+    for r in approved:
+        arows.append(f'<tr><td style="{td}font-weight:600;">{_esc(r["phrase"])}</td><td style="{td}">{_esc(_vocab_meaning(r["kind"], r["value"]))}</td>'
+                     f'<td style="{td}">{_esc(r["source"])}{" (edited)" if r["edited"] else ""}</td>'
+                     f'<td style="{td}">{_esc(r["decided_by"])}<br><span style="color:var(--muted);font-size:12px;">{_esc(r["decided_at"][:16].replace("T", " "))} UTC</span></td>'
+                     f'<td style="{td}">{_decide_form(r["phrase"], "edit", "Save", True)}{_decide_form(r["phrase"], "reject", "Reject", False, True)}</td></tr>')
+    approved_html = (f'<div class="table-frame" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;min-width:{_TABLE_FLOOR_WIDE}px;">'
+                     f'<thead><tr style="background:var(--accent-light);"><th style="{th}">Phrase</th><th style="{th}">Meaning</th><th style="{th}">Source</th>'
+                     f'<th style="{th}width:{_COL_WIDTH_DATE}px;">Decided</th>{_actions_th(th)}</tr></thead><tbody>{"".join(arows)}</tbody></table></div>'
+                     if arows else '<p style="color:var(--muted);">Nothing approved yet.</p>')
+    rrows = "".join(f'<tr><td style="{td}font-weight:600;">{_esc(r["phrase"])}</td><td style="{td}">{_esc(r["decided_by"])}</td>'
+                    f'<td style="{td}">{_esc(r["decided_at"][:16].replace("T", " "))} UTC</td></tr>' for r in rejected)
+    rejected_html = (f'<div class="table-frame" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;min-width:{_TABLE_FLOOR_NARROW}px;">'
+                     f'<thead><tr style="background:var(--accent-light);"><th style="{th}">Phrase</th><th style="{th}">Rejected by</th>'
+                     f'<th style="{th}width:{_COL_WIDTH_DATE}px;">When</th></tr></thead><tbody>{rrows}</tbody></table></div>'
+                     if rrows else '<p style="color:var(--muted);">Nothing rejected.</p>')
+    err = (f'<div style="background:var(--alert-wash);border:1px solid var(--alert);color:var(--navy);border-radius:10px;padding:12px 14px;margin:0 0 16px;">'
+           f'Nothing was saved. {_esc(error)}</div>') if error else ""
+    body = f"""<div class="page page-standard">
+<p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
+<h1>Question vocabulary</h1>
+<div style="max-width:900px;">
+<p style="color:var(--muted);margin:-6px 0 20px;">Phrases in questions that no detector used, grouped across turns. Approve one as a variant of a metric, a population, a cue, or another name for a metric, and the detectors read it from the next turn on. Reject one and it stays rejected. Every decision records who made it and when.</p>
+{err}
+</div>
+<h2 style="font-size:18px;margin:8px 0 10px;">Leftover phrases</h2>
+{leftover_html}
+<h2 style="font-size:18px;margin:28px 0 10px;">Approved</h2>
+{approved_html}
+<h2 style="font-size:18px;margin:28px 0 10px;">Rejected</h2>
+{rejected_html}
+</div>"""
+    return HTMLResponse(_page("Question vocabulary—Admin", "Admin", body, authed=True), status_code=status_code)
+
+
+@app.get("/admin/fpa-buddy/vocabulary", response_class=HTMLResponse)
+def admin_vocabulary(request: Request):
+    if not _is_authed(request):
+        return _login_redirect(request)
+    return _vocab_page(request)
+
+
+@app.post("/admin/fpa-buddy/vocabulary/decide")
+def admin_vocabulary_decide(request: Request, phrase: str = Form(""), action: str = Form(""), choice: str = Form("")):
+    """Approve, edit or reject one phrase. A refusal (a value outside the closed lists, an approval of a rejected phrase)
+    re-renders the page with the reason and writes nothing."""
+    if not _is_authed(request):
+        return _login_redirect(request)
+    who = ((_current_claims(request) or {}).get("username") or "admin")
+    lib = _lib()
+    try:
+        if action == "reject":
+            lib.decide_question_phrase(phrase, status="rejected", by=who)
+        elif action in ("approve", "edit"):
+            kind, _, value = (choice or "").partition(":")
+            lib.decide_question_phrase(phrase, kind, value, status="approved", by=who)
+        else:
+            raise ValueError("Unknown action.")
+    except ValueError as e:
+        lib.close()
+        return _vocab_page(request, str(e), 400)
+    lib.close()
+    return RedirectResponse("/admin/fpa-buddy/vocabulary", status_code=303)
 
 
 @app.post("/admin/fpa-buddy/feedback/{feedback_id}/toggle-reviewed")

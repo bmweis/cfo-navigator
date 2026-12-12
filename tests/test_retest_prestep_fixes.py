@@ -186,7 +186,10 @@ def test_every_turn_records_an_outcome(lib):
     ps = bp.plan_turn(lib, "How should I run quarterly planning?", tier="standard", settings=SETTINGS,
                       model="m", remaining_usd=None)
     assert not ps.active and ps.outcome.startswith("skipped")
-    assert ps.log() == {"outcome": "skipped: no benchmark metric detected"}
+    log = ps.log()
+    assert log["outcome"] == "skipped: no benchmark metric detected"
+    # The leftover phrases ride along (2026-12 question vocabulary); no lookup record does.
+    assert set(log) <= {"outcome", "signals"} and set(log.get("signals", {})) <= {"leftover", "near_miss", "stat_cue", "approved_hits"}
 
 
 def test_the_agent_records_skipped_error_and_library_off(lib, monkeypatch):
