@@ -169,18 +169,19 @@ def test_no_before_and_after_label_crosses_the_chart_edge():
 
 # --- 6. the sources line ---------------------------------------------------------------------------------------------
 
-def test_the_sources_line_is_the_reports_cited_in_prose_or_charted():
+def test_the_sources_line_is_the_reports_cited_in_prose_charted_or_in_a_table():
     from linklib import answer_shape as sh
     rows = [row(s, n, period="2025", band="$20-50M", value=v, metric="Gross Margin", denom="percent of revenue")
             for s, n, v in (("a", "Alpha Co", "70"), ("b", "Beta Co", "74"), ("c", "Gamma Co", "66"), ("d", "Delta Co", "60"))]
     chart = cr.range_spec(rows[:2], "$20-50M")                         # draws Alpha Co [1] and Beta Co [2]
     ps = _ps(rows, chart, [])
     cite = cite_of(rows)
-    # prose cites Gamma Co [3]; Delta Co [4] is only in a table row, cited nowhere in the prose or the chart
+    # prose cites Gamma Co [3]; Delta Co [4] is only in a table row. One numbering everywhere (2026-12-12): every [n] shown in
+    # the answer, tables included, has an entry in the line.
     text = "Gross margin is near 70% [1]. Gamma Co is lower [3]."
     out, _ = sh.assemble_chart_answer(text, ps, [], cite, note="")
     line = out[out.index(":::srcline"):]
-    assert "[1]" in line and "[2]" in line and "[3]" in line and "[4]" not in line
+    assert "[1]" in line and "[2]" in line and "[3]" in line and "[4] Delta Co" in line
 
 
 def test_a_prose_marker_for_an_article_is_named_from_its_sources_entry():
