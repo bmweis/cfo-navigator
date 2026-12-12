@@ -1822,6 +1822,22 @@ CREATE TABLE IF NOT EXISTS metric_drivers (
     PRIMARY KEY (metric, dimension)
 );
 
+-- Metric definition notes (2026-12-12). When a metric is stored under more than one definition (Magic Number gross and net,
+-- Rule of 40 on free cash flow and on EBITDA, CAC Ratio new, expansion and blended) an answer shows each definition apart and
+-- adds a "How these differ" note. The note's words are written and approved here, by hand: a draft never renders, and the
+-- model never writes them. definition_key is a std.denominator or std.variant value (linklib.figures.SV_ALLOWED).
+CREATE TABLE IF NOT EXISTS metric_definition_notes (
+    metric         TEXT NOT NULL,
+    definition_key TEXT NOT NULL,
+    label          TEXT NOT NULL DEFAULT '',
+    how_calculated TEXT NOT NULL DEFAULT '',
+    when_to_use    TEXT NOT NULL DEFAULT '',
+    status         TEXT NOT NULL DEFAULT 'draft',
+    decided_by     TEXT NOT NULL DEFAULT '',
+    decided_at     TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (metric, definition_key)
+);
+
 -- benchmark_report_deletes: one durable row per deleted benchmark report (who, when, what, how much went).
 -- archive_audit_log is not used: its item_id is an articles.id and a row is skipped when the admin has no users
 -- row. Written in the same transaction as the delete. Nothing reads it but the "Recent deletes" table on
@@ -5388,7 +5404,7 @@ class Library:
                 sig = (_json.loads(r["prestep_json"] or "{}").get("signals") or {})
             except ValueError:
                 continue
-            for ph in sig.get("leftover") or []:
+            for ph in dict.fromkeys(sig.get("leftover") or []):        # one count per turn, never per repeat inside it
                 k = self._phrase_key(ph)
                 if not k or k in decided:
                     continue
@@ -5397,6 +5413,17 @@ class Library:
                 if len(e["turns"]) < 5:
                     e["turns"].append({"id": r["id"], "question": r["question"], "rating": rate.get(r["id"], "")})
         return sorted(out.values(), key=lambda e: (-e["count"], e["phrase"]))
+
+    # A leftover phrase waits for a decision only once it has shown up in at least this many turns; one sighting is noise.
+    PHRASE_BADGE_MIN_TURNS = 2
+
+    def count_pending_question_phrases(self, min_turns: int | None = None) -> int:
+        """Distinct leftover phrases with no decision (no row in question_phrase_map, so neither approved nor rejected)
+        that appeared in at least `min_turns` Buddy turns (PHRASE_BADGE_MIN_TURNS). One count per phrase, case-insensitive,
+        and a phrase repeated inside one turn is one sighting. Backs the /admin/fpa-buddy/vocabulary badge. It clears only
+        when the phrase is approved or rejected: nothing here is written by viewing the page."""
+        n = self.PHRASE_BADGE_MIN_TURNS if min_turns is None else min_turns
+        return sum(1 for e in self.leftover_phrase_report() if e["count"] >= n)
 
     # --- Voice review queue: globally-approved terms ("Always allow") ------
 
@@ -8967,6 +8994,54 @@ class Library:
             self.conn.rollback()
             raise
         return len(writes)
+
+    # --- metric definition notes -------------------------------------------------------------------------------------
+    def list_definition_notes(self, status: str = "") -> list[dict]:
+        q = "SELECT * FROM metric_definition_notes" + (" WHERE status = ?" if status else "") + " ORDER BY metric, definition_key"
+        return [dict(r) for r in self.conn.execute(q, (status,) if status else ())]
+
+    def save_definition_note(self, metric: str, key: str, label: str, how: str, when: str, who: str = "") -> bool:
+        """Edit one note's words. Any edit puts it back to draft (an approved text that changed is a new text), so approval
+        always refers to the words on the page. Returns False when the row does not exist."""
+        cur = self.conn.execute(
+            "UPDATE metric_definition_notes SET label=?, how_calculated=?, when_to_use=?, status='draft', decided_by=?, decided_at='' "
+            "WHERE metric=? AND definition_key=?",
+            (self._vf_text(label), self._vf_text(how), self._vf_text(when), who, metric, key))
+        self.conn.commit()
+        return cur.rowcount == 1
+
+    def set_definition_note_status(self, metric: str, key: str, status: str, who: str = "") -> bool:
+        if status not in ("draft", "approved"):
+            raise ValueError("status must be draft or approved")
+        row = self.conn.execute("SELECT label, how_calculated, when_to_use FROM metric_definition_notes WHERE metric=? AND definition_key=?",
+                                (metric, key)).fetchone()
+        if not row or (status == "approved" and not (row["label"].strip() and row["how_calculated"].strip() and row["when_to_use"].strip())):
+            return False
+        self.conn.execute("UPDATE metric_definition_notes SET status=?, decided_by=?, decided_at=? WHERE metric=? AND definition_key=?",
+                          (status, who, _now() if status == "approved" else "", metric, key))
+        self.conn.commit()
+        return True
+
+    @staticmethod
+    def _vf_text(t: str) -> str:
+        from .voice_mechanics import normalize_voice_mechanics
+        return normalize_voice_mechanics((t or "").strip())
+
+    def seed_definition_notes(self) -> int:
+        """Insert the draft notes in linklib.definition_notes.SEED once (settings flag `definition_notes_seeded`). A row that
+        already exists is never overwritten, so an edit or an approval survives every restart. Returns rows inserted."""
+        from .definition_notes import SEED
+        if self.get_setting("definition_notes_seeded"):
+            return 0
+        n = 0
+        for metric, key, label, how, when in SEED:
+            cur = self.conn.execute(
+                "INSERT OR IGNORE INTO metric_definition_notes (metric, definition_key, label, how_calculated, when_to_use, status) "
+                "VALUES (?, ?, ?, ?, ?, 'draft')", (metric, key, label, how, when))
+            n += cur.rowcount
+        self.conn.commit()
+        self.set_setting("definition_notes_seeded", "1")
+        return n
 
     def seed_metric_drivers(self) -> int:
         """Fill metric_drivers from DRIVER_SEED once. Gated on the settings flag `metric_drivers_seeded`, never on the table

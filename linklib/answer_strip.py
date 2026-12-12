@@ -36,7 +36,7 @@ _DIGIT = re.compile(r"\d")
 _SEP = re.compile(r"—|;|,(?=\s)")
 
 _MARKER = re.compile(r"\[\d{1,2}\]")
-_SENT = re.compile(r"(?<=[.!?])(?:\[\d{1,2}\])*\s+(?=[A-Z\"'(\[$0-9])")
+_SENT = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z\"'(\[$0-9])")
 _BULLET = re.compile(r"^(\s*(?:[-*]|\d+[.)])\s+)")
 
 
@@ -222,11 +222,18 @@ def strip_no_cause(text: str) -> tuple[str, list[dict]]:
 
 # Pipeline vocabulary the reader should never see ("No source on file attributes ...", "the archive has no ..."): a sentence
 # that reports what the site's own store lacks, in the site's own words. Removed and recorded, like the no-cause sentence.
+# Also the site's own derived-figures vocabulary (turns 187 and 189): "No computed shifts across editions are available",
+# "no computed line covers ...". The reader sees code-built change lines; whether one exists is never the answer's news.
 _PIPELINE_ABSENCE = re.compile(
-    r"\b(?:no|none of the|not any)\b[^.\n]{0,60}\b(?:on file|in (?:the|our) (?:archive|library|database)|in the (?:pre-step|digests?))\b"
+    r"\b(?:no|none of the|not any)\b[^.\n]{0,60}\bcomputed\s+(?:shifts?|lines?)\b"
+    r"|\bcomputed\s+(?:shifts?|lines?)\b[^.\n]{0,60}\b(?:are|is)\s+(?:not\s+)?available\b"
+    r"|\b(?:no|none of the|not any)\b[^.\n]{0,60}\b(?:on file|in (?:the|our) (?:archive|library|database)|in the (?:pre-step|digests?))\b"
     r"|\b(?:the|our)\s+(?:archive|library|database)\s+(?:has|contains|holds)\s+no\b"
     r"|\bnot\s+on\s+file\b", re.I)
 PIPELINE_VOCAB = "pipeline vocabulary"
+# "(derived from stored reports)" inside a prose sentence: the label belongs to the code-built change lines, not the prose.
+_DERIVED_PAREN = re.compile(r"\s*\(\s*derived from stored reports\s*\)", re.I)
+_WHAT_SHIFTED_HEAD = re.compile(r"^\s*(?:#{1,6}\s*|\*\*)?what shifted\b", re.I)
 
 
 def strip_pipeline_vocab(text: str) -> tuple[str, list[dict]]:
@@ -235,8 +242,18 @@ def strip_pipeline_vocab(text: str) -> tuple[str, list[dict]]:
         return text or "", []
     out_lines: list[str] = []
     record: list[dict] = []
+    in_shift = False
     for line in text.split("\n"):
         s = line.strip()
+        if _WHAT_SHIFTED_HEAD.match(line):
+            in_shift = True
+        elif in_shift and s.startswith("#"):
+            in_shift = False
+        if _DERIVED_PAREN.search(line) and not s.startswith(("|", "#")) and not in_shift:
+            for m in _DERIVED_PAREN.finditer(line):
+                record.append({"sentence": m.group(0).strip(), "pattern": PIPELINE_VOCAB, "action": "removed_phrase"})
+            line = _DERIVED_PAREN.sub("", line)
+            s = line.strip()
         if not s or s.startswith("|") or s.startswith("#") or not _PIPELINE_ABSENCE.search(s):
             out_lines.append(line)
             continue

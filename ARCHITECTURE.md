@@ -12378,3 +12378,47 @@ flowchart TD
 - **Citation numbering.** `extract_citations` numbers sources in first-use order and attaches each marker to the span the model cited; `table_cite` later appends an entry for every report a table or shift line prints. `answer_shape.assemble_chart_answer` now adds to the sources line every `[n]` visible anywhere in the assembled answer.
 - **Heuristics:** `table_render.render_tables` takes `fg.is_rule_of_thumb` rows out of the spend and margins tables before any statistic rule and prints them in `build_heuristics` ("Planning heuristics": segment, value, report and period).
 - **Report page:** `webapp/app.py` `_retry_record`, `_retry_stats`, `_retry_detail_html`; the page shows the shares over the turns listed.
+
+
+### Answer accuracy, round 2 (2026-12-12, after the #845 / #846 live rerun)
+
+Production turns 187 to 192 showed what #845 and #846 left: a repair that broke the lead it repaired, citations flagged
+ambiguous when each figure had one source, no-op repairs from a lint that read a paragraph as one sentence, a pair chart that
+drew the wrong row and rounded ratios, and unsourced "why" sentences. What changed, in the order the turn runs:
+
+- **Sentence splitting** (`linklib/sentences.py`): one splitter for the answer lints that ends a sentence after any citation
+  markers (`.[8] High Alpha...`). `answer_lint`, `prose_lint` and `drivers` use it. This was the cause of the no-op repairs: the
+  "change written by the model" lint matched a whole paragraph (turns 190, 191). The flag now records `matched`; a sentence that
+  only lists levels, or whose "N points" equals a computed shift's size, is not a change claim.
+- **Citation check** (`citation_check.check_citations(text, carriers, weak)`): evidence has two tiers. `carriers` are a report's
+  main-table rows; `weak` are a driver split's rows and an article's text (where any number matches any unit). A figure resolves
+  at the first tier with a carrier, so a digest that prints "68" no longer makes a report's 68% ambiguous. A sentence whose
+  figures resolve to more than one source cites each at its own figure ("68%[2] to 79%[1]"). `agent._carriers()` returns both tiers.
+- **Repair** (`answer_repair`): a flagged lead is marked in the prompt; `splice(..., guard=lead_guard(rows), discarded=[...])`
+  refuses a replacement that newly breaks a lead rule and keeps the original sentence with its flag; a reply identical to the
+  sentence is recorded as `unchanged` and never spliced (`repair_unchanged`, `repairs_discarded` in `prestep_json["retry"]`). A full
+  retry runs only when the FIRST draft failed the lead rules (`first_structural`). The prompt's rows carry the printed statistic
+  (`row_line`), and it forbids adding a statistic word.
+- **Code fixes** (no model call, always on): a statistic word next to a figure whose row prints no statistic is removed (local to
+  each figure); a size band the cited row does not carry is replaced with the row's printed band.
+- **Lints**: `unsourced explanation` (connectors like "so this", "since", "which is the typical pattern" beside a comparison, unless
+  attributed) and `lead direction contradicts a report's own comparison` are repair triggers; the quartile lint now flags only a
+  word on the wrong end ("top quartile" above its bottom quartile or the median on a lower-is-better metric). Answer rules cover
+  explanations, disagreement, statistic words and bands. `strip_pipeline_vocab` also removes "no computed shifts/lines" sentences
+  and the "(derived from stored reports)" parenthetical outside "What shifted".
+- **AI spread direction** (`ai_spread.direction_lines`): code-built one line per report (which group is higher, by how much, basis).
+- **Charts** (`chart_render`): the pair chart's row label sits on its own wrapped line above the dots in both layouts; ratios (unit
+  "x") print two decimals on any chart where some ratio needs them ("1.63x", "0.80x"), else one trimmed decimal; the variant pair
+  prefers the median over a row with no statistic.
+- **Ratio units**: `figures.unit_of(row)` reads a clearly-ratio row printed with unit "$" as "x" for pairing, grouping and charting only
+  (stored unit and value are untouched). Used in `pair_key` and every chart unit check.
+- **Metric definitions**: table `metric_definition_notes(metric, definition_key, label, how_calculated, when_to_use, status,
+  decided_by, decided_at)`, edited at `/admin/reader/figures/definitions` (hub card in `_LIBRARY_TOOLS`). Seeds are drafts (flag
+  `definition_notes_seeded`, never overwriting a row); an edit returns a note to draft; only approved text renders
+  (`linklib/definition_notes.py`). With two or more definitions present and all approved, the range chart's sections take the note
+  labels and the answer gets "How these differ" after the charts; a question naming one definition filters to it and adds one line
+  about the other. `SV_ALLOWED["denominator"]` gains `ratio_gross_new_arr` and `ratio_net_new_arr`;
+  `scripts/seed_data/slice_map_magic_number_denominators.tsv` maps Battery 2024's net magic number.
+- **Hub badge**: `/admin/fpa-buddy/vocabulary` is in `webapp/tasks.py::open_task_counts` through
+  `Library.count_pending_question_phrases()`: distinct undecided phrases seen in at least `Library.PHRASE_BADGE_MIN_TURNS` (2) turns,
+  one per phrase, cleared only by approve or reject. The FP&A Buddy group badge sums its children's hrefs, so it rolls up.

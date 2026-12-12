@@ -677,6 +677,9 @@ def open_task_counts(lib: Library) -> dict[str, int]:
         "/admin/tools/software/name-duplicates": len(lib.find_tool_name_duplicate_candidates()),
         "/admin/compare-summary-feedback": lib.count_compare_summary_feedback(reviewed=False),
         "/admin/voice/review-queue": lib.count_open_voice_review_items(),
+        # 2026-12 (round 2 rider): leftover question phrases waiting for an approve or reject on the vocabulary page, once a
+        # phrase has shown up in at least Library.PHRASE_BADGE_MIN_TURNS turns. One per phrase; clears only on a decision.
+        "/admin/fpa-buddy/vocabulary": lib.count_pending_question_phrases(),
     }
     return {href: n for href, n in counts.items() if n}
 

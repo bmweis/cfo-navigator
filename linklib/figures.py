@@ -430,7 +430,11 @@ SV_ALLOWED = {
                     # (dollars_per_fte stays ARR per FTE). points_fcf / points_ebitda / points_fcf_or_ebitda: Rule of 40 and
                     # similar sums, by the margin term the report prints (points when it does not say).
                     "months_gm_adjusted", "pct_subscription_revenue", "pct_prior_revenue_forward", "revenue_per_fte",
-                    "points_fcf", "points_ebitda", "points_fcf_or_ebitda"),
+                    "points_fcf", "points_ebitda", "points_fcf_or_ebitda",
+                    # 2026-12-12: the two magic numbers. ratio_gross_new_arr: new ARR in the period over S&M spend (KeyBanc's
+                    # "magic number (gross)"). ratio_net_new_arr: net new ARR (after churn and contraction) over S&M spend
+                    # (Battery's "Net Magic Number"). Pairing and grouping only; no figure is converted.
+                    "ratio_gross_new_arr", "ratio_net_new_arr"),
     "deal_size": ("<$10k", "$10-50k", "$50-100k", "$100k+"),
     # SV4.2: the sales motion a split of the sample is about ("both" in a report is hybrid).
     "motion": ("slg", "plg", "hybrid"),
@@ -2115,6 +2119,23 @@ def _seg_key(text) -> str:
     return " ".join(dict.fromkeys(words)) if "all" in words else " ".join(words)
 
 
+RATIO_METRICS = frozenset({"CAC Ratio", "Magic Number", "Burn Multiple"})
+_PER_DOLLAR = re.compile(r"\$\s?1\b|\bper\s+\$|\bper\s+dollar", re.I)
+
+
+def unit_of(r: dict):
+    """The unit a row is grouped and charted by. A ratio the report prints with unit "$" (Benchmarkit 2023's New CAC Ratio:
+    dollars of S&M per $1 of ARR) is the same measure as one printed with unit "x" in 2025 and 2026, so it reads "x" for
+    pairing, grouping and charting. Only a row that is clearly a ratio: a standard denominator of "ratio", a "per $1"
+    denominator, or a ratio metric. The stored unit and the value are never changed (2026-12-12, item 12)."""
+    u = r.get("unit")
+    if str(u or "").strip() == "$":
+        s = r.get("std") or {}
+        if s.get("denominator") == "ratio" or _PER_DOLLAR.search(str(r.get("denominator") or "")) or str(s.get("metric") or "") in RATIO_METRICS:
+            return "x"
+    return u
+
+
 def _unit_key(unit) -> str:
     return "%" if _is_percent(unit) else _lc(unit)
 
@@ -2688,14 +2709,14 @@ def pair_key(r: dict) -> tuple:
     if not std_stamped(r):
         return (name_key(r["metric"]) or frozenset({_lc(r["metric"])}), band, bool(r.get("band_context")),
                 _basis_key(r["band_basis"]),
-                _seg_key(r["segment"]), _lc(r["statistic"]), _denom_slot(r), _unit_key(r["unit"]),
+                _seg_key(r["segment"]), _lc(r["statistic"]), _denom_slot(r), _unit_key(unit_of(r)),
                 r.get("basis_group") or "")
     std = r["std"]
     sl = tuple(std.get(k) or "" for k in _STD_PAIR_SLICES)
     # a single company pairs only with itself; any other row keeps its raw segment only when no slice maps it
     seg = key_segment(r, any(sl))
     return (("std", std["metric"]), band, bool(r.get("band_context")), _basis_key(r["band_basis"]), seg,
-            _lc(stat_of(r)), _denom_slot(r), _unit_key(r["unit"]), r.get("basis_group") or "",
+            _lc(stat_of(r)), _denom_slot(r), _unit_key(unit_of(r)), r.get("basis_group") or "",
             std.get("variant") or "", std.get("form") or "") + sl
 
 

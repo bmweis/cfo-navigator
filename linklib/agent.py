@@ -1311,33 +1311,44 @@ def answer_question(
         lint_rows = ([r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])]
                      + list((getattr(prestep, "drivers", None) or {}).get("rows") or []))
 
-        def _carriers() -> dict:
-            """Sources number -> the (value, unit) figures that source carries: a report's stored rows, an article's text."""
+        def _carriers() -> tuple[dict, dict]:
+            """(strong, weak): Sources number -> the (value, unit) figures that source carries. Strong is the stored rows of a
+            report's main table; weak is a driver split's rows and an article's text (any number matches any unit)."""
             from . import citation_check as _cc
-            out: dict = {}
+            strong: dict = {}
+            weak: dict = {}
             if not (figures_turn and citations):
-                return out
-            ident_rows: dict = {}
+                return strong, weak
+            main_rows: dict = {}
             for r in getattr(prestep, "table_rows", None) or []:
-                ident_rows.setdefault(tuple(_bp._row_identity(r)), []).append(r)
+                main_rows.setdefault(tuple(_bp._row_identity(r)), []).append(r)
+            drv_rows: dict = {}
             for r in (getattr(prestep, "drivers", None) or {}).get("rows") or []:
-                ident_rows.setdefault(tuple(_bp._row_identity(r)), []).append(r)
+                drv_rows.setdefault(tuple(_bp._row_identity(r)), []).append(r)
             for c in citations:
                 n = c.get("n")
-                have: set = set()
+                hs: set = set()
+                hw: set = set()
                 for blk, sd in zip(doc_blocks, sent_docs):
                     if sd.get("title") != c.get("title") or sd.get("url") != c.get("url"):
                         continue
                     if sd.get("figures") and sd.get("identity"):
-                        for r in ident_rows.get(tuple(sd["identity"]), []):
+                        ident = tuple(sd["identity"])
+                        for r in main_rows.get(ident, []):
                             cv = _cc.row_carry(r)
                             if cv:
-                                have.add(cv)
+                                hs.add(cv)
+                        for r in drv_rows.get(ident, []):
+                            cv = _cc.row_carry(r)
+                            if cv:
+                                hw.add(cv)
                     else:
-                        have |= _cc.text_carry(str((blk.get("source") or {}).get("data") or ""))
-                if n is not None and have:
-                    out[int(n)] = have
-            return out
+                        hw |= _cc.text_carry(str((blk.get("source") or {}).get("data") or ""))
+                if n is not None and hs:
+                    strong[int(n)] = hs
+                if n is not None and hw:
+                    weak[int(n)] = hw
+            return strong, weak
 
         def _post(txt: str):
             """(text, stripped, lint, citation changes) for one draft."""
@@ -1364,7 +1375,8 @@ def answer_question(
             if figures_turn:
                 try:
                     from .citation_check import check_citations
-                    txt, cc_changes, cc_amb = check_citations(txt, _carriers())
+                    _cs, _cw = _carriers()
+                    txt, cc_changes, cc_amb = check_citations(txt, _cs, _cw)
                 except Exception:
                     _log.exception("citation check failed; markers left as written")
             try:
@@ -1396,7 +1408,7 @@ def answer_question(
                         _pair.append([a for a in alts if a])
                 lint = lint_answer(txt, shifts=list(shifts_all), question=question, report_numbers=_rnums, source_numbers=_snums,
                                    driver_dims=[d["dim"] for d in (getattr(prestep, "drivers", None) or {}).get("drawn", []) if d.get("spec")],
-                                   rows=lint_rows, pair_groups=_pair)
+                                   rows=lint_rows, pair_groups=_pair, pair_dirs=getattr(prestep, "pair_dirs", None))
                 lint += cc_amb
                 if dropped_markers:
                     lint.append({"phrase": "marker with no source",
@@ -1409,6 +1421,7 @@ def answer_question(
             return txt, stripped, lint, cc_changes
 
         text, stripped, lint, cc_changes = _post(text)
+        first_structural: list = []
         retry_rec: dict | None = None
         if figures_turn:
             try:
@@ -1417,8 +1430,11 @@ def answer_question(
                              "skipped": "", "cost_usd": 0.0}
                 if cc_changes:
                     retry_rec["code_fixes"] += [dict(c, kind="citation") for c in cc_changes]
+                # A full retry is only for a first draft that itself failed the lead rules (never for a lead a repair broke).
+                first_structural = _ar.structural(lint)
                 # Step 1: code fixes, no model call, always on.
-                text, fixes = _ar.code_fixes(text, lint, lint_rows, list(shifts_all))
+                _cite_fix = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
+                text, fixes = _ar.code_fixes(text, lint, lint_rows, list(shifts_all), cite=_cite_fix)
                 if fixes:
                     try:
                         from . import table_render as _trf
@@ -1445,10 +1461,7 @@ def answer_question(
                         _cr = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
                         from . import figures as _fgx
                         for r in (getattr(prestep, "table_rows", None) or [])[:80]:
-                            n = _cr(r)
-                            rows_for_prompt.append(
-                                f"[{n or '-'}] {_fgx.report_cite_name(r)} | {r.get('metric')} | {r.get('band') or 'all'} | "
-                                f"{r.get('segment') or 'all'} | {r.get('data_period')} | {r.get('statistic')} | {r.get('value')} {r.get('unit') or ''}")
+                            rows_for_prompt.append(_ar.row_line(_cr(r), r))
                         shift_lines = [str(x.get("line")) for x in shifts_all if x.get("line")]
                         voice = require_voice_setting(lib, "voice_core")
                         rmodel = _ar.repair_model(lib, model)
@@ -1473,7 +1486,12 @@ def answer_question(
                                 retry_rec["cost_usd"] = round(retry_rec["cost_usd"] + rcost, 6)
                                 retry_rec["repair_model"] = rmodel
                                 retry_rec["repair_tokens"] = [getattr(ru, "input_tokens", 0) or 0, getattr(ru, "output_tokens", 0) or 0]
-                                text2, reps = _ar.splice(text, items, _ar.parse_repairs(rtext, items))
+                                _disc: list = []
+                                text2, reps = _ar.splice(text, items, _ar.parse_repairs(rtext, items),
+                                                         guard=_ar.lead_guard(lint_rows), discarded=_disc)
+                                if _disc:
+                                    retry_rec["repairs_discarded"] = _disc
+                                    retry_rec["repair_unchanged"] = sum(1 for d in _disc if d.get("why") == "unchanged")
                                 if reps:
                                     for rp in reps:
                                         rp["cost_usd"] = round(rcost / len(reps), 6)
@@ -1487,7 +1505,7 @@ def answer_question(
                                 _log.exception("sentence repair failed; draft kept")
                                 why = f"repair error: {type(e).__name__}"
                     # Step 3: a full retry only for a structural failure that repair left.
-                    sflags = _ar.structural(lint)
+                    sflags = _ar.structural(lint) if first_structural else []
                     if sflags and not why.startswith(("retry off", "skipped: time", "skipped: cap")):
                         est_full = cost
                         if budget_usd is not None and spent + est_full > budget_usd:
