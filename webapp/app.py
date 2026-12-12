@@ -27511,6 +27511,15 @@ _SCRIPT_REGISTRY = [
      "After each figures ingest, and before changing any alias, band or family rule.",
      ["None beyond the database path"],
      ["python -m scripts.audit_benchmark_alignment --db /data/library.db --out-dir /data/alignment-audit-YYYY-MM-DD"]),
+    ("audit_metric_variants.py", "scripts.audit_metric_variants", "Reusable diagnostic",
+     "Read-only audit of stored metric names that carry a variant word (new, new customer, expansion, upsell, "
+     "blended, net, gross) and resolve to one canonical metric: one row per metric name, report and denominator, "
+     "with the variant now set (empty means none) and a suggested variant read from the name and denominator, for a "
+     "person to confirm. The name-map TSV batches that give each form its own variant are written from its output. "
+     "Opens the database with mode=ro (never the Library class) and writes one TSV that must not already exist.",
+     "After each figures ingest, and before writing a name-map batch for variants.",
+     ["None beyond the database path"],
+     ["python -m scripts.audit_metric_variants --db /data/library.db --out /data/metric-variants-audit.tsv"]),
     ("audit_shift_pairs.py", "scripts.audit_shift_pairs", "Reusable diagnostic",
      "Read-only audit of the benchmark shift pairs: for every registry metric it computes the shift pairs "
      "twice with the app's own functions, once under the old printed-name key and once under the standard-view "

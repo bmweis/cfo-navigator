@@ -1,0 +1,10 @@
+raw_name	canonical_metric	status	variant	report_slug
+New CAC ratio	CAC Ratio	safe	new_customer	benchmarkit-saas-performance-2026
+Blended CAC ratio	CAC Ratio	safe	blended	benchmarkit-saas-performance-2026
+Expansion CAC ratio	CAC Ratio	safe	expansion	benchmarkit-saas-performance-2026
+New customer CAC ratio	CAC Ratio	safe	new_customer	benchmarkit-saas-performance-2025
+Expansion CAC ratio	CAC Ratio	safe	expansion	benchmarkit-saas-performance-2025
+blended CAC ratio	CAC Ratio	safe	blended	kbcm-2022
+new customer CAC ratio	CAC Ratio	safe	new_customer	kbcm-2022
+New CAC Ratio (S&M expense / new ARR)	CAC Ratio	safe	new_customer	benchmarkit-b2b-marketing-2025
+Blended CAC Ratio	CAC Ratio	safe	blended	benchmarkit-b2b-marketing-2025

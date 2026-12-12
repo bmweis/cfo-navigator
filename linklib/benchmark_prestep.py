@@ -216,6 +216,7 @@ class Prestep:
     chart: dict | None = field(default=None, repr=False)     # the one chart for this turn (chart_render.build_chart), or None
     formulas: list = field(default_factory=list, repr=False)   # formula metrics named in the question (round 2, Part C)
     extra_charts: list = field(default_factory=list, repr=False)  # a formula turn's second input chart (at most two charts in all)
+    variant_pair: bool = False           # the question asked new customer against expansion: one pair chart, same report
     see_clauses: list = field(default_factory=list)          # lines "See the numbers" ends with when there is a chart: older data, population, left out
     period_note: dict = field(default_factory=dict)          # the 2020 to 2022 site note: shown or not, the periods that triggered it (admin row)
     tables: dict = field(default_factory=dict)               # what the renderer did: rendered / fallback / selfcheck (admin row)
@@ -1768,7 +1769,10 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     elif ps.table_rows:
         # One main chart per answer: the AI spread (paired dots), a headcount mix (stacked bar), several metrics from one
         # report (metric rows) or one metric (range). None when nothing plots; the shape still applies.
-        ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "", tuple(ps.table_kinds))
+        _asked_v = fg.detect_variants(" ".join(getattr(x, "text", "") or "" for x in todo))
+        ps.variant_pair = {"new_customer", "expansion"} <= set(_asked_v)
+        ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "",
+                                            tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()))
     if ps.drivers_record.get("tried"):
         drivers_mod.settle_record(ps.drivers_record, ps.drivers, (ps.chart or {}).get("kind"))
     if ps.table_rows:
@@ -1854,6 +1858,14 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
             plan.append(table_placeholder_note(ps.table_kinds))
     if ps.driver_note:
         plan.append(ps.driver_note)
+    if ps.variant_pair and (ps.chart or {}).get("kind") == "pair":
+        vn = (ps.chart.get("key") or "")
+        if "all companies only" in vn:
+            plan.append("New customer and expansion figures: " + vn[vn.index("Expansion is printed"):]
+                        + " Say this plainly in the answer, once, and never put the two figures in one range.")
+        else:
+            plan.append("New customer and expansion are two forms of one metric. Give each its own figure and name it; "
+                        "never put the two in one range.")
     ps.plan_text = "\n".join(
         ([("BENCHMARK LOOKUP NOTES:\n" + "\n".join(lines))] if lines else [])
         + (["\n".join(plan)] if plan else [])
