@@ -171,6 +171,22 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
             nm = citation_name(c, report_names, digest_names)
             if nm:
                 extra.append((int(c["n"]), nm))
+    # One numbering everywhere: every [n] visible anywhere in the answer (the prose, the tables and shift lines inside
+    # "See the numbers", "About these reports") has an entry in the line. The tables cite every report they print, so a
+    # report no prose sentence or chart names still reaches the line through its number (2026-12-12, turn 184).
+    shown_n = {int(m) for m in _MARKER.findall("\n\n".join(parts))}
+    have_n = {n for n, _ in extra}
+    names_by_n: dict[int, str] = {}
+    for r in src_rows:
+        n = cite(r)
+        if n and n not in names_by_n:
+            names_by_n[n] = fg.report_cite_name(r)
+    for c in citations or []:
+        if c.get("n") not in names_by_n and c.get("n") is not None:
+            nm = citation_name(c, report_names, digest_names)
+            if nm:
+                names_by_n[int(c["n"])] = nm
+    extra += [(n, names_by_n[n]) for n in sorted(shown_n) if n in names_by_n and n not in have_n]
     src = sources_block(src_rows, cite, cited_slugs, extra)
     if src:
         parts.append(src)
