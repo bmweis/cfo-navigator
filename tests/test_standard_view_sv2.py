@@ -252,10 +252,10 @@ def test_slice_export_round_trips(lib):
 # --- per-report scope on the name map ------------------------------------------------------------------
 
 def test_a_scoped_row_maps_a_generic_name_for_its_report_only(lib):
-    _load_map(lib, H8 + "growth rate\tARR\tsafe\tgrowth\t\t\t\trep-a\n")
+    _load_map(lib, H8 + "growth rate\tARR\tsafe\tblended\t\t\t\trep-a\n")
     idx = _idx(lib)
     a = standard_view(_row("rep-a", metric="Growth rate"), idx)
-    assert (a["metric"], a["scope"], a["variant"], a["resolved_by"]) == ("ARR", "report", "growth", "name_map")
+    assert (a["metric"], a["scope"], a["variant"], a["resolved_by"]) == ("ARR", "report", "blended", "name_map")
     b = standard_view(_row("rep-b", metric="Growth rate"), idx)
     assert (b["metric"], b["scope"]) == ("", "")
 
@@ -302,7 +302,7 @@ def test_a_scoped_row_is_matched_to_the_stored_slug_ignoring_case(lib):
 def test_an_sv1_shaped_file_loads_exactly_as_before(lib):
     plan = _load_map(lib, "raw_name\tcanonical_metric\tstatus\nodd label\tBurn multiple\tsafe\n")
     assert plan["writes"] == [("odd label", "Burn multiple", "safe")]
-    plan = _load_map(lib, "raw_name\tcanonical_metric\tstatus\tvariant\nodd label\tBurn multiple\tsafe\tx\n")
+    plan = _load_map(lib, "raw_name\tcanonical_metric\tstatus\tvariant\nodd label\tBurn multiple\tsafe\texpansion\n")
     assert len(plan["writes"][0]) == 7
     r = lib.conn.execute("SELECT report_slug FROM metric_name_map WHERE raw_name_lower='odd label'").fetchone()
     assert r["report_slug"] == ""
@@ -310,7 +310,7 @@ def test_an_sv1_shaped_file_loads_exactly_as_before(lib):
 
 def test_name_map_export_round_trips_with_a_scoped_row(lib):
     _load_map(lib, H8 + "growth rate\tNet revenue retention\tsafe\t\t\t\t\t\n"
-                       "growth rate\tARR\tsafe\tgrowth\tretention\tmedian\tpublic\trep-a\n")
+                       "growth rate\tARR\tsafe\tblended\tretention\tmedian\tpublic\trep-a\n")
     text = fg.export_name_map_tsv(lib)
     assert text.splitlines()[0].endswith("\treport_slug")
     rows, errors = fg.parse_name_map_tsv(text)
@@ -436,9 +436,9 @@ def test_an_unfolded_metric_is_untouched(lib):
 def test_a_name_map_form_or_variant_beats_the_folds(lib):
     _load_folds(lib)
     _load_map(lib, "raw_name\tcanonical_metric\tstatus\tvariant\tform\n"
-                   "gross churn\tGross Dollar Churn\tsafe\tmonthly\tretention\n")
+                   "gross churn\tGross Dollar Churn\tsafe\tblended\tretention\n")
     sv = standard_view(_row(metric="gross churn"), _idx(lib))
-    assert (sv["metric"], sv["folded_from"], sv["form"], sv["variant"]) == ("Gross Dollar Retention (GRR / GDR)", "Gross Dollar Churn", "retention", "monthly")
+    assert (sv["metric"], sv["folded_from"], sv["form"], sv["variant"]) == ("Gross Dollar Retention (GRR / GDR)", "Gross Dollar Churn", "retention", "blended")
 
 
 def test_a_fold_does_not_change_the_stored_value_or_label(lib):
@@ -483,9 +483,9 @@ def test_loading_every_sv2_map_changes_find_figures_only_in_std(lib):
     base = {m: fg.find_figures(lib, m, band="$10M-$20M", all_editions=True) for m in ("NRR", "Gross Dollar Churn", "Growth rate")}
     _load_folds(lib)
     _load_slices(lib, S5 + "market\tcommerce\tb2c\tsafe\t\nstage\tcommerce\tgrowth\tsafe\trep-n\n")
-    _load_map(lib, H8 + "growth rate\tARR\tsafe\tgrowth\t\t\t\trep-a\n")
+    _load_map(lib, H8 + "growth rate\tARR\tsafe\tblended\t\t\t\trep-a\n")
     after = {m: fg.find_figures(lib, m, band="$10M-$20M", all_editions=True) for m in ("NRR", "Gross Dollar Churn", "Growth rate")}
-    strip = lambda res: copy.deepcopy([{k: v for k, v in r.items() if k != "std"} for r in res["rows"]])
+    strip = lambda res: copy.deepcopy([{k: v for k, v in r.items() if k not in ("std", "variant", "variant_asked")} for r in res["rows"]])
     total = 0
     for m in base:
         assert strip(base[m]) == strip(after[m]), m

@@ -400,6 +400,10 @@ NAME_MAP_STATUSES = ("safe", "keep_separate", "decision")
 # can extend a list in one place. `variant` is free text (at most SV_VARIANT_MAX characters, displayed later).
 SV_COLUMNS = ("variant", "form", "statistic_std", "cohort")
 SV_ALLOWED = {
+    # Variants of one metric that must never share a range, a shift pair or a table row (CAC Ratio: new customer, expansion,
+    # blended). A CLOSED list for the name map: a TSV cannot load another value (a row already stored with another value
+    # round-trips unchanged). Fold variants (metric_fold) stay free text.
+    "variant": ("new_customer", "expansion", "blended"),
     "form": ("retention", "churn"),
     "statistic_std": ("median", "mean", "top_quartile", "bottom_quartile", "p75", "p25", "p90", "p10",
                       "other_percentile", "target"),
@@ -449,6 +453,68 @@ PROFILE_DIMENSIONS = tuple(d for d in SLICE_DIMENSIONS if d not in ("rate_period
 PROFILE_EXCLUDING = ("cohort", "entity", "market", "ai_role")
 SV_VARIANT_MAX = 40
 NAME_MAP_HEADER = ("raw_name", "canonical_metric", "status")
+
+
+VARIANT_LABELS = {"new_customer": "new customer", "expansion": "expansion", "blended": "blended"}
+_VARIANT_PATTERNS = (
+    ("new_customer", re.compile(r"\bnew[- ](?:customers?|logos?|business)\b|\bnew[- ]cac\b|\bnew[- ]customer[- ]cac\b", re.I)),
+    ("expansion", re.compile(r"\bexpansion\b|\bupsell\w*|\bcross-?sell\w*", re.I)),
+    ("blended", re.compile(r"\bblended\b", re.I)),
+)
+
+
+def detect_variants(text: str) -> list[str]:
+    """The variants a question or metric name names ("new customer", "expansion", "blended"), in the order of VARIANT_LABELS."""
+    t = text or ""
+    return [v for v, rx in _VARIANT_PATTERNS if rx.search(t)]
+
+
+def _variant_text(vs) -> str:
+    return " and ".join(VARIANT_LABELS.get(v, v) for v in vs)
+
+
+def apply_variants(rows: list[dict], asked: list[str]) -> list[str]:
+    """Stamp each row with its variant and say, in `gaps`, when two forms of one metric meet. Only a metric that has at
+    least one row with a stored variant is touched. Asked a variant: a row printing another one is `different_definition`
+    (never `exact`), a row with no variant gets a "not stated" gap, and rows of the asked variant sort first. Asked none: a
+    row whose metric is stored in more than one form says so. Returns notes."""
+    notes: list[str] = []
+    by_metric: dict[str, set] = {}
+    for r in rows:
+        v = (r.get("std") or {}).get("variant") or ""
+        r["variant"] = v
+        r["variant_asked"] = False
+        if v in VARIANT_LABELS:
+            by_metric.setdefault(r.get("canonical_metric") or "", set()).add(v)
+    if not by_metric:
+        return notes
+    for r in rows:
+        forms = by_metric.get(r.get("canonical_metric") or "")
+        if not forms:
+            continue
+        v = r["variant"]
+        if asked:
+            if v in asked:
+                r["variant_asked"] = True
+            elif v:
+                _flag(r, "different_definition", f"variant: the report prints the {_variant_text([v])} form; you asked for the "
+                                                  f"{_variant_text(asked)} form")
+            else:
+                r["gaps"].append("variant not stated: the report's label does not say which form of the metric this is")
+        elif v and len(forms) > 1:
+            r["gaps"].append(f"variant: this is the {_variant_text([v])} form; the same metric is also stored as "
+                             f"{_variant_text(sorted(forms - {v}))}. Never combine them in one range or shift.")
+    if asked:
+        have = {v for fs in by_metric.values() for v in fs} & set(asked)
+        miss = [v for v in asked if v not in have]
+        if miss:
+            notes.append(f"No stored figure is labelled the {_variant_text(miss)} form of this metric; any row shown is another "
+                         "form or has no stated form, and says so in its gaps.")
+        rows.sort(key=lambda r: 0 if r.get("variant_asked") else 1)          # stable: the asked form first
+    elif any(len(fs) > 1 for fs in by_metric.values()):
+        notes.append("This metric is stored in more than one form (" + _variant_text(sorted(set().union(*by_metric.values())))
+                     + "). Give each form its own figure and name it; never one range across forms.")
+    return notes
 
 
 def parse_name_map_tsv(text: str) -> tuple[list[dict], list[str]]:
@@ -585,6 +651,10 @@ def plan_name_map(lib, rows: list[dict]) -> dict:
         merged = tuple(extras[c] if c in extras else (old[2 + k] if old else "")
                        for k, c in enumerate(SV_COLUMNS))
         new = (canonical, r["status"], *merged)
+        v_new = merged[SV_COLUMNS.index("variant")]
+        if v_new and v_new not in SV_ALLOWED["variant"] and not (old and old[2] == v_new):
+            errors.append(f"Line {r['line']}: variant {v_new!r} is not one of {', '.join(SV_ALLOWED['variant'])}.")
+            continue
         if old is None:
             counts["new"] += 1
         elif old == new:
@@ -3662,7 +3732,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
                  basis_hint: str = "", recent_window: bool = False,
                  from_year: int | None = None, default_window: bool = False,
                  period_window: bool = False, population_text: str | None = None,
-                 include_reference: bool = False) -> dict:
+                 include_reference: bool = False, variants: list | None = None) -> dict:
     """Stored figures for a metric, exact matches first, every gap disclosed.
 
     `population_text` (the question) turns on the default-population rule (apply_population): public, IPO,
@@ -3810,6 +3880,10 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
             _flag(row, "related_metric", "metric name only partly matches the request")
         if ambiguous:
             _flag(row, "different_definition", "the requested term names more than one metric")
+    # Variants (new customer, expansion, blended): a named variant is returned first, a different one is
+    # `different_definition`, and two forms of one metric never read as one (F, 2026-12).
+    asked_variants = list(variants) if variants is not None else detect_variants(f"{metric} {population_text or ''}")
+    notes += apply_variants(rows, asked_variants)
 
     if year is not None and str(year).strip():
         want = _year_num(year)
@@ -4073,7 +4147,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
         r["family_key"] = family_label(_family(r))      # the publisher family (the "Same series as" override where set)
         r.pop("series_override", None)
     return {"rows": rows, "resolution": resolution, "notes": notes, "groups": groups_out, "total_matching": total,
-            "returned": len(rows), "truncated": truncated, "unplaced_bands": unplaced,
+            "returned": len(rows), "truncated": truncated, "unplaced_bands": unplaced, "variants_asked": asked_variants,
             "illustrative_left_out": illustrative_left_out, "illustrative_ids": illustrative_ids,
             "period_window": period_info, "std_duplicates": std_dups, "population_left_out": pop_out,
             "long_run_left_out": long_run_out}

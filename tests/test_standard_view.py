@@ -49,21 +49,21 @@ def _stored(lib, raw):
 # --- the four columns ------------------------------------------------------------------------
 
 def test_four_columns_are_accepted_and_stored(lib):
-    plan = _load(lib, H7 + "best nrr\tNet revenue retention\tsafe\tnew\tRetention\tTop_Quartile\tPerformance_Tier\n")
+    plan = _load(lib, H7 + "best nrr\tNet revenue retention\tsafe\tnew_customer\tRetention\tTop_Quartile\tPerformance_Tier\n")
     assert plan["new"] == 1 and len(plan["writes"][0]) == 7
     r = _stored(lib, "best nrr")
-    assert (r["variant"], r["form"], r["statistic_std"], r["cohort"]) == ("new", "retention", "top_quartile", "performance_tier")
+    assert (r["variant"], r["form"], r["statistic_std"], r["cohort"]) == ("new_customer", "retention", "top_quartile", "performance_tier")
 
 
 def test_columns_may_come_in_any_order_and_a_subset(lib):
-    _load(lib, "raw_name\tcanonical_metric\tstatus\tcohort\tvariant\nx nrr\tNet revenue retention\tsafe\tpublic\tmonthly\n")
+    _load(lib, "raw_name\tcanonical_metric\tstatus\tcohort\tvariant\nx nrr\tNet revenue retention\tsafe\tpublic\texpansion\n")
     r = _stored(lib, "x nrr")
-    assert (r["cohort"], r["variant"], r["form"], r["statistic_std"]) == ("public", "monthly", None, None)
+    assert (r["cohort"], r["variant"], r["form"], r["statistic_std"]) == ("public", "expansion", None, None)
 
 
 def test_a_row_may_leave_extras_blank_and_a_stripped_trailing_cell_is_tolerated(lib):
-    _load(lib, H7 + "a\tNet revenue retention\tsafe\n" + "b\tNet revenue retention\tsafe\tmrr\n")
-    assert _stored(lib, "a")["variant"] is None and _stored(lib, "b")["variant"] == "mrr"
+    _load(lib, H7 + "a\tNet revenue retention\tsafe\n" + "b\tNet revenue retention\tsafe\tblended\n")
+    assert _stored(lib, "a")["variant"] is None and _stored(lib, "b")["variant"] == "blended"
 
 
 @pytest.mark.parametrize("line,needle", [
@@ -96,7 +96,7 @@ def test_a_bad_header_is_refused(header):
 
 
 def test_a_repeated_raw_name_with_different_extras_is_an_error():
-    _, errors = _parse(H7 + "x\tNet revenue retention\tsafe\tmrr\t\t\t\nX\tNet revenue retention\tsafe\tnew\t\t\t\n")
+    _, errors = _parse(H7 + "x\tNet revenue retention\tsafe\tblended\t\t\t\nX\tNet revenue retention\tsafe\tnew_customer\t\t\t\n")
     assert errors and "twice" in errors[0]
 
 
@@ -111,11 +111,11 @@ def test_three_column_file_plans_and_loads_exactly_as_before(lib):
 
 
 def test_three_column_file_leaves_stored_extras_alone(lib):
-    _load(lib, H7 + "best nrr\tNet revenue retention\tsafe\tnew\tretention\ttop_quartile\tpublic\n")
+    _load(lib, H7 + "best nrr\tNet revenue retention\tsafe\tnew_customer\tretention\ttop_quartile\tpublic\n")
     plan = _plan(lib, H3 + "best nrr\tNet revenue retention\tsafe\n")
     assert (plan["changed"], plan["unchanged"], plan["writes"]) == (0, 1, [])
     r = _stored(lib, "best nrr")
-    assert (r["variant"], r["form"], r["statistic_std"], r["cohort"]) == ("new", "retention", "top_quartile", "public")
+    assert (r["variant"], r["form"], r["statistic_std"], r["cohort"]) == ("new_customer", "retention", "top_quartile", "public")
 
 
 # --- a column-only change counts as changed -----------------------------------------------------
@@ -136,11 +136,11 @@ def test_a_row_whose_only_difference_is_a_new_column_value_is_changed(lib):
 # --- export ---------------------------------------------------------------------------------------
 
 def test_export_round_trips_with_nothing_new_or_changed(lib):
-    _load(lib, H7 + "best nrr\tNet revenue retention\tsafe\tnew\tretention\ttop_quartile\tperformance_tier\n"
+    _load(lib, H7 + "best nrr\tNet revenue retention\tsafe\tnew_customer\tretention\ttop_quartile\tperformance_tier\n"
                "plain\tBurn multiple\tsafe\t\t\t\t\nkeep me\t\tkeep_separate\t\t\t\t\nask later\t\tdecision\t\t\t\t\n")
     text = fg.export_name_map_tsv(lib)
     assert text.splitlines()[0] == "raw_name\tcanonical_metric\tstatus\tvariant\tform\tstatistic_std\tcohort"
-    assert len(text.splitlines()) == 5 and "best nrr\tNet revenue retention\tsafe\tnew\tretention\ttop_quartile\tperformance_tier" in text
+    assert len(text.splitlines()) == 5 and "best nrr\tNet revenue retention\tsafe\tnew_customer\tretention\ttop_quartile\tperformance_tier" in text
     plan = _plan(lib, text)
     assert (plan["new"], plan["changed"], plan["unchanged"], plan["errors"], plan["writes"]) == (0, 0, 4, [], [])
 
@@ -160,7 +160,7 @@ def env(monkeypatch, tmp_path):
     importlib.reload(appmod)
     lb = appmod._lib()
     fx.seed_registry(lb)
-    lb.apply_name_map([("best nrr", "Net revenue retention", "safe", "new", "retention", "top_quartile", "public")])
+    lb.apply_name_map([("best nrr", "Net revenue retention", "safe", "new_customer", "retention", "top_quartile", "public")])
     lb.close()
     return appmod
 
@@ -179,7 +179,7 @@ def test_export_route_downloads_the_map_for_an_admin(env):
     assert r.headers["content-type"].startswith("text/tab-separated-values")
     import re
     assert re.fullmatch(r'attachment; filename="metric-name-map-\d{4}-\d{2}-\d{2}\.tsv"', r.headers["content-disposition"])
-    assert "best nrr\tNet revenue retention\tsafe\tnew\tretention\ttop_quartile\tpublic" in r.text
+    assert "best nrr\tNet revenue retention\tsafe\tnew_customer\tretention\ttop_quartile\tpublic" in r.text
 
 
 def test_export_route_is_admin_session_only(env):
@@ -197,7 +197,7 @@ def test_figures_page_has_the_export_button_and_the_restore_line(env):
 
 def test_routes_load_a_seven_column_file_and_report_changed(env):
     c = _client(env)
-    tsv = H7 + "best nrr\tNet revenue retention\tsafe\tnew\tretention\tmedian\tpublic\n"
+    tsv = H7 + "best nrr\tNet revenue retention\tsafe\tnew_customer\tretention\tmedian\tpublic\n"
     r = c.post("/admin/reader/figures/name-map-preview", files={"tsv": ("m.tsv", tsv.encode(), "text/plain")})
     assert r.status_code == 200 and "0 new, 1 changed, 0 unchanged" in r.text
     bad = c.post("/admin/reader/figures/name-map-preview",
@@ -238,9 +238,9 @@ def test_the_stamped_fields_are_exactly_these_for_sv1_and_sv2(lib):
 
 
 def test_variant_form_and_cohort_come_from_the_name_map_row_only(lib):
-    idx = _idx(lib, ("best nrr", "Net revenue retention", "safe", "new", "retention", "top_quartile", "performance_tier"))
+    idx = _idx(lib, ("best nrr", "Net revenue retention", "safe", "new_customer", "retention", "top_quartile", "performance_tier"))
     sv = standard_view(fx.frow(metric="Best NRR", statistic="other"), idx)
-    assert (sv["metric"], sv["variant"], sv["form"], sv["cohort"]) == ("Net revenue retention", "new", "retention", "performance_tier")
+    assert (sv["metric"], sv["variant"], sv["form"], sv["cohort"]) == ("Net revenue retention", "new_customer", "retention", "performance_tier")
     plain = standard_view(fx.frow(metric="NRR"), idx)
     assert (plain["variant"], plain["form"], plain["cohort"]) == ("", "", "")
 
@@ -291,7 +291,7 @@ def test_standard_view_is_deterministic(lib):
 
 def test_an_override_for_a_different_metric_is_ignored(lib):
     idx = _idx(lib)
-    idx["map_rows"]["nrr"] = {"canonical": "Burn multiple", "variant": "x", "form": "", "statistic_std": "", "cohort": ""}
+    idx["map_rows"]["nrr"] = {"canonical": "Burn multiple", "variant": "expansion", "form": "", "statistic_std": "", "cohort": ""}
     assert standard_view(fx.frow(metric="NRR"), idx)["variant"] == ""
 
 
@@ -316,7 +316,7 @@ def test_an_unmigrated_read_only_database_still_loads_the_index(tmp_path):
 
 def test_every_find_figures_row_carries_std_and_nothing_else_changes(lib, monkeypatch):
     fx.seed_standard(lib)
-    lib.apply_name_map([("nrr (best)", "Net revenue retention", "safe", "new", "retention", "top_quartile", "public")])
+    lib.apply_name_map([("nrr (best)", "Net revenue retention", "safe", "new_customer", "retention", "top_quartile", "public")])
     fx.load_report(lib, "eb-2099b", [fx.frow(report="Example Benchmarks 2099b", metric="NRR (best)", statistic="other")])
     with_std = [fg.find_figures(lib, m, band="$10M-$20M", all_editions=ae) for m in ("NRR", "Burn multiple")
                 for ae in (False, True)]
@@ -332,6 +332,11 @@ def test_every_find_figures_row_carries_std_and_nothing_else_changes(lib, monkey
         stripped = copy.deepcopy(a)
         for row in stripped["rows"]:
             del row["std"]
+            row.pop("variant", None)           # the variant stamp (F) is derived from std
+            row.pop("variant_asked", None)
+        for row in b["rows"]:
+            row.pop("variant", None)
+            row.pop("variant_asked", None)
         # SV3: the standard statistic now feeds the ranking ("other" mapped to top quartile sorts differently), so the
         # ORDER may differ; the rows themselves and everything else must not.
         key = lambda r: r["figure_key"]

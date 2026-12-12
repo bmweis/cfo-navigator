@@ -167,6 +167,27 @@ def one_definition(live: list[dict]) -> tuple[list[dict], list[str]]:
     return kept, dropped
 
 
+def one_variant(live: list[dict]) -> tuple[list[dict], list[str]]:
+    """Two variants of one metric (new customer, expansion, blended) are never drawn in one range. Keeps the asked variant's
+    rows; with none asked, the variant held by the most reports (then the newest edition). Returns (kept, names of the
+    dropped variants). Unchanged when the rows hold under two variants and none was asked."""
+    var = lambda r: (r.get("std") or {}).get("variant") or ""
+    forms = {var(r) for r in live} - {""}
+    asked = {var(r) for r in live if r.get("variant_asked") and var(r)}
+    if len(forms) < 2 and not asked:
+        return live, []
+    if asked:
+        keep = asked
+    else:
+        def rank(v):
+            rs = [r for r in live if var(r) == v]
+            return (-len({r.get("report_slug") for r in rs}), min(_edition_key(r) for r in rs), v)
+        keep = {sorted(forms, key=rank)[0]}
+    kept = [r for r in live if var(r) in keep]
+    dropped = sorted(fg.VARIANT_LABELS.get(v, v) for v in forms - keep)
+    return (kept or live), (dropped if kept else [])
+
+
 SECTIONS_MAX = 2
 
 
@@ -932,6 +953,7 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
             and chart_segment_ok(r)]
     if band:
         live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and not r.get("band_context")]
+    live, v_dropped = one_variant(live)
     if not live or len({tr._metric_id(r) for r in live}) > 1 or len({unit_suffix(r.get("unit")) for r in live}) > 1:
         return None
     groups, dropped = split_definitions(live)
@@ -971,6 +993,8 @@ def range_spec(rows: list[dict], band: str = "") -> dict | None:
         key += " Each section is a different definition; both share one scale."
     if dropped:
         key += " Not charted, a different definition: " + ", ".join(dropped) + " (see the numbers)."
+    if v_dropped:
+        key += " Not charted, another form of the metric: " + ", ".join(v_dropped) + " (see the numbers)."
     return layout({"kind": "range", "title": f"{metric}{' at ' + bt if bt else ''}", "unit": unit, "dir": direction,
                    "subtitle": "Each report's typical figure, with its weak and good ends where it prints them",
                    "key": key, "rows": flat, "slugs": slugs, "bands": sorted({b for b in drawn_bands if b})})
@@ -1116,6 +1140,54 @@ def ai_spec(rows: list[dict], band: str = "") -> dict | None:
     return layout({"kind": "pair", "title": f"{metric}, AI-native against other SaaS", "unit": unit, "dir": direction,
                    "subtitle": "One row per report: its all-sizes figures, or the band nearest your ask",
                    "key": key, "rows": out, "slugs": slugs})
+
+
+def variant_pair_spec(rows: list[dict], band: str = "") -> dict | None:
+    """New customer against expansion for one metric (CAC Ratio): per report that prints both, ONE row of the paired-dot
+    chart. The new-customer figure is the band nearest the ask; the expansion figure is the same band when the report prints
+    it, else its all-companies figure, and the label says so (Benchmarkit 2026 prints New by band but Expansion for all
+    companies only). Same report only. None when no report prints both forms."""
+    var = lambda r: (r.get("std") or {}).get("variant") or ""
+    cand: dict = {}
+    units = set()
+    for slug in {r.get("report_slug") for r in rows}:
+        mine = [r for r in _chartable(rows) if r.get("report_slug") == slug and not _is_plan(r) and _num(r) is not None
+                and not fg.statistic_not_printed(r) and r.get("std", {}).get("statistic") in ("median", "mean", "") ]
+        new = [r for r in mine if var(r) == "new_customer"]
+        exp = [r for r in mine if var(r) == "expansion"]
+        if not new or not exp:
+            continue
+        n = sorted(new, key=lambda r: ((_band_pref(r, band) if band else _all_sizes_rank(r)), str(r.get("data_period") or "")))[0]
+        same = [r for r in exp if fg._band_key(r.get("band")) == fg._band_key(n.get("band"))
+                and str(r.get("data_period") or "") == str(n.get("data_period") or "")]
+        e = same[0] if same else sorted(exp, key=lambda r: (_all_sizes_rank(r), str(r.get("data_period") or "")))[0]
+        if unit_suffix(n.get("unit")) is None or unit_suffix(n.get("unit")) != unit_suffix(e.get("unit")):
+            continue
+        units.add(unit_suffix(n.get("unit")))
+        nb = tr.band_display(tr._cell(n.get("band"))) if tr._cell(n.get("band")) and tr._cell(n.get("band")).lower() not in ("all", "all sizes") else ""
+        per = tr._cell(n.get("data_period"))
+        mixed = bool(nb) and not same
+        label = " \u00b7 ".join(x for x in (_short(n), per, (f"new: {nb}, expansion: all companies" if mixed else nb)) if x)
+        cand[slug] = {"label": label, "band": n.get("band") or "", "mixed": mixed,
+                      "a": {"name": "New customer", "v": _num(n), "hollow": False},
+                      "b": {"name": "Expansion", "v": _num(e), "hollow": False},
+                      "_k": (-fg._year_num(n.get("report_year")),) + _edition_key(n)[:2] + (str(slug),), "_s": slug, "_d": fg.metric_direction(n)}
+    if not cand or len(units) != 1:
+        return None
+    items = sorted(cand.values(), key=lambda x: x["_k"])[:PAIR_ROWS_MAX]
+    out = [{k: v for k, v in x.items() if not k.startswith("_") and k != "mixed"} for x in items]
+    unit = units.pop()
+    direction = items[0]["_d"]
+    key = "Same report only. New customer and expansion are two forms of one metric, each on its own definition."
+    mixed_names = [x["label"].split(" \u00b7 ")[0] for x in items if x["mixed"]]
+    if mixed_names:
+        key += " Expansion is printed for all companies only in " + ", ".join(mixed_names) + "; the new-customer figure is for the band shown."
+    if direction == "lower":
+        key = _dir_key(direction, unit) + " " + key
+    metric = canon(rows)
+    return layout({"kind": "pair", "title": f"{metric}, new customer against expansion", "unit": unit, "dir": direction,
+                   "subtitle": "One row per report that prints both forms", "key": key, "rows": out,
+                   "slugs": [x["_s"] for x in items]})
 
 
 def _core_function(name: str) -> str | None:
@@ -1683,6 +1755,10 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | N
     base_metrics = {tr._metric_id(r) for r in rows if not r.get("older_edition")}
     if base_metrics:
         rows = [r for r in rows if not r.get("older_edition") or tr._metric_id(r) in base_metrics]
+    if "variant_pair" in kinds:
+        vp = variant_pair_spec(rows, band)
+        if vp:
+            return vp
     if "ai_spread" in kinds:
         return ai_spec(rows, band)
     if "mix" in kinds:
