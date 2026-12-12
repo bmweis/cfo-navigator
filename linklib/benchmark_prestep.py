@@ -602,7 +602,8 @@ def estimate_extra_usd(model: str, tier: str, settings: dict, n_subs: int, with_
 # --- step 4: lookup and formatting -----------------------------------------------
 
 def _row_line(r: dict) -> str:
-    stat = fg.STAT_NOT_PRINTED_TEXT if fg.statistic_not_printed(r) else (r["statistic"] or "statistic not stated")
+    stat = ("planning heuristic" if fg.is_rule_of_thumb(r) else
+            fg.STAT_NOT_PRINTED_TEXT if fg.statistic_not_printed(r) else (r["statistic"] or "statistic not stated"))
     parts = [r["band"] or "no band", r["band_basis"] or "basis not stated", r["segment"] or "all segments", stat]
     if r["denominator"]:
         parts.append(f"per {r['denominator']}")
@@ -1332,14 +1333,17 @@ def apply_digest_window(lib, ps: Prestep, lib_hits: list[dict], sub_hits: list[l
     return out_all, sub_hits
 
 
-def population_left_out_clause(subs: list[Sub]) -> str:
+def population_left_out_clause(subs: list[Sub], shown: dict | None = None) -> str:
     """The one short clause for rows the default-population rule left out (public, IPO, top-performer and other slices),
     summed over the turn's parts: "Public, IPO and top-performer figures left out: 74. Ask for them by name." "" when none."""
     total: dict[str, int] = {}
     for s in subs:
         for lab, n in s.population_left_out.items():
             total[lab] = total.get(lab, 0) + n
-    return fg.population_clause(total)
+    for lab, n in (shown or {}).items():          # rows a drawn driver chart prints in "See the numbers" are not left out
+        if lab in total:
+            total[lab] = max(0, total[lab] - n)
+    return fg.population_clause({k: v for k, v in total.items() if v})
 
 
 def left_out_by_report(candidates: list[dict], also_stored: list[dict], sent: set) -> dict[str, int]:
@@ -1774,8 +1778,8 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                 ps.chart = rot
             elif len(ps.extra_charts) < 1:
                 ps.extra_charts.append(rot)
-    if ps.drivers and (not ps.chart or ps.chart.get("kind") != "range"):
-        ps.drivers = {}                  # a driver chart sits under a one-metric range chart; with none, nothing is drawn
+    if ps.drivers and (ps.chart or {}).get("kind") not in drivers_mod.CHART_KINDS_OK:
+        ps.drivers = {}                  # a driver chart sits under a range chart, a heuristic chart or none; never a multi-line chart
     ps.driver_note = drivers_mod.note(ps.drivers, asked_drivers=bool(_ASKS_DRIVERS.search(" ".join(getattr(x, "text", "") or "" for x in todo)))) if ps.drivers else ""
     ps.left_out_detail = {}
     for s in todo:
@@ -1808,7 +1812,16 @@ def plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         plan.append("Answer every part, then the rest of the question.")
     closing = left_out_line([ps.left_out_detail]) if ps.left_out_detail else ""
     older = older_data_clause(todo)
-    pop_clause = population_left_out_clause(todo)
+    shown_by_driver: dict[str, int] = {}
+    for d in (ps.drivers or {}).get("drawn", []):
+        if not d.get("spec"):
+            continue
+        for _v, r in d["split"]["rows"]:
+            for dim, val in fg.row_populations(r):
+                if dim == d["dim"]:
+                    lab = fg._pop_label(dim, val)
+                    shown_by_driver[lab] = shown_by_driver.get(lab, 0) + 1
+    pop_clause = population_left_out_clause(todo, shown_by_driver)
     if ps.chart or ps.table_rows:
         # Code puts these lines at the end of "See the numbers" (the shape runs whenever rows were sent, chart or not); the
         # model is not asked to copy them, so the clause never lands in the prose.

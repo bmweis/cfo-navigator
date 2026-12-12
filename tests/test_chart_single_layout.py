@@ -99,9 +99,8 @@ def test_a_phone_still_draws_the_narrow_layout_only(desk):
     browser, html = desk
     out = _open(browser, html, 390).evaluate(MEASURE)
     for m in out:
-        # One layout, the narrow one. (The phone's answer column is 251px, narrower than the 330px drawing, so it scales to about
-        # 8px text there: reported in the PR, not changed here.)
-        assert m["visible"] == 1 and m["svg_w"] == [m["col_w"]] and ("ask-chart-w", "none") in [tuple(x) for x in m["disp"]], m
+        # One layout, the narrow one, drawn 1:1 in a column that holds it (phone padding: tests/test_phone_width.py).
+        assert m["visible"] == 1 and m["svg_w"] == [330] and m["min_font"] >= 11 and ("ask-chart-w", "none") in [tuple(x) for x in m["disp"]], m
 
 
 def test_the_page_carries_exactly_one_copy_of_the_chart_css():

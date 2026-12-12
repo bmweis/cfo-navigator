@@ -112,10 +112,12 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     shift_chart = chart_render.shift_spec(shown_shifts, main=chart, band=band) if shown_shifts else None
     # "What moves it": the driver charts (one report's own split, never part of the main chart or the tables).
     drv = getattr(ps, "drivers", None) or {}
-    driver_specs = [d["spec"] for d in drv.get("drawn", []) if d.get("spec")] if chart and chart.get("kind") == "range" else []
+    driver_specs = [d["spec"] for d in drv.get("drawn", []) if d.get("spec")] if (chart or {}).get("kind") in drivers_mod.CHART_KINDS_OK else []
     driver_rows = list(drv.get("rows") or []) if driver_specs else []
     # A split a report prints on another definition than the main chart's goes in "See the numbers", named with its definition.
     alt_md = [t for t in (drivers_mod.alt_table(drv, d, cite) for d in drv.get("drawn", []) if d.get("spec")) if t] if driver_specs else []
+    # The rows behind each drawn driver chart are printed in "See the numbers" with their report and citation.
+    split_md = [t for t in (drivers_mod.split_table(drv, d, cite) for d in drv.get("drawn", []) if d.get("spec")) if t] if driver_specs else []
     # The reports the answer cites: the prose's markers, the charts and every table row printed in the collapse.
     cited_slugs = set()
     extra_specs = list(getattr(ps, "extra_charts", None) or [])
@@ -138,6 +140,7 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     body = [b for b in (tables_md.strip(),) if b]
     if shift_md.strip():
         body.append("**Changes between editions**\n\n" + shift_md.strip())
+    body.extend(split_md)
     body.extend(alt_md)
     if chart and chart.get("balance"):
         body.append(chart["balance"])
