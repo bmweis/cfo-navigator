@@ -33,9 +33,13 @@ def placeholder(kind: str) -> str:
     return "{{table:" + kind + "}}"
 
 
+_BANNED_THUMB = re.compile(r"rule[\s-]of[\s-]thumb", re.I)
+
+
 def _cell(s) -> str:
-    """One value or a short label: no pipes, no line breaks, no stray spaces."""
-    return re.sub(r"\s+", " ", str(s if s is not None else "")).replace("|", "/").strip()
+    """One value or a short label: no pipes, no line breaks, no stray spaces. A stored heuristic label that uses the banned phrase reads "planning
+    heuristic" here (rendering only; nothing stored is rewritten)."""
+    return _BANNED_THUMB.sub("planning heuristic", re.sub(r"\s+", " ", str(s if s is not None else "")).replace("|", "/").strip())
 
 
 _COUNT_UNITS = ("count", "fte", "ftes", "employees", "people", "headcount")
@@ -965,6 +969,17 @@ def is_margin_row(r: dict) -> bool:
     return kind == "margin" or (kind == "spend_share" and bool(_COGS.search(r.get("metric") or "")))
 
 
+def build_heuristics(rows: list[dict], cite) -> tuple[str, dict]:
+    """"Planning heuristics": a ratio a report states as a planning rule (not survey data), one row per report and segment.
+    Never mixed into a measured table."""
+    ordered = sorted(rows, key=lambda r: (str(r.get("source") or ""), str(r.get("report_slug") or ""),
+                                          _segment_text(r), str(r.get("value_num") if r.get("value_num") is not None else r.get("value"))))
+    body = [[_segment_text(r), value_text(r), _report_text(r, cite(r))] for r in ordered]
+    md = "**Planning heuristics**\n\n" + _table(["Segment", "Value", "Report and period"], body)
+    md += "\n\n*A planning heuristic the report states. It is not a measured result.*"
+    return md, {"rows": len(ordered), "capped": 0, "dropped": [], "periods": []}
+
+
 def rows_for(kind: str, rows: list[dict]) -> list[dict]:
     if kind == "ai_spread":
         return sp.spread_rows(rows)
@@ -1022,6 +1037,12 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, 
     def one(kind: str) -> str:
         # The mix builder needs the sent totals too (for the derived people column); it picks its own share rows.
         use = rows if kind == "mix" else rows_for(kind, rows)
+        heur: list[dict] = []
+        if kind in ("spend", "margins"):
+            # A planning heuristic a report states (Mostly Metrics' pipeline coverage by segment) is never a measured figure:
+            # its own table, after the measured one (taken out first, so no statistic rule can drop it).
+            heur = [r for r in use if fg.is_rule_of_thumb(r)]
+            use = [r for r in use if not fg.is_rule_of_thumb(r)]
         if kind == "spend":
             use, gone = table_statistic_intent(use, wants)
             if gone:
@@ -1031,8 +1052,16 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, 
             use, plans = split_plans(use)
         if not use and plans:
             use, plans = plans, []              # nothing but plans: the table shows them, labelled as estimates
-        md, meta = _builder(kind)(use, lambda r, _c=cite: _c(r))
+        if use:
+            md, meta = _builder(kind)(use, lambda r, _c=cite: _c(r))
+        else:
+            md, meta = "", {"rows": 0, "capped": 0, "dropped": [], "periods": []}
         cited.extend(use)
+        if heur:
+            hmd, hmeta = build_heuristics(heur, lambda r, _c=cite: _c(r))
+            md = (md + "\n\n" if md else "") + hmd
+            cited.extend(heur)
+            info["heuristics"] = info.get("heuristics", 0) + len(heur)
         pl = plans_line(plans, cite)
         if pl:
             md += "\n\n" + pl

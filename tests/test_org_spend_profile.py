@@ -86,6 +86,7 @@ class _Msgs:
 
 
 def run_turn(lib, monkeypatch, q=F.QUESTION_35, split=F.SPLIT_35):
+    lib.set_setting("buddy_retry_enabled", "0")      # the stub answer "x" has no figure; keep the sentence repair out of the captured call
     msgs = _Msgs(split)
     client = SimpleNamespace(messages=msgs)
     monkeypatch.setattr(agent, "_get_client", lambda: client)

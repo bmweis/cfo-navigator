@@ -27,6 +27,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 from dataclasses import dataclass, field
 
 import requests
@@ -1273,8 +1274,11 @@ def answer_question(
             tool["allowed_domains"] = domains
         kwargs["tools"] = [tool]
 
+    extra_cost = 0.0        # repair and retry calls: added to cost_usd and counted against the user's cap
     try:
+        _t0 = time.monotonic()
         resp = _get_client().messages.create(**kwargs)
+        _t_first = time.monotonic() - _t0
         text, citations = _assemble_cited_answer(resp.content, sent_docs)
         # A marker the model typed itself (no Sources entry) is dropped and recorded, never shown.
         from .citations import drop_unresolved_markers
@@ -1301,50 +1305,229 @@ def answer_question(
         done["cost_usd"] = cost + common["cost_usd"]
         if stop_reason_of(resp) == "max_tokens":
             text = trim_to_full_sentence(text)
-        stripped: list = []
-        try:
-            from .answer_strip import strip_answer
-            text, stripped = strip_answer(text)
-            from .answer_strip import drop_left_out_without_table
-            text, no_table = drop_left_out_without_table(text)
-            stripped = list(stripped) + no_table
-            from .answer_strip import normalize_spaced_em_dashes
-            text, dashes = normalize_spaced_em_dashes(text)
-            stripped = list(stripped) + dashes
-            from .answer_strip import strip_no_cause
-            text, nocause = strip_no_cause(text)
-            stripped = list(stripped) + nocause
-            from .answer_strip import strip_pipeline_vocab
-            text, pvocab = strip_pipeline_vocab(text)
-            stripped = list(stripped) + pvocab
-        except Exception:
-            _log.exception("answer strip failed; answer left as written")
-        try:
-            from .answer_lint import lint_answer
-            _rnums = None
-            if prestep.active and getattr(prestep, "table_rows", None):
+        # Strip, citation check and lint run as one pass (_post) so a repaired or retried draft goes through exactly the same
+        # steps as the first one.
+        figures_turn = bool(prestep.active and getattr(prestep, "table_rows", None))
+        lint_rows = ([r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])]
+                     + list((getattr(prestep, "drivers", None) or {}).get("rows") or []))
+
+        def _carriers() -> dict:
+            """Sources number -> the (value, unit) figures that source carries: a report's stored rows, an article's text."""
+            from . import citation_check as _cc
+            out: dict = {}
+            if not (figures_turn and citations):
+                return out
+            ident_rows: dict = {}
+            for r in getattr(prestep, "table_rows", None) or []:
+                ident_rows.setdefault(tuple(_bp._row_identity(r)), []).append(r)
+            for r in (getattr(prestep, "drivers", None) or {}).get("rows") or []:
+                ident_rows.setdefault(tuple(_bp._row_identity(r)), []).append(r)
+            for c in citations:
+                n = c.get("n")
+                have: set = set()
+                for blk, sd in zip(doc_blocks, sent_docs):
+                    if sd.get("title") != c.get("title") or sd.get("url") != c.get("url"):
+                        continue
+                    if sd.get("figures") and sd.get("identity"):
+                        for r in ident_rows.get(tuple(sd["identity"]), []):
+                            cv = _cc.row_carry(r)
+                            if cv:
+                                have.add(cv)
+                    else:
+                        have |= _cc.text_carry(str((blk.get("source") or {}).get("data") or ""))
+                if n is not None and have:
+                    out[int(n)] = have
+            return out
+
+        def _post(txt: str):
+            """(text, stripped, lint, citation changes) for one draft."""
+            stripped: list = []
+            try:
+                from .answer_strip import strip_answer
+                txt, stripped = strip_answer(txt)
+                from .answer_strip import drop_left_out_without_table
+                txt, no_table = drop_left_out_without_table(txt)
+                stripped = list(stripped) + no_table
+                from .answer_strip import normalize_spaced_em_dashes
+                txt, dashes = normalize_spaced_em_dashes(txt)
+                stripped = list(stripped) + dashes
+                from .answer_strip import strip_no_cause
+                txt, nocause = strip_no_cause(txt)
+                stripped = list(stripped) + nocause
+                from .answer_strip import strip_pipeline_vocab
+                txt, pvocab = strip_pipeline_vocab(txt)
+                stripped = list(stripped) + pvocab
+            except Exception:
+                _log.exception("answer strip failed; answer left as written")
+            cc_changes: list = []
+            cc_amb: list = []
+            if figures_turn:
                 try:
-                    _c = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
-                    _rnums = {_c(r) for r in prestep.table_rows if _c(r)}
+                    from .citation_check import check_citations
+                    txt, cc_changes, cc_amb = check_citations(txt, _carriers())
                 except Exception:
-                    _rnums = None
-            from .answer_lint import numbers_in
-            _snums = set()
-            for _b, _sd in zip(doc_blocks, sent_docs):
-                if not _sd.get("figures"):          # an article or feed passage: a number in it is carried (figures docs are the rows)
-                    _snums |= numbers_in(str((_b.get("source") or {}).get("data") or ""))
-            lint = lint_answer(text, shifts=list(shifts_all), question=question, report_numbers=_rnums, source_numbers=_snums,
-                               driver_dims=[d["dim"] for d in (getattr(prestep, "drivers", None) or {}).get("drawn", []) if d.get("spec")],
-                               rows=[r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])]
-                               + list((getattr(prestep, "drivers", None) or {}).get("rows") or []))
-            if dropped_markers:
-                lint.append({"phrase": "marker with no source",
-                             "snippet": "Dropped from the answer, no Sources entry: " + ", ".join(dropped_markers)})
-            # A sentence the strip kept (too short an answer) is still a breach to show.
-            lint += [{"phrase": r["pattern"], "snippet": r["sentence"][:200]}
-                     for r in stripped if r.get("action") == "kept_short"]
-        except Exception:
-            lint = []
+                    _log.exception("citation check failed; markers left as written")
+            try:
+                from .answer_lint import lint_answer
+                _rnums = None
+                if figures_turn:
+                    try:
+                        _c = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
+                        _rnums = {_c(r) for r in prestep.table_rows if _c(r)}
+                    except Exception:
+                        _rnums = None
+                from .answer_lint import numbers_in
+                _snums = set()
+                for _b, _sd in zip(doc_blocks, sent_docs):
+                    if not _sd.get("figures"):          # an article or feed passage: a number in it is carried (figures docs are the rows)
+                        _snums |= numbers_in(str((_b.get("source") or {}).get("data") or ""))
+                _pair = None
+                _ch = getattr(prestep, "chart", None) or {}
+                if figures_turn and _ch.get("kind") == "pair":
+                    from . import figures as _fgm
+                    _nm = _fgm.report_display_names(lib)
+                    _pair = []
+                    for slug in _ch.get("slugs") or []:
+                        alts = [_nm.get(slug, "")]
+                        for r in prestep.table_rows:
+                            if r.get("report_slug") == slug:
+                                alts += [r.get("short_name"), r.get("source"), r.get("report")]
+                                break
+                        _pair.append([a for a in alts if a])
+                lint = lint_answer(txt, shifts=list(shifts_all), question=question, report_numbers=_rnums, source_numbers=_snums,
+                                   driver_dims=[d["dim"] for d in (getattr(prestep, "drivers", None) or {}).get("drawn", []) if d.get("spec")],
+                                   rows=lint_rows, pair_groups=_pair)
+                lint += cc_amb
+                if dropped_markers:
+                    lint.append({"phrase": "marker with no source",
+                                 "snippet": "Dropped from the answer, no Sources entry: " + ", ".join(dropped_markers)})
+                # A sentence the strip kept (too short an answer) is still a breach to show.
+                lint += [{"phrase": r["pattern"], "snippet": r["sentence"][:200]}
+                         for r in stripped if r.get("action") == "kept_short"]
+            except Exception:
+                lint = []
+            return txt, stripped, lint, cc_changes
+
+        text, stripped, lint, cc_changes = _post(text)
+        retry_rec: dict | None = None
+        if figures_turn:
+            try:
+                from . import answer_repair as _ar
+                retry_rec = {"first_flags": [dict(f) for f in lint], "code_fixes": [], "repairs": [], "full_retry": None,
+                             "skipped": "", "cost_usd": 0.0}
+                if cc_changes:
+                    retry_rec["code_fixes"] += [dict(c, kind="citation") for c in cc_changes]
+                # Step 1: code fixes, no model call, always on.
+                text, fixes = _ar.code_fixes(text, lint, lint_rows, list(shifts_all))
+                if fixes:
+                    try:
+                        from . import table_render as _trf
+                        _cf = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
+                        text, _n = _trf.cite_shifts(text, list(shifts_all), _cf)
+                    except Exception:
+                        pass
+                    retry_rec["code_fixes"] += fixes
+                    text, stripped, lint, cc2 = _post(text)
+                    retry_rec["code_fixes"] += [dict(c, kind="citation") for c in cc2]
+                trig = _ar.triggering(lint)
+                spent = common["cost_usd"] + cost
+                if trig:
+                    elapsed_first = _t_first
+                    why = ""
+                    if not _ar.enabled(lib):
+                        why = "retry off"
+                    elif elapsed_first > _ar.TIME_LIMIT_S:
+                        why = "skipped: time"
+                    if not why:
+                        # Step 2: one sentence-repair call.
+                        items = _ar.build_items(text, trig)
+                        rows_for_prompt = []
+                        _cr = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
+                        from . import figures as _fgx
+                        for r in (getattr(prestep, "table_rows", None) or [])[:80]:
+                            n = _cr(r)
+                            rows_for_prompt.append(
+                                f"[{n or '-'}] {_fgx.report_cite_name(r)} | {r.get('metric')} | {r.get('band') or 'all'} | "
+                                f"{r.get('segment') or 'all'} | {r.get('data_period')} | {r.get('statistic')} | {r.get('value')} {r.get('unit') or ''}")
+                        shift_lines = [str(x.get("line")) for x in shifts_all if x.get("line")]
+                        voice = require_voice_setting(lib, "voice_core")
+                        rmodel = _ar.repair_model(lib, model)
+                        prompt = _ar.build_prompt(items, rows_for_prompt, shift_lines)
+                        from .pricing import compute_cost as _cc_cost
+                        est = _cc_cost(rmodel, int(len(prompt + voice) / 3.5) + 300, 500)
+                        if budget_usd is not None and spent + est > budget_usd:
+                            why = "skipped: cap"
+                        elif not items:
+                            why = "skipped: no sentence could be located"
+                        else:
+                            try:
+                                rresp = _get_client().messages.create(
+                                    model=rmodel, max_tokens=_ar.REPAIR_MAX_TOKENS, system=_ar.REPAIR_SYSTEM + voice,
+                                    messages=[{"role": "user", "content": prompt}])
+                                rtext = "".join(getattr(b, "text", "") or "" for b in rresp.content if getattr(b, "type", None) == "text")
+                                ru = rresp.usage
+                                rcost = _cc_cost(rmodel, getattr(ru, "input_tokens", 0) or 0, getattr(ru, "output_tokens", 0) or 0,
+                                                 getattr(ru, "cache_creation_input_tokens", 0) or 0, getattr(ru, "cache_read_input_tokens", 0) or 0)
+                                extra_cost += rcost
+                                spent += rcost
+                                retry_rec["cost_usd"] = round(retry_rec["cost_usd"] + rcost, 6)
+                                retry_rec["repair_model"] = rmodel
+                                retry_rec["repair_tokens"] = [getattr(ru, "input_tokens", 0) or 0, getattr(ru, "output_tokens", 0) or 0]
+                                text2, reps = _ar.splice(text, items, _ar.parse_repairs(rtext, items))
+                                if reps:
+                                    for rp in reps:
+                                        rp["cost_usd"] = round(rcost / len(reps), 6)
+                                    retry_rec["repairs"] = reps
+                                    text = text2
+                                    text, stripped, lint, cc3 = _post(text)
+                                    retry_rec["code_fixes"] += [dict(c, kind="citation") for c in cc3]
+                                else:
+                                    why = "repair returned nothing usable"
+                            except Exception as e:  # noqa: BLE001
+                                _log.exception("sentence repair failed; draft kept")
+                                why = f"repair error: {type(e).__name__}"
+                    # Step 3: a full retry only for a structural failure that repair left.
+                    sflags = _ar.structural(lint)
+                    if sflags and not why.startswith(("retry off", "skipped: time", "skipped: cap")):
+                        est_full = cost
+                        if budget_usd is not None and spent + est_full > budget_usd:
+                            retry_rec["full_retry"] = {"skipped": "cap"}
+                        else:
+                            try:
+                                first_text, first_flags = text, [dict(f) for f in lint]
+                                msgs2 = messages + [{"role": "assistant", "content": text},
+                                                    {"role": "user", "content": _ar.retry_message(sflags)}]
+                                kw2 = dict(kwargs, messages=msgs2)
+                                resp2 = _get_client().messages.create(**kw2)
+                                u2 = resp2.usage
+                                c2 = compute_cost(model, getattr(u2, "input_tokens", 0) or 0, getattr(u2, "output_tokens", 0) or 0,
+                                                  getattr(u2, "cache_creation_input_tokens", 0) or 0, getattr(u2, "cache_read_input_tokens", 0) or 0)
+                                extra_cost += c2
+                                retry_rec["cost_usd"] = round(retry_rec["cost_usd"] + c2, 6)
+                                text2, cits2 = _assemble_cited_answer(resp2.content, sent_docs)
+                                if text2.strip():
+                                    citations[:] = cits2
+                                    text2, dropped_markers = drop_unresolved_markers(text2, citations)
+                                    if web_scope:
+                                        _tag_trusted(citations, opml_path)
+                                    if stop_reason_of(resp2) == "max_tokens":
+                                        text2 = trim_to_full_sentence(text2)
+                                    text, stripped, lint, cc4 = _post(text2)
+                                    retry_rec["code_fixes"] += [dict(c, kind="citation") for c in cc4]
+                                    retry_rec["full_retry"] = {"first_draft": first_text, "first_flags": first_flags,
+                                                               "cost_usd": round(c2, 6)}
+                                else:
+                                    retry_rec["full_retry"] = {"error": "empty second draft; first kept", "cost_usd": round(c2, 6)}
+                            except Exception as e:  # noqa: BLE001
+                                _log.exception("full retry failed; draft kept")
+                                retry_rec["full_retry"] = {"error": f"{type(e).__name__}: {e}"[:200]}
+                    retry_rec["skipped"] = why
+                retry_rec["remaining_flags"] = [dict(f) for f in lint]
+                done["cost_usd"] = cost + extra_cost + common["cost_usd"]
+                if isinstance(done.get("prestep"), dict):
+                    done["prestep"] = dict(done["prestep"], retry=retry_rec)
+            except Exception:
+                _log.exception("answer repair failed; answer left as written")
         # The spend and margins tables are built last, from the rows that were really sent, so the strip and the
         # lint above only ever see what the model wrote. A failure leaves the text as written.
         if prestep.active and prestep.table_kinds:
