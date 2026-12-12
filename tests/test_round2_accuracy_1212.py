@@ -15,8 +15,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from linklib import (  # noqa: E402
     answer_lint as al, answer_repair as ar, answer_strip as ast, chart_render as cr, citation_check as cc,
-    definition_notes as dn, drivers as dv, figures as fg, prose_lint as pl, ai_spread as sp,
+    drivers as dv, figures as fg, prose_lint as pl, ai_spread as sp,
 )
+try:  # new module in round 2: the file still imports on the base commit so each other test can be run there
+    from linklib import definition_notes as dn  # noqa: E402
+except ImportError:  # pragma: no cover
+    dn = None
 from linklib.db import Library  # noqa: E402
 from tests import test_answer_accuracy_repair as base  # noqa: E402
 from tests.test_answer_redesign import row  # noqa: E402
@@ -540,3 +544,42 @@ def test_the_lead_guard_refuses_a_repair_that_adds_a_figure_no_row_carries_and_a
     old = "Spend looks healthy for this size."
     assert g(old, "NRR is 140% at Emergence (statistic not printed).").startswith("would break the lead rule")
     assert g(old, "NRR is 132% at Emergence (statistic not printed).") == ""
+
+
+# --- magic number: four mapped rows, two reports left unmapped on purpose -------------------------------------------
+
+def test_the_magic_number_seed_file_has_exactly_the_four_mapped_rows_and_no_blanket_x_row():
+    from linklib import standard_slices as ss
+    text = (pathlib.Path(__file__).resolve().parent.parent / "scripts/seed_data/slice_map_magic_number_denominators.tsv").read_text()
+    rows, err = ss.parse_slice_tsv(text)
+    assert not err, err
+    got = {(r["report_slug"], r["raw"], r["value"]) for r in rows}
+    assert got == {("kbcm-2024", "new ARR / S&M spend", "ratio_gross_new_arr"),
+                   ("kbcm-2025", "new ARR per $ of S&M", "ratio_gross_new_arr"),
+                   ("emergence-beyond-benchmarks-2026", "new annualized revenue per $1 of prior-quarter S&M", "ratio_gross_new_arr"),
+                   ("battery-opencloud-2024", "net new ARR / S&M expense", "ratio_net_new_arr")}
+    assert not [r for r in rows if r["raw"].strip().lower() == "x"]            # a row on "x" would tag every x row of a report
+
+
+def test_a_report_that_prints_no_definition_draws_under_definition_not_stated_never_in_gross_or_net(lib):
+    notes = _approve_magic(lib)
+    mapped = [_mrow("kbcm-2024", "ratio_gross_new_arr", 1.1), _mrow("kbcm-2025", "ratio_gross_new_arr", 0.9),
+              _mrow("emergence-beyond-benchmarks-2026", "ratio_gross_new_arr", 1.0), _mrow("battery-opencloud-2024", "ratio_net_new_arr", 0.5)]
+    unmapped = [_mrow("benchmarkit-2026", "", 0.8), _mrow("battery-2023", "", 0.6)]
+    for r in unmapped:
+        r["denominator"] = "x"
+        r["std"]["denominator"] = ""                                               # no slice row on the raw "x"
+    rows = mapped + unmapped
+    use = dn.approved_for(notes, rows)
+    assert dn.mark_unstated(use, rows) == 2
+    text, kept, rec = dn.block(use, rows, "What's a good magic number for a $20M-$50M company?")
+    assert "Definition not stated" in text and "not part of either one" in text
+    lab = {"ratio_gross_new_arr": "Gross magic number", "ratio_net_new_arr": "Net magic number"}
+    for r in rows:
+        k = dn.row_key(r, use)
+        r["def_label"] = lab[k] if k else dn.NOT_STATED
+    spec = cr.range_spec(rows, "$20M-$50M")
+    secs = list(dict.fromkeys(r["sec"] for r in spec["rows"]))
+    assert secs[-1] == dn.NOT_STATED and set(secs[:-1]) <= {"Gross magic number", "Net magic number"}
+    from collections import Counter
+    assert Counter(r["sec"] for r in spec["rows"]) == {"Gross magic number": 3, "Net magic number": 1, dn.NOT_STATED: 2}
