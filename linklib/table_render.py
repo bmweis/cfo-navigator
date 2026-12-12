@@ -37,7 +37,7 @@ _BANNED_THUMB = re.compile(r"rule[\s-]of[\s-]thumb", re.I)
 
 
 def _cell(s) -> str:
-    """One value or a short label: no pipes, no line breaks, no stray spaces. A stored "rule of thumb" reads "planning
+    """One value or a short label: no pipes, no line breaks, no stray spaces. A stored heuristic label that uses the banned phrase reads "planning
     heuristic" here (rendering only; nothing stored is rewritten)."""
     return _BANNED_THUMB.sub("planning heuristic", re.sub(r"\s+", " ", str(s if s is not None else "")).replace("|", "/").strip())
 
