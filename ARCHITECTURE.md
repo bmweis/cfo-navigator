@@ -6885,6 +6885,10 @@ key) and no Claude or Exa call. For each depth it prints the top 15 with the
 full-text and vector rank, `SENT` / `budget` / `not sent`, grounding characters,
 and how many characters of the depth's global cap are left for feed and web.
 
+#### Metric variants (2026-12-12)
+
+`figures.SV_ALLOWED["variant"]` (`new_customer`, `expansion`, `blended`) is the closed list `plan_name_map` enforces for new or changed name-map rows. `find_figures` calls `detect_variants` on the metric and the question, then `apply_variants` stamps `row["variant"]`, sorts the asked form first and flags the others (`different_definition`, plain-words gap). `chart_render.one_variant` keeps one form per range chart; `variant_pair_spec` draws new customer against expansion from one report (the pair chart, `Prestep.variant_pair`). `scripts/audit_metric_variants.py` is the read-only audit that feeds the name-map batches (`scripts/seed_data/name_map_cac_ratio_variants.tsv` is the first).
+
 ### Benchmark figures (`/admin/reader/figures`, issue #738 Phase A, 2026-10)
 
 Digests carry prose, and at Standard depth FP&A Buddy reads only the summary

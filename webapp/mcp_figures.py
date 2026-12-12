@@ -53,7 +53,10 @@ def register_figures_tools(mcp: FastMCP, lib_factory: Callable[[], Library]) -> 
         basis is first, and nothing is converted or averaged. Rows from a worked example company
         ("illustrative", "example", "hypothetical", "sample company") are left out
         unless `include_illustrative=True`; the count is in `illustrative_left_out`. Each row has `link` (the report's
-        landing URL) or `link_note` "no link on file". Admin role only."""
+        landing URL) or `link_note` "no link on file". Each row carries `variant` (new_customer, expansion or
+        blended where the metric is stored in more than one form, else empty). Name a form in `metric` ("Expansion CAC ratio") and
+        it comes first; a row of another form is `different_definition`, never `exact`, and two forms are never one range.
+        Admin role only."""
         require_admin(ctx, lib_factory)
         if not (metric or "").strip():
             raise ToolError("metric is required")
