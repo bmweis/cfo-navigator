@@ -79,6 +79,7 @@ def test_fpa_buddy_tools_list_has_all_expected_pages(env):
         "/tools/fpa-buddy/how-it-works",
         "/admin/fpa-buddy/report",
         "/admin/fpa-buddy/feedback",
+        "/admin/fpa-buddy/vocabulary",     # added by the 2026-12 question vocabulary work
     ]
 
 
