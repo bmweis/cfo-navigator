@@ -1310,12 +1310,10 @@ def answer_question(
         figures_turn = bool(prestep.active and getattr(prestep, "table_rows", None))
         lint_rows = ([r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])]
                      + list((getattr(prestep, "drivers", None) or {}).get("rows") or []))
-        _cite_cache: dict = {}
 
         def _carriers() -> dict:
             """Sources number -> the (value, unit) figures that source carries: a report's stored rows, an article's text."""
             from . import citation_check as _cc
-            from .answer_lint import numbers_in  # noqa: F401
             out: dict = {}
             if not (figures_turn and citations):
                 return out

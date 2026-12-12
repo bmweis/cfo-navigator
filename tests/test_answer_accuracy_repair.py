@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 import org_spend_fixtures as F  # noqa: E402
 
 from linklib import agent, answer_lint as al, benchmark_prestep as bp, figures as fg, table_render as tr  # noqa: E402
-from tests.test_answer_redesign import ARR, NRR, _ps, cite_of, row  # noqa: E402
+from tests.test_answer_redesign import ARR, _ps, cite_of, row  # noqa: E402
 
 
 # --- scripted end-to-end turn ------------------------------------------------------------------------------------
