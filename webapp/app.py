@@ -1160,9 +1160,8 @@ def _current_claims(request: Request) -> dict | None:
 
 
 def _current_user_id(lib: Library, request: Request) -> int | None:
-    """The signed-in user's row id, or None for token-only access or the
-    break-glass admin login when no matching `users` row exists (local dev,
-    or before Brian creates his own account). Callers that need a user_id
+    """The signed-in user's row id, or None for token-only access, or for
+    open-auth mode (no password set, local dev) where nobody has a `users` row. Callers that need a user_id
     (Ask cost tracking) should skip recording/capping when this is None,
     matching today's unrestricted behavior for those edge cases."""
     claims = _current_claims(request)
@@ -1175,8 +1174,8 @@ def _current_user_id(lib: Library, request: Request) -> int | None:
 def _log_archive_audit(lib: Library, request: Request, action: str,
                         item_id: int | None = None, detail: str = "") -> None:
     """Record an admin add/edit/delete on the Archive. Skipped when there's no
-    matching `users` row (the break-glass host-password admin login, local
-    dev) since there's no real admin_id to attribute it to — same edge case
+    matching `users` row (open-auth mode in local dev, or a token-only call)
+    since there's no real admin_id to attribute it to — same edge case
     _current_user_id already documents."""
     admin_id = _current_user_id(lib, request)
     if admin_id is None:
@@ -24673,9 +24672,9 @@ def _ask_byline(row: dict, viewer_user_id: int | None, viewer_is_admin: bool) ->
     sees "You" on their own questions); (2) someone else asked it and the
     viewer is an admin, the stored full name; (3) a member viewing someone
     else's question gets None (the asker is never named to other users).
-    "Own" is `user_id` equality, never a name comparison. The legacy
-    break-glass admin login has no user id, so no row is ever "own" there and
-    it falls to case 2."""
+    "Own" is `user_id` equality, never a name comparison. Open-auth
+    mode has no user id, so no row is ever "own" there and it falls to case 2
+    (the shared-secret break-glass login no longer exists, issue #627)."""
     if viewer_user_id is not None and row.get("user_id") == viewer_user_id:
         return "You"
     if viewer_is_admin:
@@ -24764,8 +24763,8 @@ def fpa_buddy_page(request: Request, q: str = "", pq: str = "", helpful: str = "
     from linklib.agent import EFFORT_SETTINGS, tier_label_cost
 
     # This month's usage-to-date vs. the user's effective dollar cap (their
-    # override, else the global default). None for token-only access or the
-    # break-glass admin login with no matching `users` row — those aren't
+    # override, else the global default). None for token-only access or
+    # open-auth mode with no matching `users` row — those aren't
     # capped, so there's nothing to show.
     usage_lib = _lib()
     try:
@@ -26703,7 +26702,7 @@ async def ask_feedback(request: Request):
     try:
         user_id = _current_user_id(lib, request)
         if user_id is None:
-            # Token-only / break-glass access has no users row to attribute
+            # Token-only access (and open-auth mode) has no users row to attribute
             # feedback to — and no recorded turns to rate (POST /ask skips
             # recording for the same reason), so this is consistent, not a gap.
             raise HTTPException(status_code=400, detail="no account to record feedback for")
@@ -26722,7 +26721,7 @@ async def ask_feedback(request: Request):
 def ask_conversations(request: Request):
     """The signed-in user's recent FP&A Buddy conversations — the /ask page's
     resume list (last 5, first question as the label). Same auth model as
-    POST /ask; token-only / break-glass access has no recorded turns to
+    POST /ask; token-only access and open-auth mode have no recorded turns to
     resume, so it gets an empty list rather than an error."""
     _require_member(request)
     from linklib.agent import MAX_FOLLOWUPS
@@ -29249,6 +29248,38 @@ async function testModelConnection() {{
 </script>"""
 
 
+def _ai_retry_config_html(enabled: bool, chosen: str, answer_model: str, options: list[tuple[str, str]],
+                          cheapest: tuple[str, float] | None) -> str:
+    """The "Answer repair" card: the switch for sentence repair and the one full retry, and the model that repairs sentences
+    (blank = the answer model). Code fixes always run; this switch covers the model calls only."""
+    opts = ['<option value="">Same as the answer model</option>'] + [
+        f'<option value="{_esc(mid)}"{" selected" if mid == chosen else ""}>{_esc(label)}</option>' for mid, label in options]
+    cheap = (f'The cheapest available, fully priced model is <strong>{_esc(cheapest[0])}</strong> '
+             f'(about ${cheapest[1]:.2f} per million tokens, input plus output). Nothing switches to it by itself.') if cheapest else ""
+    return f"""<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px 24px;">
+<p style="color:var(--ink-soft);margin:0 0 14px;font-size:13.5px;line-height:1.6;">A benchmark answer with a flagged sentence gets one small repair request for just those sentences, not a new answer. A full retry runs only when the first sentence is wrong and repair could not fix it. Code fixes (a quartile written as a quarter, a change a computed line already states, citation numbers) always run and are recorded.</p>
+<label style="display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer;">
+<input type="checkbox" id="retry-enabled" {"checked" if enabled else ""} onchange="saveRetry()" style="width:18px;height:18px;">
+Retry flagged answers
+</label>
+<div style="margin-top:14px;font:600 12px var(--font-body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);">Answer repair model</div>
+<select id="retry-model" onchange="saveRetry()" style="margin-top:6px;max-width:420px;">{"".join(opts)}</select>
+<p style="color:var(--muted);font-size:13px;margin:8px 0 0;line-height:1.6;">Default: the answer model ({_esc(answer_model)}). {cheap}</p>
+<span id="retry-status" style="font-size:13px;color:var(--muted);display:inline-block;margin-top:8px;"></span>
+</div>
+<script>
+async function saveRetry() {{
+  var st = document.getElementById('retry-status'); st.textContent = 'Saving…';
+  try {{
+    var r = await fetch('/admin/system/ai/retry/save', {{method:'POST', headers:{{'Content-Type':'application/json'}},
+      body: JSON.stringify({{enabled: document.getElementById('retry-enabled').checked, model: document.getElementById('retry-model').value}})}});
+    var d = await r.json();
+    st.textContent = d.ok ? 'Saved.' : (d.error || 'Could not save.');
+  }} catch(e) {{ st.textContent = 'Could not save.'; }}
+}}
+</script>"""
+
+
 def _ai_exa_config_html(exa_enabled: bool, has_key: bool) -> str:
     """The Exa web-search editable card — the second of the two
     Configuration cards on the merged /admin/system/ai page. Unchanged
@@ -29382,6 +29413,12 @@ def admin_system_ai(request: Request):
         matchmaker_blocks = {m["id"]: lib.role_problems("matchmaker", m["id"]) for m in _REG}
         prestep_model = lib.get_role_model("prestep")
         prestep_blocks = {m["id"]: lib.role_problems("prestep", m["id"]) for m in _REG}
+        from linklib import answer_repair as _arp
+        retry_enabled = _arp.enabled(lib)
+        retry_chosen = (lib.get_setting(_arp.MODEL_KEY) or "").strip()
+        retry_answer_model = lib.get_role_model("buddy_standard")
+        retry_options = [(m["id"], m.get("label") or m["id"]) for m in _REG if not lib.model_enable_problems(m["id"])]
+        retry_cheapest = _arp.cheapest_model(lib)
         buddy_models = {t: lib.get_role_model(f"buddy_{t}") for t in ("quick", "standard", "deep")}
         buddy_blocks = {t: {m["id"]: lib.role_problems(f"buddy_{t}", m["id"]) for m in _REG} for t in buddy_models}
         _ed_ids = [m["id"] for m in _REG]
@@ -29485,6 +29522,7 @@ def admin_system_ai(request: Request):
 {_card("Question splitter", _prestep_model_html(prestep_model, prestep_blocks))}
 {_card("Model pricing", _model_pricing_card_html(pricing_rows, model_status, role_info))}
 {_allowed_roles_card_html(roles_editor, roles_log)}
+{_card("Answer repair", _ai_retry_config_html(retry_enabled, retry_chosen, retry_answer_model, retry_options, retry_cheapest))}
 {_card("Exa web search", _ai_exa_config_html(exa_enabled, has_exa_key))}
 {_card("2020 to 2022 data note", _period_note_card_html(period_note_text, period_note_stored))}
 
@@ -29541,6 +29579,28 @@ async def admin_system_ai_period_note_save(request: Request):
     lib = _lib()
     try:
         lib.set_setting(_pn.NOTE_KEY, text, source="admin-edit")
+    finally:
+        lib.close()
+    return JSONResponse({"ok": True})
+
+
+@app.post("/admin/system/ai/retry/save")
+async def admin_system_ai_retry_save(request: Request):
+    """The "Retry flagged answers" switch and the sentence-repair model. A blank model means the answer model; a model that
+    cannot be enabled (deactivated, unpriced) is refused."""
+    if not _is_authed(request):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    payload = await request.json()
+    from linklib import answer_repair as _arp
+    model = str(payload.get("model") or "").strip()
+    lib = _lib()
+    try:
+        if model:
+            problems = lib.model_enable_problems(model)
+            if problems:
+                return JSONResponse({"ok": False, "error": f"That model cannot be used: {'; '.join(problems)}."}, status_code=400)
+        lib.set_setting(_arp.ENABLED_KEY, "1" if payload.get("enabled") else "0", source="admin-edit")
+        lib.set_setting(_arp.MODEL_KEY, model, source="admin-edit")
     finally:
         lib.close()
     return JSONResponse({"ok": True})
@@ -34409,10 +34469,72 @@ def _report_summary_chips(f: dict) -> str:
         if f["placed"] is not None:
             shifts += f' · {f["placed"]} placed in the answer by code'
         rows = f'Rows: {f["sent"]} sent · {f["left"]} left out'
-    return ('<div class="rp-chips">' + _report_chip(shifts) + _report_chip(rows)
+    rec = (f["p"] or {}).get("retry") if isinstance(f.get("p"), dict) else None
+    rec = rec if isinstance(rec, dict) else {}
+    fr = rec.get("full_retry")
+    retry_chip = ""
+    if isinstance(fr, dict) and not fr.get("skipped") and not fr.get("error"):
+        retry_chip = _report_chip("Retried", hot=True)
+    elif rec.get("repairs"):
+        retry_chip = _report_chip(f'Repaired: {len(rec["repairs"])}', hot=True)
+    elif rec.get("code_fixes"):
+        retry_chip = _report_chip(f'Code fixes: {len(rec["code_fixes"])}')
+    return ('<div class="rp-chips">' + _report_chip(shifts) + _report_chip(rows) + retry_chip
             + _report_chip(f'Flags: {f["flags"]}' if f["flags"] else "Flags: None", hot=bool(f["flags"]))
             + _report_chip(f'Removed: {f["removed"]}' if f["removed"] else "Removed: None", hot=bool(f["removed"]))
             + '</div>')
+
+
+def _retry_record(r: dict) -> dict:
+    """prestep_json["retry"] of a stored turn, or {}."""
+    try:
+        p = json.loads(r.get("prestep_json") or "{}")
+    except ValueError:
+        return {}
+    rec = p.get("retry") if isinstance(p, dict) else None
+    return rec if isinstance(rec, dict) else {}
+
+
+def _retry_stats(rows: list[dict]) -> dict:
+    """Over the turns shown: how many had a code fix, a sentence repair or a full retry, and what that added."""
+    n = fixed = repaired = retried = 0
+    cost = 0.0
+    for r in rows:
+        rec = _retry_record(r)
+        if not rec:
+            continue
+        n += 1
+        fixed += 1 if rec.get("code_fixes") else 0
+        repaired += 1 if rec.get("repairs") else 0
+        fr = rec.get("full_retry")
+        retried += 1 if isinstance(fr, dict) and not fr.get("skipped") and not fr.get("error") else 0
+        cost += float(rec.get("cost_usd") or 0)
+    return {"turns": n, "fixed": fixed, "repaired": repaired, "retried": retried, "cost": cost}
+
+
+def _retry_detail_html(r: dict) -> str:
+    """The repair record of one turn: code fixes, each repaired sentence before and after, a full retry, any skip."""
+    rec = _retry_record(r)
+    if not rec:
+        return ""
+    bits = []
+    for fx in rec.get("code_fixes") or []:
+        if fx.get("kind") == "citation":
+            bits.append(f"Citation renumbered {fx.get('from')} to {fx.get('to')}: {fx.get('snippet', '')}")
+        else:
+            bits.append(f"Code fix ({fx.get('kind')}): {fx.get('before', '')} \u2192 {fx.get('after', '')}")
+    for rp in rec.get("repairs") or []:
+        bits.append(f"Repaired ({rp.get('rule', '')}): {rp.get('before') or '(added)'} \u2192 {rp.get('after') or '(dropped)'}")
+    fr = rec.get("full_retry")
+    if isinstance(fr, dict):
+        bits.append("Full retry: " + (fr.get("error") or fr.get("skipped") or "first draft kept in the record")
+                    + (f" (${float(fr['cost_usd']):.4f})" if fr.get("cost_usd") else ""))
+    if rec.get("skipped"):
+        bits.append("Skipped: " + str(rec["skipped"]))
+    if not bits:
+        return ""
+    return ('<details class="rp-det"><summary><span class="disclosure-caret"></span> Repairs and retries</summary>'
+            + "<ul>" + "".join(f"<li>{_esc(b)}</li>" for b in bits) + "</ul></details>")
 
 
 def _report_shift_lines_html(f: dict) -> str:
@@ -34473,7 +34595,7 @@ def _report_turn_detail_html(r: dict) -> str:
               f'<span style="color:var(--muted);">{_esc(r.get("error") or "No answer was produced.")}</span></div>') if r.get("failed") else ""
     return (failed + rw + _report_summary_chips(f) + _report_shift_lines_html(f)
             + _prestep_report_html(r, compact=True) + (_report_why_html(f) if f["has_p"] else "")
-            + _lint_flags_html(r) + _stripped_html(r))
+            + _retry_detail_html(r) + _lint_flags_html(r) + _stripped_html(r))
 
 
 @app.get("/admin/fpa-buddy/report", response_class=HTMLResponse)
@@ -34501,6 +34623,7 @@ def admin_ask_report(request: Request, user: str = ""):
         tz_name = _display_time.zone_for(lib.get_setting(_display_time.SETTING_KEY))[1]
     finally:
         lib.close()
+    rstats = _retry_stats(rows)
 
     def _asker(r: dict) -> str:
         return r.get("asker_name") or r.get("asker_username") or f'user #{r["user_id"]}'
@@ -34600,6 +34723,7 @@ def admin_ask_report(request: Request, user: str = ""):
     <div style="font-size:24px;font-weight:700;color:var(--navy);font-family:var(--font-head);">${total_cost:.2f}</div>
     <div style="font-size:12px;color:var(--muted);margin-top:2px;">Total cost, all time</div>
     <div style="font-size:11px;color:var(--muted);margin-top:6px;">Answers with sentences removed: {strip_turns:,}</div>
+    <div style="font-size:11px;color:var(--muted);margin-top:4px;">Repairs, over the {len(rows):,} turns shown: {rstats["fixed"]:,} with a code fix, {rstats["repaired"]:,} repaired, {rstats["retried"]:,} fully retried ({(100 * rstats["fixed"] / max(len(rows), 1)):.0f}% / {(100 * rstats["repaired"] / max(len(rows), 1)):.0f}% / {(100 * rstats["retried"] / max(len(rows), 1)):.0f}% of turns). Added cost: ${rstats["cost"]:.4f}.</div>
   </div>
   <div style="text-align:center;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:10px;">
     <div style="font-size:24px;font-weight:700;color:var(--navy);font-family:var(--font-head);">${month_cost:.2f}</div>

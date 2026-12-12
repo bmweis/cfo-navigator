@@ -12328,3 +12328,27 @@ An answer with a benchmark lookup behind it is now assembled by code around the 
 *Item 0, every chart drew twice (2026-12-11, turn 178).* Cause, measured by loading the real `/tools/fpa-buddy` template with turn 178's stored answer in Chromium at 1280, 1440 and 1680px (dsf 2): both `.ask-chart-n` and `.ask-chart-w` computed `display:block`, the chart wrapper was `max-width:420px` and every svg `max-width:330px`, so the 660px layout was squeezed to 330px (text 5.5px). `webapp/app.py`'s sitewide `_CSS` carried an older copy of the chart rules (title, key, `.ask-chart`, `.ask-chart svg`) that predates the two-layout drawing and lacked `.ask-chart-w{display:none}`, the `@media(min-width:481px)` switch, `.ask-chart-w svg{max-width:660px}` and `.ask-chart-sub`; the correct `chart_render.CSS` was only ever read by tests, which is why #841's and #842's fixture pages passed. The stale copy is deleted and `_CSS` now appends `chart_render.CSS`, the single copy. Result: one visible svg per chart, 660px at 1:1 at 1280 to 1680px. On a 390px phone the answer column was 251px; see "Phone width and driver charts under a heuristic chart". `tests/test_chart_single_layout.py` loads the real page (Chromium, skipped where none).
 
 *Phone width and driver charts under a heuristic chart (2026-12-11, turn 180).* (1) Phone: the answer card was 88% of a column with 24px page padding and 24px card padding, 251px of text at 390px. At 480px and below `#fpa-page` and `#ask-thread .ask-answer` pad 12px and the card is `max-width:100%` (padding alone gave 296px, still under 330, because of the 88%): the column is 340px at 390px and 380px at 430px and the narrow drawing is 1:1. `tests/test_phone_width.py` (Chromium) also checks the question bubble, the follow-up box and a wide "See the numbers" table stay inside. (2) Drivers: the gate that dropped the motion split ("main chart is not a one-metric range chart") is `drivers.CHART_KINDS_OK = (None, "range", "driver")`, read by `settle_record`, the prestep clear and `answer_shape`, so a turn whose only main chart is the planning-heuristic chart, or that has none, still draws driver charts (cap `DRIVER_CHARTS_MAX` 2; a pair, stack, cost or metrics chart still blocks them). Each drawn driver's rows are now printed in "See the numbers" (`drivers.split_table`, cited), the population clause no longer counts rows a drawn driver shows, and the prose-figure lint receives the driver rows. (3) A planning heuristic has no statistic: `fg.statistic_not_printed` is False for it, rows say "planning heuristic", and an answer rule says so; `heuristic_problems` checks one clause at a time (split on semicolons, "while", "whereas"). The brief asked the model to say "a planning rule of thumb"; that phrase is banned (the word is "heuristic"), so the rule says "a planning heuristic". Tests: `tests/test_turn180.py`.
+
+## Answer accuracy: repair, citation check and prose lints (2026-12-12)
+
+`agent.answer_question` runs one pass `_post(text)` for every draft: strip, citation check (`linklib/citation_check.py`), lint (`linklib/answer_lint.py`, plus `linklib/prose_lint.py`). For a figures-layer turn the result then goes through `linklib/answer_repair.py`:
+
+```mermaid
+flowchart TD
+  A[first draft] --> P[_post: strip, citation check, lint]
+  P --> C[code fixes: quarter words, computed-line wording]
+  C --> P2[_post again]
+  P2 -->|trigger flags and switch on and guards pass| R[one sentence-repair call]
+  R --> P3[splice, _post again]
+  P3 -->|structural flag left| F[one full retry]
+  F --> P4[_post again]
+  P2 -->|no flags| Z[assemble tables, charts, srcline]
+  P3 --> Z
+  P4 --> Z
+```
+
+- **Guards:** the "Retry flagged answers" setting (`buddy_retry_enabled`, default on, edited at `/admin/system/ai/retry/save`), a first call over `answer_repair.TIME_LIMIT_S` (45 s), and an estimate against `budget_usd` (the user's remaining month). Each skip is recorded in `prestep_json["retry"]["skipped"]`. Code fixes always run.
+- **Record:** `prestep_json["retry"]` = `{first_flags, code_fixes[], repairs[{rule, before, after, cost_usd}], full_retry{first_draft, first_flags, cost_usd}|null, skipped, cost_usd, repair_model, repair_tokens, remaining_flags}`. No schema change. The repair and retry cost is added to the turn's `cost_usd` (the cap sum reads it).
+- **Citation numbering.** `extract_citations` numbers sources in first-use order and attaches each marker to the span the model cited; `table_cite` later appends an entry for every report a table or shift line prints. `answer_shape.assemble_chart_answer` now adds to the sources line every `[n]` visible anywhere in the assembled answer.
+- **Heuristics:** `table_render.render_tables` takes `fg.is_rule_of_thumb` rows out of the spend and margins tables before any statistic rule and prints them in `build_heuristics` ("Planning heuristics": segment, value, report and period).
+- **Report page:** `webapp/app.py` `_retry_record`, `_retry_stats`, `_retry_detail_html`; the page shows the shares over the turns listed.

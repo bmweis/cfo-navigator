@@ -1,0 +1,161 @@
+"""Prose lints added with the answer retry (2026-12-12, after production turns 182 to 186).
+
+Each function is flag-only and returns [{phrase, snippet}]. They are called from answer_lint.lint_answer and are in the
+RETRY_PHRASES set (linklib.answer_retry), so a flagged benchmark answer gets one corrected draft. Fixtures only in the
+tests: no third-party report text is committed.
+"""
+from __future__ import annotations
+
+import re
+
+_SENT = re.compile(r"(?<=[.!?])\s+|\n+")
+_MARK = re.compile(r"\[(\d{1,3})\]")
+
+# C1: a quartile is not a quarter ("the best quarter recovering in 8 months").
+_QUARTER = re.compile(r"\b(?:best|worst|slowest|fastest|top|bottom|highest|lowest)\s+quarter\b", re.I)
+_QUARTILE_STATS = ("p25", "p75", "top_quartile", "bottom_quartile", "upper_quartile", "lower_quartile", "quartile")
+
+# C2: a percent change the model worked out ("a 45 percent drop in one year").
+_PCT_CHANGE = re.compile(
+    r"\b\d[\d.,]*\s?(?:%|percent)\s+(?:drop|decline|decrease|increase|jump|rise|reduction|improvement|gain|fall|swing)\b"
+    r"|\b(?:drop|decline|decrease|increase|jump|rise|reduction|improvement|gain|fall)\s+of\s+(?:about\s+|roughly\s+)?\d[\d.,]*\s?(?:%|percent)\b", re.I)
+
+# C3: a vague range ("high 60s to high 70s", "mid-teens", "low 70s").
+_VAGUE = re.compile(r"\b(?:low|mid|high|upper)[-\s]?(?:\d0s|teens|twenties|thirties|forties|fifties|sixties|seventies|eighties|nineties"
+                    r"|single[-\s]digits?|double[-\s]digits?)\b", re.I)
+
+# C5: an article sentence about a metric or population the question did not ask about.
+_PUBLIC = re.compile(r"\bpublic(?:ly)?[-\s](?:b2b[-\s])?(?:saas\s+)?(?:compan|traded)|\bpublic\s+b2b\b|\bIPO\b|\bpublic\s+comps?\b", re.I)
+_Q_PUBLIC = re.compile(r"\bpublic|\bipo\b", re.I)
+METRIC_GROUPS = (
+    ("growth", re.compile(r"\b(?:arr\s+)?growth\b", re.I)),
+    ("gross margin", re.compile(r"\bgross\s+margins?\b", re.I)),
+    ("retention", re.compile(r"\b(?:nrr|grr|ndr|net\s+(?:dollar\s+|revenue\s+)?retention|gross\s+(?:dollar\s+|revenue\s+)?retention)\b", re.I)),
+    ("churn", re.compile(r"\bchurn\b", re.I)),
+    ("cac payback", re.compile(r"\bcac\s+payback\b|\bpayback\s+period\b", re.I)),
+    ("cac ratio", re.compile(r"\bcac\s+ratio\b", re.I)),
+    ("magic number", re.compile(r"\bmagic\s+number\b", re.I)),
+    ("burn", re.compile(r"\bburn\s+multiple\b|\bburn\s+rate\b", re.I)),
+    ("headcount", re.compile(r"\bheadcount\b|\bfte\b", re.I)),
+    ("rule of 40", re.compile(r"\brule\s+of\s+40\b", re.I)),
+    ("pipeline", re.compile(r"\bpipeline\b|\bcoverage\b", re.I)),
+    ("spend", re.compile(r"\bs&m\b|\br&d\b|\bg&a\b|\bopex\b|\bsales\s+and\s+marketing\b", re.I)),
+)
+
+
+def _prose_sentences(text: str):
+    for line in (text or "").split("\n"):
+        s = line.strip()
+        if not s or s.startswith(("|", "#", "{{", ":::")):
+            continue
+        for sent in _SENT.split(line):
+            if sent.strip():
+                yield sent.strip()
+
+
+def _num(x):
+    try:
+        return round(float(x), 1)
+    except (TypeError, ValueError):
+        return None
+
+
+def quarter_problems(text: str, rows: list | None) -> list[dict]:
+    """C1. "best/worst/slowest/fastest/top/bottom quarter" for a quartile figure. With rows, only when a figure in the
+    sentence equals a quartile row's value; without rows, any such phrase."""
+    quart = set()
+    for r in rows or []:
+        st = str(r.get("statistic") or "").lower()
+        std = str((r.get("std") or {}).get("statistic") or "").lower()
+        if st in _QUARTILE_STATS or std in _QUARTILE_STATS:
+            v = _num(r.get("value_num") if r.get("value_num") is not None else str(r.get("value") or "").replace("%", "").replace("x", ""))
+            if v is not None:
+                quart.add(v)
+    out = []
+    for sent in _prose_sentences(text):
+        if not _QUARTER.search(sent):
+            continue
+        if rows is not None and rows:
+            nums = {_num(n) for n in re.findall(r"\d+(?:\.\d+)?", sent.replace(",", ""))}
+            if not (nums & quart):
+                continue
+        out.append({"phrase": "quarter used for a quartile", "snippet": sent[:200]})
+    return out
+
+
+def percent_change_problems(text: str, shifts: list | None) -> list[dict]:
+    """C2. A percent change the model computed. Only a computed shift line (its own units) carries a change; a sentence whose
+    percent equals a relative computed shift's size is allowed."""
+    rel = [float(x.get("size")) for x in (shifts or []) if x.get("kind") == "relative" and x.get("size") is not None]
+    out = []
+    for sent in _prose_sentences(text):
+        m = _PCT_CHANGE.search(sent)
+        if not m:
+            continue
+        n = re.search(r"\d[\d.,]*", m.group(0))
+        mag = float(n.group(0).replace(",", "").rstrip(".")) if n else None
+        if mag is not None and any(abs(mag - r) < 0.1 for r in rel):
+            continue
+        out.append({"phrase": "percent change written by the model", "snippet": sent[:200]})
+    return out
+
+
+def vague_range_problems(text: str) -> list[dict]:
+    """C3. "high 60s to high 70s": a range is only between two named, cited figures."""
+    return [{"phrase": "vague range instead of figures", "snippet": s[:200]} for s in _prose_sentences(text) if _VAGUE.search(s)]
+
+
+def lead_names_report_problems(text: str, rows: list | None) -> list[dict]:
+    """C4. The first sentence is a bottom line with numbers, not "Emergence Beyond Benchmarks reports ...". Flags a first
+    sentence that starts with a publisher or report name taken from the sent rows."""
+    if not rows:
+        return []
+    first = ""
+    for block in re.split(r"\n\s*\n", text or ""):
+        b = block.strip()
+        if b and not b.startswith(("|", "#", "{{", ":::")):
+            first = _SENT.split(b)[0].strip()
+            break
+    if not first:
+        return []
+    low = re.sub(r"^(?:according to|per|in|the)\s+", "", first.lower())
+    names = set()
+    for r in rows:
+        for k in ("source", "short_name", "report"):
+            v = str(r.get(k) or "").strip().lower()
+            if len(v) >= 3:
+                names.add(v)
+    for nm in names:
+        if low.startswith(nm):
+            return [{"phrase": "lead opens on a report name", "snippet": first[:200]}]
+    return []
+
+
+def article_scope_problems(text: str, question: str | None, report_numbers: set | None) -> list[dict]:
+    """C5. When the figures layer ran (report_numbers known), a sentence cited ONLY to articles must stay on the asked metric
+    and population: public companies need the user to have asked, and a metric group the question never names (without one it
+    does name) is a different metric."""
+    if not report_numbers or question is None:
+        return []
+    asked = {g for g, rx in METRIC_GROUPS if rx.search(question)}
+    out = []
+    for sent in _prose_sentences(text):
+        marks = {int(m) for m in _MARK.findall(sent)}
+        if not marks or marks & set(report_numbers):
+            continue                    # no citation, or one a report speaks for
+        if _PUBLIC.search(sent) and not _Q_PUBLIC.search(question):
+            out.append({"phrase": "article claim about public companies, not asked", "snippet": sent[:200]})
+            continue
+        mentioned = {g for g, rx in METRIC_GROUPS if rx.search(sent)}
+        if mentioned and not (mentioned & asked):
+            out.append({"phrase": "article claim on a metric the question did not ask about", "snippet": sent[:200]})
+    return out
+
+
+def pair_names_problems(text: str, groups: list[list[str]] | None) -> list[dict]:
+    """C6. Each report drawn in the pair chart is named in the prose. `groups` is one list of acceptable names per report."""
+    if not groups:
+        return []
+    low = (text or "").lower()
+    miss = [g[0] for g in groups if g and not any(n and n.lower() in low for n in g)]
+    return [{"phrase": "pair chart report not named in the prose", "snippet": "Not named: " + ", ".join(miss)}] if miss else []

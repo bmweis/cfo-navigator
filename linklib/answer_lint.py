@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 
 from . import drivers as _drv
+from . import prose_lint as _prose
 
 WINDOW_WORDS = 12
 TRIGGERS = ("driven by", "reflects", "reflecting", "likely", "almost certainly", "good threshold", "should")
@@ -561,7 +562,10 @@ def plan_in_lead_problems(text: str, rows: list | None) -> list[dict]:
                 v = float(re.sub(r"[^\d.]", "", str(r.get("value") or "")))
             except ValueError:
                 continue
-        (plan_vals if fg.is_estimate(r) else actual_vals).add(v)
+        # A figure whose report does not print its statistic is an actual with an unknown statistic, never a plan: it
+        # is not labelled "a plan or estimate" even when a word in its note trips the estimate detector (E, 2026-12).
+        is_plan = fg.is_estimate(r) and not fg.statistic_not_printed(r)
+        (plan_vals if is_plan else actual_vals).add(v)
     lead = next((l.strip() for l in (text or "").split("\n")
                  if l.strip() and not l.lstrip().startswith(("|", "#", "{{"))), "")
     out: list[dict] = []
@@ -840,7 +844,8 @@ def prose_figure_problems(text: str, rows: list | None, shifts: list | None = No
 
 
 def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None,
-                report_numbers: set | None = None, driver_dims: list | None = None, source_numbers: set | None = None) -> list[dict]:
+                report_numbers: set | None = None, driver_dims: list | None = None, source_numbers: set | None = None,
+                pair_groups: list | None = None) -> list[dict]:
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
@@ -849,7 +854,10 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                          + (lead_without_figure_problems(text) if rows else []) + bottom_line_problems(text, rows, shifts)
                          + statistic_shorthand_problems(text) + article_lead_problems(text, report_numbers)
                          + _drv.driver_dimension_problems(text, driver_dims) + _drv.lower_quartile_problems(text, rows)
-                         + prose_figure_problems(text, rows, shifts, source_numbers) + pipeline_vocab_problems(text) + heuristic_problems(text, rows))
+                         + prose_figure_problems(text, rows, shifts, source_numbers) + pipeline_vocab_problems(text) + heuristic_problems(text, rows)
+                         + _prose.quarter_problems(text, rows) + _prose.percent_change_problems(text, shifts) + _prose.vague_range_problems(text)
+                         + (_prose.lead_names_report_problems(text, rows) if rows else []) + _prose.article_scope_problems(text, question, report_numbers)
+                         + _prose.pair_names_problems(text, pair_groups))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):
