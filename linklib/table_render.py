@@ -831,6 +831,9 @@ def _find_total(share: dict, totals: list[dict]):
             or next((t for t in cands if (t.get("statistic") or "").strip().lower() == "median"), None) or cands[0])
 
 
+SMALL_SAMPLE = 15      # a mix column whose report prints fewer respondents than this says so under the table
+
+
 def build_mix(rows: list[dict], cite) -> tuple[str, dict]:
     """Functions down, one edition per value column (newest first, exact band before adjacent), functions in the
     order the report prints them, then a derived people-count column for the first column that has a matching
@@ -895,6 +898,7 @@ def build_mix(rows: list[dict], cite) -> tuple[str, dict]:
     head = ["Function"]
     col_notes: list[str] = []
     reprint_only: list[str] = []
+    small: list[str] = []
     for hr, picked in col_data:
         label = " ".join(x for x in (_cell(hr.get("source")), _cell(hr.get("report_year"))) if x)
         period = _cell(hr.get("data_period"))
@@ -905,6 +909,9 @@ def build_mix(rows: list[dict], cite) -> tuple[str, dict]:
         head.append(short + (f" [{n}]" if n else ""))
         details = ", ".join(x for x in (period if short == label else "", _band_text(hr), statistic_text(hr)) if x)
         col_notes.append(f"{label}: {details}")
+        sn = re.sub(r"^n\s*=\s*", "", str(hr.get("n") or "").strip(), flags=re.I)
+        if sn.isdigit() and int(sn) < SMALL_SAMPLE:
+            small.append(f"{label} n={sn}")
         # A function only a reprint prints (a row from another report than the column's own) is named once.
         own = [f for f, r in picked.items() if r.get("report_slug") == hr.get("report_slug")]
         extra = [fnames[f] for f, r in picked.items() if r.get("report_slug") != hr.get("report_slug") and f not in own]
@@ -942,6 +949,8 @@ def build_mix(rows: list[dict], cite) -> tuple[str, dict]:
         md += (f"\n\nDerived people = share x total headcount ({value_text(derived_total)}, {_report_text(derived_total, dn)}), "
                "rounded; derived, not in the report.")
     out_notes = ["Column details: " + "; ".join(col_notes)]
+    if small:
+        out_notes.append("Small sample, read with care: " + "; ".join(small))
     if reprint_only:
         out_notes.append("Only in a reprint: " + "; ".join(reprint_only))
     if older or extra_cols:
