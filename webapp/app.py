@@ -32336,7 +32336,7 @@ def _reader_admin_quadrants(task_counts: dict) -> list[str]:
         "Manage archive",
         ["/admin/reader/backfill-content", "/admin/reader/dedupe",
          "/admin/reader/bulk-delete", "/admin/reader/digests",
-         "/admin/reader/figures"],
+         "/admin/reader/figures", "/admin/reader/figures/definitions"],
         "Working with what's already saved, including the benchmark digests and figures loaders.")
 
     tag_mgmt_html = _lib_section(

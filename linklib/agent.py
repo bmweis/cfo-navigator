@@ -1459,7 +1459,6 @@ def answer_question(
                         items = _ar.build_items(text, trig)
                         rows_for_prompt = []
                         _cr = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
-                        from . import figures as _fgx
                         for r in (getattr(prestep, "table_rows", None) or [])[:80]:
                             rows_for_prompt.append(_ar.row_line(_cr(r), r))
                         shift_lines = [str(x.get("line")) for x in shifts_all if x.get("line")]
