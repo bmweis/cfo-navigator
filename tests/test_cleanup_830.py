@@ -169,7 +169,7 @@ def test_an_unasked_segment_row_is_not_context(lib):
     res = fg.find_figures(lib, "ARR growth", band="$10M-$20M", default_window=True, period_window=True,
                           population_text="What is typical ARR growth for a $10M-$20M company?")
     assert {r["segment"] for r in res["rows"]} == {"All"}
-    assert res["population_left_out"]["counts"] == {"segment": 1}
+    assert res["population_left_out"]["counts"] == {"ownership": 1}  # "Independent" now belongs to the ownership group
     assert "left out: 1" in fg.population_clause(res["population_left_out"]["counts"])
 
 
