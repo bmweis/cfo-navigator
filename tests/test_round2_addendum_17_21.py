@@ -170,3 +170,19 @@ def test_19_three_editions_on_one_landing_page_split_by_the_year_in_the_digest_t
                                source="Chart Co (digest)", content="x " * 50, summary="s", tags=[DIGEST_TAG], enriched=1))
     m = fg_.digest_report_map(db)
     assert m[d24]["slug"] == "cm-2024" and nodate not in m
+
+
+# --- 21, one test per new strip pattern ------------------------------------------------------------------------------
+def test_21_pattern_derived_not_in_report_parenthetical_is_removed():
+    out, _ = ast_.strip_pipeline_vocab("S&M rose from 29% to 35%[1] (derived, not in report: up 6 points, one series).")
+    assert "derived, not in report" not in out and "rose from 29% to 35%[1]" in out
+
+
+def test_21_pattern_computed_shift_leadin_is_removed_and_the_figure_sentence_stays():
+    out, _ = ast_.strip_pipeline_vocab("S&M is the only line with a computed upward shift: median S&M rose from 29% to 35%[1].")
+    assert "computed upward shift" not in out and out.startswith("Median S&M rose from 29% to 35%[1]")
+
+
+def test_21_pattern_no_computed_change_exists_is_removed():
+    out, _ = ast_.strip_pipeline_vocab("S&M rose from 29% to 35%[1]. No computed change exists for G&A across any report at this band.")
+    assert "No computed change exists" not in out and "rose from 29% to 35%[1]" in out
