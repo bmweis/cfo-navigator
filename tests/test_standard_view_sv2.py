@@ -275,7 +275,11 @@ def test_a_scoped_row_never_changes_how_a_lookup_resolves_a_name(lib):
     idx = _idx(lib)
     assert "growth rate" not in idx["mapped"].get("ARR", set())
     after = fg.find_figures(lib, "ARR")
-    assert before["rows"] == after["rows"] == []
+    # Name resolution is unchanged (the scoped name is not a global alias). Since A10 a lookup under ARR also
+    # returns that one report's renamed rows, and only that report's.
+    assert before["rows"] == []
+    assert fg.resolve_metric(lib, "growth rate") == []
+    assert {r["report_slug"] for r in after["rows"]} <= {"rep-a"}
 
 
 def test_a_scoped_row_may_use_a_name_another_metric_owns_globally(lib):

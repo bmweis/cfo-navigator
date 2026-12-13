@@ -12480,3 +12480,14 @@ drew the wrong row and rounded ratios, and unsourced "why" sentences. What chang
   period, never a long-run row, copies marked `older_fallback` and `older_data_year`. They sort last, survive the part window, print in
   "See the numbers" as "(older data, YEAR)", never reach a chart (`build_chart` drops them), and carry a lookup note asking for one prose
   sentence naming the report and data year. `answer_lint.older_fallback_lead_problems` flags such a figure in the bottom line.
+
+**A10: rows renamed by a report-scoped name-map row are retrieved (2026-12-13).** Cause: `_load_metric_index` keeps
+report-scoped rows out of `idx["mapped"]` on purpose (a scoped row must never change how a name resolves in another
+report), and `find_figures` picked candidates only by `_names_for`, so a stored name that only a scoped row maps to
+metric M was never a candidate under M (production: eight scoped Magic Number rows, "gross/net magic number" in kbcm-2023,
+2024, 2025 and two ICONIQ reports; figure 28237 missing). Now `_scoped_rows` fetches rows by (report, stored name) for every
+scoped row pointing at the resolved canonical, and `_mapped_away` drops a row a scoped row sends to a different metric,
+in the candidate query and in the related-metric fallback, so it cannot return under M flagged or not. `resolve_metric`,
+`detect_metrics` and `idx["mapped"]` are unchanged, so the pre-step (which only calls `find_figures`) needs no separate change.
+`coverage` still lists by names only. `scripts/audit_benchmark_alignment.py` writes `name_map_reach.csv` and a summary
+line: per canonical metric, how many stored rows the fix makes newly findable. Tests: `tests/test_a10_scoped_name_map.py`.

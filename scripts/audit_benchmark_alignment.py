@@ -101,6 +101,27 @@ def build(conn: sqlite3.Connection, out_dir: str) -> str:
     illustrative = [r for r in all_rows if fg.is_illustrative(r)]
     rows = [r for r in all_rows if not fg.is_illustrative(r)]
 
+    # --- name_map_reach.csv (A10): rows a report-scoped name-map row makes findable under its canonical metric.
+    # "before" is the old candidate rule (known names plus stored names of the same name_key family); a scoped
+    # row whose stored name that rule already reached adds nothing. "mapped_away" counts rows a scoped row sends
+    # to a metric other than the one a name would otherwise reach.
+    reach: dict[str, list[int]] = {}
+    reach_rows = []
+    for (slug, raw), ent in sorted(idx.get("map_scoped", {}).items()):
+        canon = ent["canonical"]
+        names = fg._names_for(idx, canon)
+        keys = {k for k in (fg.name_key(n) for n in names) if k}
+        reached = raw in names or (fg.name_key(raw) in keys)
+        n = sum(1 for r in all_rows if r["report_slug"] == slug and fg._lc(r["metric"] or "") == raw)
+        new = 0 if reached else n
+        tot = reach.setdefault(canon, [0, 0])
+        tot[0] += new
+        tot[1] += n
+        reach_rows.append((canon, slug, raw, n, new))
+    _write_csv(out_dir, "name_map_reach.csv", ["canonical_metric", "report_slug", "raw_name", "rows", "newly_reachable"],
+               reach_rows)
+    scoped_new = sum(v[0] for v in reach.values())
+
     # --- metrics.csv: one row per raw metric string -------------------------------------
     by_metric: dict[str, list[dict]] = defaultdict(list)
     for r in rows:
@@ -345,13 +366,16 @@ def build(conn: sqlite3.Connection, out_dir: str) -> str:
     L.append(f"Standard view rows: with a size bucket {sv_tot['bucketed']}, straddling {sv_tot['straddling']}, "
              f"with any slice {sv_tot['sliced']}, folded {sv_tot['folded']}; "
              f"resolved by a report-scoped name-map row {scoped_rows}")
+    L.append(f"Report-scoped name-map rows make {scoped_new} stored rows newly findable (A10), by canonical metric:")
+    for c, (new, n) in sorted(reach.items(), key=lambda kv: -kv[1][0]):
+        L.append(f"  {new:>6} new of {n:>6} mapped  {c}")
     L.append("Ten largest unresolved metric strings (rows):")
     for t in unresolved[:10]:
         L.append(f"  {t[5]:>6}  {t[0]}")
     if not unresolved:
         L.append("  none")
     L.append("Files: metrics, canonical, denominators, statistics, read_from, units, band_basis, bands, "
-             "duplicates, conflicts, editions, standard_view, segments (.csv)")
+             "duplicates, conflicts, editions, standard_view, segments, name_map_reach (.csv)")
     L.append(f"Output folder: {os.path.abspath(out_dir)}")
     L.append("Reminder: /tmp output is lost at the next deploy; copy the files off the container before then.")
     text = "\n".join(L) + "\n"

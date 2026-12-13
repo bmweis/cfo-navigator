@@ -934,6 +934,28 @@ def _names_for(idx: dict, canonical: str) -> set[str]:
     return names
 
 
+def _scoped_for(idx: dict, canonical: str) -> list[tuple[str, str]]:
+    """(report_slug, lower-cased stored name) pairs a report-scoped name-map row points at `canonical`."""
+    return [k for k, e in (idx.get("map_scoped") or {}).items() if e.get("canonical") == canonical]
+
+
+def _mapped_away(idx: dict, canonical: str, row) -> bool:
+    """True when a report-scoped name-map row sends this stored row to a different metric than `canonical`."""
+    e = (idx.get("map_scoped") or {}).get(((row["report_slug"] or ""), _lc(row["metric"] or "")))
+    return bool(e) and e.get("canonical") != canonical
+
+
+def _scoped_rows(lib, idx: dict, canonical: str) -> list:
+    """Stored rows a report-scoped name-map row renames to `canonical`. Scoped rows never join idx["mapped"] (they
+    must not change how a name resolves in any other report), so a stored name that only a scoped row maps to
+    `canonical` is never among the name candidates; these are fetched by (report, name) instead (A10)."""
+    out = []
+    for slug, raw in _scoped_for(idx, canonical):
+        out += list(lib.conn.execute(
+            "SELECT * FROM benchmark_figures WHERE report_slug = ? AND lower(trim(metric)) = ?", (slug, raw)))
+    return out
+
+
 RESOLVED_BY = ("canonical", "alias", "name_map", "name_key_family", "ambiguous_alias", "none")
 
 
@@ -3993,8 +4015,11 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
         keys = {k for k in (name_key(n) for n in names) if k}
         names |= {n for n in stored_names if n and name_key(n) in keys}
         marks = ",".join("?" for _ in names)
-        for r in lib.conn.execute(
-                f"SELECT * FROM benchmark_figures WHERE lower(trim(metric)) IN ({marks})", tuple(names)):
+        for r in list(lib.conn.execute(
+                f"SELECT * FROM benchmark_figures WHERE lower(trim(metric)) IN ({marks})", tuple(names))) \
+                + _scoped_rows(lib, idx, canonical):
+            if _mapped_away(idx, canonical, r):
+                continue         # a report-scoped name-map row sends this row to another metric
             if r["id"] not in seen_ids:
                 seen_ids.add(r["id"])
                 cand.append((dict(r), canonical))
@@ -4035,6 +4060,8 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     basis_ask = asked_basis(f"{metric} {basis_hint}", denominator) if family_mode else ""
     if not cand:
         for r in _fts_metric_rows(lib, metric):
+            if targets and all(_mapped_away(idx, t, r) for t in targets):
+                continue         # renamed to another metric by a report-scoped name-map row
             cand.append((r, targets[0] if len(targets) == 1 else ""))
         related = bool(cand)
         if related:

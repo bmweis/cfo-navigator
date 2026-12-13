@@ -13946,3 +13946,10 @@ subscription.
   names only shown reports. A8: one source entry per report with all its numbers; a cause given and denied is removed. A9: when no report inside the window
   prints the asked band, up to two older editions that do show in "See the numbers" as "(older data, YEAR)", never in a chart, range or the bottom line
   (Brian's call). Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
+
+- **A10 (2026-12-13, round 3 addendum): report-scoped name-map renames are retrieved.** `find_figures` now includes rows a
+  report-scoped `metric_name_map` row renames to the resolved metric, and drops rows a scoped row sends elsewhere (also from the
+  related-metric fallback). Name resolution is unchanged. Two older tests that pinned "a scoped row never changes a lookup" were
+  narrowed to resolution only. `audit_benchmark_alignment.py` gains `name_map_reach.csv` for the per-metric count of newly findable
+  rows (not run against production from the sandbox). See ARCHITECTURE.md "A10". Buddy page copy freshness gate: no code-side
+  page copy changed; stored `ai_surfaces` rows not checked against production.

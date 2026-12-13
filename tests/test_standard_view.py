@@ -382,7 +382,7 @@ def test_audit_writes_standard_view_csv_and_a_summary_total(tmp_path):
     assert (rows["ssc-2099"]["stamped"], rows["ssc-2099"]["residue"], rows["ssc-2099"]["pct_stamped"]) == ("1", "0", "100.0")
     summary = (out / "summary.txt").read_text()
     assert "Standard view: stamped 4, residue 3, conflicts 1 (of 7 rows)" in summary
-    assert "editions, standard_view, segments (.csv)" in summary
+    assert "editions, standard_view, segments, name_map_reach (.csv)" in summary
 
 
 # --- p75 / p25 context rule (Brian's decision, 2026-11-28) -------------------------------------------------
