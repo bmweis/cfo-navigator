@@ -1369,6 +1369,12 @@ def answer_question(
                 from .answer_strip import strip_no_cause
                 txt, nocause = strip_no_cause(txt)
                 stripped = list(stripped) + nocause
+                from .answer_strip import strip_causal_denial
+                txt, denial = strip_causal_denial(txt)
+                stripped = list(stripped) + denial
+                from .answer_strip import strip_prose_headings
+                txt, heads = strip_prose_headings(txt)
+                stripped = list(stripped) + heads
                 from .answer_strip import strip_pipeline_vocab
                 txt, pvocab = strip_pipeline_vocab(txt)
                 stripped = list(stripped) + pvocab

@@ -12443,3 +12443,40 @@ drew the wrong row and rounded ratios, and unsourced "why" sentences. What chang
 
 **Round 2, magic number definitions (2026-12-12).** `scripts/seed_data/slice_map_magic_number_denominators.tsv` holds four report-scoped rows: KeyBanc 2024 and 2025 and Emergence 2026 are `ratio_gross_new_arr` (KeyBanc 2025's note says gross or net is not stated; the 2024 edition of the same series printed gross, and an unprinted method is assumed unchanged), Battery 2024 is `ratio_net_new_arr`. Benchmarkit 2026's "SaaS magic number" and Battery 2023's "Magic Number (Net New)" (both denominator `x`, no printed definition) are left unmapped on purpose: a slice row on a raw `x` would tag every `x` row of that report. `definition_notes.mark_unstated` labels the rows of a described metric that carry no mapped definition "Definition not stated"; `chart_render.split_definitions` draws them as their own last section, never inside the gross or net one, and the "How these differ" block says so.
 
+
+### Answer accuracy, round 3 (2026-12-13, after ask_questions 198 to 202)
+
+- **A1, the main chart.** `chart_render.build_chart` tries the strict range chart first (two reports, each with a row in the asked
+  band). When that draws nothing and a band was asked, `range_spec(..., allow_context=True)` draws a report's all-sizes row as grey
+  context, and failing that `allow_single=True` draws the one report there is. Cause on turns 198, 200, 202: the strict filter drops
+  `band_context` rows, leaving one report. `answer_shape.chart_reason` records why a figures turn still has no chart
+  (`tables.chart_reason`).
+- **A2, "opex by function" on a first turn.** `figures.detect_expense_families` accepts up to five words between the expense word and
+  "by function / department / line" ("what does opex look like by function"), so the function rows are looked up on the first turn as
+  they already were on a follow-up.
+- **A3, "company" is not a metric.** `figures.detect_stored_metric_names` skips a stored name made only of count words ("number of
+  companies", "Customer companies") unless the question asks for a count (`_COUNT_ASK`: how many, number of, sample size,
+  respondents). Both turns entered through the full-text path (`via_fts`), which needs a band, and the name's words are all in "a
+  $20M-$50M company" plus "magic number" / "customer".
+- **A4, headcount mix buckets.** `chart_render.group_segs_detail` (only when more than five printed parts) groups S&M, R&D and G&A; Customer
+  success and Support are two buckets and never merge; any other printed function (Professional services) is its own segment under its
+  printed name. The old relabel came from `_group_name`'s `support|success|cs|services` regex mapping Support to "Customer success".
+  A grouped bucket's printed parts go in `row["sub"]` ("R&D: Engineering 28%, Product 8%."), drawn under that bar, only printed parts.
+  `with_balance`: a remainder the report does not print is "Not labelled N%" (no "(balance)"), `row["note"]` and the key say "The report's
+  printed shares add to N%."; a printed "Other" and a single missing core part keep their old behaviour.
+- **A5.** `answer_lint.mix_lead_problems` (flag-only): a mix turn's first paragraph names no function share. `MIX_PROSE_RULE` now asks for
+  the largest share in the lead, copied from the table. `answer_strip.strip_prose_headings` removes a model-written heading (except
+  "What shifted" and "Left out") and records it.
+- **A6.** `answer_lint.scope_range_problems` (flag-only): a lead range whose two ends are sent figures at different size scopes. `strip_repeats`
+  also drops a sentence whose figures and 75% of whose content words all appear across earlier sentences (turn 202's closing caveat kept
+  because the per-sentence test needed one earlier sentence to hold all of it).
+- **A7.** `benchmark_prestep.older_data_clause(subs, shown_rows)` names only reports with a row in the sent rows.
+- **A8.** `answer_shape.sources_block` lists one entry per report name with every number that resolves to it ("[1] [4] KeyBanc ..."). #849 did map
+  the digest to its report (the name was right); nothing merged two entries with one name. `answer_strip.strip_causal_denial` removes a
+  sentence with a causal verb that also says no cause is stated.
+- **A9, older data when no recent report prints the band.** `figures.older_fallback_rows` runs in `find_figures` after the window: when no
+  row inside the window prints the asked band (same band or the same size bucket; a wider band that contains the ask does not count;
+  the E7 older-edition rows count and run first), it takes the newest editions that do, at most two reports, each report's newest data
+  period, never a long-run row, copies marked `older_fallback` and `older_data_year`. They sort last, survive the part window, print in
+  "See the numbers" as "(older data, YEAR)", never reach a chart (`build_chart` drops them), and carry a lookup note asking for one prose
+  sentence naming the report and data year. `answer_lint.older_fallback_lead_problems` flags such a figure in the bottom line.

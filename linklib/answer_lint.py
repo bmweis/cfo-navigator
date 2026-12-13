@@ -440,6 +440,84 @@ def mix_prose_problems(text: str, rows: list[dict] | None, mix_rendered: bool = 
     return out
 
 
+def mix_lead_problems(text: str, rows: list[dict] | None) -> list[dict]:
+    """Flag-only (round 3, A5). On a turn that builds the headcount mix table, the bottom line (the first paragraph) must name
+    a function share: a function next to a percent. Turn 201's lead gave the total headcount and no share at all. The check is
+    for presence only; whether the share is the printed one is `mix_prose_problems`' job."""
+    if not rows:
+        return []
+    from . import figures as fg
+    from . import table_render as tr
+    mix = tr.rows_for("mix", rows)
+    if not mix:
+        return []
+    keys = {fg.function_key(fg.share_function(r)) for r in mix if fg.mix_function_ok(r)}
+    keys.discard("")
+    if not keys:
+        return []
+    lead = _first_paragraph(text)
+    if not lead:
+        return []
+    plain = re.sub(r"\[\d+\]|\*", "", lead)
+    for m in _PCT_NEAR.finditer(plain):
+        # "Engineering is the largest function at 28%": the name can sit well before the percent, so look at both sides.
+        words = _FWORD.findall(plain[max(m.start() - 90, 0):m.end() + 60])
+        for n in (3, 2, 1):
+            if any(fg.function_key(" ".join(words[i:i + n])) in keys for i in range(len(words) - n + 1)):
+                return []
+    return [{"phrase": "mix question, lead names no function share", "snippet": lead[:200]}]
+
+
+def older_fallback_lead_problems(text: str, rows: list[dict] | None) -> list[dict]:
+    """Flag-only (round 3, A9). A figure that only an older-data fallback row carries (no recent report prints the band) appears
+    in the bottom line. Those rows are for one prose sentence and the table, never the lead or a range."""
+    if not rows:
+        return []
+    fb = {round(float(r["value_num"]), 2) for r in rows if r.get("older_fallback") and r.get("value_num") is not None}
+    live = {round(float(r["value_num"]), 2) for r in rows if not r.get("older_fallback") and r.get("value_num") is not None}
+    only = fb - live
+    if not only:
+        return []
+    lead = _first_paragraph(text)
+    for m in re.finditer(r"(?<![\w.])(\d+(?:\.\d+)?)\s?(?:x|\u00d7|%)", re.sub(r"\[\d+\]", "", lead)):
+        if round(float(m.group(1)), 2) in only:
+            return [{"phrase": "older data in the bottom line", "snippet": lead[:200]}]
+    return []
+
+
+# A range in the lead whose two ends are figures from reports at different size scopes (turn 202: "0.7x to 1.37x" paired Emergence's
+# $20M-$100M median with Benchmarkit's all-sizes median) reads as one population. Flag-only (round 3, A6).
+_RANGE_ENDS = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s?(?:x|\u00d7|%)?(?:\s?\[\d+\])*\s*(?:to|\u2013|\u2014|-)\s*(\d+(?:\.\d+)?)\s?(?:x|\u00d7|%)", re.I)
+_ALL_SIZES_TEXT = re.compile(r"\ball (?:company )?sizes\b|\ball companies\b|\bno band\b|\bacross all\b", re.I)
+
+
+def _scope_of(r: dict) -> str:
+    from . import figures as fg
+    b = str(r.get("band") or "").strip()
+    return "all" if (not b or b.lower() in ("all", "all sizes") or r.get("band_context")) else str(fg._band_key(b))
+
+
+def scope_range_problems(text: str, rows: list[dict] | None) -> list[dict]:
+    """Flag-only. A range ("0.7x to 1.37x") in the bottom line whose two ends are sent figures that belong to different size
+    scopes (one report's $20M-$100M band, another's all sizes) and where the sentence names fewer than two scopes. A range
+    whose ends each name their scope is fine. An end no sent row carries is skipped (another rule's job)."""
+    if not rows:
+        return []
+    lead = _first_paragraph(text)
+    out: list[dict] = []
+    for sent in _SENTENCE.split(lead):
+        plain = re.sub(r"\[\d+\]", "", sent)
+        scopes_named = len(_BAND_TEXT.findall(plain)) + len(_ALL_SIZES_TEXT.findall(plain))
+        for m in _RANGE_ENDS.finditer(sent):
+            a, b = round(float(m.group(1)), 2), round(float(m.group(2)), 2)
+            sa = {_scope_of(r) for r in rows if r.get("value_num") is not None and round(float(r["value_num"]), 2) == a}
+            sb = {_scope_of(r) for r in rows if r.get("value_num") is not None and round(float(r["value_num"]), 2) == b}
+            if sa and sb and not (sa & sb) and scopes_named < 2:
+                out.append({"phrase": "range mixes size scopes", "snippet": sent.strip()[:200]})
+                break
+    return out
+
+
 # Visible self-correction in the answer ("..., wait, actually $5M-$25M printed higher"). Flag only, never rewritten:
 # the answer is shown as the model wrote it and the admin row says it leaked. A clause-start "wait" (then a comma,
 # dash, full stop or "actually"), "hold on", "hmm" and "let me <verb>" count; a bare "actually" and "wait" inside a
@@ -880,7 +958,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
                          + left_out_cell_problems(text) + table_order_problems(text) + function_share_problems(text, rows) + mix_prose_problems(text, rows) + inference_problems(text) + draft_leak_problems(text) + no_change_claim_problems(text, shifts)
                          + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question) + plan_in_lead_problems(text, rows) + unprinted_statistic_problems(text, rows) + spread_lead_problems(text, rows)
-                         + (lead_without_figure_problems(text) if rows else []) + bottom_line_problems(text, rows, shifts)
+                         + (lead_without_figure_problems(text) if rows else []) + mix_lead_problems(text, rows) + scope_range_problems(text, rows) + older_fallback_lead_problems(text, rows) + bottom_line_problems(text, rows, shifts)
                          + statistic_shorthand_problems(text) + article_lead_problems(text, report_numbers)
                          + _drv.driver_dimension_problems(text, driver_dims) + _drv.lower_quartile_problems(text, rows)
                          + prose_figure_problems(text, rows, shifts, source_numbers) + pipeline_vocab_problems(text) + heuristic_problems(text, rows)

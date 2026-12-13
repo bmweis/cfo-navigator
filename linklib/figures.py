@@ -1677,7 +1677,7 @@ def _window_keep(years: list, anchor: int, back: int, grace: set | None = None) 
     # A row whose period names no year is left out here: the part has readable periods (there is an anchor), so an
     # undated row ("historical") must not crowd dated ones. With no readable period at all there is no window.
     grace = grace or set()
-    return [r for r, y in years if is_rule_of_thumb(r) or (y is not None and (is_estimate(r) or y >= anchor - back or id(r) in grace or r.get("older_edition")))]
+    return [r for r, y in years if is_rule_of_thumb(r) or (y is not None and (is_estimate(r) or y >= anchor - back or id(r) in grace or r.get("older_edition") or r.get("older_fallback")))]
 
 
 def _window_reports(kept: list[dict]) -> set:
@@ -3887,6 +3887,56 @@ def formula_for(lib, canonical: str) -> dict | None:
     return {"formula": str(d.get("formula") or ""), "inputs": [str(x) for x in d["inputs"]]}
 
 
+OLDER_FALLBACK_REPORTS = 2
+
+
+def prints_asked_band(r: dict, band) -> bool:
+    """True when the row's printed band IS the asked size: the same band, or one inside the asked size bucket. A wider band
+    that merely contains the ask (a "$20M-$100M" sample, tagged exact by the match rule) does not print the band."""
+    from . import standard_slices as ss
+    if not band:
+        return False
+    if _band_key(r.get("band")) == _band_key(band):
+        return True
+    want = ss.size_bucket(band, "")[0]
+    got = (r.get("std") or {}).get("size_bucket") or ss.size_bucket(r.get("band"), r.get("band_basis") or "")[0]
+    return bool(want and got == want)
+
+
+def older_fallback_rows(pool: list[dict], shown: list[dict], band) -> list[dict]:
+    """Round 3, A9. When no report inside the period window prints the asked band for the metric (the older-edition rule has
+    already run, and its rows count as printing it), fall back to older editions that do: the newest edition first, at most
+    OLDER_FALLBACK_REPORTS reports, each report's newest data period, never past the long-run cut-off. The rows are copies
+    marked older_fallback and older_data_year; they show in "See the numbers" and never feed a chart, range, shift or the
+    bottom line."""
+    if not band:
+        return []
+    ok = lambda r: (not r.get("band_context") and r.get("match") != "related_metric" and not is_estimate(r) and not is_long_run(r)
+                    and not is_company_row(r) and prints_asked_band(r, band))
+    if any(ok(r) for r in shown):
+        return []
+    seen = {id(r) for r in shown}
+    cand = [r for r in pool if id(r) not in seen and ok(r) and segment_is_all(str(r.get("segment") or ""))]
+    if not cand:
+        return []
+    ed = report_editions(cand)
+    by: dict = {}
+    for r in cand:
+        by.setdefault(r.get("report_slug") or r.get("report"), []).append(r)
+    out: list[dict] = []
+    for slug in sorted(by, key=lambda k: ed[k], reverse=True)[:OLDER_FALLBACK_REPORTS]:
+        rs = by[slug]
+        top = max(period_year(r.get("data_period")) for r in rs)
+        for r in rs:
+            if period_year(r.get("data_period")) == top:
+                c = dict(r)
+                c["older_fallback"] = True
+                c["older_data_year"] = top if top and top > 0 else _year_num(r.get("report_year"))
+                c["gaps"] = list(c.get("gaps") or []) + ["older data: no report inside the recent window prints this band"]
+                out.append(c)
+    return out
+
+
 def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year=None,
                  basis=None, denominator=None, all_editions: bool = False,
                  limit: int = DEFAULT_LIMIT, include_illustrative: bool = False,
@@ -4193,6 +4243,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
                          f"at most {ALL_SIZES_CAP} (newest edition per publisher) are returned below the "
                          "exact and adjacent-band figures, labelled as context.")
 
+    _fallback_pool = list(rows)          # round 3, A9: every row that passed the band, basis and segment filters
     # Editions.
     if not all_editions and not (year is not None and str(year).strip()):
         ed = report_editions(rows)
@@ -4263,11 +4314,18 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
         rows = [r for r in rows if not is_long_run(r)]
         long_run_out = n0 - len(rows)
         rows, period_info = apply_period_window(rows)
+        fb = older_fallback_rows(_fallback_pool, rows, band)
+        if fb:
+            rows = rows + fb
+            names = sorted({f"{r['report']} (data year {r['older_data_year']})" for r in fb})
+            notes.append("Older data shown because no report inside the recent window prints this band: " + "; ".join(names) + ".")
+            if period_info:
+                period_info["left_out"] = max(period_info.get("left_out", 0) - len(fb), 0)
 
     # Newest edition first, always: when a cap cuts rows it cuts the oldest.
     wants = statistic_wants(f"{metric} {basis_hint}")
     mark_period_gap(rows)
-    rows.sort(key=lambda r: (r["basis_rank"], _MATCH_RANK[r["match"]], r["band_context"],
+    rows.sort(key=lambda r: (r["basis_rank"], bool(r.get("older_fallback")), _MATCH_RANK[r["match"]], r["band_context"],
                              is_estimate(r),        # an actual before a plan or expectation, whatever their periods (a plan never takes an actual's slot)
                              is_company_row(r),     # a single company's rows after the group's aggregate rows
                              r["period_gap"],       # within a report, the newest data period first (FY2025 before FY2024)
@@ -4523,6 +4581,19 @@ def _min_span(seq: list[str], need: list[str]) -> int:
     return best
 
 
+# Round 3, A3: a stored name made only of count words ("number of companies", "customer companies", "respondents") is a
+# sample-size row, not a metric. The word "company" in "a $20M-$50M company" must never reach it; it is detected only when
+# the question asks for a count.
+_COUNT_NAME_WORDS = {"number", "count", "company", "companie", "customer", "respondent", "firm", "sample", "size", "n",
+                     "participant", "survey", "total"}
+_COUNT_ASK = re.compile(r"\bhow\s+many\b|\bnumber\s+of\b|\bcount\s+of\b|\bsample\s+size\b|\brespondents?\b|"
+                        r"\bparticipants?\b|\bn\s*=|\bhow\s+big\s+(?:is|was)\s+the\s+(?:sample|survey)\b", re.I)
+
+
+def _is_count_name(tokens: list[str]) -> bool:
+    return bool(tokens) and all(t in _COUNT_NAME_WORDS or _stem(t) in _COUNT_NAME_WORDS for t in tokens)
+
+
 def detect_stored_metric_names(lib, text: str) -> list[str]:
     """Raw metric names in `benchmark_figures` that the question names, for
     metrics not in the registry. Deterministic, no model call.
@@ -4560,6 +4631,8 @@ def detect_stored_metric_names(lib, text: str) -> list[str]:
     for n in names:
         nt = list(dict.fromkeys(_sig_tokens(_PAREN.sub(" ", n))))
         if len(nt) < 2:
+            continue
+        if _is_count_name(nt) and not _COUNT_ASK.search(text or ""):
             continue
         # Every word of the name must be in the question, except "total"/"annual", which
         # a question often leaves out ("headcount" for "Total employees").
@@ -4752,7 +4825,9 @@ def detect_expense_families(text: str) -> list[str]:
     low = _lc(text)
     if not re.search(r"expense|spend|cost|opex|%|percent|budget|headcount|org", low):
         pass
-    if re.search(r"\b(?:opex|operating\s+expenses?|expenses?|spend|costs?)\s+by\s+(?:function|department)", low) \
+    # Round 3, A2: "opex by function" with up to five words between ("what does opex look like by function") is the same ask.
+    if re.search(r"\b(?:opex|operating\s+expenses?|expenses?|spend|spending|costs?)(?:\s+[a-z']+){0,5}?\s+by\s+"
+                 r"(?:function|functions|department|departments|line|lines|functional\s+area)\b", low) \
             or re.search(r"\bfunctional\s+(?:spend|opex|expenses?)", low):
         return [BY_FUNCTION_LABEL]
     funcs, _ = _family_tokens(text)

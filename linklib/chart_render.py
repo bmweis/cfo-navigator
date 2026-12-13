@@ -603,7 +603,7 @@ def _layout_stack(spec: dict) -> None:
         for i, sg in enumerate(r["segs"]):
             w = X(sg["v"])
             bal = bool(sg.get("balance"))
-            t = f'{sg["name"]} {fmt(sg["v"])}%' + (" (balance)" if bal else "")
+            t = seg_text(sg)
             fill = BALANCE_FILL if bal else _fill_for(i, len(r["segs"]))[0]
             ops.append(_R(x, by, w, bh, fill, "#9DADD2" if bal else "#ffffff", 1))
             if tw(t, 11) + 8 <= w:
@@ -615,9 +615,10 @@ def _layout_stack(spec: dict) -> None:
             ops.append(_L(cx, by + bh, cx, by + bh + 5, GRAY_LINE, 1))
         lines = _put_labels(ops, [(cx, t, 11, 500, "ink") for cx, t in under], by + bh + 17, max_lines=3) if under else 0
         rh = 22 + bh + 8 + (16 * lines if under else 0) + (4 if under else 0)
-        if r.get("note"):
-            ops.append(_T(0, y + rh + 10, r["note"], 11, 0, "soft"))
-            rh += 16
+        for text in [t for t in (r.get("sub"), r.get("note")) if t]:
+            for ln in _wrap(text, 11, W - 2):
+                ops.append(_T(0, y + rh + 10, ln, 11, 0, "soft"))
+                rh += 16
         y += rh + 10
     spec["ops"], spec["h"] = ops, int(math.ceil(y - 10))
 
@@ -987,28 +988,31 @@ def _group_items(live: list[dict], band: str, trim: bool = True) -> list[dict]:
     return items
 
 
-def range_spec(rows: list[dict], band: str = "") -> dict | None:
+def range_spec(rows: list[dict], band: str = "", allow_context: bool = False, allow_single: bool = False) -> dict | None:
     """A level question (one metric): one row per report, newest first, at most RANGE_ROWS_MAX. The bar runs from the report's
     weak figure to its good figure (Low to High for a neutral metric) where it prints them. When the rows hold TWO known
     definitions (total and subscription gross margin; a payback that includes COGS and one that does not) the chart has two
     labelled sections on one shared scale, the larger first; a third definition is named in the key. None when fewer than two
-    reports would plot, the rows are more than one metric or one unit, or no unit is one a chart draws."""
+    reports would plot, the rows are more than one metric or one unit, or no unit is one a chart draws.
+    `allow_context` (round 3, A1) also draws a report's all-sizes row (grey) when the ask names a band; `allow_single` accepts a
+    chart of one report. `build_chart` tries the strict form first and relaxes only when nothing would draw."""
     live = [r for r in _chartable(rows) if not fg.statistic_not_printed(r) and not tr._is_top_tier(r)
             and chart_segment_ok(r)]
     if band:
-        live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and not r.get("band_context")]
+        live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and (allow_context or not r.get("band_context"))]
     live, v_dropped = one_variant(live)
     if not live or len({tr._metric_id(r) for r in live}) > 1 or len({unit_suffix(fg.unit_of(r)) for r in live}) > 1:
         return None
+    need = 1 if allow_single else 2
     groups, dropped = split_definitions(live)
     parts = [(k, rs, _group_items(rs, band)) for k, rs in groups]
     parts = [p for p in parts if p[2]]
-    if sum(len(p[2]) for p in parts) < 2:                 # trimming the newer adjacent rows left under two rows: keep them
+    if sum(len(p[2]) for p in parts) < need:              # trimming the newer adjacent rows left under two rows: keep them
         parts = [(k, rs, _group_items(rs, band, trim=False)) for k, rs in groups]
         parts = [p for p in parts if p[2]]
-    if sum(len(p[2]) for p in parts) < 2:
+    if sum(len(p[2]) for p in parts) < need:
         return None
-    if len(parts) == 1 and len(parts[0][2]) < 2:
+    if len(parts) == 1 and len(parts[0][2]) < need:
         return None
     metric = canon(live)
     flat: list[dict] = []
@@ -1269,13 +1273,30 @@ def with_balance(segs: list[dict]) -> tuple[list[dict], str]:
         o = next(s_ for s_ in merged if s_["name"] == "Other")
         o["v"] = round(o["v"] + 100 - tot, 4)
         return merged, "Other includes the balance to 100%, not a figure the report prints."
+    if name == "Other":
+        # Round 3, A4: the report prints no Other or catch-all part, so the remainder is not "Other": it is what the printed
+        # parts leave to 100%. It reads "Not labelled N%" and the key says what the printed shares add to.
+        return segs + [{"name": UNLABELLED, "v": round(100 - tot, 4), "balance": True, "printed_total": round(tot, 4)}], ""
     return segs + [{"name": name, "v": round(100 - tot, 4), "balance": True}], ""
+
+
+UNLABELLED = "Not labelled"
+
+
+def seg_text(sg: dict) -> str:
+    """The label of one stacked-bar segment. A balance reads "(balance)" except the unlabelled remainder, which is not a
+    part the report names and says so by its name."""
+    bal = bool(sg.get("balance")) and sg.get("name") != UNLABELLED
+    return f'{sg["name"]} {fmt(sg["v"])}%' + (" (balance)" if bal else "")
 
 
 SEG_MAX = 5
 
 
-def _group_name(name: str) -> str:
+def _group_name(name: str) -> str | None:
+    """The standard bucket a printed function belongs to, or None when it is a function of its own. S&M, R&D, G&A group their
+    printed parts; Customer success and Support are two buckets and never merge (Emergence prints both); any other printed
+    function (Professional services, Other) keeps its own printed name as its own segment."""
     c = _core_function(name)
     if c:
         return c
@@ -1284,28 +1305,39 @@ def _group_name(name: str) -> str:
         return "S&M"
     if re.search(r"\b(engineering|product|design|research|development|r&d|technical)\b", low):
         return "R&D"
-    if re.search(r"\b(customer|support|success|cs|services|implementation)\b", low) and "professional" not in low:
+    if re.search(r"\bcustomer\s+(?:success|experience)\b|\bcs\b", low):
         return "Customer success"
+    if re.search(r"\bsupport\b", low):
+        return "Support"
     if re.search(r"\b(general|administrative|g&a|finance|hr|people|legal|it)\b", low):
         return "G&A"
-    return "Other"
+    return None
+
+
+GROUP_ORDER = ("S&M", "R&D", "Customer success", "Support", "G&A")
+
+
+def group_segs_detail(segs: list[dict]) -> tuple[list[dict], str]:
+    """More than SEG_MAX printed parts: sum them into S&M, R&D, Customer success, Support and G&A, and leave every other printed
+    function (Professional services, Other) as its own segment under its printed name. Returns (segments, one sentence naming the
+    printed parts of each grouped bucket with their own printed shares: "R&D: Engineering 28%, Product 8%."). Only printed parts,
+    never computed; a bucket of one part writes nothing. Fewer parts are left as printed."""
+    if len(segs) <= SEG_MAX:
+        return segs, ""
+    acc: dict = {}
+    for sg in segs:
+        g = _group_name(sg["name"]) or sg["name"]
+        acc.setdefault(g, {"v": 0.0, "parts": []})
+        acc[g]["v"] += sg["v"]
+        acc[g]["parts"].append((sg["name"], sg["v"]))
+    keys = [g for g in GROUP_ORDER if g in acc] + [g for g in acc if g not in GROUP_ORDER and g != "Other"] + (["Other"] if "Other" in acc else [])
+    out = [{"name": g, "v": round(acc[g]["v"], 4)} for g in keys]
+    sub = " ".join(f"{g}: " + ", ".join(f"{n} {fmt(v)}%" for n, v in acc[g]["parts"]) + "." for g in keys if len(acc[g]["parts"]) > 1)
+    return out, sub
 
 
 def group_segs(segs: list[dict]) -> tuple[list[dict], str]:
-    """More than SEG_MAX printed parts: sum them into standard functions (S&M, R&D, Customer success, G&A, Other), at most
-    five. Returns (segments, note naming the printed parts that were joined). Fewer parts are left as printed."""
-    if len(segs) <= SEG_MAX:
-        return segs, ""
-    order = ["S&M", "R&D", "Customer success", "G&A", "Other"]
-    acc: dict = {}
-    for sg in segs:
-        g = _group_name(sg["name"])
-        acc.setdefault(g, {"v": 0.0, "parts": []})
-        acc[g]["v"] += sg["v"]
-        acc[g]["parts"].append(sg["name"])
-    out = [{"name": g, "v": round(acc[g]["v"], 4)} for g in order if g in acc]
-    note = "; ".join(f"{g} = {' + '.join(acc[g]['parts'])}" for g in order if g in acc and len(acc[g]["parts"]) > 1)
-    return out, ("Grouped from the printed parts: " + note + ".") if note else ""
+    return group_segs_detail(segs)
 
 
 def _under_limit(band: str):
@@ -1366,10 +1398,8 @@ def stack_spec(rows: list[dict], band: str = "") -> dict | None:
         segs.sort(key=lambda s: (s["_o"], -s["v"]))
         for s_ in segs:
             s_.pop("_o")
-        segs, gnote = group_segs(segs)
+        segs, gnote = group_segs_detail(segs)
         segs, note = with_balance(segs)
-        if gnote:
-            group_notes.append(gnote)          # a long note wraps in the key (text), never as a line of the drawing
         per = tr._cell(head.get("data_period"))
         b = tr._cell(head.get("band"))
         if lim is not None and not printed:
@@ -1378,7 +1408,12 @@ def stack_spec(rows: list[dict], band: str = "") -> dict | None:
             label = _short(head) + (f", {per}" if per else "") + (f" ({tr.band_display(b)})" if b and b.lower() not in ("all", "all sizes") else "")
         row = {"label": label, "segs": segs}
         slugs.append(head.get("report_slug"))
-        if note:
+        if gnote:
+            row["sub"] = gnote                 # the printed parts of a grouped bucket, under that report's bar
+        unl_ = next((s_ for s_ in segs if s_.get("name") == UNLABELLED), None)
+        if unl_:
+            row["note"] = f"The report's printed shares add to {fmt(unl_['printed_total'])}%."
+        elif note:
             row["note"] = note
         for s_ in segs:
             if s_.get("balance") and s_["name"] not in bal_names:
@@ -1388,11 +1423,17 @@ def stack_spec(rows: list[dict], band: str = "") -> dict | None:
         return None
     key = "Share of headcount; each bar adds to 100%."
     balance = ""
-    if bal_names:
-        balance = " and ".join(bal_names) + (" is" if len(bal_names) == 1 else " are") + " the balance to 100%, not a figure the report prints."
+    unl = [s_.get("printed_total") for r_ in out for s_ in r_["segs"] if s_.get("name") == UNLABELLED]
+    named = [n for n in bal_names if n != UNLABELLED]
+    parts_ = []
+    if named:
+        parts_.append(" and ".join(named) + (" is" if len(named) == 1 else " are") + " the balance to 100%, not a figure the report prints.")
+    if unl:
+        totals = sorted({fmt(t) for t in unl})
+        parts_.append("The report's printed shares add to " + " and ".join(f"{t}%" for t in totals) + ".")
+    if parts_:
+        balance = " ".join(parts_)
         key += " " + balance
-    if group_notes:
-        key += " " + group_notes[0]
     spec = {"kind": "stack", "title": "Headcount by department, share of total", "unit": "%", "dir": "neutral", "key": key, "rows": out, "slugs": slugs}
     if balance:
         spec["balance"] = balance
@@ -1803,6 +1844,10 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | N
     two; one metric gets the range chart. Never more than one."""
     # A carried-in older edition never adds a metric: it is drawn only for a metric the newest editions carry (a second
     # metric from an older edition once tipped a cross-report range chart into a one-report metrics chart).
+    # Round 3, A9: older-data fallback rows show in "See the numbers" only; never in a chart, a range or a shift.
+    rows = [r for r in rows if not r.get("older_fallback")]
+    if not rows:
+        return None
     base_metrics = {tr._metric_id(r) for r in rows if not r.get("older_edition")}
     if base_metrics:
         rows = [r for r in rows if not r.get("older_edition") or tr._metric_id(r) in base_metrics]
@@ -1824,7 +1869,13 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | N
         if spec:
             return spec
         return metrics_spec(rows, band)
-    return range_spec(rows, band)
+    spec = range_spec(rows, band)
+    if spec is None and band:
+        # Round 3, A1: the strict chart wants two reports with a row in the asked band. When that leaves nothing (one report
+        # printing several bands, or one report in the band plus another that prints only an all-sizes row) draw the all-sizes
+        # rows as grey context; failing that, the one report there is. Any answer with a charted row gets its one main chart.
+        spec = range_spec(rows, band, allow_context=True) or range_spec(rows, band, allow_context=True, allow_single=True)
+    return spec
 
 
 # --- block --------------------------------------------------------------------------------------------------------
@@ -1918,7 +1969,7 @@ def _desc_text(spec: dict) -> str:
             tail = " (statistic not printed)" if r["a"].get("hollow") or r["b"].get("hollow") else ""
             out.append(f"{r['label']}: {r['a']['name']} {fmt_u(r['a']['v'], u)}{u}, {r['b']['name']} {fmt_u(r['b']['v'], u)}{u}{tail}")
         elif k in ("stack", "cost"):
-            out.append(f"{r['label']}: " + ", ".join(f"{g['name']} {fmt(g['v'])}%" + (" (balance)" if g.get("balance") else "") for g in r["segs"]))
+            out.append(f"{r['label']}: " + ", ".join(seg_text(g) for g in r["segs"]))
         else:
             ru = r.get("unit") or u
             out.append(f"{r['label']}: {fmt_u(r['a']['v'], ru)}{ru} ({r['a']['period']}) to {fmt_u(r['b']['v'], ru)}{ru} ({r['b']['period']})")
@@ -2114,7 +2165,7 @@ function chDesc(spec) {
       var tail = (r.a.hollow || r.b.hollow) ? ' (statistic not printed)' : '';
       out.push(r.label + ': ' + r.a.name + ' ' + chFmt(r.a.v) + u + ', ' + r.b.name + ' ' + chFmt(r.b.v) + u + tail);
     } else if (spec.kind === 'stack' || spec.kind === 'cost') {
-      out.push(r.label + ': ' + r.segs.map(function(g) { return g.name + ' ' + chFmt(g.v) + '%' + (g.balance ? ' (balance)' : ''); }).join(', '));
+      out.push(r.label + ': ' + r.segs.map(function(g) { return g.name + ' ' + chFmt(g.v) + '%' + (g.balance && g.name !== 'Not labelled' ? ' (balance)' : ''); }).join(', '));
     } else {
       var ru = r.unit || u;
       out.push(r.label + ': ' + chFmt(r.a.v) + ru + ' (' + r.a.period + ') to ' + chFmt(r.b.v) + ru + ' (' + r.b.period + ')');

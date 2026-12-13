@@ -220,6 +220,67 @@ def strip_no_cause(text: str) -> tuple[str, list[dict]]:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip(), record
 
 
+# A sentence that gives a cause and denies one in the same breath ("KeyBanc attributes the decline to multi-year compression; no specific
+# cause is stated in the report", turn 198). Removed whole and recorded, as the no-cause sentence is (round 3, A8).
+CAUSE_DENIAL = "causal claim that denies itself"
+_CAUSAL_VERB = re.compile(r"\b(?:attribut(?:es|ed|ing)|due to|driven by|because of|caused by|results? from|stems? from|owing to)\b", re.I)
+_CAUSE_DENIED = re.compile(r"\bno\s+(?:\w+\s+){0,2}?(?:cause|reason|explanation)s?\s+(?:is|are|was|were)\s+(?:\w+\s+)?(?:stated|given|named|provided|offered|identified)\b"
+                           r"|\b(?:cause|reason|explanation)s?\s+(?:is|are|was|were)\s+(?:not|n't)\s+(?:\w+\s+)?(?:stated|given|named|provided|offered|identified)\b"
+                           r"|\b(?:does|do|did)\s+not\s+(?:state|give|name|provide|offer|identify)\s+(?:a\s+|any\s+)?(?:\w+\s+)?(?:cause|reason|explanation)", re.I)
+
+
+def strip_causal_denial(text: str) -> tuple[str, list[dict]]:
+    """(clean text, record) with each sentence that uses a causal verb and also says no cause is stated removed."""
+    if not text:
+        return text or "", []
+    out_lines: list[str] = []
+    record: list[dict] = []
+    for line in text.split("\n"):
+        s_ = line.strip()
+        if not s_ or s_.startswith(("|", "#", ":::", "{{")) or not (_CAUSAL_VERB.search(s_) and _CAUSE_DENIED.search(s_)):
+            out_lines.append(line)
+            continue
+        m = _BULLET.match(line)
+        prefix = m.group(1) if m else ""
+        kept = []
+        for sent in _SENT.split(line[len(prefix):]):
+            if _CAUSAL_VERB.search(sent) and _CAUSE_DENIED.search(sent):
+                record.append({"sentence": sent.strip(), "pattern": CAUSE_DENIAL, "action": "removed"})
+            else:
+                kept.append(sent)
+        if kept:
+            out_lines.append(prefix + " ".join(k.strip() for k in kept))
+    if not record:
+        return text, []
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip(), record
+
+
+# Prose has no headings (round 3, A5: turn 201 printed "## Headcount" inside the prose). A heading line the model wrote is removed and
+# recorded; the sections the system itself reads ("What shifted", "Left out") stay. A heading inside a table or a block is not touched.
+PROSE_HEADING = "heading in prose"
+_PROSE_HEAD = re.compile(r"^\s{0,3}#{1,6}\s+\S")
+_KEPT_HEADING = re.compile(r"^\s{0,3}#{1,6}\s*(?:what shifted|left out)\b", re.I)
+
+
+def strip_prose_headings(text: str) -> tuple[str, list[dict]]:
+    """(clean text, record) with each markdown heading line of the model's prose removed."""
+    if not text or "#" not in text:
+        return text or "", []
+    out, record, depth = [], [], 0
+    for line in text.split("\n"):
+        if line.strip().startswith(":::"):
+            depth = 0 if depth else 1
+            out.append(line)
+            continue
+        if depth == 0 and _PROSE_HEAD.match(line) and not _KEPT_HEADING.match(line):
+            record.append({"sentence": line.strip(), "pattern": PROSE_HEADING, "action": "removed"})
+            continue
+        out.append(line)
+    if not record:
+        return text, []
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip(), record
+
+
 # Pipeline vocabulary the reader should never see ("No source on file attributes ...", "the archive has no ..."): a sentence
 # that reports what the site's own store lacks, in the site's own words. Removed and recorded, like the no-cause sentence.
 # Also the site's own derived-figures vocabulary (turns 187 and 189): "No computed shifts across editions are available",
@@ -301,6 +362,8 @@ def strip_repeats(text: str) -> tuple[str, list[dict]]:
         return text or "", []
     out_lines: list[str] = []
     seen: list[tuple[set, set]] = []
+    ufigs: set = set()                 # round 3, A6: figures and content words across ALL earlier prose sentences
+    uwords: set = set()
     record: list[dict] = []
     first = True
     for line in text.split("\n"):
@@ -308,6 +371,7 @@ def strip_repeats(text: str) -> tuple[str, list[dict]]:
         if st.startswith(":::") or st.startswith("{{"):
             out_lines.append(line)
             seen = []
+            ufigs, uwords = set(), set()
             first = False
             continue
         if not st or st.startswith(("|", "#", "-", "*")) or _BULLET.match(line):
@@ -322,11 +386,18 @@ def strip_repeats(text: str) -> tuple[str, list[dict]]:
                     if figs <= ofigs and len(words & owords) >= (0.6 if figs else 0.75) * len(words):
                         dup = True
                         break
+                # A sentence that only recombines what two or three earlier sentences said (turn 202's closing band caveat: the
+                # Emergence band from one, the Benchmarkit scope from another, "not $20M-$50M" from a third) is a restatement
+                # too. Stricter than the one-sentence test: it needs figures, six content words and 75% of them already said.
+                if not dup and figs and len(words) >= 6 and figs <= ufigs and len(words & uwords) >= 0.75 * len(words):
+                    dup = True
             if dup:
                 record.append({"sentence": sent.strip(), "pattern": REPEAT, "action": "removed"})
                 continue
             kept.append(sent)
             seen.append((figs, words))
+            ufigs |= figs
+            uwords |= words
             first = False
         if kept:
             out_lines.append(" ".join(k.strip() for k in kept))

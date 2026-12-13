@@ -244,6 +244,8 @@ def _report_text(r: dict, n: int | None) -> str:
             t += ", respondent expectation"
         elif not _PERIOD_SAYS_ESTIMATE.search(per):
             t += ", estimate"
+    if r.get("older_fallback"):
+        t += f" (older data, {r.get('older_data_year') or fg._year_num(r.get('report_year'))})"
     return t + (f" [{n}]" if n else "")
 
 
