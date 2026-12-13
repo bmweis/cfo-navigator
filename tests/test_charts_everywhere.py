@@ -202,9 +202,9 @@ def test_a_missing_core_part_is_the_balance_and_named_for_itself():
 
 
 def test_two_or_more_missing_parts_or_a_department_outside_the_three_is_other():
-    assert cr.with_balance([{"name": "S&M", "v": 50}])[0][-1]["name"] == "Other"
+    assert cr.with_balance([{"name": "S&M", "v": 50}])[0][-1]["name"] == "Not labelled"      # round 3, A4: an unprinted remainder is not "Other"
     segs, _ = cr.with_balance([{"name": "S&M", "v": 40}, {"name": "R&D", "v": 30}, {"name": "Customer success", "v": 10}])
-    assert segs[-1] == {"name": "Other", "v": 20.0, "balance": True}
+    assert segs[-1] == {"name": "Not labelled", "v": 20.0, "balance": True, "printed_total": 80.0}
 
 
 def test_no_balance_at_99_percent_or_more_and_over_100_is_drawn_as_printed_with_a_note():

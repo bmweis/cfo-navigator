@@ -13935,3 +13935,21 @@ subscription.
 - **Item 0, charts drew twice on desktop (2026-12-11).** The sitewide `_CSS` held a stale copy of the chart rules without the hide rule for the inactive layout; `chart_render.CSS` is now the only copy and `_CSS` appends it. See ARCHITECTURE.md "Item 0" and `tests/test_chart_single_layout.py`. Open: on a 390px phone the answer column (251px) is narrower than the 330px drawing, so text scales to about 8px. Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
 
 - **Phone width, driver charts under a heuristic chart, heuristic wording (2026-12-11, after #843).** At 480px and below the Buddy page and live answer card pad 12px and the card is full width (column 340px at 390px, 380px at 430px), so the narrow chart draws 1:1. Driver charts now draw under a heuristic-only or no main chart (`drivers.CHART_KINDS_OK`), their rows print in "See the numbers" with a citation, and the lint counts them as sent. A heuristic never reads "statistic not printed" ("planning heuristic"); the heuristic lint checks one clause at a time. Brian's request said "a planning rule of thumb"; the banned phrase was not used, the rule says "planning heuristic". See ARCHITECTURE.md and `tests/test_phone_width.py`, `tests/test_turn180.py`. Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
+
+- **Answer accuracy, round 3 (2026-12-13, after ask_questions 198 to 202).** Full write-up in ARCHITECTURE.md. A1: a figures turn with a charted row
+  draws its one main chart (all-sizes context rows, then a single report, as fallbacks); `tables.chart_reason` says why when none. A2: "opex by
+  function" phrasing detects the function family on a first turn. A3: a stored count-only name ("number of companies") is detected only when a count is
+  asked. A4 (Brian's revised call): Support is never merged into Customer success, every other printed function is its own segment, a grouped bucket's
+  printed parts print in one line under that bar, and an unprinted remainder is "Not labelled N%" with "The report's printed shares add to N%."
+  (this reverses the 2026-12 835 rule that folded other functions into "Other", and its test). A5: the mix lead names the largest share (flag-only
+  lint); headings in prose are stripped. A6: ranges across size scopes are flagged; a recombined restatement is dropped. A7: the older-periods sentence
+  names only shown reports. A8: one source entry per report with all its numbers; a cause given and denied is removed. A9: when no report inside the window
+  prints the asked band, up to two older editions that do show in "See the numbers" as "(older data, YEAR)", never in a chart, range or the bottom line
+  (Brian's call). Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
+
+- **A10 (2026-12-13, round 3 addendum): report-scoped name-map renames are retrieved.** `find_figures` now includes rows a
+  report-scoped `metric_name_map` row renames to the resolved metric, and drops rows a scoped row sends elsewhere (also from the
+  related-metric fallback). Name resolution is unchanged. Two older tests that pinned "a scoped row never changes a lookup" were
+  narrowed to resolution only. `audit_benchmark_alignment.py` gains `name_map_reach.csv` for the per-metric count of newly findable
+  rows (not run against production from the sandbox). See ARCHITECTURE.md "A10". Buddy page copy freshness gate: no code-side
+  page copy changed; stored `ai_surfaces` rows not checked against production.

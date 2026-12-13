@@ -1385,7 +1385,22 @@ def _join_names(names: list[str]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def older_data_clause(subs: list[Sub]) -> str:
+def older_fallback_note(rows: list[dict]) -> str:
+    """Round 3, A9: the lookup note for rows marked older_fallback (no report inside the window prints the asked band)."""
+    fb = [r for r in rows if r.get("older_fallback")]
+    if not fb:
+        return ""
+    names = []
+    for r in fb:
+        n = f"{r.get('source') or ''} {r.get('report_year') or ''}".strip() + f" (data year {r.get('older_data_year')})"
+        if n not in names:
+            names.append(n)
+    return ("OLDER DATA: no recent report prints the asked band, so these rows come from older editions and are labelled (older data, "
+            "YEAR) in the table: " + "; ".join(names) + ". Write one sentence in the prose naming the report and its data year. Never use "
+            "them in the first sentence (the bottom line) and never in a range.")
+
+
+def older_data_clause(subs: list[Sub], shown_rows: list[dict] | None = None) -> str:
     """The short clause for rows a plain lookup left out: "Older data (before 2025) left out: 31 figures. Shown from older
     periods: the newest edition of Emergence 2025." (the second sentence only when the grace rule kept an older period of a
     series' newest edition), then "12 long-run scorecard figures left out." for multi-year scorecards. First windowed part
@@ -1395,8 +1410,14 @@ def older_data_clause(subs: list[Sub]) -> str:
     if main is not None:
         n = main.window_left_out
         out.append(f"Older data (before {main.window_from}) left out: {n} figure{'s' if n != 1 else ''}.")
-        if main.window_grace:
-            out.append(f"Shown from older periods: the newest edition of {_join_names(main.window_grace)}.")
+        grace = list(main.window_grace)
+        if shown_rows is not None:
+            # Round 3, A7: the sentence names only reports that have a row in what the answer shows. The grace rule keeps an
+            # older period at the window, but the cap or the picks can still drop that report's rows afterwards (turn 202).
+            shown = set(fg.grace_report_names([], shown_rows, main.window_from))
+            grace = [g for g in grace if g in shown]
+        if grace:
+            out.append(f"Shown from older periods: the newest edition of {_join_names(grace)}.")
     lr = sum(s.long_run_left_out for s in subs)
     if lr:
         out.append(f"{lr} long-run scorecard figure{'s' if lr != 1 else ''} left out.")
@@ -1925,7 +1946,7 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         order = _order_note(s_.picked)
         if order:
             s_.notes.append(order)
-        for extra in (band_order_note(s_.picked), table_kinds_note(s_.picked),
+        for extra in (band_order_note(s_.picked), table_kinds_note(s_.picked), older_fallback_note(s_.picked),
                       "" if "mix" in ps.table_kinds else derived_counts_note(s_.picked)):
             if extra:
                 s_.notes.append(extra)
@@ -1946,7 +1967,7 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
             plan.append(f"Not covered by a lookup: {ps.rest_of_question}")
         plan.append("Answer every part, then the rest of the question.")
     closing = left_out_line([ps.left_out_detail]) if ps.left_out_detail else ""
-    older = older_data_clause(todo)
+    older = older_data_clause(todo, ps.table_rows)
     shown_by_driver: dict[str, int] = {}
     for d in (ps.drivers or {}).get("drawn", []):
         if not d.get("spec"):

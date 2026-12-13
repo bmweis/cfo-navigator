@@ -131,18 +131,20 @@ def test_the_iconiq_distribution_rows_are_headcount_mix_rows():
     assert fg.row_table_kind(r) == "headcount_share" and fg.mix_function_ok(r)
 
 
-def test_more_than_five_printed_parts_are_grouped_into_at_most_five_labelled_segments():
+def test_more_than_five_printed_parts_are_grouped_and_any_other_function_keeps_its_own_segment():
+    """Round 3 (A4 revised) reverses the 2026-12 rule that folded every other printed function into "Other": a function that
+    is not S&M, R&D, Customer success, Support or G&A is its own segment under its printed name."""
     rows = [hc("mm", "Mostly Metrics", "$5-25M", f, v) for f, v in (("Engineering", 30), ("Product", 10), ("Sales", 13), ("Marketing", 7),
                                                                     ("Customer success", 20), ("G&A", 11), ("Professional services", 9))]
     spec = cr.stack_spec(rows, "")
     segs = spec["rows"][0]["segs"]
-    assert len(segs) <= 5 and {s["name"] for s in segs} <= {"S&M", "R&D", "Customer success", "G&A", "Other"}
+    assert {s["name"] for s in segs} == {"S&M", "R&D", "Customer success", "G&A", "Professional services"}
     by = {s["name"]: s["v"] for s in segs}
-    assert by["S&M"] == 20 and by["R&D"] == 40 and by["G&A"] == 11
+    assert by["S&M"] == 20 and by["R&D"] == 40 and by["G&A"] == 11 and by["Professional services"] == 9
     assert abs(sum(s["v"] for s in segs) - 100) < 0.01
-    assert "Grouped from the printed parts" in spec["key"] and "note" not in spec["rows"][0]
+    assert spec["rows"][0]["sub"] == "S&M: Sales 13%, Marketing 7%. R&D: Engineering 30%, Product 10%." and "note" not in spec["rows"][0]
     few = cr.stack_spec(rows[:3], "")
-    assert "Grouped" not in json.dumps(few)
+    assert "sub" not in few["rows"][0]
 
 
 # --- 5. before-and-after labels stay inside the chart ---------------------------------------------------------------

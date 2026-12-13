@@ -53,7 +53,12 @@ def sources_block(rows: list[dict], cite, only: set | None = None, extra: list[t
     items = sorted(items + [(n, nm) for n, nm in (extra or []) if n not in have])
     if not items:
         return ""
-    return ":::srcline\n" + " \u00b7 ".join(f"[{n}] {name}" for n, name in items) + "\n:::"
+    # Round 3, A8: a digest and the report's own figures are two documents (two numbers) for one report, and both name it the
+    # same way. One entry carries both numbers, so every marker in the answer still resolves and the report is listed once.
+    merged: dict[str, list[int]] = {}
+    for n, name in items:
+        merged.setdefault(name, []).append(n)
+    return ":::srcline\n" + " \u00b7 ".join(" ".join(f"[{n}]" for n in nums) + f" {name}" for name, nums in merged.items()) + "\n:::"
 
 
 _DIGEST_SLUG = re.compile(r"[?&]digest=([^&#\s]+)")
@@ -194,8 +199,24 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     if src:
         parts.append(src)
     tinfo["chart"] = chart.get("kind") if chart else ""
+    if not chart and src_rows:
+        # Round 3, A1: a figures answer with no main chart says why (the record used to show only an empty string).
+        tinfo["chart_reason"] = chart_reason(src_rows)
     if driver_specs:
         tinfo["driver_charts"] = [d["dim"] for d in drv.get("drawn", []) if d.get("spec")]
     if shift_chart:
         tinfo["shift_chart"] = True
     return "\n\n".join(p for p in parts if p), tinfo
+
+
+def chart_reason(rows: list) -> str:
+    """Why a turn that sent figure rows drew no main chart: the first test that none of the rows passed."""
+    plots = [r for r in rows if chart_render.unit_suffix(fg.unit_of(r)) is not None and chart_render._num(r) is not None]
+    if not plots:
+        return "no sent row is in a unit a chart draws (a percent, ratio, months or weeks) with a number"
+    live = [r for r in chart_render._chartable(plots) if not fg.statistic_not_printed(r)]
+    if not live:
+        return "every sent row is a plan, an estimate, a company, a long-run scorecard or has no printed statistic"
+    if len({chart_render.tr._metric_id(r) for r in live}) > 1:
+        return "several metrics, and no one report prints two of them for the band"
+    return "no report prints a median or range that plots for the asked band"
