@@ -225,10 +225,13 @@ class Prestep:
     period_note: dict = field(default_factory=dict)          # the 2020 to 2022 site note: shown or not, the periods that triggered it (admin row)
     tables: dict = field(default_factory=dict)               # what the renderer did: rendered / fallback / selfcheck (admin row)
     digests_left_out: int = 0                                # digest articles left out of retrieval: their report edition is outside the window
+    digest_edition_drops: list = field(default_factory=list)  # round 4, B2: older-edition digests dropped for a newer same-topic one
     digests_unmapped: int = 0                                # retrieved digests that map to no report (kept, counted)
     drivers_record: dict = field(default_factory=dict, repr=False)  # the admin record of what drivers tried and why (never empty once a metric turn ran)
     drivers: dict = field(default_factory=dict, repr=False)  # "What moves it": the splits found for the turn's one metric (drivers.finalize), or {}
     driver_note: str = ""                                    # the text block telling the model what one sentence it may write
+    question: str = ""                                       # the (rewritten) question this turn was planned for
+    ranking: dict = field(default_factory=dict, repr=False)  # a which-line-moves-most question: {"intent", "shifts" (ranked), "none_lines"}
 
     def log(self) -> dict:
         if not self.active and not self.split_fallback:
@@ -259,10 +262,14 @@ class Prestep:
                       "match_mix": s.match_mix} for s in self.subs],
             "documents": self.figure_documents,
             "shifts": [shift_log_entry(x) for x in self.shifts],
+            **({"ranking": {"intent": self.ranking.get("intent", ""),
+                            "order": [fg.shift_line_label(x) for x in self.ranking.get("shifts", [])],
+                            "none_lines": list(self.ranking.get("none_lines") or [])}} if self.ranking else {}),
             "shifts_suppressed": self.shifts_suppressed, "shifts_skipped": self.shifts_skipped,
             "shifts_unpaired": self.shifts_unpaired, "shifts_unpaired_groups": self.shifts_unpaired_groups, "shifts_outliers": self.shifts_outliers,
             "table_rows_shaped": self.table_rows_shaped, "tables": self.tables, "period_note": self.period_note,
             "digests_left_out": self.digests_left_out, "digests_unmapped": self.digests_unmapped,
+            **({"digest_edition_drops": list(self.digest_edition_drops)} if self.digest_edition_drops else {}),
             "drivers": {**(self.drivers_record or {}),
                         **({"dims": self.drivers.get("dims"), "none": self.drivers.get("none"),
                             "drawn": [d["dim"] for d in self.drivers.get("drawn", []) if d.get("spec")]} if self.drivers else {})},
@@ -1427,6 +1434,19 @@ def older_data_clause(subs: list[Sub], shown_rows: list[dict] | None = None) -> 
 _OLDER_CLAUSE = re.compile(r"(Older data \(before (\d+)\) left out: )(\d+) figures?\.")
 
 
+def apply_digest_editions(lib, ps: Prestep, question: str, lib_hits: list[dict], sub_hits: list[list[dict]]) -> tuple[list[dict], list[list[dict]]]:
+    """Round 4, B2. On a figures turn that does not ask about change over time, leave out a digest of an older report edition when
+    a newer edition of the same series has a digest on the same topic. Each drop is recorded in prestep_json."""
+    if not ps.active or asks_about_past(question or ""):
+        return lib_hits, sub_hits
+    out_all, drops = fg.apply_digest_editions(lib, lib_hits)
+    if not drops:
+        return lib_hits, sub_hits
+    ps.digest_edition_drops = drops
+    ok = {h.get("id") for h in out_all}
+    return out_all, [[h for h in hits if h.get("id") in ok] for hits in sub_hits]
+
+
 def apply_digest_window(lib, ps: Prestep, lib_hits: list[dict], sub_hits: list[list[dict]]) -> tuple[list[dict], list[list[dict]]]:
     """On a turn where the figures layer ran, leave out a digest article whose report edition falls outside the turn's
     recency window (the first windowed part's window), the same way the figures were windowed. A digest that maps to no
@@ -1747,6 +1767,7 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     `prior_shifts` are the computed shift lines stored on the conversation's earlier turn; they are merged into this
     turn's own (own first, duplicates dropped, at most MAX_MERGED_SHIFT_LINES), never recomputed."""
     ps = Prestep()
+    ps.question = question
     sig = detect(lib, question, _idx=_idx)
     inherit = prior_band if (prior_band and not sig["bands"]) else ""
     vocab = {k: sig[k] for k in ("leftover", "near_miss", "stat_cue", "approved_hits") if sig.get(k)}
@@ -2049,7 +2070,7 @@ def shift_log_entry(x: dict) -> dict:
     """One computed shift as stored in prestep_json. The endpoints (from, to) and the identity fields are stored so a
     follow-up can code-render and cite a carried line like a fresh one; a row stored before this has only the first five."""
     out = {"line": x["line"], "kind": x["kind"], "size": x["size"], "threshold": x["threshold"], "directional": x["directional"]}
-    for k in ("metric", "band", "segment", "statistic", "from", "to", "carried", "level", "divergence"):
+    for k in ("metric", "band", "segment", "statistic", "from", "to", "carried", "level", "divergence", "basis", "line_item", "delta", "unit", "canonical", "short"):
         if x.get(k):
             out[k] = x[k]
     return out
@@ -2091,14 +2112,34 @@ def merge_shifts(own: list[dict], carried: list[dict] | None, cap: int = MAX_MER
     return merged[:cap]
 
 
-def shifts_block(shifts: list[dict], cap: int | None = None) -> str:
+def ranking_note(ranking: dict | None) -> str:
+    """The notes paragraph for a which-line-moves-most question: the order to rank in, from the computed lines only."""
+    if not ranking or not ranking.get("shifts"):
+        return ""
+    lines = []
+    for i, sh in enumerate(ranking["shifts"], 1):
+        d = fg.shift_delta(sh)
+        lines.append(f"  {i}. {fg.shift_line_label(sh)}: {'up' if d > 0 else 'down'} {fg._num(abs(float(sh.get('size') or abs(d))))} "
+                     f"{'points' if sh.get('kind') == 'points' else 'percent'}"
+                     + (f" ({'of ARR' if sh.get('basis') == 'arr' else 'of revenue' if sh.get('basis') == 'revenue' else 'basis as printed'}, "
+                        f"{(sh.get('to') or {}).get('source', '')}, {(sh.get('from') or {}).get('period', '')} to {(sh.get('to') or {}).get('period', '')})"))
+    way = {"up": "the line growing fastest first", "down": "the line falling fastest first"}.get(ranking.get("intent"), "the line moving most first")
+    none = ranking.get("none_lines") or []
+    return ("RANKING QUESTION: the user asks which line moves most. The first sentence of the answer ranks the computed changes, "
+            f"{way}, each with its size, span, report and basis, taken only from the lines below and in this order. When the lines "
+            "come from different reports or bases, say so in that same sentence. Never call any line held, flat, stable or "
+            "unchanged." + (f" No change was computed for {', '.join(none)}: say exactly that." if none else "")
+            + "\nRank order:\n" + "\n".join(lines) + "\n")
+
+
+def shifts_block(shifts: list[dict], cap: int | None = None, ranking: dict | None = None) -> str:
     """The one notes block that hands computed shift lines to the model, whether they are all fresh, all carried or
     mixed. The system inserts the first `cap` at {{shifts}}; the model types no number of its own."""
     cap = cap or (MAX_MERGED_SHIFT_LINES if any(x.get("carried") for x in shifts) else MAX_SHIFT_LINES)
     n = ("zero", "one", "two", "three", "four", "five", "six")[min(cap, 6)]
     body = "\n".join(f"  {i}. {x['line']}" + (f" [{CARRIED_TAG}]" if x.get("carried") else "")
                      for i, x in enumerate(shifts, 1))
-    return ("COMPUTED SHIFTS (worked out by the system from the stored reports; these lines are exact; a line marked "
+    return (ranking_note(ranking) + "COMPUTED SHIFTS (worked out by the system from the stored reports; these lines are exact; a line marked "
             f"\"{CARRIED_TAG}\" was computed on the previous answer):\n" + body
             + "\nUnder a short heading \"What shifted\", write {{shifts}} on a line of its own, once. The system inserts the "
               f"first {n} of these lines there, or all of them if there are fewer (they are in the order to print; this turn's own lines come first), exact, each with its sources and the tag "
@@ -2158,6 +2199,19 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
     # A chart whose summed total moved between editions prints one code-rendered note instead of the line changes
     # across the break (figures.stack_break); the notes come first and share the print cap.
     ps.shifts = merge_shifts((list(out.get("breaks") or []) + chosen)[:MAX_SHIFT_LINES], carried)
+    # A which-line-moves-most question: rank one computed change per line, largest first, and put those lines first.
+    intent = fg.ranking_intent(ps.question) or fg.ranking_intent(ask_text)
+    ps.ranking = {}
+    if intent and ps.shifts:
+        ranked = fg.rank_by_intent(ps.shifts, intent)
+        have = {fg.shift_line_key(x) for x in ranked}
+        asked_keys = []
+        for k in fg._family_tokens(ps.question or ask_text)[0]:
+            if k in fg._LINE_LABELS and k != "opex" and k not in asked_keys:
+                asked_keys.append(k)
+        none_lines = [fg._LINE_LABELS[k] for k in asked_keys if k not in have]
+        ps.ranking = {"intent": intent, "shifts": ranked, "none_lines": none_lines}
+        ps.shifts = ranked + [x for x in ps.shifts if not any(x is r for r in ranked)]
     ps.shifts_suppressed = out["suppressed"] + note["over_cap"]
     ps.shifts_skipped = list(out["skipped"])
     if len(ps.shifts_skipped) > 10:
@@ -2178,13 +2232,14 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
         bands = {b for b in ((getattr(x, "band", "") or "").strip() for x in subs) if b}
         band = next(iter(bands)) if len(bands) == 1 else ""
         allowed = chart_render._chart_bands(ps.chart, band)
-        given = [sh for sh in ps.shifts if chart_render.shift_in_scope(sh, ps.chart, band, allowed)]
+        ranked_ids = {id(x) for x in (ps.ranking or {}).get("shifts", [])}
+        given = [sh for sh in ps.shifts if id(sh) in ranked_ids or chart_render.shift_in_scope(sh, ps.chart, band, allowed)]
         if len(given) < len(ps.shifts):
             ps.shifts_skipped.append(f"{len(ps.shifts) - len(given)} computed shift(s) not given to the model: outside the main chart's band or population")
         if not given:
             return NO_SHIFTS_NOTE
-        return shifts_block(given)
-    return shifts_block(ps.shifts)
+        return shifts_block(given, ranking=ps.ranking)
+    return shifts_block(ps.shifts, ranking=ps.ranking)
 
 
 def _order_note(picked: list[dict]) -> str:

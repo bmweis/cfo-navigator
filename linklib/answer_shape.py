@@ -45,22 +45,6 @@ def report_names(rows: list[dict], cite) -> list[tuple[int, str]]:
     return sorted(seen.items())
 
 
-def sources_block(rows: list[dict], cite, only: set | None = None, extra: list[tuple[int, str]] | None = None) -> str:
-    """One line naming each cited report. `only` (a set of report slugs) limits it to reports the answer really cites: in the
-    prose, the chart or either collapse. A report that was sent to the model but cited nowhere is not listed."""
-    items = report_names([r for r in rows if only is None or r.get("report_slug") in only], cite)
-    have = {n for n, _ in items}
-    items = sorted(items + [(n, nm) for n, nm in (extra or []) if n not in have])
-    if not items:
-        return ""
-    # Round 3, A8: a digest and the report's own figures are two documents (two numbers) for one report, and both name it the
-    # same way. One entry carries both numbers, so every marker in the answer still resolves and the report is listed once.
-    merged: dict[str, list[int]] = {}
-    for n, name in items:
-        merged.setdefault(name, []).append(n)
-    return ":::srcline\n" + " \u00b7 ".join(" ".join(f"[{n}]" for n in nums) + f" {name}" for name, nums in merged.items()) + "\n:::"
-
-
 _DIGEST_SLUG = re.compile(r"[?&]digest=([^&#\s]+)")
 
 
@@ -90,6 +74,33 @@ def citation_name(c: dict, report_names: dict | None = None, digest_names: dict 
     return str(lab or c.get("title") or "").strip()
 
 
+_DIGEST_TOPIC = re.compile(r"\(digest:\s*([^)]*)\)", re.I)
+
+
+def digest_entry(c: dict, report_names: dict | None = None, digest_names: dict | None = None) -> tuple[str, str] | None:
+    """(report display name, digest topic) for a citation that is a digest of a stored report, else None. The topic is the text
+    after "digest:" in the title ("... (digest: headcount by function)"); a digest with none shows the report name alone."""
+    c = c or {}
+    name = ""
+    if digest_names and c.get("article_id") in digest_names:
+        name = digest_names[c["article_id"]]
+    else:
+        m = _DIGEST_SLUG.search(str(c.get("url") or ""))
+        if m and report_names and report_names.get(m.group(1)):
+            name = report_names[m.group(1)]
+    lab = c.get("label") if isinstance(c.get("label"), dict) else {}
+    is_digest = bool(name) or bool(_DIGEST_TAIL.search(str(lab.get("work") or ""))) or bool(_DIGEST_TAIL.search(str(c.get("title") or "")))
+    if not is_digest:
+        return None
+    t = _DIGEST_TOPIC.search(str(c.get("title") or "")) or _DIGEST_TOPIC.search(str(lab.get("work") or ""))
+    topic = t.group(1).strip() if t else ""
+    if not name:
+        work = _DIGEST_TAIL.sub("", str(lab.get("work") or c.get("title") or "")).strip()
+        org = _DIGEST_TAIL.sub("", str(lab.get("org") or "")).strip()
+        name = work if (not org or work.lower().startswith(org.lower())) else f"{org}, {work}".strip(", ")
+    return (name, topic) if name else None
+
+
 def see_title(n_reports: int = 0, plans: bool = False, left_out: bool = False) -> str:
     """The link label. Always "See the numbers": a longer label wrapped on a phone. What the block holds is the block's job."""
     return SEE_TITLE
@@ -114,7 +125,12 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     tinfo.pop("_cited_rows", None)
     about = tinfo.pop("about", "")
     shown_shifts = list(shifts or [])[:max_shift_lines]
-    shift_chart = chart_render.shift_spec(shown_shifts, main=chart, band=band) if shown_shifts else None
+    rank_shifts_ = list((getattr(ps, "ranking", None) or {}).get("shifts") or [])
+    if rank_shifts_:
+        # A which-line-moves-most question: one row per line, the ranked order, none filtered by the main chart's band.
+        shift_chart = chart_render.shift_spec(rank_shifts_, main=chart, band=band, ranking=True)
+    else:
+        shift_chart = chart_render.shift_spec(shown_shifts, main=chart, band=band) if shown_shifts else None
     # "What moves it": the driver charts (one report's own split, never part of the main chart or the tables).
     drv = getattr(ps, "drivers", None) or {}
     driver_specs = [d["spec"] for d in drv.get("drawn", []) if d.get("spec")] if (chart or {}).get("kind") in drivers_mod.CHART_KINDS_OK else []
@@ -173,31 +189,25 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
         parts.append(about)
     # The line lists every report cited in the prose or drawn in a chart, and nothing else. A prose marker that names a
     # document no figure row speaks for (a digest, an article) is named from the Sources entry itself.
-    extra = []
-    for c in citations or []:
-        if c.get("n") in marker_n:
-            nm = citation_name(c, report_names, digest_names)
-            if nm:
-                extra.append((int(c["n"]), nm))
-    # One numbering everywhere: every [n] visible anywhere in the answer (the prose, the tables and shift lines inside
-    # "See the numbers", "About these reports") has an entry in the line. The tables cite every report they print, so a
-    # report no prose sentence or chart names still reaches the line through its number (2026-12-12, turn 184).
+    # Round 4 (2026-12-13): the sources line is gone; "Sources (n)" under the answer is the one list. Here each citation gets
+    # the name it shows: a digest of a stored report is that report's display name and the digest's topic. Every [n] visible
+    # anywhere in the answer (prose, tables, shift lines, "About these reports") has an entry: a number the model's citations
+    # do not carry (a report only a table cites) gets one named from its rows.
+    citations = citations if citations is not None else []
+    for c in citations:
+        name_topic = digest_entry(c, report_names, digest_names)
+        if name_topic:
+            c["display_name"], c["display_topic"] = name_topic
     shown_n = {int(m) for m in _MARKER.findall("\n\n".join(parts))}
-    have_n = {n for n, _ in extra}
+    have_n = {c.get("n") for c in citations}
     names_by_n: dict[int, str] = {}
     for r in src_rows:
         n = cite(r)
         if n and n not in names_by_n:
             names_by_n[n] = fg.report_cite_name(r)
-    for c in citations or []:
-        if c.get("n") not in names_by_n and c.get("n") is not None:
-            nm = citation_name(c, report_names, digest_names)
-            if nm:
-                names_by_n[int(c["n"])] = nm
-    extra += [(n, names_by_n[n]) for n in sorted(shown_n) if n in names_by_n and n not in have_n]
-    src = sources_block(src_rows, cite, cited_slugs, extra)
-    if src:
-        parts.append(src)
+    for n in sorted(shown_n):
+        if n not in have_n and n in names_by_n:
+            citations.append({"n": n, "title": names_by_n[n], "url": "", "type": "library", "figures": True})
     tinfo["chart"] = chart.get("kind") if chart else ""
     if not chart and src_rows:
         # Round 3, A1: a figures answer with no main chart says why (the record used to show only an empty string).

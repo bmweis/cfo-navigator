@@ -33,7 +33,7 @@ def _lis(html):
 
 def test_disclosure_is_collapsed_by_default_with_a_count():
     html = sources_disclosure_html(CITES, "s1")
-    assert html.startswith('<details class="ask-src-disc"><summary>Sources (4)</summary>')
+    assert html.startswith('<details class="ask-src-disc"><summary>Go deeper: sources (4)</summary>')
     assert " open" not in html.split(">", 1)[0]
 
 
@@ -100,8 +100,8 @@ def test_live_js_twin_matches_the_server_rows(tmp_path):
     i = src.index("function escapeHtml(s) {{")
     j = src.index("// Below-answer list")
     k = src.index("function citeDomain(u) {{")
-    l = src.index('// "Go deeper": one line naming each benchmark report')
-    m = src.index("function srcListHtml(d) {{")
+    l = src.index("// What this question cost")
+    m = src.index("function srcEntryHtml(c) {{")
     n = src.index("// Per-answer feedback: one tap records")
     js = (src[i:j] + src[k:l] + src[m:n]).replace("{{", "{").replace("}}", "}").replace("\\\\", "\\").replace("{_ASK_CHART_JS}", __import__("linklib.chart_render", fromlist=["CHART_JS"]).CHART_JS)
     script = tmp_path / "src.js"

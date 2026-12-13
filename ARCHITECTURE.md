@@ -12536,3 +12536,40 @@ separate standard-view dimensions, all read-time (a stored figure and its printe
   (`pair_key` positions after `stage` shift by two; `_KEY_FIELDS` updated).
 
 Tests: `tests/test_ownership_dimension.py`.
+
+
+### Answer accuracy, round 4 (2026-12-13, after ask_questions 204 to 208)
+
+- **Ranking questions (A1, A2).** `figures.ranking_intent(text)` reads "which line is growing / falling / changing most" by rule ("up", "down",
+  "abs"); it needs a which/what, a superlative, a change verb and a word for the things ranked (lines, items, functions) or two named
+  function tokens. `figures.rank_by_intent(shifts, intent)` keeps one computed shift per line (`shift_line_key`: the stored `line_item`, else
+  the metric's expense-line key) and orders them: "up" largest rise first, "down" largest fall first, "abs" largest move first. Shift dicts now
+  carry `basis`, `line_item` and (when stored) `delta`, `unit`, `canonical`, `short`; `shift_log_entry` persists them, so a shift carried to a
+  follow-up keeps what the shift chart needs (a carried S&M line was stored with no unit and bare values and never drew in turn 205).
+  `_shift_notes` sets `Prestep.ranking = {"intent", "shifts" (ranked), "none_lines"}`, puts the ranked lines first in `ps.shifts`, gives the
+  model a "RANKING QUESTION" note (the order, the basis of each line, which lines have no computed change) and hands it every ranked line whatever
+  the main chart's band. `table_render.ranking_sentence` builds the lead in code (size, span, report, basis, [n] of both endpoints, "different
+  reports and bases" when they differ, "No change was computed for ..." for a line with none). `answer_lint.ranking_lead_problems` flags a lead
+  that does not name the largest line and its size; `answer_repair.fix_ranking_lead` replaces that lead sentence with the code-built one in
+  step 1, so no model call (and no model-invented sentence) is needed. `answer_lint.held_claim_problems` flags "held at X from P1 to P2"
+  because a line that did not move has no computed line. `chart_render.shift_spec(..., ranking=True)` draws one row per ranked line with no band
+  or population filter and the basis in the row label. `detect_expense_families` also reads a ranking question over two or more named lines
+  ("Which of S&M, R&D and G&A ...") as a request for those lines' spend: the splitter had dropped S&M.
+- **Basis words (A3).** The range chart's title takes its basis from the rows (`chart_render._spend_basis_phrase`: percent of revenue, percent
+  of ARR, or plain percent when mixed). `answer_lint.basis_word_problems` flags a sentence that names a report and states the other basis.
+- **Lead number repair (A4).** `answer_repair.LEAD_NUMBER` ("bottom line number matches no sent figure") is structural: `lead_guard` refuses a
+  repair that keeps the unmatched number, so the first sentence of the retry record shows a discarded repair and the full retry runs.
+- **Whole-sample segments (A5).** `figures._ALL_SEGMENTS` gains "overall survey group", "all respondents", "all companies", "total
+  respondents" and the like, so an un-banded row for the whole sample is an all-company context row, not a segment left out.
+- **One sources list (A6).** The `:::srcline` block and the "Go deeper" line are gone (a stored `srcline` block is dropped quietly by both
+  renderers). `Sources (n)` became "Go deeper: sources (n)" and is the one list: a digest entry shows its report's display name and the digest's topic
+  (`answer_shape.digest_entry` sets `display_name`/`display_topic` on the citation; `answer_render.entry_html` and the JS `srcEntryHtml` render
+  them), citations naming the same source are one row carrying every number, and on a figures answer (it has a "See the numbers" block) only
+  sources with a visible marker are listed. A number only a table cites gets an entry appended to the citations.
+- **Vocabulary page (A7).** `/admin/fpa-buddy/vocabulary` lists leftover phrases in two tables split at `Library.PHRASE_BADGE_MIN_TURNS` (the
+  badge's own line), each heading with its count; Approve and Reject share `--pair-btn-w` (`.btn-pair`).
+- **Older-edition digests (B2).** `figures.apply_digest_editions` / `benchmark_prestep.apply_digest_editions`: on a figures turn that does not
+  ask about change over time, a digest of an older report edition is left out of retrieval when a newer edition of the same series (`_family`)
+  has a digest on the same topic (the text after "digest:" in the title). Each drop is in `prestep_json["digest_edition_drops"]`.
+
+Tests: `tests/test_round4_accuracy_1213.py`.

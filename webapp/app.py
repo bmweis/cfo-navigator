@@ -2080,6 +2080,9 @@ p{margin:0 0 16px;color:var(--ink-soft);}
 .btn:hover{background:var(--navy-deep);border-color:var(--navy-deep);text-decoration:none;}
 .btn-ghost{background:transparent;color:var(--navy);border:1px solid var(--navy);}
 .btn-ghost:hover{background:var(--accent-light);color:var(--navy);}
+/* Two buttons side by side in one actions cell share one width (round 4, A7), so Approve and Reject line up. */
+:root{--pair-btn-w:96px;}
+.btn-pair{min-width:var(--pair-btn-w);}
 
 /* One button height (BRAND.md section 5). Every button-like control renders at --control-h: the height and
    vertical padding below are !important so an inline style or a page rule cannot change them. The 44px phone
@@ -25655,7 +25658,7 @@ function mdToHtml(raw) {{
         var cbody = lines.slice(li + 1, ck).join('\\n');
         flushPara(); closeList();
         if (bk[1] === 'srcline') {{
-          html.push('<p class="ask-srcline">' + escapeHtml(cbody.split(/\\s+/).filter(Boolean).join(' ')) + '</p>');
+          // The sources line is gone (round 4); an answer stored with one drops it quietly. "Sources (n)" is the one list.
         }} else {{
           // One block this page cannot draw becomes one note; every other block and the prose render as usual.
           var cspec = bk[1] === 'chart' ? askChartParse(cbody) : null;
@@ -25774,28 +25777,6 @@ function citeLabelHtml(c) {{
   return (p.year && out) ? out + ' (' + escapeHtml(p.year) + ')' : out;
 }}
 
-// "Go deeper": one line naming each benchmark report the answer cited, linked to
-// its landing page. Twin of webapp/answer_render.go_deeper_html; built from the
-// turn's citations, never from model text.
-function goDeeperHtml(d) {{
-  var seen = {{}}, parts = [];
-  (d && d.citations || []).forEach(function(c) {{
-    var t = String(c && c.title || '');
-    var legacy = t.indexOf('Figures: ') === 0;
-    if (!(c && c.figures) && !legacy) return;
-    var name = (legacy && !c.label) ? t.slice(9).trim() : citeLabelText(c);
-    if (!name || seen[name]) return;
-    seen[name] = 1;
-    var url = String(c.url || '');
-    var inner = (legacy && !c.label) ? escapeHtml(name) : citeLabelHtml(c);
-    parts.push(/^https?:\\/\\//i.test(url)
-      ? '<a href="' + encodeURI(url) + '" target="_blank" rel="noopener">' + inner + '</a>'
-      : inner);
-  }});
-  if (!parts.length) return '';
-  return '<p class="ask-godeeper" style="margin:8px 0 0;font-size:13px;color:var(--ink-soft);">Go deeper: ' + parts.join(', ') + '</p>';
-}}
-
 // What this question cost, one plain line under the answer. The server sends
 // the finished sentence (d.cost_line) built from the same metered total that
 // counts toward the monthly cap; "" (a failed or unrecorded turn) shows nothing.
@@ -25804,26 +25785,50 @@ function costLineHtml(d) {{
   return '<p class="ask-cost-line">' + escapeHtml(d.cost_line) + '</p>';
 }}
 
+function srcEntryHtml(c) {{
+  // Twin of webapp/answer_render.entry_html: a digest of a stored report is its report's name and the digest's topic.
+  if (c.display_name) {{
+    var topic = String(c.display_topic || '').trim();
+    return '<i>' + escapeHtml(String(c.display_name)) + '</i>' + (topic ? ': ' + escapeHtml(topic) : '');
+  }}
+  return citeLabelHtml(c) || escapeHtml(c.url || '');
+}}
 function srcListHtml(d) {{
   var icons = {{library: '&#128218;', feed: '&#128240;', web: '&#127760;'}};
   var cites = d.citations || [];
   var scope = CITE_SCOPE || nextCiteScope();
-  // Twin of webapp/answer_render.py's sources_disclosure_html: same rows, same classes.
-  var items = cites.map(function(c) {{
-    var tags = '';
+  // On a figures answer (it has a "See the numbers" block) only the sources the answer shows a marker for are listed.
+  var atext = String(d.answer || '');
+  if (/^:::\\s+See the numbers\\s*$/m.test(atext)) {{
+    var shown = {{}}, any = false;
+    atext.replace(/^:::chart\\n[\\s\\S]*?^:::\\s*$/gm, '').replace(/\\[(\\d{{1,3}})\\]/g, function(m, n) {{ shown[n] = 1; any = true; return m; }});
+    if (any) cites = cites.filter(function(c) {{ return shown[String(c.n)]; }});
+  }}
+  // Twin of webapp/answer_render.py's sources_disclosure_html: same rows, same classes. Citations that name the same
+  // source are one row carrying every number.
+  var groups = [], byKey = {{}};
+  cites.forEach(function(c) {{
+    var k = srcEntryHtml(c).replace(/<[^>]+>/g, '').trim().toLowerCase();
+    if (!(k in byKey)) {{ byKey[k] = []; groups.push(byKey[k]); }}
+    byKey[k].push(c);
+  }});
+  var items = groups.map(function(grp) {{
+    var c = grp[0], tags = '';
     if (c.own_content) tags += '<span class="ask-src-own">(own writing)</span>';
     // Open web (2026-10): only an explicit trusted === false is tagged; a legacy
     // citation has no key and every legacy web source was a trusted one.
     if (c.type === 'web' && c.trusted === false) tags += '<span class="ask-src-open">Open web</span>';
     var body;
     if (/^https?:\\/\\//i.test(c.url || '')) {{
-      body = '<a href="' + encodeURI(c.url) + '" target="_blank" rel="noopener">' + citeLabelHtml(c) + '</a>';
+      body = '<a href="' + encodeURI(c.url) + '" target="_blank" rel="noopener">' + srcEntryHtml(c) + '</a>';
     }} else {{
       // A benchmark report with no landing URL is cited by name, not as a link to this page.
-      body = '<span>' + citeLabelHtml(c) + '</span>';
+      body = '<span>' + srcEntryHtml(c) + '</span>';
       tags += '<span class="ask-src-open">no link on file</span>';
     }}
-    return '<li id="src-' + scope + '-' + c.n + '" class="ask-src-row" tabindex="-1"><span class="ask-src-n">[' + c.n + ']</span>'
+    var nums = grp.map(function(g) {{ return '[' + g.n + ']'; }}).join(' ');
+    var anchors = grp.slice(1).map(function(g) {{ return '<span id="src-' + scope + '-' + g.n + '"></span>'; }}).join('');
+    return '<li id="src-' + scope + '-' + c.n + '" class="ask-src-row" tabindex="-1"><span class="ask-src-n">' + nums + '</span>' + anchors
       + '<span class="ask-src-ic" aria-hidden="true">' + (icons[c.type] || '') + '</span>'
       + '<span class="ask-src-body">' + body + tags + '</span></li>';
   }});
@@ -25836,7 +25841,7 @@ function srcListHtml(d) {{
   if (!items.length) return suggestLine;
   var exaCaption = cites.some(function(c) {{ return c.type === 'web' && c.provider === 'exa'; }})
     ? '<div class="ask-src-caption">Web search powered by Exa</div>' : '';
-  return '<details class="ask-src-disc"><summary>Sources (' + items.length + ')</summary><ul class="ask-src-list">' + items.join('') + '</ul></details>' + exaCaption + suggestLine;
+  return '<details class="ask-src-disc"><summary>Go deeper: sources (' + items.length + ')</summary><ul class="ask-src-list">' + items.join('') + '</ul></details>' + exaCaption + suggestLine;
 }}
 // Per-answer feedback: one tap records; tapping another option changes the
 // rating (the server upserts one row per turn per user). A negative rating
@@ -26160,7 +26165,7 @@ async function resumeConvoById(cid) {{
       var turn = document.createElement('div');
       turn.style.marginTop = '18px';
       turn.innerHTML = '<div class="ask-q-bubble">' + escapeHtml(t.question) + '</div>' +
-                       '<div class="ask-answer">' + mdToHtml(t.answer) + cutoffHtml(t) + goDeeperHtml(t) + costLineHtml(t) + srcListHtml(t) + '</div>';
+                       '<div class="ask-answer">' + mdToHtml(t.answer) + cutoffHtml(t) + costLineHtml(t) + srcListHtml(t) + '</div>';
       var answerEl = turn.querySelector('.ask-answer');
       if (t.turn_id) {{
         answerEl.insertAdjacentHTML('beforeend', fbRowHtml(t.turn_id));
@@ -26296,7 +26301,7 @@ async function doAsk(followUp, skipSimilar) {{
   function renderResult(d) {{
     CITES = d.citations || [];
     CITE_SCOPE = nextCiteScope();
-    answerEl.innerHTML = mdToHtml(d.answer) + cutoffHtml(d) + goDeeperHtml(d) + costLineHtml(d) + srcListHtml(d);
+    answerEl.innerHTML = mdToHtml(d.answer) + cutoffHtml(d) + costLineHtml(d) + srcListHtml(d);
     if (d.turn_id) answerEl.insertAdjacentHTML('beforeend', fbRowHtml(d.turn_id));
     updateUsage(d.usage);
 
@@ -34348,14 +34353,12 @@ def _render_cited_answer(answer: str, citations_json: str,
     if cutoff:
         answer_html += (f'<p class="ask-cutoff" style="margin:8px 0 0;font-size:13px;'
                         f'color:var(--muted);">{_esc(cutoff)}</p>')
-    from webapp.answer_render import go_deeper_html
-    answer_html += go_deeper_html(cites)
     if cost_line:
         # Only ever passed for the asker's own turn, never for another user's.
         answer_html += f'<p class="ask-cost-line" style="margin:8px 0 0;font-size:13px;color:var(--muted);">{_esc(cost_line)}</p>'
 
     from webapp.answer_render import sources_disclosure_html
-    return answer_html, sources_disclosure_html(cites, scope)
+    return answer_html, sources_disclosure_html(cites, scope, text)
 
 
 def _lint_flags_html(r: dict) -> str:
@@ -35912,24 +35915,36 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200) -> HT
 
     def _decide_form(phrase: str, action: str, label: str, with_select: bool, ghost: bool = False) -> str:
         pick = f'<select name="choice" class="ctl" style="{sel}" aria-label="Meaning for {_esc(phrase)}">{options}</select> ' if with_select else ""
-        cls = "btn btn-ghost" if ghost else "btn"
+        cls = ("btn btn-ghost" if ghost else "btn") + " btn-pair"
         return (f'<form method="post" action="/admin/fpa-buddy/vocabulary/decide" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 6px;">'
                 f'<input type="hidden" name="phrase" value="{_esc(phrase)}"><input type="hidden" name="action" value="{action}">{pick}'
                 f'<button type="submit" class="{cls}">{label}</button></form>')
 
-    lrows = []
-    for e in leftover[:200]:
-        turns = "".join(
-            f'<div style="margin:0 0 6px;"><span style="color:var(--muted);">#{t["id"]}</span> {_esc(t["question"])}'
-            + (f' <span style="color:var(--muted);">({_esc(t["rating"].replace("_", " "))})</span>' if t["rating"] else "") + "</div>"
-            for t in e["turns"])
-        lrows.append(f'<tr><td style="{td}font-weight:600;">{_esc(e["phrase"])}</td><td style="{td}">{e["count"]}</td>'
-                     f'<td style="{td}">{turns}</td>'
-                     f'<td style="{td}">{_decide_form(e["phrase"], "approve", "Approve", True)}{_decide_form(e["phrase"], "reject", "Reject", False, True)}</td></tr>')
-    leftover_html = (f'<div class="table-frame" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;min-width:{_TABLE_FLOOR_WIDE}px;">'
-                     f'<thead><tr style="background:var(--accent-light);"><th style="{th}">Phrase</th><th style="{th}width:{_COL_WIDTH_COUNT}px;">Seen</th>'
-                     f'<th style="{th}">Questions</th>{_actions_th(th)}</tr></thead><tbody>{"".join(lrows)}</tbody></table></div>'
-                     if lrows else '<p style="color:var(--muted);">No leftover phrases yet. They appear after Buddy turns that carry some.</p>')
+    def _leftover_table(entries: list[dict]) -> str:
+        lrows = []
+        for e in entries:
+            turns = "".join(
+                f'<div style="margin:0 0 6px;"><span style="color:var(--muted);">#{t["id"]}</span> {_esc(t["question"])}'
+                + (f' <span style="color:var(--muted);">({_esc(t["rating"].replace("_", " "))})</span>' if t["rating"] else "") + "</div>"
+                for t in e["turns"])
+            lrows.append(f'<tr><td style="{td}font-weight:600;">{_esc(e["phrase"])}</td><td style="{td}">{e["count"]}</td>'
+                         f'<td style="{td}">{turns}</td>'
+                         f'<td style="{td}">{_decide_form(e["phrase"], "approve", "Approve", True)}{_decide_form(e["phrase"], "reject", "Reject", False, True)}</td></tr>')
+        return (f'<div class="table-frame" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;min-width:{_TABLE_FLOOR_WIDE}px;">'
+                f'<thead><tr style="background:var(--accent-light);"><th style="{th}">Phrase</th><th style="{th}width:{_COL_WIDTH_COUNT}px;">Seen</th>'
+                f'<th style="{th}">Questions</th>{_actions_th(th)}</tr></thead><tbody>{"".join(lrows)}</tbody></table></div>')
+
+    # Round 4 (A7): the badge counts phrases seen in at least PHRASE_BADGE_MIN_TURNS questions, so the page splits the list
+    # at the same line and each heading carries its count. A badge of 2 beside one long table read as a bug.
+    shown = leftover[:200]
+    often = [e for e in shown if e["count"] >= Library.PHRASE_BADGE_MIN_TURNS]
+    once = [e for e in shown if e["count"] < Library.PHRASE_BADGE_MIN_TURNS]
+    often_html = _leftover_table(often) if often else '<p style="color:var(--muted);">None yet.</p>'
+    once_html = _leftover_table(once) if once else '<p style="color:var(--muted);">None.</p>'
+    leftover_html = (f'<h2 style="font-size:18px;margin:8px 0 4px;">Seen in {Library.PHRASE_BADGE_MIN_TURNS} or more questions ({len(often)})</h2>'
+                     f'<p style="color:var(--muted);margin:0 0 10px;font-size:13px;">These are the phrases the admin badge counts.</p>{often_html}'
+                     f'<h2 style="font-size:18px;margin:28px 0 10px;">Seen once ({len(once)})</h2>{once_html}'
+                     if shown else '<p style="color:var(--muted);">No leftover phrases yet. They appear after Buddy turns that carry some.</p>')
     arows = []
     for r in approved:
         arows.append(f'<tr><td style="{td}font-weight:600;">{_esc(r["phrase"])}</td><td style="{td}">{_esc(_vocab_meaning(r["kind"], r["value"]))}</td>'
@@ -35955,7 +35970,6 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200) -> HT
 <p style="color:var(--muted);margin:-6px 0 20px;">Phrases in questions that no detector used, grouped across turns. Approve one as a variant of a metric, a population, a cue, or another name for a metric, and the detectors read it from the next turn on. Reject one and it stays rejected. Every decision records who made it and when.</p>
 {err}
 </div>
-<h2 style="font-size:18px;margin:8px 0 10px;">Leftover phrases</h2>
 {leftover_html}
 <h2 style="font-size:18px;margin:28px 0 10px;">Approved</h2>
 {approved_html}

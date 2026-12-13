@@ -1,7 +1,7 @@
 """Retest fixes, Part D: Chicago-style citation labels (organization, title, year).
 
 Invented sources only. Covers the label builder, the server renderers, the figures
-document title, the Go deeper line, the MCP text and a JS twin parity run in node."""
+document title, the Sources list, the MCP text and a JS twin parity run in node."""
 import json
 import pathlib
 import shutil
@@ -14,7 +14,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from linklib.citation_label import label_html, label_text, make_label
-from webapp.answer_render import go_deeper_html, go_deeper_items
 
 REPORT = {"label": make_label(source="Example Benchmarks", title="The Annual Planning Guide 2099 Edition",
                               year="2099", kind="report")}
@@ -58,21 +57,6 @@ def test_html_is_escaped():
     lab = {"label": make_label(source="<b>x</b>", title="<script>", year="2024", kind="report")}
     out = label_html(lab)
     assert "<script" not in out and "<b>" not in out
-
-
-def test_go_deeper_names_the_publisher_and_italicises_the_report():
-    cites = [dict(REPORT, n=1, title="Example Benchmarks, The Annual Planning Guide 2099 Edition (2099)",
-                  url="https://example.test/guide", type="library", figures=True),
-             {"n": 2, "title": "Not a report", "url": "https://x.test", "type": "library"}]
-    items = go_deeper_items(cites)
-    assert [i["name"] for i in items] == ["Example Benchmarks, The Annual Planning Guide 2099 Edition (2099)"]
-    html = go_deeper_html(cites)
-    assert "<i>The Annual Planning Guide 2099 Edition</i>" in html and 'href="https://example.test/guide"' in html
-
-
-def test_go_deeper_still_reads_a_legacy_figures_title():
-    cites = [{"n": 1, "title": "Figures: Old Report 2098 (2098)", "url": "", "type": "library"}]
-    assert go_deeper_items(cites)[0]["name"] == "Old Report 2098 (2098)"
 
 
 def test_figures_document_is_titled_source_report_year_and_carries_its_label(tmp_path):
@@ -152,7 +136,7 @@ def test_js_twin_matches_python(cite, tmp_path):
     j = src.index("// Below-answer list")
     esc = src[i:j]
     k = src.index("function citeDomain(u) {{")
-    l = src.index('// "Go deeper": one line naming each benchmark report')
+    l = src.index("// What this question cost")
     js = (esc + src[k:l]).replace("{{", "{").replace("}}", "}").replace("\\\\", "\\").replace("{_ASK_CHART_JS}", __import__("linklib.chart_render", fromlist=["CHART_JS"]).CHART_JS)
     script = tmp_path / "label.js"
     script.write_text("var CITES=[];\n" + js +

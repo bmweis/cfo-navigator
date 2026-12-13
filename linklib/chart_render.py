@@ -1091,11 +1091,25 @@ def metrics_spec(rows: list[dict], band: str = "") -> dict | None:
         items.append(it)
     top = rr[0]
     b = tr._cell(top.get("band"))
-    kind_label = "Spend as a percent of revenue" if direction == "neutral" else "Metrics"
+    kind_label = f"Spend as a {_spend_basis_phrase(rr)}" if direction == "neutral" else "Metrics"
     title = f"{kind_label}, {_short(top)}" + (f", {tr._cell(top.get('data_period'))}" if tr._cell(top.get("data_period")) else "") \
             + (f" ({tr.band_display(b)})" if b else "")
     return layout({"kind": "range", "title": title, "unit": unit, "dir": direction, "key": _dir_key(direction, unit), "rows": items,
                    "slugs": [top.get("report_slug")]})
+
+
+def _spend_basis_phrase(rows: list[dict]) -> str:
+    """"percent of revenue", "percent of ARR" or "percent" for the rows a spend chart draws, from the rows' own basis (turn 204:
+    High Alpha's rows are percent of ending ARR and the title said revenue). Rows on both bases, or on none, say plain "percent"."""
+    found = set()
+    for r in rows:
+        g = r.get("basis_group") if r.get("basis_group") in ("revenue", "arr") else \
+            fg.denominator_basis(str(r.get("denominator") or ""), str(r.get("metric") or ""))
+        if g:
+            found.add(g)
+    if len(found) == 1:
+        return {"revenue": "percent of revenue", "arr": "percent of ARR"}[next(iter(found))]
+    return "percent"
 
 
 def _all_sizes_rank(a: dict) -> tuple:
@@ -1512,7 +1526,8 @@ def shift_in_scope(sh: dict, main: dict | None, band: str = "", allowed: set | N
     return True
 
 
-def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | None = None, band: str = "") -> dict | None:
+def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | None = None, band: str = "",
+               ranking: bool = False) -> dict | None:
     """Before and after, one small dumbbell per computed shift line: the older figure to the newer, each labelled with its value
     and period on its dot's outer side, with a change line under it (size, better or worse, time). Per-row scale; a
     lower-is-better metric runs its axis high to low. Only rows about what the main chart draws (E4, E10): the asked band or a
@@ -1523,11 +1538,15 @@ def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | 
     for sh in (shifts or []):
         if len(out) >= max_rows:
             break
-        if not shift_in_scope(sh, main, band, allowed):
+        # A which-line-moves-most question (round 4, turn 205) charts every ranked line, whatever band or report it came from:
+        # each row has its own scale, and its label names the basis.
+        if not ranking and not shift_in_scope(sh, main, band, allowed):
             continue
         a, b = sh.get("from") or {}, sh.get("to") or {}
         va, vb = _num({"value": a.get("value")}), _num({"value": b.get("value")})
-        u = unit_suffix(sh.get("unit") or ("%" if "%" in str(a.get("value")) else ""))
+        # A shift carried from the earlier answer was stored without its unit and with bare values (turn 205: the S&M line
+        # never reached the chart); its own line text says "from 29% (...)".
+        u = unit_suffix(sh.get("unit") or ("%" if ("%" in str(a.get("value")) or re.search(r"\bfrom\s+[\d.,]+%", str(sh.get("line") or ""))) else ""))
         if va is None or vb is None or u is None or not a.get("period") or not b.get("period"):
             continue
         who = str(sh.get("short") or sh.get("source") or b.get("source") or a.get("source") or "").strip()
@@ -1538,6 +1557,8 @@ def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | 
         parts = [who, " ".join(x for x in (stat.lower(), name[:1].lower() + name[1:] if name and not name[:2].isupper() else name) if x), bt]
         if seg and seg.lower() not in ("all", "total population", "overall", "all respondents") and seg.lower() not in bt.lower():
             parts.append(seg)
+        if ranking and sh.get("basis") in ("arr", "revenue"):
+            parts.append("% of ARR" if sh["basis"] == "arr" else "% of revenue")
         label = " · ".join(x for x in parts if x)
         direction = fg.metric_direction(str(sh.get("canonical") or sh.get("metric") or ""))
         pa, pb = short_period(a["period"], b["period"]), short_period(b["period"], a["period"])
