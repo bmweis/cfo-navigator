@@ -1382,7 +1382,7 @@ def stack_spec(rows: list[dict], band: str = "") -> dict | None:
                 continue
             seen.add(k[0][0])
             chosen.append((k, rs))
-    out, bal_names, slugs, group_notes = [], [], [], []
+    out, bal_names, slugs = [], [], []
     for k, rs in chosen[:STACK_ROWS_MAX]:
         by: dict = {}
         for r in sorted(rs, key=lambda r: (str(r.get("report_slug")), r.get("figure_key") if isinstance(r.get("figure_key"), int) else 0)):

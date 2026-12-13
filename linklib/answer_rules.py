@@ -252,8 +252,8 @@ AI_SPREAD_RULE = (" The AI spread table puts each AI group's own figure side by 
 MIX_PROSE_RULE = (" The headcount mix table carries every function's share and, where a total exists, its Derived people column. "
                   "The bottom line names the largest function share, copied exactly as the mix table prints it, with its report, "
                   "band and period (Good: \"Engineering is the largest function at 28% of headcount in Mostly Metrics' May 2026 "
-                  "report for $25M-$50M [1].\" Bad: a lead that gives only the total headcount). Write no other function share or "
-                  "count in a sentence (no \"20% sales\"), and never say the table cannot show a "
+                  "report for $25M-$50M [1].\" Bad: a lead that gives only the total headcount). Apart from that one sentence, write "
+                  "no function share or count in a sentence (no \"20% sales\"), and never say the table cannot show a "
                   "figure it shows. Never describe the mix table's columns, editions, statistics or sources in a sentence (the system "
                   "writes a Column details line under it), and never write a \"left out\" sentence about rows or reports (the system "
                   "writes the closing Left out line).")
