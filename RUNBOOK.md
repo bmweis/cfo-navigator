@@ -961,3 +961,23 @@ figures held apart only by how the report printed the denominator, with both str
 a count; classify those strings into the slice map's `denominator` dimension and load
 the TSV on `/admin/reader/figures`. Add `--no-window` to see the history view (earliest to latest edition)
 instead of the recency window a plain question gets.
+
+### Untagged ownership and stage groups (read-only)
+
+After loading a figures zip, and before writing the ownership slice map, list the printed segment strings that read like an
+ownership or stage group but carry no standard-view value. Same rules as above: nothing is written to the database and the
+output folder must not exist yet (or be empty). Run each over `railway ssh`:
+
+```bash
+python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-ownership-YYYY-MM-DD --dimension ownership
+python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-ownership-detail-YYYY-MM-DD --dimension ownership_detail
+python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-stage-YYYY-MM-DD --dimension stage
+```
+
+Each writes `untagged_splits.csv` (report, publisher, rows, the printed strings) and prints the same summary. `ownership`
+lists strings such as "VC", "Equity-backed", "Minority / Growth", "Independent", "Bootstrapped"; `ownership_detail` lists
+only those that name VC or PE; `stage` lists "Late stage", "Pre-IPO", "Series B" and the like. The ownership slice map takes
+`ownership` (bootstrapped, equity_backed, public) and `ownership_detail` (vc, pe) rows; a detail row also stamps its parent,
+and a pooled group ("Equity-backed", "Minority / Growth") takes `ownership` equity_backed with no detail. After the deploy
+that introduced these dimensions, `/admin/reader/figures` shows what the one-time stage to ownership move did (what moved and
+what stayed).

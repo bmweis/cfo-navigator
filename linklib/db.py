@@ -5371,6 +5371,70 @@ class Library:
         self.conn.commit()
         return self.get_question_phrase(key)
 
+    OWNERSHIP_MIGRATION_KEY = "ownership_migration_json"
+
+    def migrate_ownership_from_stage(self) -> dict:
+        """One-time, idempotent (2026-12-13): `stage` held two questions (who owns the company, and its lifecycle stage), so
+        the stage values that were ownership move to the two ownership dimensions, in place:
+            stage / bootstrapped -> ownership / bootstrapped
+            stage / pe_backed    -> ownership_detail / pe  (the standard view reads a detail as equity_backed beneath it)
+            stage / public       -> ownership / public
+        A row is MOVED (its dimension and value updated), never deleted. A row that cannot be placed (the target key already
+        exists for the same raw string and report with another value, or a stage value this does not know) stays exactly
+        as it is and is listed. A stored row with an empty std_value (keep_separate, decision) is left alone. The record
+        (counts, every moved row, the unplaced rows) is kept in settings[ownership_migration_json], cumulative across runs,
+        and shown on /admin/reader/figures. A second run moves nothing and rewrites nothing. Returns this run's result:
+        {"moved": {value: n}, "rows": [...], "unplaced": [...]}."""
+        import json as _json
+        from . import figures as fg
+        out = {"moved": {}, "rows": [], "unplaced": []}
+        try:
+            found = self.conn.execute(
+                "SELECT raw_lower, std_value, status, report_slug FROM slice_map WHERE dimension = 'stage' "
+                "AND std_value IS NOT NULL AND std_value <> ''").fetchall()
+        except sqlite3.OperationalError:
+            return out
+        for r in found:
+            raw, val, status, slug = r["raw_lower"], r["std_value"], r["status"], r["report_slug"] or ""
+            if val in ("early", "growth", "late"):
+                continue                                        # a real stage value: stays
+            row_key = {"raw": raw, "report_slug": slug, "from": f"stage/{val}", "status": status}
+            if val not in fg.LEGACY_STAGE:
+                out["unplaced"].append({**row_key, "why": "a stage value this migration does not know"})
+                continue
+            ndim, nval = fg.LEGACY_STAGE[val]
+            taken = self.conn.execute("SELECT std_value FROM slice_map WHERE dimension=? AND raw_lower=? AND report_slug=?",
+                                      (ndim, raw, slug)).fetchone()
+            if taken is not None:
+                out["unplaced"].append({**row_key, "why": f"{ndim} already has a row for this string ({taken[0] or 'empty'})"})
+                continue
+            self.conn.execute("UPDATE slice_map SET dimension=?, std_value=? WHERE dimension='stage' AND raw_lower=? AND report_slug=?",
+                              (ndim, nval, raw, slug))
+            out["moved"][f"{ndim}/{nval}"] = out["moved"].get(f"{ndim}/{nval}", 0) + 1
+            out["rows"].append({**row_key, "to": f"{ndim}/{nval}"})
+        self.conn.commit()
+        prev = {}
+        try:
+            prev = _json.loads(self.get_setting(self.OWNERSHIP_MIGRATION_KEY) or "{}")
+        except ValueError:
+            prev = {}
+        if out["rows"] or out["unplaced"] != prev.get("unplaced", []):
+            moved = dict(prev.get("moved") or {})
+            for k, n in out["moved"].items():
+                moved[k] = moved.get(k, 0) + n
+            rec = {"last_run": _now(), "moved": moved, "rows": (prev.get("rows") or []) + out["rows"],
+                   "unplaced": out["unplaced"]}
+            self.set_setting(self.OWNERSHIP_MIGRATION_KEY, _json.dumps(rec), source="startup-sync")
+        return out
+
+    def ownership_migration_record(self) -> dict:
+        """The cumulative record the migration kept ({} when it has never moved or listed anything)."""
+        import json as _json
+        try:
+            return _json.loads(self.get_setting(self.OWNERSHIP_MIGRATION_KEY) or "{}")
+        except ValueError:
+            return {}
+
     def seed_question_phrases(self, rows: list[tuple[str, str, str]]) -> int:
         """Insert shipped (phrase, kind, value) rows that are not there yet. A phrase that has ANY row (approved, edited or
         rejected) is left exactly as it is. Returns how many were added."""

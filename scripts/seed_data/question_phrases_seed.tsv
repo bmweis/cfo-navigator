@@ -8,3 +8,24 @@ year on year	cue	over_time
 yoy	cue	over_time
 in recent years	cue	over_time
 lately	cue	over_time
+bootstrapped	dimension	ownership:bootstrapped
+independent companies	dimension	ownership:bootstrapped
+independently owned	dimension	ownership:bootstrapped
+self-funded	dimension	ownership:bootstrapped
+founder-funded	dimension	ownership:bootstrapped
+equity-backed	dimension	ownership:equity_backed
+investor-backed	dimension	ownership:equity_backed
+funded companies	dimension	ownership:equity_backed
+vc-backed	dimension	ownership_detail:vc
+venture-backed	dimension	ownership_detail:vc
+venture funded	dimension	ownership_detail:vc
+vc companies	dimension	ownership_detail:vc
+pe-backed	dimension	ownership_detail:pe
+private equity owned	dimension	ownership_detail:pe
+pe-owned	dimension	ownership_detail:pe
+sponsor-backed	dimension	ownership_detail:pe
+public companies	dimension	ownership:public
+publicly traded	dimension	ownership:public
+late-stage	dimension	stage:late
+pre-ipo	dimension	stage:late
+late stage private	dimension	stage:late

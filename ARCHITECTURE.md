@@ -12491,3 +12491,48 @@ in the candidate query and in the related-metric fallback, so it cannot return u
 `detect_metrics` and `idx["mapped"]` are unchanged, so the pre-step (which only calls `find_figures`) needs no separate change.
 `coverage` still lists by names only. `scripts/audit_benchmark_alignment.py` writes `name_map_reach.csv` and a summary
 line: per canonical metric, how many stored rows the fix makes newly findable. Tests: `tests/test_a10_scoped_name_map.py`.
+
+### Ownership split from stage (2026-12-13)
+
+`stage` held two questions in one value: who owns the company (bootstrapped, PE-backed, public) and its lifecycle stage
+(early, growth, late). A company can be VC-backed and late-stage at once, and there was no value for VC-backed. They are now
+separate standard-view dimensions, all read-time (a stored figure and its printed labels never change).
+
+- **`stage`** is lifecycle only: `early`, `growth`, `late` (`late` covers late-stage and pre-IPO). `pe_backed`, `bootstrapped`
+  and `public` are gone from `figures.SV_ALLOWED["stage"]`, so a new slice-map load of them is refused. They are still READ
+  (`figures.LEGACY_STAGE`): `standard_view` turns a stored `stage / pe_backed` row into `ownership_detail pe`, `bootstrapped` into
+  `ownership bootstrapped` and `public` into `ownership public`, so an unmigrated database answers correctly.
+- **`ownership`** (top level): `bootstrapped` (also what a report prints as "independent"), `equity_backed` (any outside equity
+  investor), `public`. **`ownership_detail`** (second level): `vc` or `pe`, under `equity_backed`, only when the report prints the
+  split. `std.ownership` and `std.ownership_detail` are stamped beside `std.stage`.
+- **A detail implies its parent**: tagging `ownership_detail vc` stamps `ownership equity_backed` (one tag, not two). A pooled row
+  ("Equity-backed", "Minority / Growth") takes `ownership equity_backed` with no detail and is never counted as VC or as PE. The
+  slice-map loader (`standard_slices.parse_slice_tsv`) refuses a detail row whose string also has an explicit `ownership` row that
+  says anything but `equity_backed`. A public-cohort row (`cohort public`) is stamped `ownership public`.
+- **Population rule** (`figures.row_populations`, `asked_populations`, `apply_population`): ownership groups are left out of a
+  plain answer like the old financing group and sent only when the question names them. "Equity-backed" (asked directly) sends every
+  equity row, VC, PE and pooled, each keeping its printed label. "VC-backed" sends `vc` rows; "PE-backed" sends `pe` rows; asking a
+  detail adds its parent, never the other detail. A pooled equity row is also sent for a VC or PE question as CONTEXT
+  (`pop_context` "VC and PE pooled", a gap on the row): its printed segment is not "All", so `chart_segment_ok` keeps it out of the
+  chart, the pulse line and any range. "Public" keeps the cohort behaviour (`ownership public` and `cohort public` ask for each
+  other). `pre-IPO` is a stage (late), no longer the IPO cohort. The old "financing" segment group (`SEGMENT_GROUPS`) is renamed
+  "ownership" and kept only as the fallback for a segment no slice-map row tags yet; a tagged row is `apply_population`'s job.
+- **Vocabulary**: regex patterns for the common forms (`_ASK_POPULATION`) and the full phrase list as seed rows in
+  `scripts/seed_data/question_phrases_seed.tsv` (kind `dimension`, value `ownership:...`, `ownership_detail:...`, `stage:late`),
+  through the existing `question_phrase_map` seeding (a phrase with any decision is never overwritten). "Independent" is only a
+  seed as "independent companies" and "independently owned", and the pattern needs a following company word, so "an independent
+  variable" is not bootstrapped.
+- **One-time migration** (`Library.migrate_ownership_from_stage`, a startup hook in `webapp/app.py`, idempotent): moves slice_map
+  rows in place (`stage/bootstrapped` to `ownership/bootstrapped`, `stage/pe_backed` to `ownership_detail/pe`, `stage/public` to
+  `ownership/public`); never deletes. A row it cannot place (the target key already exists with another value, or an unknown stage
+  value) stays and is listed. The cumulative record (counts, every moved row, unplaced rows) is in `settings.ownership_migration_json`
+  and shown on `/admin/reader/figures`, under the slice-map form.
+- **Drivers**: `ownership` is a driver dimension (`standard_slices.DRIVER_DIMENSIONS`). A split draws at the most detailed level the
+  report prints (`drivers.value_of`: the detail, else the top level), with the same one-report rule as every other split. A pooled
+  equity row is labelled as the report prints it ("Minority / Growth"). No `metric_drivers` rows are loaded by this change.
+- **Audit**: `scripts/audit_untagged_splits.py --dimension ownership | ownership_detail | stage` lists the printed strings that read
+  like those groups and carry no standard-view value (RUNBOOK section 11).
+- Pair keys: `ownership` and `ownership_detail` join `_STD_PAIR_SLICES`, so a VC row never pairs with a PE row or a pooled row
+  (`pair_key` positions after `stage` shift by two; `_KEY_FIELDS` updated).
+
+Tests: `tests/test_ownership_dimension.py`.

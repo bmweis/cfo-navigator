@@ -942,6 +942,20 @@ def _seed_voice_prompts():
 
 
 @app.on_event("startup")
+def _migrate_ownership_from_stage():
+    """One time, idempotent: stage values that were ownership (bootstrapped, pe_backed, public) move to the ownership
+    dimensions in slice_map, in place. Never deletes a row; the record is shown on /admin/reader/figures. A failure only
+    means the rows are not moved this boot (the standard view reads the old values as ownership meanwhile)."""
+    lib = _lib()
+    try:
+        lib.migrate_ownership_from_stage()
+    except Exception:
+        pass
+    finally:
+        lib.close()
+
+
+@app.on_event("startup")
 def _seed_question_phrases():
     """Shipped question phrases (the over-time cues), added once each and never over an existing row (an edited,
     approved or rejected phrase is left as it is). A failure only means the phrases are not added this boot."""
@@ -27575,10 +27589,16 @@ _SCRIPT_REGISTRY = [
      "Read-only list, by report, of the figures printed on an ACV, deal-size or price-point basis whose standard view has "
      "no deal-size tag, with the count and the printed band strings. A &quot;What moves it&quot; chart finds a split only "
      "through that tag, so each report listed needs slice-map rows for its bands. Opens the database with mode=ro (never "
-     "the Library class) and writes only to a new or empty output folder.",
-     "After loading a figures zip, and before relying on the driver chart for a new report.",
+     "the Library class) and writes only to a new or empty output folder. With --dimension ownership, ownership_detail or "
+     "stage it lists instead the printed segment strings that read like an ownership or stage group (VC, Equity-backed, "
+     "Minority / Growth, Independent, Late stage, Pre-IPO) and carry no standard-view value.",
+     "After loading a figures zip, and before relying on the driver chart for a new report. The ownership and stage runs "
+     "are for writing the ownership slice map.",
      ["None beyond the database path"],
-     ["python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-splits-YYYY-MM-DD"]),
+     ["python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-splits-YYYY-MM-DD",
+      "python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-ownership-YYYY-MM-DD --dimension ownership",
+      "python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-ownership-detail-YYYY-MM-DD --dimension ownership_detail",
+      "python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-stage-YYYY-MM-DD --dimension stage"]),
     ("audit_duplicate_articles.py", "scripts.audit_duplicate_articles", "Reusable diagnostic",
      "Read-only count of articles saved more than once (same host and title, and the same last URL segment or the same first "
      "500 characters of content, so different articles under one page-chrome title are not counted). FP&amp;A Buddy collapses such copies to the "
@@ -39529,6 +39549,31 @@ def _figures_save_report(request: Request, slug: str, vals: dict) -> tuple[str, 
         lib.close()
 
 
+def _ownership_migration_html(rec: dict) -> str:
+    """The one-time stage to ownership move: what moved and what could not be placed (settings[ownership_migration_json]).
+    Empty when it never moved or listed anything."""
+    if not rec:
+        return ""
+    moved = rec.get("moved") or {}
+    unplaced = rec.get("unplaced") or []
+    parts = ", ".join(f"{_esc(k)}: {n}" for k, n in sorted(moved.items())) or "nothing moved"
+    rows = "".join(
+        f'<li><code>{_esc(r.get("raw", ""))}</code>{(" (" + _esc(r["report_slug"]) + ")") if r.get("report_slug") else ""}: '
+        f'{_esc(r.get("from", ""))} to {_esc(r.get("to", ""))}</li>' for r in rec.get("rows") or [])
+    bad = "".join(
+        f'<li><code>{_esc(r.get("raw", ""))}</code>{(" (" + _esc(r["report_slug"]) + ")") if r.get("report_slug") else ""}: '
+        f'{_esc(r.get("from", ""))} stayed. {_esc(r.get("why", ""))}</li>' for r in unplaced)
+    return (
+        '<details style="margin:0 0 12px;max-width:900px;font-size:13px;">'
+        f'<summary style="cursor:pointer;color:var(--muted);">Stage to ownership move (one time): {_esc(parts)}'
+        f'{f"; {len(unplaced)} left in place" if unplaced else ""}</summary>'
+        '<p style="margin:8px 0;color:var(--muted);">Slice-map rows that were stage bootstrapped, pe_backed or public are now ownership '
+        'bootstrapped, ownership_detail pe and ownership public. Rows are moved in place, never deleted.</p>'
+        + (f'<p style="margin:8px 0 4px;"><strong>Moved</strong></p><ul style="margin:0 0 8px 20px;">{rows}</ul>' if rows else "")
+        + (f'<p style="margin:8px 0 4px;"><strong>Left in place</strong></p><ul style="margin:0 0 8px 20px;">{bad}</ul>' if bad else "")
+        + '</details>')
+
+
 def _figures_page(*, error: str = "", notice: str = "", status: int = 200) -> HTMLResponse:
     from linklib import figures as _fg
     lib = _lib()
@@ -39539,6 +39584,7 @@ def _figures_page(*, error: str = "", notice: str = "", status: int = 200) -> HT
         overview = _fg.metric_shift_overview(lib)
         from linklib import standard_slices as _ssl
         alias_n = _ssl.deprecated_alias_count(lib)
+        _own_mig = lib.ownership_migration_record()
         _reg = [dict(r) for r in lib.conn.execute(
             "SELECT canonical_metric, shift_threshold, shift_kind FROM metric_registry ORDER BY canonical_metric")]
         _deletes = lib.list_report_deletes(25)
@@ -39738,7 +39784,8 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Rows still on the deprecated cohort single_company value: <strong>{alias_n}</strong>.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>dimension</code>, <code>raw_name</code>, <code>std_value</code>, <code>status</code>, tab-separated, then optionally <code>report_slug</code> (empty means global; a report's own row beats the global one for that report only). Dimensions and values: <code>market</code> (b2b_saas, b2c, non_saas, infrastructure), <code>pricing</code> (subscription, per_seat, usage, hybrid, outcome), <code>employees</code> (1-50, 51-200, 201-500, 501-1000, 1000+), <code>stage</code> (early, growth, late, pe_backed, bootstrapped, public), <code>cohort</code> (all, s1_ipo, public, performance_tier), <code>rate_period</code> (monthly, quarterly, annual), <code>deal_size</code> (&lt;$10k, $10-50k, $50-100k, $100k+), <code>ai_role</code> (core, supporting, none = non-AI) and <code>entity</code> (single_company, illustrative), <code>motion</code> (slg, plg, hybrid; &ldquo;both&rdquo; in a report means hybrid), <code>business_type</code> (horizontal, vertical, security, data_dev_tools, gtm, fintech, cloud_infra, marketplace_consumer; read from the stored segment) and <code>denominator</code> (pct_prior_arr, pct_prior_mrr, pct_prior_revenue, pct_revenue, pct_arr, pct_headcount, months, ratio, dollars, dollars_per_fte, count, points; and the variants that never pair with their plain form: months_gm_adjusted = CAC payback adjusted for gross margin, pct_subscription_revenue = a share of subscription revenue only, pct_prior_revenue_forward = forward (NTM) revenue growth, revenue_per_fte = revenue per employee where dollars_per_fte is ARR per employee, points_fcf, points_ebitda and points_fcf_or_ebitda = a sum such as Rule of 40 by the margin term the report prints, points when it does not say). <code>cohort</code> single_company is deprecated: it still works, but a new load must use <code>entity</code>. An illustrative company is never shown. Every pricing value, infrastructure, an AI role and a single company are left out of a plain answer unless the question names them. A raw name is a stored segment (all but rate_period and deal_size), a non-size band (employees, deal_size) or a denominator (rate_period and denominator). A <code>denominator</code> row says what a printed denominator divides by, and only decides which rows may pair into a shift: two rows pair when both carry the same value, a row without one pairs as before, and no figure is ever converted. <strong>Report profile:</strong> a row whose <code>raw_name</code> is <code>@report</code>, with a <code>report_slug</code>, tags every row of that report on that dimension (any dimension except rate_period and denominator, status safe). It is where a whole-report population goes: the Nasdaq Emerging Cloud Index is all public companies, so <code>cohort, @report, public, safe, bvp-nasdaq-emerging-cloud</code>. A row&rsquo;s own tag always wins over its report&rsquo;s profile. A profile on cohort, entity, market or ai_role leaves the report out of a plain answer like a row tag does, and a question that names the population brings it back; a profile on motion, pricing, employees, stage or deal_size only describes the sample and never leaves it out. Status is <code>safe</code>, <code>keep_separate</code> or <code>decision</code> (value left empty); only <code>safe</code> rows are read. Nothing stored is rewritten and a change takes effect on the next lookup. The map lives in the database, so export it before restoring an older backup and load it again after.</p>
+{_ownership_migration_html(_own_mig)}
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>dimension</code>, <code>raw_name</code>, <code>std_value</code>, <code>status</code>, tab-separated, then optionally <code>report_slug</code> (empty means global; a report's own row beats the global one for that report only). Dimensions and values: <code>market</code> (b2b_saas, b2c, non_saas, infrastructure), <code>pricing</code> (subscription, per_seat, usage, hybrid, outcome), <code>employees</code> (1-50, 51-200, 201-500, 501-1000, 1000+), <code>stage</code> (early, growth, late: lifecycle only), <code>ownership</code> (bootstrapped, equity_backed, public; &ldquo;independent&rdquo; is bootstrapped), <code>ownership_detail</code> (vc, pe; tagging a detail also stamps ownership equity_backed, and a pooled &ldquo;Equity-backed&rdquo; or &ldquo;Minority / Growth&rdquo; row takes <code>ownership</code> equity_backed with no detail), <code>cohort</code> (all, s1_ipo, public, performance_tier), <code>rate_period</code> (monthly, quarterly, annual), <code>deal_size</code> (&lt;$10k, $10-50k, $50-100k, $100k+), <code>ai_role</code> (core, supporting, none = non-AI) and <code>entity</code> (single_company, illustrative), <code>motion</code> (slg, plg, hybrid; &ldquo;both&rdquo; in a report means hybrid), <code>business_type</code> (horizontal, vertical, security, data_dev_tools, gtm, fintech, cloud_infra, marketplace_consumer; read from the stored segment) and <code>denominator</code> (pct_prior_arr, pct_prior_mrr, pct_prior_revenue, pct_revenue, pct_arr, pct_headcount, months, ratio, dollars, dollars_per_fte, count, points; and the variants that never pair with their plain form: months_gm_adjusted = CAC payback adjusted for gross margin, pct_subscription_revenue = a share of subscription revenue only, pct_prior_revenue_forward = forward (NTM) revenue growth, revenue_per_fte = revenue per employee where dollars_per_fte is ARR per employee, points_fcf, points_ebitda and points_fcf_or_ebitda = a sum such as Rule of 40 by the margin term the report prints, points when it does not say). <code>cohort</code> single_company is deprecated: it still works, but a new load must use <code>entity</code>. An illustrative company is never shown. Every pricing value, infrastructure, an AI role and a single company are left out of a plain answer unless the question names them. A raw name is a stored segment (all but rate_period and deal_size), a non-size band (employees, deal_size) or a denominator (rate_period and denominator). A <code>denominator</code> row says what a printed denominator divides by, and only decides which rows may pair into a shift: two rows pair when both carry the same value, a row without one pairs as before, and no figure is ever converted. <strong>Report profile:</strong> a row whose <code>raw_name</code> is <code>@report</code>, with a <code>report_slug</code>, tags every row of that report on that dimension (any dimension except rate_period and denominator, status safe). It is where a whole-report population goes: the Nasdaq Emerging Cloud Index is all public companies, so <code>cohort, @report, public, safe, bvp-nasdaq-emerging-cloud</code>. A row&rsquo;s own tag always wins over its report&rsquo;s profile. A profile on cohort, entity, market or ai_role leaves the report out of a plain answer like a row tag does, and a question that names the population brings it back; a profile on ownership or ownership_detail does the same; a profile on motion, pricing, employees, stage or deal_size only describes the sample and never leaves it out. Status is <code>safe</code>, <code>keep_separate</code> or <code>decision</code> (value left empty); only <code>safe</code> rows are read. Nothing stored is rewritten and a change takes effect on the next lookup. The map lives in the database, so export it before restoring an older backup and load it again after.</p>
 
 <h2 style="font-size:16px;margin:28px 0 10px;">Metric folds</h2>
 <form method="post" action="/admin/reader/figures/folds-preview" enctype="multipart/form-data"
