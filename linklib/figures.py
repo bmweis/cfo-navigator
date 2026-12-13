@@ -3648,6 +3648,38 @@ def reference_slugs(lib) -> set[str]:
         return set()
 
 
+def _url_key(url: str) -> str:
+    u = re.sub(r"^https?://(?:www\.)?", "", (url or "").strip().lower())
+    return u.split("#")[0].rstrip("/")
+
+
+def _landing_slugs(lib) -> dict[str, list[str]]:
+    """{normalized landing URL: [report slugs]} for every loaded report that has a landing page. A digest whose address,
+    with ?digest= removed, is a report's landing page is a digest of that report (the production KeyBanc digests carry
+    their own digest slug and a source name that is not the report title, so the slug and title links never matched)."""
+    seen: dict[str, list] = {}
+    for slug, v in resolve_landings(lib).items():
+        k = _url_key(v.get("url") or "")
+        if k:
+            seen.setdefault(k, []).append(slug)
+    return seen
+
+
+def _pick_by_landing(landing: dict, url: str, title: str, years: dict[str, int]) -> str:
+    """The one report slug a digest belongs to by its landing page, else "". One report on that page: it. Several (three
+    Emergence editions share one page): the one whose edition year is the only year written in the digest's title ("Beyond
+    Benchmarks 2024 (digest: ...)"). Anything else is not a guess."""
+    cands = landing.get(_url_key(strip_digest_param(url)), [])
+    if len(cands) == 1:
+        return cands[0]
+    ys = {int(y) for y in re.findall(r"\b(20\d\d)\b", re.sub(r"\(digest:.*", "", title or "", flags=re.I))}
+    if len(cands) > 1 and len(ys) == 1:
+        hit = [c for c in cands if years.get(c) == next(iter(ys))]
+        if len(hit) == 1:
+            return hit[0]
+    return ""
+
+
 def reference_article_ids(lib) -> set[int]:
     """ids of the digest and extract articles that belong to a report marked kind='reference': they contribute nothing
     to Buddy or MCP retrieval (a reference report holds definitions or conference recaps, never figures to cite). Links
@@ -3666,9 +3698,14 @@ def reference_article_ids(lib) -> set[int]:
     slugs = {r["report_slug"] for r in refs}
     titles = {_lc(r["report"]) for r in refs if (r["report"] or "").strip()}
     out = {r["article_id"] for r in refs if r["article_id"]}
-    for a in lib.conn.execute("SELECT id, url, source, tags_json FROM articles WHERE url LIKE '%digest=%' OR tags_json LIKE ?",
+    landing = _landing_slugs(lib)
+    ry = {r["report_slug"]: _year_num(r["year_override"] or r["report_year"]) for r in
+          lib.conn.execute("SELECT report_slug, report_year, year_override FROM benchmark_reports")}
+    for a in lib.conn.execute("SELECT id, url, title, source, tags_json FROM articles WHERE url LIKE '%digest=%' OR tags_json LIKE ?",
                               (f'%"{DIGEST_TAG}"%',)):
         if _digest_slug_of(a["url"]) in slugs:
+            out.add(a["id"])
+        elif _digest_slug_of(a["url"]) and _pick_by_landing(landing, a["url"], a["title"], ry) in slugs:
             out.add(a["id"])
         elif f'"{DIGEST_TAG}"' in (a["tags_json"] or "") and _lc(a["source"]) in titles:
             out.add(a["id"])
@@ -3720,14 +3757,18 @@ def digest_report_map(lib) -> dict[int, dict]:
         return {"slug": slug, "year": y if y and y > 0 else 0}
 
     out: dict[int, dict] = {}
+    landing = _landing_slugs(lib)
     for r in reps:
         if r["article_id"]:
             out[r["article_id"]] = info(r)
-    for a in lib.conn.execute("SELECT id, url, source, tags_json FROM articles WHERE url LIKE '%digest=%' OR tags_json LIKE ?",
+    ry = {r["report_slug"]: _year_num(r["year_override"] or r["report_year"]) for r in reps}
+    for a in lib.conn.execute("SELECT id, url, title, source, tags_json FROM articles WHERE url LIKE '%digest=%' OR tags_json LIKE ?",
                               (f'%"{DIGEST_TAG}"%',)):
         if a["id"] in out:
             continue
         rep = by_slug.get(_digest_slug_of(a["url"]))
+        if rep is None and _digest_slug_of(a["url"]):
+            rep = by_slug.get(_pick_by_landing(landing, a["url"], a["title"], ry))
         if rep is None and f'"{DIGEST_TAG}"' in (a["tags_json"] or ""):
             rep = by_title.get(_lc(a["source"]))
         if rep is not None:

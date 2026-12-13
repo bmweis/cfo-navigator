@@ -1372,6 +1372,9 @@ def answer_question(
                 from .answer_strip import strip_pipeline_vocab
                 txt, pvocab = strip_pipeline_vocab(txt)
                 stripped = list(stripped) + pvocab
+                from .answer_strip import strip_repeats
+                txt, reps = strip_repeats(txt)
+                stripped = list(stripped) + reps
             except Exception:
                 _log.exception("answer strip failed; answer left as written")
             cc_changes: list = []

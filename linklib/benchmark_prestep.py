@@ -1227,7 +1227,15 @@ def metric_segment(lib, metric: str, sub: Sub, segment: str, include_illustrativ
     return segment if any(_norm(r["segment"]) == _norm(segment) for r in probe["rows"]) else ""
 
 
-def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool = False) -> None:
+def _pair_variants(question: str) -> list[str] | None:
+    """The forms the whole question names, when it names new customer AND expansion: every part is looked up with both, so a
+    split part worded for one form still brings the other form's rows (the pair chart needs both from one report)."""
+    v = fg.detect_variants(question or "")
+    return v if {"new_customer", "expansion"} <= set(v) else None
+
+
+def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool = False,
+           variants: list[str] | None = None) -> None:
     """Find the rows for one part (sub.candidates, best first) and the notes. Reads only."""
     names = list(sub.metrics)
     rows: list[dict] = []
@@ -1248,7 +1256,7 @@ def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool
                               all_editions=all_ed, limit=FIGURE_FETCH_LIMIT,
                               include_illustrative=include_illustrative, basis_hint=sub.text,
                               default_window=not all_ed, period_window=not all_ed and not sub.year,
-                              population_text=sub.text,
+                              population_text=sub.text, variants=variants,
                               **(_window_args(sub) if all_ed else {}))
         pop = res.get("population_left_out") or {}
         for lab, n in (pop.get("counts") or {}).items():
@@ -1803,7 +1811,7 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     todo = [s for s in ps.subs if s.intent != "other" or s.metrics]
     for s in todo:
         s.history = sig.get("history", "")
-        gather(lib, s, over_time=sig["over_time"] and not ps.split_ran)
+        gather(lib, s, over_time=sig["over_time"] and not ps.split_ran, variants=_pair_variants(question))
     caps = allocate_caps(todo)
     for s in todo:
         pick(lib, s, tier, caps.get(id(s), PART_ROWS_CAP))
@@ -1891,7 +1899,8 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     elif ps.table_rows:
         # One main chart per answer: the AI spread (paired dots), a headcount mix (stacked bar), several metrics from one
         # report (metric rows) or one metric (range). None when nothing plots; the shape still applies.
-        _asked_v = fg.detect_variants(" ".join(getattr(x, "text", "") or "" for x in todo))
+        # The whole question counts, not only the split parts: the splitter often words one part per form and drops the other.
+        _asked_v = fg.detect_variants(" ".join([question or ""] + [getattr(x, "text", "") or "" for x in todo]))
         ps.variant_pair = {"new_customer", "expansion"} <= set(_asked_v)
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "",
                                             tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()))
@@ -1999,7 +2008,8 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                         + " Say this plainly in the answer, once, and never put the two figures in one range.")
         else:
             plan.append("New customer and expansion are two forms of one metric. Give each its own figure and name it; "
-                        "never put the two in one range.")
+                        "never put the two in one range. The first sentence gives both figures, from the pair chart's own report, "
+                        "new customer first.")
     ps.plan_text = "\n".join(
         ([("BENCHMARK LOOKUP NOTES:\n" + "\n".join(lines))] if lines else [])
         + (["\n".join(plan)] if plan else [])

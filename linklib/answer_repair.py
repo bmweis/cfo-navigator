@@ -331,12 +331,70 @@ def fix_bands(text: str, rows: list | None, cite) -> tuple[str, list[dict]]:
     return "\n".join(out_lines), fixes
 
 
+_PCT_LABEL = re.compile(r"(\d+(?:\.\d+)?)\s*%\s*(?:of\s+(?:headcount|employees|people)\s+)?")
+_LABEL_WORDS = re.compile(r"[A-Za-z&][A-Za-z&/]*")
+
+
+def fix_function_labels(text: str, rows: list | None) -> tuple[str, list[dict]]:
+    """A headcount share in prose whose function word is another function's label ("50% R&D" when the sent rows print 50
+    for S&M and 41 for R&D). Fixed only when the figure is printed for exactly ONE function and for no row of the one named:
+    the label is swapped to that function's printed name. Anything less certain is left to the lint."""
+    if not rows:
+        return text, []
+    from . import figures as fg
+    shares: dict[str, set] = {}
+    shown: dict[str, str] = {}
+    for r in rows:
+        if fg.row_table_kind(r) != "headcount_share" or r.get("value_num") is None or not fg.mix_function_ok(r):
+            continue
+        name = fg.share_function(r)
+        fk = fg.function_key(name)
+        if fk:
+            shares.setdefault(fk, set()).add(round(float(r["value_num"]), 1))
+            shown.setdefault(fk, name.strip())
+    if len(shares) < 2:
+        return text, []
+    fixes: list[dict] = []
+    out_lines = []
+    for line in (text or "").split("\n"):
+        if line.strip().startswith(("|", "#", "{{", ":::")) or not line.strip():
+            out_lines.append(line)
+            continue
+        plain_spend = re.search(r"\bof\s+(?:total\s+)?(?:revenue|arr)\b|\bspend\b|\bexpenses?\b|\bopex\b", line, re.I)
+        edits = []
+        for m in ([] if plain_spend else _PCT_LABEL.finditer(line)):
+            v = round(float(m.group(1)), 1)
+            after = line[m.end():m.end() + 40]
+            w = _LABEL_WORDS.match(after)
+            if not w:
+                continue
+            for k in (3, 2, 1):
+                words = _LABEL_WORDS.findall(after)[:k]
+                if len(words) < k:
+                    continue
+                span = re.match(r"\s*".join(re.escape(x) for x in words), after)
+                fk = fg.function_key(" ".join(words))
+                if fk in shares and span:
+                    if v not in shares[fk]:
+                        owners = [g for g, vals in shares.items() if g != fk and v in vals]
+                        if len(owners) == 1:
+                            a = m.end() + span.start()
+                            edits.append((a, m.end() + span.end(), shown[owners[0]], " ".join(words)))
+                    break
+        for a, b, new, old in reversed(edits):
+            line = line[:a] + new + line[b:]
+            fixes.append({"kind": "function_label", "before": old, "after": new})
+        out_lines.append(line)
+    return "\n".join(out_lines), fixes
+
+
 def code_fixes(text: str, flags: list[dict], rows: list | None, shifts: list | None, cite=None) -> tuple[str, list[dict]]:
     text, a = fix_quarters(text, rows)
     text, b = fix_changes(text, flags, shifts)
     text, c = fix_unprinted_statistic(text, rows)
     text, d = fix_bands(text, rows, cite)
-    return text, a + b + c + d
+    text, e = fix_function_labels(text, rows)
+    return text, a + b + c + d + e
 
 
 # --- step 2: sentence repair ----------------------------------------------------------------------------------

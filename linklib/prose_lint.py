@@ -181,9 +181,49 @@ _COMPARES = re.compile(r"\b(?:higher|lower|longer|shorter|slower|faster|more|les
 _ATTRIBUTED = re.compile(r"\b(?:report|survey|study|author|source)s?\s+(?:state|note|say|explain|attribute|name)s?\b|\b(?:states|notes|explains|attributes it)\b", re.I)
 
 
+# "Engineering is consistently the largest function across every report": a claim about all the reports with no citation.
+_ALL_REPORTS = re.compile(r"\b(?:across|in|at|from)\s+(?:every|all|each|any)\s+(?:the\s+)?(?:report|source|survey|publisher|edition)s?\b"
+                          r"|\bconsistently\s+the\s+(?:largest|smallest|highest|lowest|biggest)\b", re.I)
+
+
 def unsourced_explanation_problems(text: str) -> list[dict]:
     out = []
     for sent in _prose_sentences(text):
+        if _ALL_REPORTS.search(sent) and not re.search(r"\[\d+\]", sent):
+            out.append({"phrase": "unsourced explanation", "snippet": sent[:200], "matched": _ALL_REPORTS.search(sent).group(0)})
+            continue
         if _EXPLAIN.search(sent) and _COMPARES.search(sent) and not _ATTRIBUTED.search(sent):
             out.append({"phrase": "unsourced explanation", "snippet": sent[:200], "matched": _EXPLAIN.search(sent).group(0)})
+    return out
+
+
+PROSE_BUDGET_WORDS = 150
+BOTTOM_LINE_SENTENCES = 2
+
+
+def prose_budget_problems(text: str) -> list[dict]:
+    """Flag-only (never a repair trigger): the bottom line is longer than two sentences, or the prose before the first chart
+    or table is over about 150 words."""
+    lines = []
+    for line in (text or "").split("\n"):
+        if line.strip().startswith((":::", "|", "{{")):
+            break
+        lines.append(line)
+    prose = [l for l in lines if l.strip() and not l.strip().startswith("#")]
+    out = []
+    if prose:
+        first_par = []
+        for l in lines:
+            if not l.strip():
+                if first_par:
+                    break
+                continue
+            if not l.strip().startswith("#"):
+                first_par.append(l)
+        n = len(list(_prose_sentences("\n".join(first_par))))
+        if n > BOTTOM_LINE_SENTENCES:
+            out.append({"phrase": "bottom line over two sentences", "snippet": " ".join(first_par)[:200]})
+    words = len(re.sub(r"\[\d+\]", "", " ".join(prose)).split())
+    if words > PROSE_BUDGET_WORDS:
+        out.append({"phrase": "prose over the word budget", "snippet": f"{words} words before the first chart or table"})
     return out

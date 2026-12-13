@@ -21,7 +21,7 @@ def _system(benchmark_rules):
 # Rules about claims and the shape of an answer hold on EVERY turn (retest fixes, Part C2):
 # the $20-$30M turn ran no lookup and was answered without them.
 EVERY_TURN = {
-    "lead with sentences, publisher and year inside": ["3 to 5 sentences", "publisher and year inside the sentence"],
+    "lead with sentences, publisher and year inside": ["at most 2 sentences", "at most one sentence per report", "150 words", "publisher and year inside the sentence"],
     # The model no longer writes tables on a lookup turn (code renders them), so "one small table per topic" is retired.
     "tables are the system's, not the model's": ["Never write a table"],
     "one line on what is missing": ["what the data does not cover"],

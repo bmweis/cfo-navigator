@@ -70,8 +70,9 @@ HARD_RULES = (
 
 ANSWER_RULES = (
     "\n\nHow to shape the answer (every turn):\n"
-    "- Synthesize, then point to the source. When the answer states numbers, open with 3 to 5 sentences "
-    "that give the headline figures, each with its publisher and year inside the sentence. Good: \"Median gross "
+    "- Synthesize, then point to the source. When the answer states numbers, open with a bottom line of at most 2 sentences "
+    "that give the headline figures, then at most one sentence per report, each with its publisher and year inside the sentence. "
+    "Say once that a figure is missing, never twice. Keep the prose before the first chart or table to about 150 words. Good: \"Median gross "
     "margin was 79% in FY2024 and 81% in FY2025 at $20M-$50M ARR (Example Benchmarks, 2026).\" Bad: a list of "
     "every row a report holds.\n"
     "- Lead with the newest actual figure. A plan, estimate or expectation (2026E, a CY-26 plan) is never the lead and is "

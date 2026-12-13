@@ -887,7 +887,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                          + _prose.quarter_problems(text, rows) + _prose.percent_change_problems(text, shifts) + _prose.vague_range_problems(text)
                          + (_prose.lead_names_report_problems(text, rows) if rows else []) + _prose.article_scope_problems(text, question, report_numbers)
                          + _prose.pair_names_problems(text, pair_groups) + _ais.lead_direction_problems(text, pair_dirs)
-                         + _prose.unsourced_explanation_problems(text))
+                         + _prose.unsourced_explanation_problems(text) + _prose.prose_budget_problems(text))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):

@@ -229,10 +229,13 @@ _PIPELINE_ABSENCE = re.compile(
     r"|\bcomputed\s+(?:shifts?|lines?)\b[^.\n]{0,60}\b(?:are|is)\s+(?:not\s+)?available\b"
     r"|\b(?:no|none of the|not any)\b[^.\n]{0,60}\b(?:on file|in (?:the|our) (?:archive|library|database)|in the (?:pre-step|digests?))\b"
     r"|\b(?:the|our)\s+(?:archive|library|database)\s+(?:has|contains|holds)\s+no\b"
-    r"|\bnot\s+on\s+file\b", re.I)
+    r"|\bnot\s+on\s+file\b"
+    r"|\bno\s+computed\s+(?:change|shift)\s+exists\b", re.I)
 PIPELINE_VOCAB = "pipeline vocabulary"
 # "(derived from stored reports)" inside a prose sentence: the label belongs to the code-built change lines, not the prose.
-_DERIVED_PAREN = re.compile(r"\s*\(\s*derived from stored reports\s*\)", re.I)
+_DERIVED_PAREN = re.compile(r"\s*\(\s*derived(?: from stored reports|,\s*not in report\b[^)]*)\s*\)", re.I)
+# "X is the only line with a computed upward shift: <the figure sentence>": the lead-in names the pipeline, the figure stays.
+_COMPUTED_LEADIN = re.compile(r"^([^:\n]{0,90}\bcomputed\s+(?:upward\s+|downward\s+)?(?:shifts?|changes?|lines?)\b[^:\n]{0,40}):\s+(?=\S)", re.I)
 _WHAT_SHIFTED_HEAD = re.compile(r"^\s*(?:#{1,6}\s*|\*\*)?what shifted\b", re.I)
 
 
@@ -254,6 +257,13 @@ def strip_pipeline_vocab(text: str) -> tuple[str, list[dict]]:
                 record.append({"sentence": m.group(0).strip(), "pattern": PIPELINE_VOCAB, "action": "removed_phrase"})
             line = _DERIVED_PAREN.sub("", line)
             s = line.strip()
+        if s and not s.startswith(("|", "#")) and not in_shift:
+            lm = _COMPUTED_LEADIN.match(s)
+            if lm:
+                rest = s[lm.end():]
+                record.append({"sentence": lm.group(1).strip(), "pattern": PIPELINE_VOCAB, "action": "removed_phrase"})
+                line = rest[:1].upper() + rest[1:]
+                s = line.strip()
         if not s or s.startswith("|") or s.startswith("#") or not _PIPELINE_ABSENCE.search(s):
             out_lines.append(line)
             continue
@@ -267,6 +277,59 @@ def strip_pipeline_vocab(text: str) -> tuple[str, list[dict]]:
                 kept.append(sent)
         if kept:
             out_lines.append(prefix + " ".join(k.strip() for k in kept))
+    if not record:
+        return text, []
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip(), record
+
+
+# --- a sentence that repeats an earlier one (round 2 addendum, item 18) -----------------------------------------------
+REPEAT = "repeats an earlier sentence"
+_FIG = re.compile(r"\d+(?:\.\d+)?")
+_STOP = {"that", "this", "with", "from", "have", "were", "than", "their", "which", "about", "there", "these", "those", "also",
+         "into", "more", "most", "over", "such", "only", "same", "when", "what", "while", "where", "would", "could", "other"}
+
+
+def _content(sentence: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z&]{4,}", _MARKER.sub("", sentence).lower()) if w not in _STOP}
+
+
+def strip_repeats(text: str) -> tuple[str, list[dict]]:
+    """Drop a later prose sentence that says what an earlier one already said: every figure it states is one an earlier
+    sentence states, and at least 60% (75% when it states no figure) of its content words are the earlier sentence's. The first sentence is never dropped,
+    nor a table row, heading, chart block or anything after the first block. Each drop is recorded."""
+    if not text:
+        return text or "", []
+    out_lines: list[str] = []
+    seen: list[tuple[set, set]] = []
+    record: list[dict] = []
+    first = True
+    for line in text.split("\n"):
+        st = line.strip()
+        if st.startswith(":::") or st.startswith("{{"):
+            out_lines.append(line)
+            seen = []
+            first = False
+            continue
+        if not st or st.startswith(("|", "#", "-", "*")) or _BULLET.match(line):
+            out_lines.append(line)
+            continue
+        kept = []
+        for sent in _SENT.split(line):
+            figs, words = set(_FIG.findall(_MARKER.sub("", sent))), _content(sent)
+            dup = False
+            if not first and len(words) >= 4:
+                for ofigs, owords in seen:
+                    if figs <= ofigs and len(words & owords) >= (0.6 if figs else 0.75) * len(words):
+                        dup = True
+                        break
+            if dup:
+                record.append({"sentence": sent.strip(), "pattern": REPEAT, "action": "removed"})
+                continue
+            kept.append(sent)
+            seen.append((figs, words))
+            first = False
+        if kept:
+            out_lines.append(" ".join(k.strip() for k in kept))
     if not record:
         return text, []
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip(), record
