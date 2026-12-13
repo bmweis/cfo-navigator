@@ -162,6 +162,21 @@ def standard_view(row: dict, idx: dict) -> dict:
     motion_src = "" if "motion" in from_profile else ss.slice_lookup(row, idx.get("slices") or {}, "motion")[1]
     pricing_src = "" if "pricing" in from_profile else ss.slice_lookup(row, idx.get("slices") or {}, "pricing")[1]
     motion_skip = ss.motion_band_skipped(row, idx.get("slices") or {}) and not slices["motion"]
+    # Ownership (2026-12-13): a detail implies its parent, a public cohort is ownership public, and a retired stage value
+    # (pe_backed, bootstrapped, public) is read as the ownership it always meant (an unmigrated slice_map row).
+    stage = slices["stage"]
+    ownership, detail = slices["ownership"], slices["ownership_detail"]
+    if stage in fg.LEGACY_STAGE:
+        ldim, lval = fg.LEGACY_STAGE[stage]
+        stage = ""
+        if ldim == "ownership_detail":
+            detail = detail or lval
+        else:
+            ownership = ownership or lval
+    if detail:
+        ownership = "equity_backed" if ownership in ("", "equity_backed") else ownership
+    if not ownership and (cohort or slices["cohort"]) == "public":
+        ownership = "public"
     bucket, adjacent = ss.size_bucket(row.get("band"), row.get("band_basis"))
     # cohort=single_company is the deprecated alias of entity=single_company (SV4): it reads as the entity.
     entity = slices["entity"] or ("single_company" if (cohort or slices["cohort"]) == "single_company" else "")
@@ -171,6 +186,6 @@ def standard_view(row: dict, idx: dict) -> dict:
             "conflict": conflict, "scope": scope, "folded_from": folded_from,
             "size_bucket": bucket, "size_adjacent": adjacent, "band_printed": row.get("band") or "",
             "market": slices["market"], "pricing": slices["pricing"], "employees": slices["employees"],
-            "stage": slices["stage"], "deal_size": slices["deal_size"], "rate_period": slices["rate_period"], "denominator": slices["denominator"],
+            "stage": stage, "ownership": ownership, "ownership_detail": detail, "deal_size": slices["deal_size"], "rate_period": slices["rate_period"], "denominator": slices["denominator"],
             "ai_role": slices["ai_role"], "entity": entity, "motion": slices["motion"], "motion_src": motion_src, "motion_skip": motion_skip, "pricing_src": pricing_src, "business_type": slices["business_type"], "from_profile": from_profile,
             "level": ss.level_for(statistic, note, fg.metric_direction(metric or stored_name)), "level_split": ss.level_split(statistic, printed)}

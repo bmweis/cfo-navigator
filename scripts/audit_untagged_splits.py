@@ -12,6 +12,9 @@ absolute path, and the only file written is in --out-dir, which must not exist o
 
 Usage (production, over `railway ssh`):
     python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-splits-YYYY-MM-DD
+    python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-ownership-YYYY-MM-DD --dimension ownership
+    python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-ownership-detail-YYYY-MM-DD --dimension ownership_detail
+    python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-stage-YYYY-MM-DD --dimension stage
 """
 from __future__ import annotations
 
@@ -63,6 +66,33 @@ def motion_excluded_count(rows: list[dict]) -> int:
     return sum(1 for r in rows if _motion_matched_excluded(r))
 
 
+# Ownership and stage (2026-12-13). Printed segment strings that name an ownership or stage group, the forms the reports use:
+# KeyBanc's "VC", "Minority / Growth", "PE / Control", "Bootstrapped"; Benchmarkit's "VC backed"; SaaS Capital's "Equity-backed";
+# "Independent"; "Late stage", "Pre-IPO". A string that matches and whose std value is empty is untagged. Public is not
+# here: it is the cohort (and ownership public follows it).
+OWNERSHIP_PRINTED = re.compile(
+    r"\bvc\b|\bventure\b|\bpe\b|private\s+equity|equity[\s-]*backed|investor[\s-]*backed|\bminority\b|growth\s+equity|"
+    r"\bbootstrap\w*|\bindependent\b|self[\s-]*funded|founder[\s-]*funded|\bsponsor[\s-]*backed|\bcontrol\b", re.I)
+OWNERSHIP_DETAIL_PRINTED = re.compile(r"\bvc\b|\bventure\b|\bpe\b|private\s+equity|\bsponsor[\s-]*backed", re.I)
+STAGE_PRINTED = re.compile(
+    r"\b(?:early|growth|late|seed|pre[\s-]*seed)[\s-]*stage\b|\bpre[\s-]*ipo\b|\bseries\s+[a-f]\b|\bpre[\s-]*revenue\b", re.I)
+PRINTED = {"ownership": OWNERSHIP_PRINTED, "ownership_detail": OWNERSHIP_DETAIL_PRINTED, "stage": STAGE_PRINTED}
+
+
+def _slice_hit(r: dict, dimension: str):
+    """The printed segment (or non-size band) string that reads like this ownership or stage dimension while the standard view
+    has no value for it, else ""."""
+    if (r.get("std") or {}).get(dimension):
+        return ""
+    texts = [r.get("segment")]
+    if not fg.size_basis_comparable(r.get("band_basis")):
+        texts.append(r.get("band"))
+    for t in texts:
+        if t and PRINTED[dimension].search(str(t)):
+            return " ".join(str(t).split())
+    return ""
+
+
 def untagged_by_report(rows: list[dict], dimension: str = "deal_size") -> dict:
     """{report_slug: {"source", "count", "bands"}} for rows with an empty std stamp on `dimension`. For deal_size: rows on a
     deal-size-like basis (ACV, ARPA, price, other) with an empty std.deal_size. For motion: rows whose printed band (non-size
@@ -71,6 +101,14 @@ def untagged_by_report(rows: list[dict], dimension: str = "deal_size") -> dict:
     smallest first."""
     out: dict = {}
     for r in rows:
+        if dimension in PRINTED:
+            shown = _slice_hit(r, dimension)
+            if not shown:
+                continue
+            d = out.setdefault(r.get("report_slug"), {"source": r.get("source") or "", "count": 0, "bands": set()})
+            d["count"] += 1
+            d["bands"].add(shown)
+            continue
         if dimension == "motion":
             if not _motion_unstamped(r):
                 continue
@@ -83,7 +121,7 @@ def untagged_by_report(rows: list[dict], dimension: str = "deal_size") -> dict:
         if str(r.get("band") or "").strip():
             d["bands"].add(str(r["band"]).strip())
     for d in out.values():
-        d["bands"] = sorted(d["bands"], key=fg.band_sort_key)
+        d["bands"] = sorted(d["bands"], key=(lambda b: b.lower()) if dimension in PRINTED else fg.band_sort_key)
     return out
 
 
@@ -99,6 +137,7 @@ def build(conn, out_dir: str, dimension: str = "deal_size") -> str:
     os.makedirs(out_dir, exist_ok=True)
     _write_csv(out_dir, "untagged_splits.csv", ["report_slug", "source", "report", "rows", "bands"], table)
     what = ("a printed sales motion and no std.motion" if dimension == "motion"
+            else f"a printed ownership or stage group and no std.{dimension}" if dimension in PRINTED
             else "an ACV, deal-size or price-point basis and no std.deal_size")
     lines = [f"Reports with figures on {what}: {len(table)}",
              f"Figures: {sum(t[3] for t in table)}"]
@@ -113,8 +152,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--db", required=True, help="absolute path to library.db, e.g. /data/library.db")
     ap.add_argument("--out-dir", required=True, help="directory for the output file (must not exist or be empty)")
-    ap.add_argument("--dimension", choices=("deal_size", "motion"), default="deal_size",
-                    help="deal_size (default): ACV-like bands with no std.deal_size; motion: printed sales-motion strings with no std.motion")
+    ap.add_argument("--dimension", choices=("deal_size", "motion", "ownership", "ownership_detail", "stage"), default="deal_size",
+                    help="deal_size (default): ACV-like bands with no std.deal_size; motion: printed sales-motion strings with no std.motion; "
+                         "ownership, ownership_detail, stage: printed ownership or stage groups (VC, Equity-backed, Late stage...) with no std value")
     args = ap.parse_args(argv)
     if not os.path.isabs(args.db):
         return _die(f"--db must be an absolute path (got {args.db!r}); use /data/library.db in production.")

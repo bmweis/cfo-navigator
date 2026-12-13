@@ -152,7 +152,7 @@ def test_level_and_level_split_are_stamped_from_the_report(lib):
 
 @pytest.mark.parametrize("dim,value", [
     ("market", "b2b_saas"), ("market", "b2c"), ("market", "non_saas"), ("pricing", "per_seat"), ("pricing", "usage"),
-    ("employees", "51-200"), ("employees", "1000+"), ("stage", "pe_backed"), ("stage", "bootstrapped"),
+    ("employees", "51-200"), ("employees", "1000+"), ("ownership", "bootstrapped"), ("ownership_detail", "pe"),
     ("cohort", "s1_ipo"), ("cohort", "performance_tier"), ("rate_period", "monthly"), ("rate_period", "annual"),
     ("deal_size", "<$10k"), ("deal_size", "$100k+")])
 def test_every_allowed_value_parses(dim, value):
@@ -161,14 +161,16 @@ def test_every_allowed_value_parses(dim, value):
 
 
 def test_dimension_lists_are_the_agreed_ones():
-    assert fg.SLICE_DIMENSIONS == ("market", "pricing", "employees", "stage", "cohort", "rate_period", "deal_size",
-                                   "ai_role", "entity", "denominator", "motion", "business_type")
+    assert fg.SLICE_DIMENSIONS == ("market", "pricing", "employees", "stage", "ownership", "ownership_detail", "cohort",
+                                   "rate_period", "deal_size", "ai_role", "entity", "denominator", "motion", "business_type")
     assert fg.SV_ALLOWED["market"] == ("b2b_saas", "b2c", "non_saas", "infrastructure")
     assert fg.SV_ALLOWED["ai_role"] == ("core", "supporting", "none")
     assert fg.SV_ALLOWED["entity"] == ("single_company", "illustrative")
     assert fg.SV_ALLOWED["pricing"] == ("subscription", "per_seat", "usage", "hybrid", "outcome")
     assert fg.SV_ALLOWED["employees"] == ("1-50", "51-200", "201-500", "501-1000", "1000+")
-    assert fg.SV_ALLOWED["stage"] == ("early", "growth", "late", "pe_backed", "bootstrapped", "public")
+    assert fg.SV_ALLOWED["stage"] == ("early", "growth", "late")      # 2026-12-13: lifecycle only; ownership has its own dimension
+    assert fg.SV_ALLOWED["ownership"] == ("bootstrapped", "equity_backed", "public")
+    assert fg.SV_ALLOWED["ownership_detail"] == ("vc", "pe")
     assert fg.SV_ALLOWED["rate_period"] == ("monthly", "quarterly", "annual")
     assert fg.SV_ALLOWED["deal_size"] == ("<$10k", "$10-50k", "$50-100k", "$100k+")
     assert fg.SV_ALLOWED["cohort"] == ("all", "s1_ipo", "public", "performance_tier", "single_company")   # SV3 adds single_company

@@ -234,9 +234,14 @@ def test_c_an_edited_seed_row_is_marked_edited(lib):
 def test_c_the_shipped_seed_is_the_over_time_cues_and_agrees_with_the_built_in_rule():
     from webapp import app as appmod
     rows = appmod._question_phrase_seed()
-    assert rows and all(k == "cue" and v == "over_time" for _p, k, v in rows)
+    cues = [r for r in rows if r[1] == "cue"]
+    dims = [r for r in rows if r[1] == "dimension"]
+    # the shipped seed is the over-time cues plus (2026-12-13) the ownership and late-stage vocabulary, nothing else
+    assert cues and dims and len(cues) + len(dims) == len(rows)
+    assert all(v == "over_time" for _p, _k, v in cues)
+    assert all(v.startswith(("ownership:", "ownership_detail:", "stage:")) for _p, _k, v in dims)
     assert all(not fg.phrase_value_error(k, v) for _p, k, v in rows)
-    assert all(bp.asks_about_past(p) for p, _k, _v in rows)       # the built-in rule and the seed say the same thing
+    assert all(bp.asks_about_past(p) for p, _k, _v in cues)       # the built-in rule and the seed say the same thing
 
 
 def test_c_upsell_is_expansion_for_the_review_page_too(lib):

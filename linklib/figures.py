@@ -418,7 +418,14 @@ SV_ALLOWED = {
     "entity": ("single_company", "illustrative"),
     "pricing": ("subscription", "per_seat", "usage", "hybrid", "outcome"),
     "employees": ("1-50", "51-200", "201-500", "501-1000", "1000+"),
-    "stage": ("early", "growth", "late", "pe_backed", "bootstrapped", "public"),
+    # Lifecycle stage only (2026-12-13). Who owns the company is `ownership` / `ownership_detail`; the retired stage values
+    # (pe_backed, bootstrapped, public) are in LEGACY_STAGE and are still read, never loaded.
+    "stage": ("early", "growth", "late"),
+    # Ownership, two levels. `bootstrapped` also covers a report's "independent". `equity_backed` is any outside equity
+    # investor; `ownership_detail` (vc or pe) applies under it, and only when the report prints the split. A pooled row
+    # ("Equity-backed", "Minority / Growth") has the top level only and is never counted as VC or as PE.
+    "ownership": ("bootstrapped", "equity_backed", "public"),
+    "ownership_detail": ("vc", "pe"),
     "rate_period": ("monthly", "quarterly", "annual"),
     # SV4.1: what a printed denominator divides by, read from the denominator string. Used ONLY to decide which rows may
     # pair into a shift (pair_key); a figure is never converted. A partial map is safe: see _merge_mapped_denominators.
@@ -447,15 +454,19 @@ SV_ALLOWED = {
 # The dimensions a slice_map row may name, in display order. Each reads one kind of stored string:
 # segment (market, pricing, employees, stage, cohort), a non-size band (employees, deal_size), a
 # denominator (rate_period and denominator). linklib.standard_slices does the reading.
-SLICE_DIMENSIONS = ("market", "pricing", "employees", "stage", "cohort", "rate_period", "deal_size", "ai_role", "entity",
-                    "denominator", "motion", "business_type")
+SLICE_DIMENSIONS = ("market", "pricing", "employees", "stage", "ownership", "ownership_detail", "cohort", "rate_period",
+                    "deal_size", "ai_role", "entity", "denominator", "motion", "business_type")
+# Stage values that were ownership, not lifecycle (retired from SV_ALLOWED["stage"] 2026-12-13): stage value -> (dimension,
+# value). Read at stamp time so an unmigrated slice_map row still lands in the right place; the startup migration moves the rows.
+LEGACY_STAGE = {"pe_backed": ("ownership_detail", "pe"), "bootstrapped": ("ownership", "bootstrapped"),
+                "public": ("ownership", "public")}
 # SV4.2 report profiles: a slice_map row whose raw_name is PROFILE_MARKER (with a report_slug) tags EVERY row of that
 # report, for the dimensions a whole sample can have. rate_period and denominator describe one row, never a sample.
 PROFILE_MARKER = "@report"
 PROFILE_DIMENSIONS = tuple(d for d in SLICE_DIMENSIONS if d not in ("rate_period", "denominator"))
 # A profile EXCLUDES a report from a default answer only on the dimensions that define a different population. On every
 # other dimension it describes the sample and never excludes it.
-PROFILE_EXCLUDING = ("cohort", "entity", "market", "ai_role")
+PROFILE_EXCLUDING = ("cohort", "entity", "market", "ai_role", "ownership", "ownership_detail")
 SV_VARIANT_MAX = 40
 NAME_MAP_HEADER = ("raw_name", "canonical_metric", "status")
 
@@ -476,8 +487,8 @@ _VARIANT_PATTERNS = (
 PHRASE_KINDS = ("variant", "dimension", "cue", "metric")
 CUE_VALUES = ("over_time", "top_performer", "typical", "best")
 # The dimensions a question can name as a population, each with the closed value list in SV_ALLOWED.
-PHRASE_DIMENSIONS = ("cohort", "market", "pricing", "employees", "stage", "ai_role", "entity", "motion", "business_type",
-                     "deal_size")
+PHRASE_DIMENSIONS = ("cohort", "market", "pricing", "employees", "stage", "ownership", "ownership_detail", "ai_role", "entity",
+                     "motion", "business_type", "deal_size")
 _APPROVED_PHRASES: contextvars.ContextVar = contextvars.ContextVar("approved_question_phrases", default=())
 
 
@@ -1176,6 +1187,7 @@ COMPANY_ROW_CAP = 5
 # Plain words for the one left-out clause, in display order.
 POPULATION_LABELS = {"public": "public", "s1_ipo": "IPO", "performance_tier": "top-performer",
                      "single_company": "single-company", "pricing": "pricing-model", "stage": "company-stage",
+                     "bootstrapped": "bootstrapped", "equity_backed": "equity-backed", "vc": "VC-backed", "pe": "PE-backed",
                      "employees": "headcount-band", "deal_size": "deal-size", "market": "non-B2B-SaaS",
                      "infrastructure": "infrastructure", "ai_role": "AI-role", "motion": "sales-motion",
                      "business_type": "business-type"}
@@ -1187,17 +1199,24 @@ def _pop_label(dim: str, value: str) -> str:
         return POPULATION_LABELS.get(value, value)
     if dim == "market" and value == "infrastructure":
         return POPULATION_LABELS["infrastructure"]
+    if dim in ("ownership", "ownership_detail"):
+        return POPULATION_LABELS.get(value, value)
     return POPULATION_LABELS.get(dim, dim)
 _ASK_POPULATION = (
     # "public market(s)" names public-company figures only with a word that says so; on its own it is about valuation or exits.
     (re.compile(r"\bpublic(?:ly)?\b(?!\s+markets?\b(?!\s+(?:compan|saas|comps?\b|peers?|benchmark|figures?|data|metrics?|multiples?\s+(?:and|of)\s+(?:compan|saas))))|\blisted compan", re.I),
-     (("cohort", "public"), ("stage", "public"))),
-    (re.compile(r"\bipo\b|\bs-?1\b|\bgoing public\b", re.I), (("cohort", "s1_ipo"),)),
-    (re.compile(r"\bpe[\s-]?backed\b|\bprivate equity\b", re.I), (("stage", "pe_backed"),)),
-    (re.compile(r"\bbootstrapped\b", re.I), (("stage", "bootstrapped"),)),
+     (("cohort", "public"), ("ownership", "public"))),
+    # "pre-IPO" is a stage (late), not the IPO cohort.
+    (re.compile(r"(?<!pre-)(?<!pre )(?<!pre)\bipo\b|\bs-?1\b|\bgoing public\b", re.I), (("cohort", "s1_ipo"),)),
+    # Ownership (2026-12-13). A detail (vc, pe) implies its parent (equity_backed); "equity-backed" asks for every equity row.
+    (re.compile(r"\bpe[\s-]?(?:backed|owned)\b|\bprivate[\s-]equity(?:[\s-](?:backed|owned))?\b|\bsponsor[\s-]backed\b", re.I), (("ownership_detail", "pe"),)),
+    (re.compile(r"\bvc[\s-]?(?:backed|funded)\b|\bventure[\s-](?:backed|funded)\b|\bvc compan", re.I), (("ownership_detail", "vc"),)),
+    (re.compile(r"\bequity[\s-]backed\b|\binvestor[\s-]backed\b|\bfunded compan", re.I), (("ownership", "equity_backed"), ("ownership_detail", "*"))),
+    (re.compile(r"\bbootstrapped\b|\bself[\s-]funded\b|\bfounder[\s-]funded\b|\bindependent(?:ly[\s-](?:owned|funded))?(?=\s+(?:compan|business|saas|software|startup|vendor))|\bindependently[\s-](?:owned|funded)\b", re.I),
+     (("ownership", "bootstrapped"),)),
     (re.compile(r"\bearly[\s-]stage\b", re.I), (("stage", "early"),)),
     (re.compile(r"\bgrowth[\s-]stage\b", re.I), (("stage", "growth"),)),
-    (re.compile(r"\blate[\s-]stage\b", re.I), (("stage", "late"),)),
+    (re.compile(r"\blate[\s-]stage\b|\bpre[\s-]ipo\b", re.I), (("stage", "late"),)),
     (re.compile(r"\busage[\s-]based\b|\bconsumption\b|\bmetered\b", re.I), (("pricing", "usage"),)),
     (re.compile(r"\bper[\s-]seat\b|\bseat[\s-]based\b", re.I), (("pricing", "per_seat"),)),
     (re.compile(r"\bsubscription[\s-](?:pricing|model|plans?)\b|\bsubscription[\s-]priced\b", re.I), (("pricing", "subscription"),)),
@@ -1236,6 +1255,13 @@ def row_populations(row: dict) -> list[tuple[str, str]]:
     # different population; a row's own tag on any dimension keeps the older rule (it is there because the report split).
     inherited = set(std.get("from_profile") or ())
     keep = lambda d: d not in inherited or d in PROFILE_EXCLUDING
+    # Ownership (2026-12-13): the detail first (a VC row reads "VC-backed" in the left-out clause), then the top level. A
+    # public-cohort row is already a cohort population, so ownership=public adds nothing for it.
+    if std.get("ownership_detail") and keep("ownership_detail"):
+        out.append(("ownership_detail", std["ownership_detail"]))
+    own = std.get("ownership") or ""
+    if own and keep("ownership") and not (own == "public" and cohort == "public"):
+        out.append(("ownership", own))
     for dim in ("stage", "employees", "deal_size", "ai_role", "motion", "business_type"):
         if std.get(dim) and keep(dim):
             out.append((dim, std[dim]))
@@ -1286,6 +1312,17 @@ def asked_populations(text) -> set[tuple[str, str]]:
         if k == "dimension" and not phrase_value_error(k, v):
             dim, _, val = v.partition(":")
             out.add((dim, val))
+    # Ownership closure. "Equity-backed" asked directly (by a pattern or an approved phrase) asks for every equity row, VC, PE
+    # and pooled; that is decided BEFORE a detail adds its parent below, so "VC-backed" alone never asks for PE rows. A detail
+    # (vc, pe) implies its parent, and ownership public and the public cohort are one population.
+    if ("ownership", "equity_backed") in out:
+        out.add(("ownership_detail", "*"))
+    if any(d == "ownership_detail" and v != "*" for d, v in out):
+        out.add(("ownership", "equity_backed"))
+    if ("ownership", "public") in out:
+        out.add(("cohort", "public"))
+    if ("cohort", "public") in out:
+        out.add(("ownership", "public"))
     if any(d == "ai_role" for d, _ in out):
         # An AI group named (or "vs" one): the comparison groups of the same split are asked for too (the AI spread).
         out.add(("ai_role", "*"))
@@ -1364,8 +1401,29 @@ def apply_population(rows: list[dict], text) -> dict:
             d, v = ("entity", "single_company") if is_company_row(r) else (pops[0] if pops else ("cohort", ""))
             lab = _pop_label(d, v)
             counts[lab] = counts.get(lab, 0) + 1
-    return {"rows": [r for r in rows if id(r) not in gone], "left_out": left, "counts": counts, "fail_open": fail_open,
+    kept = [r for r in rows if id(r) not in gone]
+    _mark_pooled_ownership(kept, asked)
+    return {"rows": kept, "left_out": left, "counts": counts, "fail_open": fail_open,
             "illustrative": [r for r in rows if id(r) in illus]}
+
+
+POOLED_NOTE = "VC and PE pooled"
+
+
+def _mark_pooled_ownership(rows: list[dict], asked: set) -> None:
+    """A question that names VC-backed or PE-backed (a detail, not "equity-backed") still gets a pooled equity-backed row
+    (a report that prints one equity group with no VC and PE split) as CONTEXT: the row says "VC and PE pooled" and is never
+    the figure behind the lead or a range. A row that carries a detail is the group asked about, never context."""
+    if not any(d == "ownership_detail" and v != "*" for d, v in asked) or ("ownership_detail", "*") in asked:
+        return
+    for r in rows:
+        std = r.get("std") or {}
+        if std.get("ownership") == "equity_backed" and not std.get("ownership_detail"):
+            r["pop_context"] = POOLED_NOTE
+            gaps = r.setdefault("gaps", [])
+            note = f"{POOLED_NOTE}: the report does not split VC from PE; context only, not the figure for the group asked"
+            if note not in gaps:
+                gaps.append(note)
 
 
 # --- segment groups (2026-12) ----------------------------------------------------------------------------
@@ -1379,8 +1437,12 @@ SEGMENT_GROUPS = (
      re.compile(r"\bvertical\b|\bhorizontal\b|\bsolution[\s-]type\b|\bvertical[\s-]saas\b", re.I)),
     ("region", frozenset({"north america", "us", "u.s.", "europe", "emea", "apac", "asia", "latam", "rest of world", "row", "international"}),
      re.compile(r"\bregion|\bnorth america\b|\bu\.?s\.?\b|\bunited states\b|\beurope|\bemea\b|\bapac\b|\basia\b|\blatam\b|\binternational\b", re.I)),
-    ("financing", frozenset({"venture-backed", "vc-backed", "pe-backed", "bootstrapped", "self-funded", "funded", "unfunded"}),
-     re.compile(r"\bfinanc|\bfunded\b|\bvc[\s-]backed\b|\bventure[\s-]backed\b|\bpe[\s-]backed\b|\bbootstrapped\b", re.I)),
+    # Ownership (2026-12-13; was "financing"): the same idea as the ownership dimension, kept for a segment no slice-map row
+    # tags yet. A TAGGED row is apply_population's job (it never reaches here); this only catches the untagged strings.
+    ("ownership", frozenset({"venture-backed", "vc-backed", "vc", "vc backed", "pe-backed", "pe", "pe / control", "bootstrapped",
+                            "independent", "self-funded", "funded", "unfunded", "equity-backed", "minority / growth"}),
+     re.compile(r"\bfinanc|\bfunded\b|\bvc[\s-]?(?:backed|funded)\b|\bventure[\s-](?:backed|funded)\b|\bpe[\s-]?(?:backed|owned)\b|"
+                r"\bequity[\s-]backed\b|\binvestor[\s-]backed\b|\bbootstrapped\b|\bprivate equity\b|\bownership\b", re.I)),
 )
 SEGMENT_OTHER_LABEL = "segment"
 
@@ -2256,7 +2318,8 @@ UNPAIRED_NAMES_PER_REASON = 10
 _KEY_FIELDS = ((0, "metric name"), (1, "band"), (4, "segment"), (5, "statistic"), (6, "denominator"), (7, "unit"),
                # a stamped row's standard dimensions (pair_key positions 9+)
                (9, "variant"), (10, "form"), (11, "cohort"), (12, "entity"), (13, "market"), (14, "pricing"),
-               (15, "employees"), (16, "stage"), (17, "deal size"), (18, "AI role"), (19, "rate period"))
+               (15, "employees"), (16, "stage"), (17, "ownership"), (18, "ownership detail"), (19, "deal size"), (20, "AI role"),
+               (21, "rate period"))
 
 
 def _key_text(i: int, v) -> str:
@@ -2688,7 +2751,7 @@ def _denom_slot(r: dict):
     return ("std", d) if d else _series_denom(r)
 
 
-_STD_PAIR_SLICES = ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "rate_period", "motion",
+_STD_PAIR_SLICES = ("cohort", "entity", "market", "pricing", "employees", "stage", "ownership", "ownership_detail", "deal_size", "ai_role", "rate_period", "motion",
                     "business_type")
 
 
@@ -2697,7 +2760,7 @@ def std_stamped(r: dict) -> bool:
     return bool((r.get("std") or {}).get("metric"))
 
 
-_SEG_TAG_DIMS = ("entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "motion", "business_type")
+_SEG_TAG_DIMS = ("entity", "market", "pricing", "employees", "stage", "ownership", "ownership_detail", "deal_size", "ai_role", "motion", "business_type")
 
 
 def key_segment(r: dict, any_slice: bool) -> str:
@@ -3609,7 +3672,7 @@ def _std_cell_key(r: dict):
     std = r.get("std") or {}
     if not std.get("metric"):
         return None
-    slices = tuple(std.get(k) or "" for k in ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "rate_period",
+    slices = tuple(std.get(k) or "" for k in ("cohort", "entity", "market", "pricing", "employees", "stage", "ownership", "ownership_detail", "deal_size", "rate_period",
                                               "ai_role", "motion", "business_type"))
     # a single company's rows keep the company name: two companies in one cohort are two cells, never one conflict
     seg = key_segment(r, any(slices))

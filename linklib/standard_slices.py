@@ -28,6 +28,7 @@ FOLD_HEADER = ("from_metric", "to_metric", "form", "variant")
 # Which stored string each dimension reads. A non-size band is a band whose band_basis is not ARR or revenue.
 SOURCES = {
     "market": ("segment",), "pricing": ("segment",), "stage": ("segment",), "cohort": ("segment",),
+    "ownership": ("segment",), "ownership_detail": ("segment",),
     "ai_role": ("segment",), "entity": ("segment",), "motion": ("segment", "band"), "business_type": ("segment",),
     "employees": ("band", "segment"), "deal_size": ("band",), "rate_period": ("denominator",), "denominator": ("denominator",),
 }
@@ -250,6 +251,16 @@ def parse_slice_tsv(text: str) -> tuple[list[dict], list[str]]:
         seen[key] = val
         rows.append({"line": i, "dimension": dim, "raw": raw, "raw_lower": _lc(raw), "value": value,
                      "status": status, "report_slug": slug})
+    # A detail implies its parent (vc and pe are under equity_backed), so an explicit parent row for the same string that says
+    # anything else contradicts it: the file is refused, naming both lines.
+    parents = {(r["raw_lower"], r["report_slug"].casefold()): r for r in rows
+               if r["dimension"] == "ownership" and r["status"] == "safe"}
+    for r in rows:
+        if r["dimension"] == "ownership_detail" and r["status"] == "safe":
+            par = parents.get((r["raw_lower"], r["report_slug"].casefold()))
+            if par and par["value"] != "equity_backed":
+                errors.append(f"Line {r['line']}: {r['raw']!r} is ownership_detail {r['value']}, which means equity_backed, but "
+                              f"line {par['line']} says ownership {par['value']}.")
     if not rows and not errors:
         errors.append("The file has no rows.")
     return rows, errors
@@ -444,7 +455,7 @@ def plan_folds(lib, rows: list[dict]) -> dict:
 
 DRIVER_HEADER = ("metric", "dimension", "rank")
 # The dimensions a driver row may name. `size` is the printed company-size band; the rest are standard-view fields.
-DRIVER_DIMENSIONS = ("business_type", "size", "deal_size", "motion", "pricing", "ai_role", "stage", "market", "employees")
+DRIVER_DIMENSIONS = ("business_type", "size", "deal_size", "motion", "pricing", "ai_role", "stage", "ownership", "market", "employees")
 # The starting map (Brian, 2026-12-09), most useful first. Metric names are registry canonicals as seeded; a lookup also
 # matches by name family, so a registry that spells one slightly differently still finds its row.
 DRIVER_SEED = (

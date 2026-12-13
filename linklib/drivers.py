@@ -24,7 +24,8 @@ CHART_MIN_VALUES = 3           # fewer values than this is a sentence only, no c
 FETCH_LIMIT = 800
 
 DIM_NAMES = {"business_type": "business type", "size": "company size", "deal_size": "ACV", "motion": "sales motion",
-             "pricing": "pricing model", "ai_role": "AI role", "stage": "company stage", "market": "market",
+             "pricing": "pricing model", "ai_role": "AI role", "stage": "company stage", "ownership": "ownership",
+             "market": "market",
              "employees": "headcount"}
 # A dimension whose values have a natural order keeps it; any other sorts good end first.
 ORDERED = ("size", "deal_size", "stage", "employees", "motion", "pricing")
@@ -38,11 +39,15 @@ VALUE_LABELS = {
     "pricing": {"subscription": "Subscription", "per_seat": "Per-seat", "usage": "Usage-based", "hybrid": "Hybrid",
                 "outcome": "Outcome-based"},
     "ai_role": {"core": "AI-native", "supporting": "AI-enabled", "none": "Non-AI"},
-    "stage": {"early": "Early stage", "growth": "Growth stage", "late": "Late stage", "pe_backed": "PE-backed",
-              "bootstrapped": "Bootstrapped", "public": "Public"},
+    "stage": {"early": "Early stage", "growth": "Growth stage", "late": "Late stage"},
+    # an ownership split draws at the most detailed level the report prints (vc, pe, bootstrapped, public); a pooled
+    # equity-backed row is labelled as the report prints it (see label_of)
+    "ownership": {"vc": "VC-backed", "pe": "PE-backed", "bootstrapped": "Bootstrapped", "public": "Public",
+                  "equity_backed": "Equity-backed"},
     "market": {"b2b_saas": "B2B SaaS", "b2c": "Consumer", "non_saas": "Non-SaaS", "infrastructure": "Infrastructure"},
 }
-_OTHER_DIMS = ("cohort", "entity", "market", "pricing", "employees", "stage", "deal_size", "ai_role", "motion", "business_type")
+_OTHER_DIMS = ("cohort", "entity", "market", "pricing", "employees", "stage", "ownership", "ownership_detail", "deal_size", "ai_role",
+               "motion", "business_type")
 
 
 def _stat_ok(r: dict) -> bool:
@@ -63,6 +68,10 @@ def value_of(r: dict, dim: str):
             return None
         b = fg.parse_band(r.get("band"))
         return fg._band_key(r.get("band")) if b is not None and b["kind"] == "money" else None
+    if dim == "ownership":
+        # the most detailed level the row carries: vc or pe under equity_backed, else the top level
+        std = r.get("std") or {}
+        return std.get("ownership_detail") or std.get("ownership") or None
     v = (r.get("std") or {}).get(dim)
     if dim == "deal_size":
         # std.deal_size only says the row is an ACV split. The value is the PRINTED band, so two printed bands that share one
@@ -169,6 +178,9 @@ def label_of(r: dict, dim: str, value) -> str:
         return motion_parts(_motion_text(r))[0] or VALUE_LABELS["motion"].get(value, str(value))
     if dim == "pricing" and (r.get("std") or {}).get("pricing_src") == "segment":
         return pricing_term(r.get("segment")) or VALUE_LABELS["pricing"].get(value, str(value))
+    if dim == "ownership" and value == "equity_backed":
+        # a pooled equity row keeps the label the report prints ("Minority / Growth"), never "VC" or "PE"
+        return " ".join(str(r.get("segment") or "").split()) or VALUE_LABELS["ownership"]["equity_backed"]
     known = VALUE_LABELS.get(dim, {}).get(value)
     if known:
         return known
@@ -203,7 +215,7 @@ def pop_label(r: dict) -> str:
 
 def _group_key(r: dict, dim: str) -> tuple:
     std = r.get("std") or {}
-    others = tuple(std.get(d) or "" for d in _OTHER_DIMS if d != dim)
+    others = tuple(std.get(d) or "" for d in _OTHER_DIMS if d != dim and not (dim == "ownership" and d == "ownership_detail"))
     band_is_driver = dim in ("size", "deal_size", "employees") or (dim == "motion" and std.get("motion_src") == "band")
     band = "" if band_is_driver else fg._band_key(r.get("band"))   # for these the band IS the driver
     return (r.get("report_slug"), std.get("metric") or fg.name_key(r.get("metric")) or "", cr._def_key(r, True),
@@ -215,7 +227,8 @@ def _populations_ok(r: dict, dim: str, asked: set, allow_public: bool = False) -
     """A row belongs to the split when it carries no population except the driver's own dimension (a public cohort, a
     performance tier, a single company...), unless the question named it."""
     own = {"size": None}.get(dim, dim)
-    pops = [p for p in fg.row_populations(r) if p[0] != own and not (allow_public and p == ("cohort", "public"))]
+    own_dims = (own, "ownership_detail") if dim == "ownership" else (own,)
+    pops = [p for p in fg.row_populations(r) if p[0] not in own_dims and not (allow_public and p == ("cohort", "public"))]
     return all((d, v) in asked or (d, "*") in asked for d, v in pops)
 
 
@@ -601,6 +614,7 @@ _DIM_WORDS = {
     "size": re.compile(r"\bcompany size\b|\bbigger companies\b|\blarger companies\b|\bsmaller companies\b|\bat scale\b|\bscale (?:helps|matters|improves)\b", re.I),
     "business_type": re.compile(r"\bbusiness type\b|\bvertical SaaS\b|\bhorizontal\b|\binfrastructure (?:companies|businesses)\b|\bdelivery costs?\b", re.I),
     "stage": re.compile(r"\blate[\s-]stage\b|\bearly[\s-]stage\b|\bcompany stage\b", re.I),
+    "ownership": re.compile(r"\bVC[\s-]backed\b|\bPE[\s-]backed\b|\bbootstrapped\b|\bequity[\s-]backed\b|\bventure[\s-]backed\b|\bownership\b", re.I),
     "ai_role": re.compile(r"\bAI[\s-]native\b|\bAI[\s-]enabled\b", re.I),
 }
 # What a report prints for a sales motion when it prints it as a band or segment string (the untagged-splits audit's pattern):
