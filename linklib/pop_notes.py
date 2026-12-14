@@ -7,7 +7,6 @@ grow slower. So, from the same report that the chart block draws:
 Nothing is computed: no size-adjusted figure, no cause."""
 from __future__ import annotations
 
-import re
 
 from . import figures as fg
 

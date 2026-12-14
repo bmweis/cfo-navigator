@@ -4,7 +4,7 @@ none is a production row. The scripted-turn tests use only entry points that exi
 import json
 
 from linklib import answer_repair as ar
-from tests.test_answer_accuracy_repair import GOOD, repair_calls, run, _ids_for
+from tests.test_answer_accuracy_repair import repair_calls, run, _ids_for
 
 
 def _lead_sentences(text: str) -> list[str]:
