@@ -101,3 +101,31 @@ def test_the_notes_are_placed_under_the_chart_in_the_final_answer(tmp_path):
     text, _ = ash.assemble_chart_answer("Bootstrapped 24% and VC 25% [1].", ps, [], lambda row: 1)
     i_chart, i_note = text.index(":::chart"), text.index("Median ARR in this report")
     assert i_chart < i_note < text.index("::: See the numbers")
+
+
+# --- size-row units as stored in production (read through the MCP on 2026-12-14) ---------------------------------------------
+
+def test_money_text_reads_both_stored_unit_shapes():
+    from linklib.pop_notes import money_text
+    assert money_text({"value_num": 71.0, "unit": "$M"}) == "$71M"              # KeyBanc 2026: unit "$M", value 71
+    assert money_text({"value_num": 19.0, "unit": "$M"}) == "$19M"
+    assert money_text({"value_num": 34000000.0, "unit": "$"}) == "$34M"        # KeyBanc 2023 to 2025: plain dollars
+    assert money_text({"value_num": 24500000.0, "unit": "$"}) == "$24.5M"
+    assert money_text({"value_num": 71.0, "unit": "percent"}) == ""            # not money: never read as a size
+
+
+def test_a_report_storing_plain_dollars_renders_the_same_line(tmp_path):
+    lib = build(tmp_path, size=False)
+    rows = [_g("VC", "19000000", "30", metric="ARR", unit="$", den="", stat="median"),
+            _g("Bootstrapped", "24000000", "41", metric="ARR", unit="$", den="", stat="median"),
+            _g("PE / Control", "71000000", "8", metric="ARR", unit="$", den="", stat="median")]
+    base = [_g("VC", "25", "30"), _g("Bootstrapped", "24", "41"), _g("PE / Control", "7", "8")]
+    lib.close()
+    lib = Library(str(tmp_path / "u.db"))
+    lib.seed_voice_prompts()
+    reg, _ = fg.parse_registry_tsv("canonical_metric\tcard_url\tcontains\nARR Growth\thttps://c.test/g\tContains: arr growth, growth rate\n")
+    lib.seed_metric_registry(reg)
+    r, _e = ss.parse_slice_tsv(SL)
+    lib.apply_slice_map(ss.plan_slice_map(lib, r)["writes"])
+    fx.load_report(lib, "kbcm-2025", base + rows)
+    assert "Median ARR in this report: Bootstrapped $24M, VC $19M, PE / Control $71M." in _md(plan(lib))

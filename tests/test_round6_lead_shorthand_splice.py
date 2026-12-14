@@ -102,3 +102,27 @@ def test_b3_a_clean_repair_is_not_refused():
     guard = ar.lead_guard([], [])
     old = "AI-native NDR is 107% [1]. AI-enabled NDR is 102% [2].\n\nBody."
     assert guard(old, old.replace("102% [2]", "102% [2]")) == ""
+
+
+# --- turn 215: an unsourced explanation is removed, not replaced by commentary about missing sources --------------------
+
+def _expl_items():
+    return [{"id": 1, "kind": "replace", "sentence": "That gap is likely driven by survey mix.", "rules": ["unsourced explanation"],
+             "snippet": "That gap is likely driven by survey mix."}]
+
+
+def test_an_unsourced_explanation_replaced_by_filler_is_dropped_instead():
+    text = "NDR is 107% [1].\n\nThat gap is likely driven by survey mix.\n\nOther text."
+    out, reps = ar.splice(text, _expl_items(), {1: "The figures across reports vary without a single cited explanation."})
+    assert "survey mix" not in out and "vary without" not in out and "Other text." in out
+    assert reps and reps[0]["after"] in (None, "")
+
+
+def test_a_repair_that_keeps_a_figure_is_still_spliced():
+    text = "NDR is 107% [1].\n\nThat gap is likely driven by survey mix.\n\nOther text."
+    out, _ = ar.splice(text, _expl_items(), {1: "AI-enabled NDR is 102% [2]."})
+    assert "AI-enabled NDR is 102% [2]." in out
+
+
+def test_the_rule_text_forbids_commentary_about_missing_sources():
+    assert "Never replace it with a comment about missing sources" in ar.RULE_TEXT["unsourced explanation"]

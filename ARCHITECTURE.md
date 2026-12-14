@@ -12628,9 +12628,10 @@ filled from another report); a report printing one group goes to "See the number
   sentence at `_SPLIT`'s first boundary, and `_SPLIT` ended a sentence at `]` plus a capital letter, so a citation marker in the middle
   of a sentence ("...at 107%[1] NDR versus...") read as a boundary and a whole sentence landed inside another (turn 215). `_SPLIT` is
   now `_SafeSplit`: a segment that does not end a sentence is joined to the next. `answer_repair.mid_sentence_breaks` counts places
-  in the lead that look like a break inside a sentence and `lead_guard` refuses a repair that adds one. The step that inserted turn
-  215's sentence is inferred from the code and the stored sentence shape (an "add" repair), not read from the stored
-  `prestep_json.retry`. Report only: turn 213's "the gap widens when you look at top-quartile or AI-native cuts" has no number, so
+  in the lead that look like a break inside a sentence and `lead_guard` refuses a repair that adds one. Confirmed from turn 215's stored `prestep_json.retry`: a citation code fix put `[1]` after "107%" in the middle of a sentence, and the
+  "pair chart report not named in the prose" repair then added a sentence (`before: ""`) at that false boundary. B1's `lead_guard` (no
+  repair adds sentences to the lead) would also have blocked it. The same turn's "unsourced explanation" repair swapped a sentence for
+  filler about missing sources; `splice` now drops such a replacement (one with no figure) and the rule text says never to write it. Report only: turn 213's "the gap widens when you look at top-quartile or AI-native cuts" has no number, so
   `change_claim_problems` (needs "from X to Y"), `inference_problems` and the `answer_strip` patterns all miss it; no lint covers a
   trend or gap claim with no figure. (B4) `figures.sample_n` reads a row's printed n ("n=8", a range "7-9" uses its lower bound).
   `chart_render.population_pair_spec` puts it on the bar label ("PE / Control (n=8)", `base` keeps the bare name) and records
@@ -12644,7 +12645,10 @@ filled from another report); a report printing one group goes to "See the number
   prints it) or a charted group's n is under 10 and another report prints that group with a per-group n of 30 or more (thin). The bar
   must match the lead on canonical metric, statistic, band, unit and standard denominator group, and be an asked group (a pooled row
   never stands in); best is the newest edition, then the larger n. Because the schema stores one free-text `n` per row, identical n
-  text on every group of a cell is read as the chart's respondent total, not a group's n (`_cell_n`). Each bar is its own block headed
+  text on every group of a cell is read as the chart's respondent total, not a group's n (`_cell_n`). Production shapes (read through the
+  MCP, 2026-12-14): Benchmarkit 2025's ownership rows all carry n=149 and KeyBanc 2024's n=53 (totals, never qualify); KeyBanc 2026 differs
+  by group (VC "20-28", Bootstrapped "7-9", PE / Control "8", per-group; a range uses its lower bound). `pop_notes.money_text` reads
+  KeyBanc 2026's size rows (`unit "$M"`, 71) and KeyBanc 2023 to 2025's plain dollars (`unit "$"`, 34000000) as "$71M" and "$34M". Each bar is its own block headed
   "PE (Benchmarkit 2025 · CY-24 · n=45)", under the heading "Across reports: each bar is a different survey, period and sample", on
   the same zero and scale; the chart key stops saying "Same report only" when the block is present; `slugs` and the alt text include
   it; `layout` draws it once in Python (no JS change). The plan text tells the model the lead is still the same-report comparison,
