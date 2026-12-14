@@ -218,9 +218,26 @@ def test_a_median_revenue_growth_question_resolves_to_revenue_growth_once_the_ro
     lib.apply_name_map([("median revenue growth", "ARR growth", "safe")])
     assert _resolved(lib, "median revenue growth") == {"ARR growth"}
     rows, errs = fg.parse_name_map_tsv(TSV.read_text())
-    assert not errs and [(r["raw"], r["canonical"]) for r in rows] == [("median revenue growth", "Revenue growth")]
+    assert not errs and [(r["raw"], r["canonical"]) for r in rows][0] == ("median revenue growth", "Revenue growth")
     lib.apply_name_map(fg.plan_name_map(lib, rows)["writes"])
     assert _resolved(lib, "median revenue growth") == {"Revenue growth"}
+
+
+def test_high_alpha_2024_median_revenue_growth_rows_still_resolve_to_arr_growth(tmp_path):
+    """High Alpha 2024 prints ARR growth under a "Median Revenue Growth" label (denominator "% year-over-year ARR
+    growth"; checked on production 2026-12-14). The report-scoped TSV row keeps it ARR growth while a bare
+    "median revenue growth" question resolves to Revenue growth."""
+    lib = build(tmp_path)
+    slug = "high-alpha-saas-benchmarks-2024"
+    fx.load_report(lib, slug, [_row("High Alpha", "High Alpha SaaS Benchmarks 2024", "2024", "2024", "All", "31", "Median Revenue Growth",
+                                    den="% year-over-year ARR growth")])
+    rows, errs = fg.parse_name_map_tsv(TSV.read_text())
+    assert not errs and len(rows) == 2
+    lib.apply_name_map(fg.plan_name_map(lib, rows)["writes"])
+    arr = fg.find_figures(lib, "ARR growth", population_text=None)["rows"]
+    assert [r for r in arr if r.get("report_slug") == slug], "the High Alpha rows must still be found as ARR growth"
+    rev = fg.find_figures(lib, "median revenue growth", population_text=None)["rows"]
+    assert not [r for r in rev if r.get("report_slug") == slug], "and must not appear for a bare revenue growth question"
 
 
 # --- one scripted turn through answer_question -------------------------------------------------------------------------
