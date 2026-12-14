@@ -12613,3 +12613,43 @@ filled from another report); a report printing one group goes to "See the number
   definition section from the standard denominator (`std.denominator`, e.g. "percent of beginning ARR") and, with none, from the printed
   `denominator` cut at a word boundary (`SEC_WORDS_MAX` 60, ellipsis), never the raw string; `_layout_barpair` wraps the heading to the
   chart width. Tests: `tests/test_round5_bars.py`. Not verified: WebKit; the live rerun of 210 to 212.
+- **Round 6 (2026-12-14, after ask_questions 213 to 215 and the R5 report): the lead stays short, statistic shorthand is rewritten,
+  a repair never splices into a sentence, a group comparison names group sizes and may add a labelled across-reports block.**
+  (B1) `answer_strip.trim_lead` runs in `agent._post` straight after `strip_repeats`: any lead sentence after the second moves to its own
+  paragraph under the lead, or is dropped when it restates a later body sentence (the same figures and word-overlap test as
+  `strip_repeats`; a placeholder line is skipped, a `:::` block ends the body). Each move and drop is recorded in `stripped`
+  (`lead trimmed: sentence moved to the body` / `...restates the body`). `answer_repair.lead_guard` now also refuses any repair that
+  lengthens the lead (more sentences or more words), so the repair of turns 204 and 207 can no longer grow it; the full retry is
+  unchanged. `answer_strip.lead_span`/`lead_stats` are the one definition of the lead paragraph. (B2)
+  `answer_repair.fix_statistic_shorthand` is a code fix (no model call, runs inside `code_fixes`, recorded as kind `shorthand`):
+  p75/p25/p90/p10 in prose become top/bottom quartile and decile. On a lower-is-better metric (the sentence names one, or every sent
+  row is lower-is-better, `figures.metric_direction`) p25 is the good end and the answer rules forbid "top/bottom quartile" there, so
+  the words are best/worst quartile and decile. Table lines, headings and `:::` blocks are untouched. (B3) The "add" repair inserted a
+  sentence at `_SPLIT`'s first boundary, and `_SPLIT` ended a sentence at `]` plus a capital letter, so a citation marker in the middle
+  of a sentence ("...at 107%[1] NDR versus...") read as a boundary and a whole sentence landed inside another (turn 215). `_SPLIT` is
+  now `_SafeSplit`: a segment that does not end a sentence is joined to the next. `answer_repair.mid_sentence_breaks` counts places
+  in the lead that look like a break inside a sentence and `lead_guard` refuses a repair that adds one. The step that inserted turn
+  215's sentence is inferred from the code and the stored sentence shape (an "add" repair), not read from the stored
+  `prestep_json.retry`. Report only: turn 213's "the gap widens when you look at top-quartile or AI-native cuts" has no number, so
+  `change_claim_problems` (needs "from X to Y"), `inference_problems` and the `answer_strip` patterns all miss it; no lint covers a
+  trend or gap claim with no figure. (B4) `figures.sample_n` reads a row's printed n ("n=8", a range "7-9" uses its lower bound).
+  `chart_render.population_pair_spec` puts it on the bar label ("PE / Control (n=8)", `base` keeps the bare name) and records
+  `group_keys` and per-block `slug`/`period`. `linklib/pop_notes.py` (new) builds, from stored rows and in code, one cited line
+  ("Median ARR in this report: Bootstrapped $24M, VC $19M, PE / Control $71M.") when the same report prints a median (else mean) ARR
+  or revenue for EVERY charted group, and one sentence per group whose n lower bound is under 10; `answer_shape.assemble_chart_answer`
+  places them right under the chart. Size lookups use `find_figures` on the report's own stored ARR or revenue metric name with the
+  question's population text; a metric that does not cover every group is not used. Nothing is computed and no cause is claimed.
+  `Prestep.pop_notes` is on `prestep_json`. (B5) `chart_render.across_reports` adds ONE block of bars from other reports below the
+  same-report blocks, only when no single report prints every asked group (gap: each missing group from the best other report that
+  prints it) or a charted group's n is under 10 and another report prints that group with a per-group n of 30 or more (thin). The bar
+  must match the lead on canonical metric, statistic, band, unit and standard denominator group, and be an asked group (a pooled row
+  never stands in); best is the newest edition, then the larger n. Because the schema stores one free-text `n` per row, identical n
+  text on every group of a cell is read as the chart's respondent total, not a group's n (`_cell_n`). Each bar is its own block headed
+  "PE (Benchmarkit 2025 · CY-24 · n=45)", under the heading "Across reports: each bar is a different survey, period and sample", on
+  the same zero and scale; the chart key stops saying "Same report only" when the block is present; `slugs` and the alt text include
+  it; `layout` draws it once in Python (no JS change). The plan text tells the model the lead is still the same-report comparison,
+  that any sentence setting two reports' figures side by side says "across reports" or names both, and never to compute a
+  difference or ratio across reports; `prose_lint.cross_report_problems` (flag-only, not a repair trigger) checks it. Tests:
+  `tests/test_round6_lead_shorthand_splice.py`, `tests/test_round6_pop_size_notes.py`, `tests/test_round6_across_reports.py`. Not
+  verified: WebKit; real production rows (every fixture is invented; the unit string of a stored size row and which report prints a
+  per-group n are unchecked against production); the live rerun of 213 to 215.

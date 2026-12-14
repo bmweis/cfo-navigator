@@ -2120,6 +2120,11 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                      "first sentence gives each group's figure from the SAME report and cites it. A group a report does not "
                      "print is \"not printed\" there: never fill it from another report. A statement across two reports "
                      "must say they are different surveys and directional only.")
+        if ps.chart.get("across"):
+            plan.append("The chart ends with an \"Across reports\" block of bars from OTHER reports (each a different survey, period "
+                        "and sample, named on its bar). The first sentence is still the same-report comparison. Any sentence that "
+                        "puts figures from two reports side by side must say \"across reports\" or name both reports. Never write a "
+                        "difference, ratio or range between figures of two different reports.")
     ps.plan_text = "\n".join(
         ([("BENCHMARK LOOKUP NOTES:\n" + "\n".join(lines))] if lines else [])
         + (["\n".join(plan)] if plan else [])

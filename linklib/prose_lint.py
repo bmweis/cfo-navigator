@@ -227,3 +227,33 @@ def prose_budget_problems(text: str) -> list[dict]:
     if words > PROSE_BUDGET_WORDS:
         out.append({"phrase": "prose over the word budget", "snippet": f"{words} words before the first chart or table"})
     return out
+
+
+# --- B5 (round 6): figures from two reports side by side must say so --------------------------------------------------
+_ACROSS_SAID = re.compile(r"\bacross (?:the )?(?:two |different )?(?:reports|surveys)\b|\bdifferent (?:surveys|reports|samples)\b"
+                          r"|\bseparate (?:surveys|reports)\b|\btwo (?:surveys|reports)\b|\bdirectional\b", re.I)
+_PLAIN_NUM = re.compile(r"\d+(?:\.\d+)?\s?%|\$\d|\b\d+(?:\.\d+)?\s?(?:x|months?|points?)\b")
+_NOT_NAMES = {"VC", "PE", "AI", "NRR", "NDR", "GRR", "ARR", "MRR", "CAC", "LTV", "US", "UK", "SaaS", "B2B", "CY", "FY", "Q1", "Q2", "Q3", "Q4",
+              "The", "A", "An", "In", "At", "On", "For", "Both", "Each", "By", "Of", "And", "But"}
+
+
+def cross_report_problems(text: str, report_numbers: set | None) -> list[dict]:
+    """Flag-only. A sentence that carries figures from two different reports (two report citation numbers, two or more figures)
+    must say so: "across reports", "different surveys", or name both reports. The across-reports bars of a group comparison are
+    different surveys, periods and samples, so a sentence setting them side by side without that is a reading the data does not
+    support. No difference or ratio is ever computed across reports (the answer rules say so)."""
+    if not report_numbers:
+        return []
+    out = []
+    for sent in _prose_sentences(text):
+        marks = {int(n) for n in _MARK.findall(sent)} & set(report_numbers)
+        if len(marks) < 2 or len(_PLAIN_NUM.findall(_MARK.sub("", sent))) < 2 or _ACROSS_SAID.search(sent):
+            continue
+        words = {w for w in re.findall(r"\b[A-Z][A-Za-z&]{2,}\b", _MARK.sub("", sent)) if w not in _NOT_NAMES}
+        first = re.match(r"\s*([A-Z][A-Za-z&]{2,})", sent)
+        if first:
+            words.discard(first.group(1)) if first.group(1) in _NOT_NAMES else None
+        if len(words) >= 2:
+            continue                       # it names both reports
+        out.append({"phrase": "figures from two reports without saying so", "snippet": sent[:200]})
+    return out
