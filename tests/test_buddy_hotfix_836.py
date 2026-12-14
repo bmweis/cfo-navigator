@@ -23,16 +23,6 @@ def test_a_digest_citation_is_named_by_the_reports_display_name():
     assert ash.citation_name(c, {"bk-2025": "Benchmarkit SaaS Performance Benchmarks 2025"}) == "Benchmarkit SaaS Performance Benchmarks 2025"
 
 
-def test_no_rendered_sources_line_contains_a_dict():
-    from linklib import table_render as tr  # noqa: F401
-    labs = [{"org": "High Alpha (digest)", "work": "High Alpha 2025 (digest)", "year": "2025", "kind": "report"},
-            {"org": "SaaStr", "work": "NRR", "year": "", "kind": "article"}]
-    cites = [{"n": i + 1, "url": "https://x.test/%d" % i, "title": "t", "label": lab} for i, lab in enumerate(labs)]
-    extra = [(c["n"], ash.citation_name(c)) for c in cites]
-    out = ash.sources_block([], lambda r: None, set(), extra)
-    assert "[1]" in out and "[2]" in out and "{" not in out and "'org'" not in out
-
-
 # --- 2. an unstated denominator is compatible with any definition ---------------------------------------------------
 
 def _g(slug, name, period, denom, std_den=None, band="$20-50M", v="70"):

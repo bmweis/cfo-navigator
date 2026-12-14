@@ -46,7 +46,6 @@ from linklib.citation_label import label_text
 from linklib.db import Library
 from linklib.pricing import turn_cost_line
 from linklib.stop_reason import stop_reason_of
-from webapp.answer_render import go_deeper_items
 
 _log = logging.getLogger(__name__)
 # Cloudflare cuts a request at about 100 s; log a turn that gets past 60 s.
@@ -386,10 +385,6 @@ def _run_ask_turn(lib, user_id, question, *, model, effort, use_library, use_fee
         # `label_text` is the Chicago-style line (organization, title, year; a report title
         # in *asterisks*, an article title quoted) for callers that print a plain list.
         "citations": [dict(c, label_text=label_text(c, markdown=True)) for c in (ans.citations or [])],
-        # The benchmark reports the answer cited, for a "Go deeper" line: name
-        # and landing URL ("" = no link on file). The answer text itself is
-        # returned unchanged above.
-        "go_deeper": go_deeper_items(ans.citations),
         "sources":      [{"title": s["title"], "url": s["url"]} for s in ans.sources],
         "feed_sources": [{"title": s["title"], "url": s["url"]} for s in ans.feed_sources],
         "web_sources":  [{"title": s["title"], "url": s["url"]} for s in ans.web_sources],

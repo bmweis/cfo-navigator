@@ -11334,6 +11334,27 @@ it supersedes the old "`/save` is token-gated" note.
 
 - **Round 2, magic number definitions and fail-first proof (2026-12-12, PR #848 review).** The seed TSV is four report-scoped rows (KeyBanc 2024 and 2025, Emergence 2026 gross; Battery 2024 net); Benchmarkit 2026 and Battery 2023 stay unmapped and draw under "Definition not stated", their own last section (`definition_notes.mark_unstated`, `chart_render.split_definitions`). `tests/test_round2_failfirst.py` is the base-compatible proof: 18 behaviour tests that import only modules and call shapes that exist on the base commit; 18 fail on base, 18 pass on head. Items not shown on base: 11 (new module and table), 14 (the behaviour lives in `agent`'s answer glue, not in a function a base-only test can call).
 
+- **Answer accuracy, round 4 (2026-12-13, after ask_questions 204 to 208).** A1: a "which line is growing fastest" question is answered by
+  ranking the computed changes; the lead is code-built when the model's does not rank (`fix_ranking_lead`), and a line said to have "held"
+  over two periods is flagged (it has no computed line by definition). Turn 205's first draft led with the line with no change and the repair
+  then invented "G&A held at 15% from CY-22 to CY-25". A2: the shift chart draws every ranked line (a carried line was stored without a unit and
+  silently skipped), and a ranking question over named lines looks up all of them (the splitter had dropped S&M). A3: chart titles and prose
+  take each report's own basis (flag-only lint for a wrong one). A4: a lead number no sent figure carries is structural, so a repair that keeps
+  it is refused and the full retry runs (turn 204 shipped "well above 100% of revenue" through a repair). A5: "overall survey group" and similar
+  are all-company segments (turn 208's KeyBanc magic-number rows were being counted as a segment left out). A6: the sources line and "Go deeper"
+  line are removed; "Go deeper: sources (n)" is the one list. A7: the vocabulary page splits at the badge's threshold and Approve/Reject share
+  one width. B2: an older edition's digest is dropped when a newer edition has one on the same topic. See ARCHITECTURE.md "Answer accuracy, round 4"
+  and `tests/test_round4_accuracy_1213.py`. Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not
+  checked against production.
+
+- **A8 and A9 (2026-12-14, round 4 addendum, ask_questions 209).** A population the question names (VC, bootstrapped, PE, sales-led, hybrid,
+  product-led, pricing, stage, business type, deal size) now drives row selection, not just exclusion: asked rows rank ahead of all-company rows
+  in `find_figures` and `pick_rows` keeps a report's asked groups whole; an asked group no report prints gets one plain sentence, never an
+  all-company fallback. Two to four asked groups draw one comparison chart (`population_pair_spec`, kind `pop`): one row per report printing at
+  least two of them, a group the report lacks is "not printed", one-group reports stay in "See the numbers"; more than four records
+  `pair_skipped`. The old "three or more groups" issue was not opened. See ARCHITECTURE.md "A8 and A9". Buddy page copy freshness gate: no
+  code-side page copy changed; stored `ai_surfaces` rows not checked against production.
+
 ## Authentication & security
 
 The site is one app with a **public face** and a **private back office**. Auth is a

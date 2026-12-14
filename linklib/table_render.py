@@ -1300,3 +1300,61 @@ def render_shifts(text: str, shifts: list[dict], cite, max_lines: int = SHIFT_LI
     out = src[:start + 1] + ["", block, ""] + [x for ln in kept for x in (ln, "")] + src[end:]
     info["lines"] = len(lines_md)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip(), info
+
+
+# --- the ranking lead, built in code (round 4, 2026-12-13, turn 205) ------------------------------------------------
+_LINE_NAME_ALIASES = {"sm": ("s&m", "sales and marketing", "sales & marketing"), "rd": ("r&d", "research and development"),
+                      "ga": ("g&a", "general and administrative"), "cs": ("customer success",),
+                      "opex": ("opex", "operating expense", "total opex"), "sales": ("sales",), "mkt": ("marketing",)}
+_BASIS_WORD = {"arr": " of ARR", "revenue": " of revenue"}
+
+
+def ranking_names(sh: dict) -> list[str]:
+    """The lowercase names a lead may use for a computed shift's line."""
+    key = fg.shift_line_key(sh)
+    return list(_LINE_NAME_ALIASES.get(key, ())) + [fg.shift_line_label(sh).lower()]
+
+
+def _rank_value(e: dict, unit: str) -> str:
+    v = str((e or {}).get("value", "")).strip()
+    return v + ("%" if unit == "percent" and v and not v.endswith("%") else (f" {unit}" if unit not in ("", "percent") and v else ""))
+
+
+def _rank_detail(sh: dict, cite) -> str:
+    """"29% to 35% of ARR, High Alpha, Q2 2025 to Q2 2026, a 1-year span [n] [m]" for one computed shift."""
+    a, b = sh.get("from") or {}, sh.get("to") or {}
+    unit = sh.get("unit") or ("percent" if "%" in str(a.get("value", "")) or re.search(r"\bfrom\s+[\d.,]+%", str(sh.get("line") or "")) else "")
+    basis = sh.get("basis") or fg.denominator_basis(str(sh.get("line") or "")) if unit == "percent" else ""
+    vals = f"{_rank_value(a, unit)} to {_rank_value(b, unit)}" + _BASIS_WORD.get(basis or "", "")
+    who = str(sh.get("short") or b.get("source") or a.get("source") or "").strip()
+    pa, pb = str(a.get("period") or "").strip(), str(b.get("period") or "").strip()
+    sp = re.search(r"(a \d+-year span|a span of about \d+ months?)", str(sh.get("line") or ""))
+    marks = []
+    for end in (a, b):
+        row = {"report_slug": end.get("report_slug", ""), "source": end.get("source", ""), "report": end.get("report", ""),
+               "report_year": end.get("year", ""), "report_named": bool(end.get("report_named"))}
+        n = cite(row) if (cite and row["report_slug"]) else None
+        if n and f"[{n}]" not in marks:
+            marks.append(f"[{n}]")
+    out = vals + (f", {who}" if who else "") + (f", {pa} to {pb}" if pa and pb else "") + (f", {sp.group(1)}" if sp else "")
+    return out + (" " + " ".join(marks) if marks else "")
+
+
+def ranking_sentence(ranked: list[dict], intent: str, cite=None, none_lines: list[str] | tuple = ()) -> str:
+    """One bottom-line sentence that ranks the computed changes, the line moving most first, each with its size, span, report
+    and basis. When the lines come from more than one report or basis it says so in the same sentence. A line with no computed
+    change is named as having none. Built only from the computed shift dicts; nothing is worked out here."""
+    if not ranked:
+        return ""
+    how = {"up": "from the fastest-growing line", "down": "from the fastest-falling line"}.get(intent, "from the line that moved most")
+    parts = []
+    for sh in ranked:
+        d = fg.shift_delta(sh)
+        unit = "points" if sh.get("kind") == "points" else "percent"
+        parts.append(f"{fg.shift_line_label(sh)} {'rose' if d > 0 else 'fell'} {fg._num(abs(float(sh.get('size') or abs(d))))} {unit} "
+                     f"({_rank_detail(sh, cite)})")
+    srcs = {str((sh.get("to") or {}).get("source") or "") for sh in ranked}
+    bases = {sh.get("basis") or "" for sh in ranked if (sh.get("basis") or "")}
+    mixed = " These come from different reports and bases, so the sizes do not compare directly." if len(srcs) > 1 or len(bases) > 1 else ""
+    none = f" No change was computed for {', '.join(none_lines)}." if none_lines else ""
+    return f"Ranked {how}, the computed changes are: " + "; ".join(parts) + "." + mixed + none

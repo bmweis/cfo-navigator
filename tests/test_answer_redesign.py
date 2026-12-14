@@ -378,7 +378,7 @@ def test_the_new_shape_wraps_the_answer_and_marks_the_bottom_line():
     out = render_answer_markdown(SHAPE_TEXT, [{"url": "https://a.test", "title": "A"}], "s")
     assert out.startswith('<div class="ask-sh"><p class="ask-bl">Bottom line') and out.endswith("</div>")
     assert '<div class="ask-chart">' in out and "<summary>See the numbers</summary>" in out
-    assert '<p class="ask-srcline">[1] High Alpha SaaS Benchmarks 2026 · [2] Ex &lt;b&gt;</p>' in out
+    assert "ask-srcline" not in out            # round 4: a stored sources line is dropped quietly
     assert "ask-sh" not in render_answer_markdown("Plain old answer.\n\n| a | b |\n|---|---|\n| 1 | 2 |")
 
 
@@ -406,7 +406,7 @@ def test_the_chart_answer_has_the_new_shape_and_the_collapse_holds_everything_el
     out, info = sh.assemble_chart_answer(model, ps, [shift], cite_of(rows), note="")
     parts = out.split("\n\n")
     assert parts[0].startswith("High Alpha puts the median at 40%") and ":::chart" in out
-    assert out.index(":::chart") < out.index("::: See the numbers") < out.index("::: About these reports") < out.index(":::srcline")
+    assert out.index(":::chart") < out.index("::: See the numbers") < out.index("::: About these reports") and ":::srcline" not in out
     see = out[out.index("::: See the numbers"):out.index("::: About these reports")]
     assert see.splitlines()[0] == "::: See the numbers"
     for needle in ("| Band |", "Plans and expectations", "**Changes between editions**", "up 9 points", "Older data (before 2025) left out",
@@ -414,7 +414,7 @@ def test_the_chart_answer_has_the_new_shape_and_the_collapse_holds_everything_el
         assert needle in see, needle
     prose = out[:out.index(":::chart")]
     assert "{{" not in out and "|" not in prose and "Left out" not in prose and "Older data" not in prose
-    assert out.rstrip().endswith("[1] High Alpha SaaS Benchmarks 2026 · [2] Benchmarkit SaaS Performance Benchmarks 2026 · [3] KeyBanc Private SaaS Survey 2025\n:::")
+    assert out.rstrip().endswith("KeyBanc Private SaaS Survey 2025 [3]:** Sample not stated.\n:::") and ":::srcline" not in out
     assert info["chart"] == "range" and not info["fallback"] and "pulse" not in info
 
 
@@ -460,8 +460,6 @@ def test_the_sources_line_and_about_block_use_the_citation_display_names():
     from linklib import answer_shape as sh
     from linklib import table_render as tr
     cite = cite_of(ARR)
-    assert sh.sources_block(ARR, cite) == (":::srcline\n[1] High Alpha SaaS Benchmarks 2026 · [2] Benchmarkit SaaS Performance Benchmarks 2026 "
-                                           "· [3] KeyBanc Private SaaS Survey 2025\n:::")
     about = tr.about_block(ARR, {"ha": 1, "bk": 2, "kb": 3})
     assert "- **High Alpha SaaS Benchmarks 2026 [1]:**" in about and "Growth Benchmarks" not in about
     assert all(fg.report_cite_name(r) == r["report"] for r in ARR)                 # the same name a citation shows

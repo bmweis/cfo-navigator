@@ -179,8 +179,9 @@ def render_answer_markdown(text: str, cites: list[dict] | None = None, scope: st
                 body = "\n".join(lines[i + 1:k])
                 from linklib import chart_render as _cr
                 if bk.group(1) == "srcline":
+                    # Round 4 (2026-12-13): the sources line is gone; "Sources (n)" below the answer is the one list. An answer stored
+                    # before this still carries the block: it is dropped here, quietly.
                     flush_para(); close_list()
-                    out.append('<p class="ask-srcline">' + _esc(" ".join(body.split())) + "</p>")
                 else:
                     # One block that cannot be drawn (an unknown kind, a format newer than this page) becomes one note;
                     # every other block and the prose render as usual.
@@ -247,59 +248,6 @@ def render_answer_markdown(text: str, cites: list[dict] | None = None, scope: st
     return "".join(out)
 
 
-# --- "Go deeper" line ---------------------------------------------------------
-# Synthesize, then point to the source: an answer that cites stored benchmark
-# figures ends with one line naming each report it used, linked to the report's
-# landing page (the same URL its citation chip carries). Built from the turn's
-# own citations, never written by the model, so a link can't be invented. The
-# live page has a JS twin (goDeeperHtml); the server surfaces call this.
-FIGURES_TITLE_PREFIX = "Figures: "
-
-
-def go_deeper_items(cites: list[dict] | None) -> list[dict]:
-    """[{name, html, url}] for each distinct benchmark report the answer cited, in
-    citation order. `name` is the plain Chicago-style label, `html` the same with the
-    report title in italics; url is "" for a report with no landing URL (named, not
-    linked). A non-http(s) url is treated as no link. A report is a citation that
-    carries `figures`, or (stored before labels existed) a "Figures: " title."""
-    from linklib.citation_label import label_html, label_text
-    out: list[dict] = []
-    seen: set[str] = set()
-    for c in cites or []:
-        if not isinstance(c, dict):
-            continue
-        title = str(c.get("title") or "")
-        legacy = title.startswith(FIGURES_TITLE_PREFIX)
-        if not (c.get("figures") or legacy):
-            continue
-        if legacy and not c.get("label"):
-            name = title[len(FIGURES_TITLE_PREFIX):].strip()
-            name_html = _esc(name)
-        else:
-            name, name_html = label_text(c), label_html(c)
-        if not name or name in seen:
-            continue
-        seen.add(name)
-        url = str(c.get("url") or "")
-        out.append({"name": name, "html": name_html, "url": url if re.match(r"https?://", url, re.I) else ""})
-    return out
-
-
-def go_deeper_html(cites: list[dict] | None) -> str:
-    items = go_deeper_items(cites)
-    if not items:
-        return ""
-    parts = []
-    for it in items:
-        if it["url"]:
-            parts.append(f'<a href="{_esc(it["url"])}" target="_blank" rel="noopener">{it["html"]}</a>')
-        else:
-            parts.append(it["html"])
-    return ('<p class="ask-godeeper" style="margin:8px 0 0;font-size:13px;color:var(--ink-soft);">'
-            "Go deeper: " + ", ".join(parts) + "</p>")
-
-
-
 # --- "Sources (N)" disclosure (2026-10) ----------------------------------------
 # One list under every answer, collapsed, one source per row with the same structure:
 # [n], a fixed-width type icon, then the label with a hanging indent. The JS twin is
@@ -307,16 +255,49 @@ def go_deeper_html(cites: list[dict] | None) -> str:
 SOURCE_ICONS = {"library": "&#128218;", "feed": "&#128240;", "web": "&#127760;"}
 
 
-def sources_disclosure_html(cites: list[dict] | None, scope: str) -> str:
+FIGURES_BLOCK = re.compile(r"^:::\s+See the numbers\s*$", re.M)
+_MARKER_N = re.compile(r"\[(\d{1,3})\]")
+SOURCES_TOGGLE = "Go deeper: sources"
+
+
+def visible_marker_numbers(text: str) -> set[int]:
+    """The [n] markers an answer shows, outside the chart blocks (their JSON is not prose)."""
+    t = re.sub(r"^:::chart\n.*?^:::\s*$", "", text or "", flags=re.M | re.S)
+    return {int(m) for m in _MARKER_N.findall(t)}
+
+
+def entry_html(c: dict) -> str:
+    """One Sources entry's name. A digest of a stored report shows that report's display name and the digest's topic
+    ("High Alpha SaaS Benchmarks 2025: headcount by function"); anything else its Chicago-style label."""
     from linklib.citation_label import label_html
+    if c.get("display_name"):
+        topic = str(c.get("display_topic") or "").strip()
+        return f"<i>{_esc(str(c['display_name']))}</i>" + (f": {_esc(topic)}" if topic else "")
+    return label_html(c) or _esc(c.get("url") or "")
+
+
+def _entry_key(c: dict) -> str:
+    return re.sub(r"<[^>]+>", "", entry_html(c)).strip().lower()
+
+
+def sources_disclosure_html(cites: list[dict] | None, scope: str, text: str = "") -> str:
+    """The one sources list under an answer (round 4): collapsed, one source per row, every [n] the entry carries. On a figures
+    answer (it has a "See the numbers" block) only the sources the answer actually shows a marker for are listed."""
     cites = [c for c in (cites or []) if isinstance(c, dict)]
+    if text and FIGURES_BLOCK.search(text):
+        shown = visible_marker_numbers(text)
+        if shown:
+            cites = [c for c in cites if c.get("n") in shown or str(c.get("n")) in {str(x) for x in shown}]
     if not cites:
         return ""
-    rows = []
+    groups: dict[str, list[dict]] = {}
     for c in cites:
-        n = c.get("n")
-        n = str(n) if n is not None else ""
-        label = label_html(c) or _esc(c.get("url") or "")
+        groups.setdefault(_entry_key(c), []).append(c)
+    rows = []
+    for grp in groups.values():
+        c = grp[0]
+        nums = [str(g.get("n")) if g.get("n") is not None else "" for g in grp]
+        label = entry_html(c)
         url = str(c.get("url") or "")
         tags = ""
         try:
@@ -333,10 +314,11 @@ def sources_disclosure_html(cites: list[dict] | None, scope: str) -> str:
         else:
             body = f'<span>{label}</span>'
             tags += '<span class="ask-src-open">no link on file</span>'
+        anchors = "".join(f'<span id="src-{scope}-{_esc(n)}"></span>' for n in nums[1:])
         rows.append(
-            f'<li id="src-{scope}-{_esc(n)}" class="ask-src-row" tabindex="-1">'
-            f'<span class="ask-src-n">[{_esc(n)}]</span>'
+            f'<li id="src-{scope}-{_esc(nums[0])}" class="ask-src-row" tabindex="-1">'
+            f'<span class="ask-src-n">{" ".join("[" + _esc(n) + "]" for n in nums)}</span>{anchors}'
             f'<span class="ask-src-ic" aria-hidden="true">{SOURCE_ICONS.get(c.get("type"), "")}</span>'
             f'<span class="ask-src-body">{body}{tags}</span></li>')
-    return (f'<details class="ask-src-disc"><summary>Sources ({len(cites)})</summary>'
+    return (f'<details class="ask-src-disc"><summary>{SOURCES_TOGGLE} ({len(groups)})</summary>'
             f'<ul class="ask-src-list">{"".join(rows)}</ul></details>')

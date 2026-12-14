@@ -167,6 +167,7 @@ class Sub:
     window_widened: bool = False
     window_grace: list = field(default_factory=list)     # reports shown from before window_from only as the newest edition of their series
     long_run_left_out: int = 0           # multi-year scorecard figures a default lookup left out
+    asked_missing: list = field(default_factory=list)          # asked populations no report prints for the metric (A8)
     population_left_out: dict = field(default_factory=dict)   # {population label: rows} the default-population rule left out (SV3)
     std_duplicates: int = 0              # rows folded into another by the standard-view dedupe (SV3)
     shift_window: tuple | None = None    # (kept_from, anchor) of the window this part's table used; None when no window applied
@@ -225,10 +226,14 @@ class Prestep:
     period_note: dict = field(default_factory=dict)          # the 2020 to 2022 site note: shown or not, the periods that triggered it (admin row)
     tables: dict = field(default_factory=dict)               # what the renderer did: rendered / fallback / selfcheck (admin row)
     digests_left_out: int = 0                                # digest articles left out of retrieval: their report edition is outside the window
+    pair_skipped: str = ""                                     # A9: why a population comparison chart was not drawn
+    digest_edition_drops: list = field(default_factory=list)  # round 4, B2: older-edition digests dropped for a newer same-topic one
     digests_unmapped: int = 0                                # retrieved digests that map to no report (kept, counted)
     drivers_record: dict = field(default_factory=dict, repr=False)  # the admin record of what drivers tried and why (never empty once a metric turn ran)
     drivers: dict = field(default_factory=dict, repr=False)  # "What moves it": the splits found for the turn's one metric (drivers.finalize), or {}
     driver_note: str = ""                                    # the text block telling the model what one sentence it may write
+    question: str = ""                                       # the (rewritten) question this turn was planned for
+    ranking: dict = field(default_factory=dict, repr=False)  # a which-line-moves-most question: {"intent", "shifts" (ranked), "none_lines"}
 
     def log(self) -> dict:
         if not self.active and not self.split_fallback:
@@ -259,10 +264,15 @@ class Prestep:
                       "match_mix": s.match_mix} for s in self.subs],
             "documents": self.figure_documents,
             "shifts": [shift_log_entry(x) for x in self.shifts],
+            **({"ranking": {"intent": self.ranking.get("intent", ""),
+                            "order": [fg.shift_line_label(x) for x in self.ranking.get("shifts", [])],
+                            "none_lines": list(self.ranking.get("none_lines") or [])}} if self.ranking else {}),
             "shifts_suppressed": self.shifts_suppressed, "shifts_skipped": self.shifts_skipped,
             "shifts_unpaired": self.shifts_unpaired, "shifts_unpaired_groups": self.shifts_unpaired_groups, "shifts_outliers": self.shifts_outliers,
             "table_rows_shaped": self.table_rows_shaped, "tables": self.tables, "period_note": self.period_note,
             "digests_left_out": self.digests_left_out, "digests_unmapped": self.digests_unmapped,
+            **({"pair_skipped": self.pair_skipped} if self.pair_skipped else {}),
+            **({"digest_edition_drops": list(self.digest_edition_drops)} if self.digest_edition_drops else {}),
             "drivers": {**(self.drivers_record or {}),
                         **({"dims": self.drivers.get("dims"), "none": self.drivers.get("none"),
                             "drawn": [d["dim"] for d in self.drivers.get("drawn", []) if d.get("spec")]} if self.drivers else {})},
@@ -1005,6 +1015,31 @@ def ai_spread_units(rows: list[dict]) -> list[list[int]]:
     return sp.split_units(rows)       # AI_SPREAD_MAX_REPORTS reports, AI_SPREAD_UNITS_PER_REPORT cells each (ai_spread.py)
 
 
+ASKED_MAX_REPORTS = 6
+
+
+def asked_units(rows: list[dict]) -> list[list[int]]:
+    """Indexes of the rows that are a group the question named (fg.mark_asked_population), as one unit per report, metric,
+    period, statistic and band, newest report first, at most ASKED_MAX_REPORTS reports. Empty when nothing was asked."""
+    units: dict[tuple, list[int]] = {}
+    for i, r in enumerate(rows):
+        if not r.get("asked_pop"):
+            continue
+        key = (r.get("report_slug"), (r.get("std") or {}).get("metric") or _norm(r.get("metric")), _norm(r.get("data_period")),
+               fg.stat_of(r), _norm(r.get("band")))
+        units.setdefault(key, []).append(i)
+    ordered = sorted(units.items(), key=lambda kv: (-fg._year_num(rows[kv[1][0]].get("report_year")), kv[1][0]))
+    reports: list = []
+    out: list[list[int]] = []
+    for key, idx in ordered:
+        if key[0] not in reports:
+            if len(reports) >= ASKED_MAX_REPORTS:
+                continue
+            reports.append(key[0])
+        out.append(idx)
+    return out
+
+
 def pick_rows(rows: list[dict], cap: int, band: str = "") -> list[dict]:
     """At most `cap` rows from rows already sorted best first (basis group, match, band,
     sample, newest year). Before the rest is filled, the best row of every publisher and of
@@ -1037,6 +1072,13 @@ def pick_rows(rows: list[dict], cap: int, band: str = "") -> list[dict]:
     # like a mix: the spread is the answer, and a cap must never keep one side of it. Only reached when the question
     # named an AI group (apply_population leaves AI-role rows out otherwise).
     for unit in ai_spread_units(rows):
+        new = [i for i in unit if i not in chosen]
+        chosen += new
+        cap += len(new)
+    # A population the question named (VC-backed, bootstrapped, sales-led, per-seat ...): every row that is the group asked
+    # about is kept, a report's groups for one metric, period, statistic and band together, so a comparison never loses one
+    # side to the cap and all-company rows fill what is left. Newest reports first, at most ASKED_MAX_REPORTS reports.
+    for unit in asked_units(rows):
         new = [i for i in unit if i not in chosen]
         chosen += new
         cap += len(new)
@@ -1261,6 +1303,11 @@ def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool
         pop = res.get("population_left_out") or {}
         for lab, n in (pop.get("counts") or {}).items():
             sub.population_left_out[lab] = sub.population_left_out.get(lab, 0) + n
+        for lab in res.get("asked_missing") or []:
+            if lab not in sub.asked_missing:
+                sub.asked_missing.append(lab)
+                sub.notes.append(f"No report in this window prints {m} for {lab}. Say that in one plain sentence. Never answer "
+                                 f"for {lab} with an all-company figure, and never present one as that group's figure.")
         sub.std_duplicates += res.get("std_duplicates", 0)
         sub.long_run_left_out += res.get("long_run_left_out", 0)
         pw = res.get("period_window")
@@ -1427,6 +1474,19 @@ def older_data_clause(subs: list[Sub], shown_rows: list[dict] | None = None) -> 
 _OLDER_CLAUSE = re.compile(r"(Older data \(before (\d+)\) left out: )(\d+) figures?\.")
 
 
+def apply_digest_editions(lib, ps: Prestep, question: str, lib_hits: list[dict], sub_hits: list[list[dict]]) -> tuple[list[dict], list[list[dict]]]:
+    """Round 4, B2. On a figures turn that does not ask about change over time, leave out a digest of an older report edition when
+    a newer edition of the same series has a digest on the same topic. Each drop is recorded in prestep_json."""
+    if not ps.active or asks_about_past(question or ""):
+        return lib_hits, sub_hits
+    out_all, drops = fg.apply_digest_editions(lib, lib_hits)
+    if not drops:
+        return lib_hits, sub_hits
+    ps.digest_edition_drops = drops
+    ok = {h.get("id") for h in out_all}
+    return out_all, [[h for h in hits if h.get("id") in ok] for hits in sub_hits]
+
+
 def apply_digest_window(lib, ps: Prestep, lib_hits: list[dict], sub_hits: list[list[dict]]) -> tuple[list[dict], list[list[dict]]]:
     """On a turn where the figures layer ran, leave out a digest article whose report edition falls outside the turn's
     recency window (the first windowed part's window), the same way the figures were windowed. A digest that maps to no
@@ -1534,6 +1594,9 @@ def merge_figure_docs(subs: list[Sub], tier: str, reports: dict) -> list[dict]:
                 merged.append(row)
     if not merged:
         return []
+    # A group the question named is written into the documents before the all-company reports, so the character budget
+    # never cuts the comparison (stable: every other row keeps its order).
+    merged.sort(key=lambda r: r.get("asked_pop") is None)
     budget = FIGURES_CHARS.get(tier, 9000) * len(active)
     included: set = set()
     docs, left = _figure_docs(merged, budget, reports, included)
@@ -1747,6 +1810,7 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     `prior_shifts` are the computed shift lines stored on the conversation's earlier turn; they are merged into this
     turn's own (own first, duplicates dropped, at most MAX_MERGED_SHIFT_LINES), never recomputed."""
     ps = Prestep()
+    ps.question = question
     sig = detect(lib, question, _idx=_idx)
     inherit = prior_band if (prior_band and not sig["bands"]) else ""
     vocab = {k: sig[k] for k in ("leftover", "near_miss", "stat_cue", "approved_hits") if sig.get(k)}
@@ -1923,8 +1987,19 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         # The whole question counts, not only the split parts: the splitter often words one part per form and drops the other.
         _asked_v = fg.detect_variants(" ".join([question or ""] + [getattr(x, "text", "") or "" for x in todo]))
         ps.variant_pair = {"new_customer", "expansion"} <= set(_asked_v)
+        _all_text = " ".join([question or ""] + [getattr(x, "text", "") or "" for x in todo])
+        _groups = fg.asked_order(_all_text, fg.asked_selection(fg.asked_populations(_all_text)))
+        _pops = None
+        if len(_groups) >= 2:
+            _fam = {("ownership" if d in ("ownership", "ownership_detail") else d) for d, _ in _groups}
+            if len(_groups) > chart_render.POP_GROUPS_MAX:
+                ps.pair_skipped = "more than four groups asked"
+            elif len(_fam) > 1:
+                ps.pair_skipped = "groups on more than one dimension"
+            else:
+                _pops = _groups
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "",
-                                            tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()))
+                                            tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()), pops=_pops)
     if ps.drivers_record.get("tried"):
         drivers_mod.settle_record(ps.drivers_record, ps.drivers, (ps.chart or {}).get("kind"))
     if ps.table_rows:
@@ -2031,6 +2106,11 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
             plan.append("New customer and expansion are two forms of one metric. Give each its own figure and name it; "
                         "never put the two in one range. The first sentence gives both figures, from the pair chart's own report, "
                         "new customer first.")
+    if (ps.chart or {}).get("kind") == "pop":
+        plan.append("The chart sets " + ", ".join(ps.chart.get("groups") or []) + " against each other, one row per report. The "
+                     "first sentence gives each group's figure from the SAME report and cites it. A group a report does not "
+                     "print is \"not printed\" there: never fill it from another report. A statement across two reports "
+                     "must say they are different surveys and directional only.")
     ps.plan_text = "\n".join(
         ([("BENCHMARK LOOKUP NOTES:\n" + "\n".join(lines))] if lines else [])
         + (["\n".join(plan)] if plan else [])
@@ -2049,7 +2129,7 @@ def shift_log_entry(x: dict) -> dict:
     """One computed shift as stored in prestep_json. The endpoints (from, to) and the identity fields are stored so a
     follow-up can code-render and cite a carried line like a fresh one; a row stored before this has only the first five."""
     out = {"line": x["line"], "kind": x["kind"], "size": x["size"], "threshold": x["threshold"], "directional": x["directional"]}
-    for k in ("metric", "band", "segment", "statistic", "from", "to", "carried", "level", "divergence"):
+    for k in ("metric", "band", "segment", "statistic", "from", "to", "carried", "level", "divergence", "basis", "line_item", "delta", "unit", "canonical", "short"):
         if x.get(k):
             out[k] = x[k]
     return out
@@ -2091,14 +2171,34 @@ def merge_shifts(own: list[dict], carried: list[dict] | None, cap: int = MAX_MER
     return merged[:cap]
 
 
-def shifts_block(shifts: list[dict], cap: int | None = None) -> str:
+def ranking_note(ranking: dict | None) -> str:
+    """The notes paragraph for a which-line-moves-most question: the order to rank in, from the computed lines only."""
+    if not ranking or not ranking.get("shifts"):
+        return ""
+    lines = []
+    for i, sh in enumerate(ranking["shifts"], 1):
+        d = fg.shift_delta(sh)
+        lines.append(f"  {i}. {fg.shift_line_label(sh)}: {'up' if d > 0 else 'down'} {fg._num(abs(float(sh.get('size') or abs(d))))} "
+                     f"{'points' if sh.get('kind') == 'points' else 'percent'}"
+                     + (f" ({'of ARR' if sh.get('basis') == 'arr' else 'of revenue' if sh.get('basis') == 'revenue' else 'basis as printed'}, "
+                        f"{(sh.get('to') or {}).get('source', '')}, {(sh.get('from') or {}).get('period', '')} to {(sh.get('to') or {}).get('period', '')})"))
+    way = {"up": "the line growing fastest first", "down": "the line falling fastest first"}.get(ranking.get("intent"), "the line moving most first")
+    none = ranking.get("none_lines") or []
+    return ("RANKING QUESTION: the user asks which line moves most. The first sentence of the answer ranks the computed changes, "
+            f"{way}, each with its size, span, report and basis, taken only from the lines below and in this order. When the lines "
+            "come from different reports or bases, say so in that same sentence. Never call any line held, flat, stable or "
+            "unchanged." + (f" No change was computed for {', '.join(none)}: say exactly that." if none else "")
+            + "\nRank order:\n" + "\n".join(lines) + "\n")
+
+
+def shifts_block(shifts: list[dict], cap: int | None = None, ranking: dict | None = None) -> str:
     """The one notes block that hands computed shift lines to the model, whether they are all fresh, all carried or
     mixed. The system inserts the first `cap` at {{shifts}}; the model types no number of its own."""
     cap = cap or (MAX_MERGED_SHIFT_LINES if any(x.get("carried") for x in shifts) else MAX_SHIFT_LINES)
     n = ("zero", "one", "two", "three", "four", "five", "six")[min(cap, 6)]
     body = "\n".join(f"  {i}. {x['line']}" + (f" [{CARRIED_TAG}]" if x.get("carried") else "")
                      for i, x in enumerate(shifts, 1))
-    return ("COMPUTED SHIFTS (worked out by the system from the stored reports; these lines are exact; a line marked "
+    return (ranking_note(ranking) + "COMPUTED SHIFTS (worked out by the system from the stored reports; these lines are exact; a line marked "
             f"\"{CARRIED_TAG}\" was computed on the previous answer):\n" + body
             + "\nUnder a short heading \"What shifted\", write {{shifts}} on a line of its own, once. The system inserts the "
               f"first {n} of these lines there, or all of them if there are fewer (they are in the order to print; this turn's own lines come first), exact, each with its sources and the tag "
@@ -2158,6 +2258,19 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
     # A chart whose summed total moved between editions prints one code-rendered note instead of the line changes
     # across the break (figures.stack_break); the notes come first and share the print cap.
     ps.shifts = merge_shifts((list(out.get("breaks") or []) + chosen)[:MAX_SHIFT_LINES], carried)
+    # A which-line-moves-most question: rank one computed change per line, largest first, and put those lines first.
+    intent = fg.ranking_intent(ps.question) or fg.ranking_intent(ask_text)
+    ps.ranking = {}
+    if intent and ps.shifts:
+        ranked = fg.rank_by_intent(ps.shifts, intent)
+        have = {fg.shift_line_key(x) for x in ranked}
+        asked_keys = []
+        for k in fg._family_tokens(ps.question or ask_text)[0]:
+            if k in fg._LINE_LABELS and k != "opex" and k not in asked_keys:
+                asked_keys.append(k)
+        none_lines = [fg._LINE_LABELS[k] for k in asked_keys if k not in have]
+        ps.ranking = {"intent": intent, "shifts": ranked, "none_lines": none_lines}
+        ps.shifts = ranked + [x for x in ps.shifts if not any(x is r for r in ranked)]
     ps.shifts_suppressed = out["suppressed"] + note["over_cap"]
     ps.shifts_skipped = list(out["skipped"])
     if len(ps.shifts_skipped) > 10:
@@ -2178,13 +2291,14 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
         bands = {b for b in ((getattr(x, "band", "") or "").strip() for x in subs) if b}
         band = next(iter(bands)) if len(bands) == 1 else ""
         allowed = chart_render._chart_bands(ps.chart, band)
-        given = [sh for sh in ps.shifts if chart_render.shift_in_scope(sh, ps.chart, band, allowed)]
+        ranked_ids = {id(x) for x in (ps.ranking or {}).get("shifts", [])}
+        given = [sh for sh in ps.shifts if id(sh) in ranked_ids or chart_render.shift_in_scope(sh, ps.chart, band, allowed)]
         if len(given) < len(ps.shifts):
             ps.shifts_skipped.append(f"{len(ps.shifts) - len(given)} computed shift(s) not given to the model: outside the main chart's band or population")
         if not given:
             return NO_SHIFTS_NOTE
-        return shifts_block(given)
-    return shifts_block(ps.shifts)
+        return shifts_block(given, ranking=ps.ranking)
+    return shifts_block(ps.shifts, ranking=ps.ranking)
 
 
 def _order_note(picked: list[dict]) -> str:

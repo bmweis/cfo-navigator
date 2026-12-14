@@ -25,7 +25,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from linklib import agent
 from linklib.benchmark_prestep import PRESTEP_RULES
-from webapp.answer_render import go_deeper_html, go_deeper_items, render_answer_markdown
+from webapp.answer_render import render_answer_markdown, sources_disclosure_html
 
 from test_buddy_phone_fixes import CITES, ORIGIN, Site, _launch, buddy_html  # noqa: E402,F401
 
@@ -158,8 +158,7 @@ def test_the_mcp_result_carries_the_markdown_unchanged(monkeypatch, tmp_path):
         model="claude-sonnet-4-6"))
     out = ao.run_ask(lib, uid, "q", effort="standard", use_library=True, use_feed=False, use_web=False)
     assert out["answer"] == TABLE
-    assert out["go_deeper"] == [{"name": "Example Benchmarks 2099 (2099)", "html": "Example Benchmarks 2099 (2099)",
-                                 "url": "https://example.test/eb"}]
+    assert "go_deeper" not in out              # round 4: the Go deeper line is gone; "Sources (n)" is the one list
     lib.close()
 
 
@@ -195,36 +194,7 @@ def _cites():
     ]
 
 
-def test_go_deeper_names_each_cited_report_once_linked_when_there_is_a_url():
-    items = go_deeper_items(_cites())
-    assert [i["name"] for i in items] == ["Example Benchmarks 2099 (2099)", "Sample Survey 2098 (2098)", "Bad Link 2099 (2099)"]
-    assert [i["url"] for i in items] == ["https://example.test/eb99", "", ""]
-    html = go_deeper_html(_cites())
-    assert html.count("<a ") == 1 and 'target="_blank"' in html and "Go deeper:" in html
-    assert "Sample Survey 2098 (2098)" in html and "javascript" not in html
-
-
-def test_go_deeper_is_empty_without_a_figures_citation():
-    assert go_deeper_html([{"title": "Some article", "url": "https://example.test/a"}]) == ""
-    assert go_deeper_html(None) == ""
-
-
-@pytest.mark.skipif(not NODE, reason="node not available")
-def test_go_deeper_js_twin_matches_python(tmp_path):
-    import webapp.app as appmod
-    src = pathlib.Path(appmod.__file__).read_text()
-    i = src.index("function escapeHtml(s) {{")
-    j = src.index("// Below-answer list")
-    k = src.index("function goDeeperHtml(d) {{")
-    m = src.index("// What this question cost")
-    js = (src[i:j] + src[k:m]).replace("{{", "{").replace("}}", "}").replace("\\\\", "\\").replace("{_ASK_CHART_JS}", __import__("linklib.chart_render", fromlist=["CHART_JS"]).CHART_JS)
-    script = tmp_path / "gd.js"
-    script.write_text(js + "\nprocess.stdout.write(goDeeperHtml({citations: " + json.dumps(_cites()) + "}));")
-    live = subprocess.run([NODE, str(script)], capture_output=True, text=True, check=True).stdout
-    assert live == go_deeper_html(_cites())
-
-
-def test_history_shows_go_deeper_under_the_answer(monkeypatch, tmp_path):
+def test_history_shows_the_one_sources_list_under_the_answer(monkeypatch, tmp_path):
     import importlib
     monkeypatch.setenv("LINKLIB_DB", str(tmp_path / "t.db"))
     monkeypatch.setenv("LINKLIB_PASSWORD", "adminpass")
@@ -241,7 +211,7 @@ def test_history_shows_go_deeper_under_the_answer(monkeypatch, tmp_path):
     c = TestClient(appmod.app)
     c.post("/login", data={"username": "member1", "password": "supersecret"}, follow_redirects=False)
     page = c.get("/ask/history").text
-    assert "Go deeper: <a" in page and "Example Benchmarks 2099 (2099)</a>" in page
+    assert "Go deeper: sources (" in page and "ask-godeeper" not in page and "Go deeper: <a" not in page
 
 
 # --- Part D: the rules are in the prompt, each with an example ----------------
@@ -381,7 +351,7 @@ def test_tables_render_in_the_live_page_and_never_scroll_the_page(page_html, wid
                                "td => { const r = td.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })")
             assert pg.evaluate("getComputedStyle(document.querySelector('#ask-thread .ask-table td'), '::before').content"
                                ).strip('"')
-        assert "Go deeper:" in pg.inner_text("#ask-thread .ask-answer")
+        assert "Go deeper: sources" in pg.inner_text("#ask-thread .ask-answer")
         pg.locator("#ask-thread .ask-answer").first.screenshot(path=str(SCRATCH / f"answer_tables_{width}.png"))
     finally:
         browser.close()

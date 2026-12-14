@@ -1121,7 +1121,11 @@ def names_non_size_basis(*texts) -> bool:
 
 # A segment cell that means "every company": empty, "all", "overall", the index wordings the publishers use. Stored text
 # is never rewritten; this only decides how a row ranks and what the Segment column calls it.
-_ALL_SEGMENTS = frozenset({"", "all", "overall", "total population", "all saas companies"})
+# A segment that names the whole sample is the all-company case (2026-12-13, turn 208: KeyBanc's "overall survey group" was counted
+# as a segment and its magic-number rows were left out of a band-less lookup).
+_ALL_SEGMENTS = frozenset({"", "all", "overall", "total population", "all saas companies", "overall survey group", "overall survey",
+                           "all respondents", "total respondents", "all survey respondents", "all companies", "all surveyed companies",
+                           "total sample", "overall sample", "entire sample", "whole sample", "all participants", "total"})
 
 
 def segment_is_all(segment) -> bool:
@@ -1306,6 +1310,8 @@ def asked_populations(text) -> set[tuple[str, str]]:
     for rx, pairs in _ASK_POPULATION:
         if rx.search(t):
             out.update(pairs)
+    if any(d == "motion" for d, _ in out) and re.search(r"\bhybrid\b(?!\s+pric)", t, re.I):
+        out.add(("motion", "hybrid"))                # "sales-led vs hybrid vs product-led": hybrid is named bare beside the others
     if _NAMES_OTHER_BASIS.search(t) or headcount_names_size(t):
         out.update((("employees", "*"), ("deal_size", "*")))
     for k, v in approved_hits(raw):
@@ -1405,6 +1411,82 @@ def apply_population(rows: list[dict], text) -> dict:
     _mark_pooled_ownership(kept, asked)
     return {"rows": kept, "left_out": left, "counts": counts, "fail_open": fail_open,
             "illustrative": [r for r in rows if id(r) in illus]}
+
+
+# --- asked populations drive SELECTION (round 4, A8) ----------------------------------------------------
+# apply_population only EXCLUDES rows of populations the question did not name. Nothing gave the rows of a population
+# it DID name any priority, so with more all-company rows than the cap, KeyBanc's VC and Bootstrapped rows (ask_questions
+# id 209) were cut and the answer compared two all-company numbers. The dimensions below get a selection path; size
+# (ARR and revenue bands, employees) stays on the band-matching path and employees/cohort/ai_role keep theirs.
+SELECT_DIMS = ("ownership", "ownership_detail", "motion", "pricing", "stage", "business_type", "deal_size")
+
+
+def asked_selection(asked: set) -> set[tuple[str, str]]:
+    """The (dimension, value) pairs a question names on the selection dimensions. A wildcard (deal_size, any value) is the
+    exclusion rule's, not a group to compare. A detail (vc, pe) implies its parent (equity_backed): the parent is not a group
+    the user named unless "equity-backed" was asked directly (which adds ownership_detail *)."""
+    out = {(d, v) for d, v in asked if d in SELECT_DIMS and v != "*"}
+    if any(d == "ownership_detail" for d, _ in out) and ("ownership_detail", "*") not in asked:
+        out.discard(("ownership", "equity_backed"))
+    return out
+
+
+def asked_order(text, groups) -> list:
+    """The asked groups in the order the question names them (a stable order for a chart's columns and its title)."""
+    t = _PRICE_ACTION.sub(" ", str(text or ""))
+    pos: dict = {}
+    for rx, pairs in _ASK_POPULATION:
+        m = rx.search(t)
+        if m:
+            for pr in pairs:
+                pos.setdefault(pr, m.start())
+    for m in re.finditer(r"\bhybrid\b", t, re.I):
+        pos.setdefault(("motion", "hybrid"), m.start())
+    return sorted(groups, key=lambda g: (pos.get(g, 10 ** 9), g))
+
+
+def mark_asked_population(rows: list[dict], text) -> set[tuple[str, str]]:
+    """Set row["asked_pop"] (the (dimension, value) it is the group for, or None) on every row, and return the asked
+    selection pairs. A pooled equity-backed row stands in for an asked VC or PE only when no row of the lookup prints the
+    detail asked (it keeps its "VC and PE pooled" label from _mark_pooled_ownership)."""
+    sel = asked_selection(asked_populations(text))
+    for r in rows:
+        r["asked_pop"] = None
+    if not sel:
+        return sel
+    printed = {p for r in rows for p in row_populations(r)}
+    detail_asked = {p for p in sel if p[0] == "ownership_detail"}
+    detail_printed = bool(detail_asked & printed)
+    for r in rows:
+        pops = [p for p in row_populations(r) if p[0] in SELECT_DIMS]
+        hit = [p for p in pops if p in sel]
+        std = r.get("std") or {}
+        pooled = std.get("ownership") == "equity_backed" and not std.get("ownership_detail")
+        if pooled and detail_asked and ("ownership_detail", "*") not in asked_populations(text):
+            if not detail_printed:
+                r["asked_pop"] = ("ownership", "equity_backed")    # stand-in: selection priority only, never a chart group
+            continue
+        if not hit:
+            continue
+        # most specific pair first (a VC row is the group "vc", not "equity-backed")
+        hit.sort(key=lambda p: (p[0] != "ownership_detail", p[0]))
+        r["asked_pop"] = hit[0]
+    return sel
+
+
+GROUP_WORDS = {"slg": "sales-led", "plg": "product-led", "hybrid": "hybrid", "vc": "VC-backed", "pe": "PE-backed",
+               "bootstrapped": "bootstrapped", "equity_backed": "equity-backed", "public": "public"}
+
+
+def group_word(dim: str, value: str) -> str:
+    """The plain name of one asked group, for a sentence."""
+    return GROUP_WORDS.get(value) or str(value).replace("_", " ")
+
+
+def asked_missing(rows: list[dict], sel: set) -> list[str]:
+    """Plain names of an asked population no row of the lookup prints (a pooled stand-in does not count for a VC or PE)."""
+    have = {r["asked_pop"] for r in rows if r.get("asked_pop")}
+    return [group_word(d, v) for d, v in sorted(sel) if (d, v) not in have]
 
 
 POOLED_NOTE = "VC and PE pooled"
@@ -2983,6 +3065,8 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                        "to": {"report_slug": b.get("report_slug", ""), "source": b["source"], "report": b["report"], "year": b["report_year"], "period": b["data_period"],
                               "value": b["value"], "report_named": bool(b.get("report_named"))},
                        "newest_edition": newest, "line": line, "_norm": size / thr,
+                       "basis": denominator_basis(str(b.get("denominator") or ""), str(b.get("metric") or "")),
+                       "line_item": expense_line_of(str(b.get("metric") or ""), str(b.get("denominator") or ""), str(b.get("unit") or "")),
                        "level": shift_level(b), "series": a.get("series") or a["source"], "stat_std": stat_of(b),
                        "ai_role": (b.get("std") or {}).get("ai_role", ""), "short": b.get("short_name", ""),
                        "canonical": (b.get("std") or {}).get("metric") or b.get("canonical_metric", "")})
@@ -3159,6 +3243,90 @@ def shift_tier(sh: dict, asked_band: str = "", asked_segment: str = "", text: st
     t = _lc(text)
     named = (bool(seg) and seg in t) or (bool(band) and _lc(band) in t)
     return 2 if named else 3
+
+
+# --- ranking questions (round 4, 2026-12-13, turn 205) -----------------------------------------------------------------
+# "Which of those lines is growing fastest?" asks for an ORDER. The answer opens by ranking the computed changes: the line
+# moving most first, then the others, each with its size, span, report and basis. Detection is by rule, no model call.
+_RANK_WHICH = re.compile(r"\b(?:which|what)\b", re.I)
+_RANK_SUPER = re.compile(r"\b(?:fastest|quickest|most|biggest|largest|greatest|top)\b", re.I)
+_RANK_UP = re.compile(r"\b(?:grow(?:ing|s|th)?|grew|ris(?:e|es|ing)|rose|increas\w*|climb\w*|expand\w*|accelerat\w*)\b", re.I)
+_RANK_DOWN = re.compile(r"\b(?:fall(?:s|ing)?|fell|declin\w*|drop\w*|shrink\w*|shrank|decreas\w*|contract\w*)\b", re.I)
+_RANK_ANY = re.compile(r"\b(?:chang\w*|mov(?:e|es|ing|ed)|shift\w*)\b", re.I)
+_RANK_THINGS = re.compile(r"\b(?:lines?|items?|categor(?:y|ies)|functions?|expenses?|metrics?|segments?|ones?|those|these|spend)\b", re.I)
+
+
+def ranking_intent(text, need_things: bool = True) -> str:
+    """"up" (growing, rising), "down" (falling, shrinking), "abs" (changing or moving most) or "" when the text is not a
+    which-line-moves-most question. Needs a which/what, a superlative, a change verb and a word for the things ranked."""
+    t = str(text or "")
+    if not (_RANK_WHICH.search(t) and _RANK_SUPER.search(t)):
+        return ""
+    if need_things and not (_RANK_THINGS.search(t) or len(set(_family_tokens(t)[0]) - {"opex"}) >= 2):
+        return ""
+    if _RANK_DOWN.search(t) and not _RANK_UP.search(t):
+        return "down"
+    if _RANK_UP.search(t):
+        return "up"
+    if _RANK_ANY.search(t):
+        return "abs"
+    return ""
+
+
+_LINE_LABELS = {"sm": "S&M", "rd": "R&D", "ga": "G&A", "cs": "Customer success", "opex": "Total opex", "sales": "Sales", "mkt": "Marketing"}
+
+
+def shift_line_key(sh: dict) -> str:
+    """The expense line a computed shift is about ("sm", "rd", ...), else the metric's own name key. Older stored shifts have no
+    line_item; it is read from the metric name."""
+    k = sh.get("line_item") or expense_line_of(str(sh.get("metric") or ""), "", "percent")
+    return k or _lc(sh.get("metric") or "")
+
+
+def shift_line_label(sh: dict) -> str:
+    return _LINE_LABELS.get(shift_line_key(sh)) or str(sh.get("metric") or "").strip()
+
+
+def shift_delta(sh: dict) -> float:
+    """The signed change of a computed shift: new minus old in the shift's own unit (points) or percent."""
+    try:
+        return float(sh["delta"])
+    except (KeyError, TypeError, ValueError):
+        pass
+    def v(e):
+        try:
+            return float(re.sub(r"[^\d.\-]", "", str((sh.get(e) or {}).get("value", ""))))
+        except ValueError:
+            return None
+    a, b = v("from"), v("to")
+    if a is not None and b is not None:
+        d = b - a
+        if sh.get("kind") == "relative" and a:
+            return d / abs(a) * 100
+        return d
+    m = re.search(r"\b(up|down)\s+([\d.]+)", str(sh.get("line") or ""))
+    if m:
+        return (1 if m.group(1) == "up" else -1) * float(m.group(2))
+    return 0.0
+
+
+def rank_by_intent(shifts: list[dict], intent: str) -> list[dict]:
+    """One computed shift per line (the first in the incoming order, which rank_shifts already chose), ordered for the
+    question: "up" largest rise first, rising lines before falling ones; "down" largest fall first; "abs" largest move first.
+    Nothing is recomputed. A divergence line (a summary of two levels) is not a line."""
+    best: dict[str, dict] = {}
+    for sh in shifts or []:
+        if sh.get("divergence"):
+            continue
+        best.setdefault(shift_line_key(sh), sh)
+    pool = list(best.values())
+    if intent == "down":
+        pool.sort(key=shift_delta)
+    elif intent == "abs":
+        pool.sort(key=lambda x: -abs(shift_delta(x)))
+    else:
+        pool.sort(key=lambda x: -shift_delta(x))
+    return pool
 
 
 def rank_shifts(shifts: list[dict], cap: int, asked_band: str = "", asked_segment: str = "", text: str = "",
@@ -3861,6 +4029,53 @@ def digest_report_map(lib) -> dict[int, dict]:
     return out
 
 
+_DIGEST_TOPIC_RX = re.compile(r"\(digest:\s*([^)]*)\)", re.I)
+
+
+def digest_topic(title) -> str:
+    """The topic a digest's title names ("... (digest: headcount by function)"), lowercased with spaces collapsed; "" for none."""
+    m = _DIGEST_TOPIC_RX.search(str(title or ""))
+    return re.sub(r"\s+", " ", m.group(1)).strip().lower() if m else ""
+
+
+def apply_digest_editions(lib, hits: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(hits, drops). Round 4, B2 (2026-12-13): a digest of an OLDER edition is left out of retrieval when a newer edition of the
+    same report series has a digest on the same topic (turn 207 cited High Alpha 2025's AI-headcount digest beside the 2026
+    edition's figures). Only digests that map to a loaded report and name a topic are judged; a digest with no newer same-topic
+    edition, no topic or no mapped report stays in. Nothing is stored or deleted. Each drop is {"digest", "year", "newer_year"}."""
+    drops: list[dict] = []
+    if not hits:
+        return hits, drops
+    dmap = digest_report_map(lib)
+    if not dmap:
+        return hits, drops
+    try:
+        reps = {r["report_slug"]: dict(r) for r in lib.conn.execute(
+            "SELECT report_slug, source, report, series_override FROM benchmark_reports")}
+    except Exception:
+        return hits, drops
+    titles = {a["id"]: a["title"] for a in lib.conn.execute(
+        f"SELECT id, title FROM articles WHERE id IN ({','.join('?' for _ in dmap)})", tuple(dmap))}
+    newest: dict[tuple, int] = {}
+    key_of: dict[int, tuple] = {}
+    for aid, m in dmap.items():
+        rep, topic = reps.get(m["slug"]), digest_topic(titles.get(aid))
+        if not rep or not topic or not m.get("year"):
+            continue
+        k = (_family(rep), topic)
+        key_of[aid] = k
+        newest[k] = max(newest.get(k, 0), m["year"])
+    kept = []
+    for h in hits:
+        aid = h.get("id")
+        k = key_of.get(aid)
+        if k and dmap[aid]["year"] < newest[k]:
+            drops.append({"digest": str(titles.get(aid) or ""), "year": dmap[aid]["year"], "newer_year": newest[k]})
+            continue
+        kept.append(h)
+    return kept, drops
+
+
 def apply_digest_window(lib, hits: list[dict], window_from: int, keep_slugs=()) -> tuple[list[dict], dict]:
     """(hits without the digests whose report edition is older than the turn's window, {"left_out", "unmapped"}).
     A digest is left out when it maps to a report whose edition year (see digest_report_map) is before `window_from`
@@ -4161,10 +4376,13 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     if dup_removed:
         notes.append(f"{dup_removed} duplicate row(s) inside a report (the same figure stored twice) were collapsed to one.")
     pop_out = {"counts": {}, "n": 0, "fail_open": []}
+    asked_miss: list[str] = []
     if population_text is not None and not (segment and str(segment).strip()):
         pop = apply_population(rows, population_text)
         rows = pop["rows"]
         pop_out = {"counts": pop["counts"], "n": len(pop["left_out"]), "fail_open": pop["fail_open"]}
+        asked_sel = mark_asked_population(pop["rows"], population_text)
+        asked_miss = asked_missing(pop["rows"], asked_sel) if (asked_sel and not pop["fail_open"]) else []
         seg = apply_segment_groups(rows, population_text)
         rows = seg["rows"]
         for lab, n in seg["counts"].items():                # one left-out clause carries both (population_clause)
@@ -4415,7 +4633,8 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     # Newest edition first, always: when a cap cuts rows it cuts the oldest.
     wants = statistic_wants(f"{metric} {basis_hint}")
     mark_period_gap(rows)
-    rows.sort(key=lambda r: (r["basis_rank"], bool(r.get("older_fallback")), _MATCH_RANK[r["match"]], r["band_context"],
+    rows.sort(key=lambda r: (r["basis_rank"], r.get("asked_pop") is None,     # a group the question named before all-company rows
+                             bool(r.get("older_fallback")), _MATCH_RANK[r["match"]], r["band_context"],
                              is_estimate(r),        # an actual before a plan or expectation, whatever their periods (a plan never takes an actual's slot)
                              is_company_row(r),     # a single company's rows after the group's aggregate rows
                              r["period_gap"],       # within a report, the newest data period first (FY2025 before FY2024)
@@ -4458,7 +4677,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     return {"rows": rows, "resolution": resolution, "notes": notes, "groups": groups_out, "total_matching": total,
             "returned": len(rows), "truncated": truncated, "unplaced_bands": unplaced, "variants_asked": asked_variants,
             "illustrative_left_out": illustrative_left_out, "illustrative_ids": illustrative_ids,
-            "period_window": period_info, "std_duplicates": std_dups, "population_left_out": pop_out,
+            "period_window": period_info, "std_duplicates": std_dups, "population_left_out": pop_out, "asked_missing": asked_miss,
             "long_run_left_out": long_run_out}
 
 
@@ -4924,7 +5143,11 @@ def detect_expense_families(text: str) -> list[str]:
     if not (set(funcs) - {"opex"}) and (expense_family_request(text) == list(GENERIC_EXPENSE_KEYS)
                       or (_GENERIC_PHRASE.search(low) and not re.search(r"\btotal\s+(?:operating\s+)?(?:expenses?|opex)", low))):
         return [GENERIC_EXPENSE_LABEL]
-    if not funcs or not re.search(r"expense|spend|cost|opex|%|percent|budget|ratio|of\s+(?:revenue|arr)", low):
+    # Round 4 (turn 205): "Which of S&M, R&D, and G&A is growing fastest?" names the lines and asks which moves most, with no
+    # spend word. The splitter dropped S&M and no family was detected; a ranking question over two or more named lines is a
+    # request for those lines' spend.
+    ranked_lines = bool(ranking_intent(text, need_things=False)) and len(set(funcs) - {"opex"}) >= 2 and not re.search(r"headcount|employees|\bfte|people", low)
+    if not funcs or not (ranked_lines or re.search(r"expense|spend|cost|opex|%|percent|budget|ratio|of\s+(?:revenue|arr)", low)):
         return []
     out: list[str] = []
     for f in funcs:

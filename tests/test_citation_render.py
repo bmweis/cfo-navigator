@@ -47,7 +47,7 @@ def test_markers_become_links_and_source_list_renders(render):
     assert '>[1]</a>' in a_html and '>[2]</a>' in a_html and '>[3]</a>' in a_html
     assert 'sup class="cite"' in a_html
     # Source list: collapsed disclosure, numbered to match, typed icons, library entry traceable.
-    assert "<summary>Sources (3)</summary>" in src_html and "<details class=\"ask-src-disc\">" in src_html
+    assert "<summary>Go deeper: sources (3)</summary>" in src_html and "<details class=\"ask-src-disc\">" in src_html
     assert "[1]</span>" in src_html and "Saved piece" in src_html and "https://ex.com/b" in src_html
     assert "archive #42" in src_html
     assert "archive #" not in src_html.split("ex.com/b")[1]  # feed/web carry no id
@@ -164,7 +164,7 @@ def test_surface_renders_linked_markers_and_source_list(env, path, who):
     assert 'data-cite="src-' in html
     assert '>[1]</a>' in html
     # …with the collapsed, numbered source list underneath.
-    assert "<summary>Sources (" in html and "Feed item" in html and "[2]</span>" in html
+    assert "<summary>Go deeper: sources (" in html and "Feed item" in html and "[2]</span>" in html
     assert '<details class="ask-src-disc" open' not in html
     # Legacy '[]' turn on the same page: literal marker, no broken link.
     assert "Legacy answer citing [1] before snapshots." in html

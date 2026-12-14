@@ -287,7 +287,7 @@ def test_c_page_needs_a_login_and_lists_leftovers(client):
     anon = type(c)(a.app)
     assert anon.get("/admin/fpa-buddy/vocabulary", follow_redirects=False).status_code in (302, 303, 307)
     r = c.get("/admin/fpa-buddy/vocabulary")
-    assert r.status_code == 200 and "Question vocabulary" in r.text and "Leftover phrases" in r.text
+    assert r.status_code == 200 and "Question vocabulary" in r.text and "No leftover phrases yet" in r.text
 
 
 def test_c_page_approve_reject_and_a_refusal(client):

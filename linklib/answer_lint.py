@@ -798,6 +798,87 @@ _LEVEL_NUMBER = re.compile(r"\b(?:median|mean|average|typical|quartile|decile|pe
 _BARE_NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?(?![\w.]*\d)")
 
 
+_BASIS_ARR = re.compile(r"\b(?:percent|%|share)\s+of\s+(?:ending\s+|beginning\s+|total\s+)?ARR\b|\bof\s+ARR\b", re.I)
+_BASIS_REV = re.compile(r"\b(?:percent|%|share)\s+of\s+(?:total\s+|GAAP\s+)?revenue\b|\bof\s+revenue\b", re.I)
+
+
+def basis_word_problems(text: str, rows: list[dict] | None) -> list[dict]:
+    """Flag-only (2026-12-13, turn 204: "High Alpha and Benchmarkit, both measured as a percent of ARR" when Benchmarkit's rows
+    are percent of revenue). A prose sentence that names a sent report and states one basis ("percent of ARR" or "percent of
+    revenue") is flagged when every sent row of a report it names carries the OTHER basis. A sentence that states both bases is
+    left alone, and so is a report whose rows carry no readable basis."""
+    if not rows:
+        return []
+    from . import figures as fg
+    basis_of: dict[str, set] = {}
+    for r in rows:
+        g = r.get("basis_group") if r.get("basis_group") in ("revenue", "arr") else \
+            fg.denominator_basis(str(r.get("denominator") or ""), str(r.get("metric") or ""))
+        if not g:
+            continue
+        for name in {str(r.get("short_name") or "").strip().lower(), str(r.get("source") or "").strip().lower()}:
+            if name:
+                basis_of.setdefault(name, set()).add(g)
+    out: list[dict] = []
+    for line in (text or "").split("\n"):
+        if line.strip().startswith(("|", ":::", "{{", "#")):
+            continue
+        for sent in _SENTENCE.split(line):
+            arr, rev = bool(_BASIS_ARR.search(sent)), bool(_BASIS_REV.search(sent))
+            if arr == rev:
+                continue
+            said = "arr" if arr else "revenue"
+            low = sent.lower()
+            for name, got in basis_of.items():
+                if re.search(rf"(?<![a-z]){re.escape(name)}(?![a-z])", low) and said not in got:
+                    out.append({"phrase": "basis stated for a report whose rows carry the other basis", "snippet": sent.strip()[:200]})
+                    break
+    return out
+
+
+_HELD_CLAIM = re.compile(r"\b(?:held|remained|stayed|stood|was|were)\s+(?:steady|flat|constant|unchanged|at\b)", re.I)
+_TWO_PERIODS = re.compile(r"(?:\b(?:Q[1-4]\s*\d{4}|CY-?\d{2,4}|FY-?\d{2,4}|(?:19|20)\d{2})\b).{0,40}?\b(?:to|through|and|vs\.?|versus)\b.{0,40}?"
+                          r"\b(?:Q[1-4]\s*\d{4}|CY-?\d{2,4}|FY-?\d{2,4}|(?:19|20)\d{2})\b", re.I)
+
+
+def held_claim_problems(text: str, shifts: list | None) -> list[dict]:
+    """Flag-only (round 4, turn 205: "G&A held at 15% from CY-22 to CY-25", written by a repair with no computed line behind
+    it). A line that did not move has no computed line (lines print only above the threshold), so a sentence saying a figure
+    "held", "stayed" or "remained" at a value between two periods is a change claim the system never computed. `shifts` None =
+    not known, no check."""
+    if shifts is None:
+        return []
+    out: list[dict] = []
+    for line in (text or "").split("\n"):
+        if line.strip().startswith(("|", ":::", "{{", "#")):
+            continue
+        for sent in _SENTENCE.split(line):
+            if _HELD_CLAIM.search(sent) and _TWO_PERIODS.search(re.sub(r"\[\d+\]", "", sent)) \
+                    and not any(lab in sent.lower() for lab in DERIVED_LABELS):
+                out.append({"phrase": "line held flat with no computed line", "snippet": sent.strip()[:200]})
+    return out
+
+
+def ranking_lead_problems(text: str, ranking: dict | None) -> list[dict]:
+    """Flag-only (round 4, turn 205). A question that asks which line moves most is answered by ranking the computed changes: the
+    bottom line (first sentence) names the largest one's line and its size. `ranking` is the turn's {"shifts": [...ranked...]}."""
+    shifts = (ranking or {}).get("shifts") or []
+    if not shifts:
+        return []
+    from . import figures as fg, table_render as tr
+    top = shifts[0]
+    lead_par = _first_paragraph(text)
+    sents = [x for x in _SENTENCE.split(lead_par) if x.strip()]
+    lead = sents[0] if sents else lead_par
+    size = fg._num(abs(float(top.get("size") or 0)))
+    low = lead.lower()
+    has_size = bool(re.search(rf"(?<![\d.]){re.escape(size)}(?![\d]|\.\d)", lead))
+    has_name = any(n in low for n in tr.ranking_names(top))
+    if has_size and has_name:
+        return []
+    return [{"phrase": "ranking question lead does not open on the largest computed change", "snippet": lead.strip()[:200]}]
+
+
 def has_figure(sent: str) -> bool:
     """A figure is a number with a unit (a percent, a ratio, months, people), or a plain number once years, quarter and
     period labels, size bands, "top 10" and citation markers are taken out: "the median total headcount is 99, with the bottom
@@ -952,14 +1033,14 @@ def prose_figure_problems(text: str, rows: list | None, shifts: list | None = No
 
 def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None,
                 report_numbers: set | None = None, driver_dims: list | None = None, source_numbers: set | None = None,
-                pair_groups: list | None = None, pair_dirs: list | None = None) -> list[dict]:
+                pair_groups: list | None = None, pair_dirs: list | None = None, ranking: dict | None = None) -> list[dict]:
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
                          + left_out_cell_problems(text) + table_order_problems(text) + function_share_problems(text, rows) + mix_prose_problems(text, rows) + inference_problems(text) + draft_leak_problems(text) + no_change_claim_problems(text, shifts)
                          + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question) + plan_in_lead_problems(text, rows) + unprinted_statistic_problems(text, rows) + spread_lead_problems(text, rows)
                          + (lead_without_figure_problems(text) if rows else []) + mix_lead_problems(text, rows) + scope_range_problems(text, rows) + older_fallback_lead_problems(text, rows) + bottom_line_problems(text, rows, shifts)
-                         + statistic_shorthand_problems(text) + article_lead_problems(text, report_numbers)
+                         + statistic_shorthand_problems(text) + article_lead_problems(text, report_numbers) + basis_word_problems(text, rows) + ranking_lead_problems(text, ranking) + held_claim_problems(text, shifts)
                          + _drv.driver_dimension_problems(text, driver_dims) + _drv.lower_quartile_problems(text, rows)
                          + prose_figure_problems(text, rows, shifts, source_numbers) + pipeline_vocab_problems(text) + heuristic_problems(text, rows)
                          + _prose.quarter_problems(text, rows) + _prose.percent_change_problems(text, shifts) + _prose.vague_range_problems(text)

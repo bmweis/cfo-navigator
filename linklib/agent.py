@@ -1152,6 +1152,10 @@ def answer_question(
             lib_hits, sub_hits = _bp.apply_digest_window(lib, prestep, lib_hits, sub_hits)
         except Exception:
             _log.exception("digest window failed; digests left as retrieved")
+        try:
+            lib_hits, sub_hits = _bp.apply_digest_editions(lib, prestep, question, lib_hits, sub_hits)
+        except Exception:
+            _log.exception("digest edition check failed; digests left as retrieved")
     if use_feed and opml_path:
         feed_items = retrieve_feed(retrieval_question, opml_path, max_items=settings["max_feed"])
     if web_armed and opml_path and web_provider == "exa":
@@ -1424,7 +1428,8 @@ def answer_question(
                         _pair.append([a for a in alts if a])
                 lint = lint_answer(txt, shifts=list(shifts_all), question=question, report_numbers=_rnums, source_numbers=_snums,
                                    driver_dims=[d["dim"] for d in (getattr(prestep, "drivers", None) or {}).get("drawn", []) if d.get("spec")],
-                                   rows=lint_rows, pair_groups=_pair, pair_dirs=getattr(prestep, "pair_dirs", None))
+                                   rows=lint_rows, pair_groups=_pair, pair_dirs=getattr(prestep, "pair_dirs", None),
+                                   ranking=getattr(prestep, "ranking", None) or None)
                 lint += cc_amb
                 if dropped_markers:
                     lint.append({"phrase": "marker with no source",
@@ -1450,7 +1455,8 @@ def answer_question(
                 first_structural = _ar.structural(lint)
                 # Step 1: code fixes, no model call, always on.
                 _cite_fix = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
-                text, fixes = _ar.code_fixes(text, lint, lint_rows, list(shifts_all), cite=_cite_fix)
+                text, fixes = _ar.code_fixes(text, lint, lint_rows, list(shifts_all), cite=_cite_fix,
+                                            ranking=getattr(prestep, "ranking", None) or None)
                 if fixes:
                     try:
                         from . import table_render as _trf
@@ -1507,7 +1513,7 @@ def answer_question(
                                 retry_rec["repair_tokens"] = [getattr(ru, "input_tokens", 0) or 0, getattr(ru, "output_tokens", 0) or 0]
                                 _disc: list = []
                                 text2, reps = _ar.splice(text, items, _ar.parse_repairs(rtext, items),
-                                                         guard=_ar.lead_guard(lint_rows),
+                                                         guard=_ar.lead_guard(lint_rows, list(shifts_all)),
                                                          keep=_ar.protected(render_rows, list(shifts_all)), discarded=_disc)
                                 if _disc:
                                     retry_rec["repairs_discarded"] = _disc
@@ -1616,11 +1622,6 @@ def answer_question(
                 about = tinfo.pop("about", "")
                 if about:
                     text = text.rstrip() + "\n\n" + about
-                if prestep.active and prestep.table_rows:
-                    from . import answer_shape as _as
-                    src = _as.sources_block(prestep.table_rows, _cite)
-                    if src and about:
-                        text = text.rstrip() + "\n\n" + src
                 if tinfo:
                     prestep.tables = tinfo
                     if isinstance(done.get("prestep"), dict):

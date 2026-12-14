@@ -182,8 +182,11 @@ def test_the_sources_line_is_the_reports_cited_in_prose_charted_or_in_a_table():
     # the answer, tables included, has an entry in the line.
     text = "Gross margin is near 70% [1]. Gamma Co is lower [3]."
     out, _ = sh.assemble_chart_answer(text, ps, [], cite, note="")
-    line = out[out.index(":::srcline"):]
-    assert "[1]" in line and "[2]" in line and "[3]" in line and "[4] Delta Co" in line
+    # Round 4: no sources line; every shown [n] has an entry in the one Sources list (a number only a table cites gets one).
+    assert ":::srcline" not in out
+    cits = []
+    out, _ = sh.assemble_chart_answer(text, ps, [], cite, note="", citations=cits)
+    assert {c["n"] for c in cits} >= {1, 2, 4} and "Delta Co" in next(c for c in cits if c["n"] == 4)["title"]
 
 
 def test_a_prose_marker_for_an_article_is_named_from_its_sources_entry():
@@ -193,13 +196,13 @@ def test_a_prose_marker_for_an_article_is_named_from_its_sources_entry():
     ps = _ps(rows, cr.range_spec(rows, "$20-50M"), [])
     cites = [{"n": 9, "title": "A digest of a report", "label": "Benchmark Review 2025"}]
     out, _ = sh.assemble_chart_answer("Text [9].", ps, [], cite_of(rows), note="", citations=cites)
-    assert "[9] Benchmark Review 2025" in out[out.index(":::srcline"):]
+    assert ":::srcline" not in out
 
 
 # --- 7. one unknown block must not break the answer ----------------------------------------------------------------------
 
 ANSWER = ("Lead sentence.\n\n:::mystery\n{\"x\":1}\n:::\n\nMiddle prose.\n\n::: See the numbers\n| A | B |\n|---|---|\n| 1 | 2 |\n:::\n\n"
-          ":::srcline\n[1] Alpha Co\n:::")
+          ":::srcline\n[1] Alpha Co\n:::")   # an answer stored before round 4
 
 
 def _render_py(text):
@@ -210,7 +213,7 @@ def _render_py(text):
 def test_an_unknown_block_becomes_a_reload_note_and_the_rest_renders():
     html = _render_py(ANSWER)
     assert html.count("This chart needs a page reload.") == 1 and "location.reload()" in html
-    assert "Middle prose." in html and "See the numbers" in html and "<table" in html and "ask-srcline" in html
+    assert "Middle prose." in html and "See the numbers" in html and "<table" in html and "ask-srcline" not in html
 
 
 def test_a_chart_block_that_does_not_parse_is_a_reload_note_too():

@@ -45,13 +45,20 @@ TRIGGER_PHRASES = frozenset({
     "article claim on a metric the question did not ask about",
     "pair chart report not named in the prose",
     "citation ambiguous",
+    "basis stated for a report whose rows carry the other basis",
+    "ranking question lead does not open on the largest computed change",
+    "line held flat with no computed line",
     "unsourced explanation",
     "lead direction contradicts a report's own comparison",
     "first sentence has no figure",
     "lead opens on a report name",
 })
 # A repair cannot fix these by sentence alone: the lead itself is wrong. A failed repair falls back to one full retry.
-STRUCTURAL = frozenset({"first sentence has no figure", "lead opens on a report name"})
+# Round 4 (turn 204): a lead whose number matches no sent figure is structural too. Repair alone left "well above 100% of revenue"
+# in place and added figures beside it, so the same flag shipped; a repair that keeps it is refused (lead_guard) and the full retry runs.
+LEAD_NUMBER = "bottom line number matches no sent figure"
+STRUCTURAL = frozenset({"first sentence has no figure", "lead opens on a report name", LEAD_NUMBER,
+                        "ranking question lead does not open on the largest computed change"})
 
 RULE_TEXT = {
     "arithmetic across reports": "Do not subtract or compare two reports' figures. Name each figure and its report; a difference is only a computed line.",
@@ -61,7 +68,7 @@ RULE_TEXT = {
     "number in what shifted with no computed line": "Only computed lines may appear as changes.",
     "no change exists claim with computed shifts": "Computed lines exist for this turn. Do not say no change data exists.",
     "figure in the prose that no sent row carries": "Every figure must be one a sent row or a cited article states. Use the row's value or drop the sentence.",
-    "bottom line number matches no sent figure": "The lead's numbers must match sent figures.",
+    "bottom line number matches no sent figure": "Every number in the lead must be a figure a sent row prints or a computed line. A total, sum or ratio across reports or bases is not a figure: delete it, never rephrase it. State the largest figures instead, each with its report and basis.",
     "quotes a figure whose statistic is not printed": "Say 'statistic not printed' for that figure; never call it a median, mean or percentile.",
     "lead quotes a plan or estimate figure": "A plan or estimate is not the lead. Lead with actuals.",
     "heuristic mixed with measured figures": "A planning heuristic is never in a range or sentence with measured figures. Give it alone, with its report and segment.",
@@ -73,6 +80,9 @@ RULE_TEXT = {
     "pair chart report not named in the prose": "Name each report the chart draws, with its figure.",
     "unsourced explanation": "Remove the clause that explains why the figures differ. Keep every figure and its citation. A reason stays only if a cited source states it, and then names that source.",
     "lead direction contradicts a report's own comparison": "The reports do not all point the same way. Say so in the first sentence and give each report's direction, using the DIRECTION lines only.",
+    "basis stated for a report whose rows carry the other basis": "Say each report's own basis (percent of ARR or percent of revenue) from its row; never say two reports share a basis unless both rows say so.",
+    "ranking question lead does not open on the largest computed change": "The first sentence ranks the computed changes, the line moving most first, each with its size, span, report and basis.",
+    "line held flat with no computed line": "Do not say a line held, stayed or remained at a value over time: a line that did not move has no computed change. Say 'no computed change' for it, or state each report's figure for its own period.",
     "citation ambiguous": "Two sources carry that figure. Name the report in the sentence and cite the one you mean.",
     "first sentence has no figure": "The first sentence is a bottom line with at least one figure from the sent rows.",
     "lead opens on a report name": "The first sentence is a bottom line with numbers, not a report's details. Name reports after the figures.",
@@ -388,13 +398,33 @@ def fix_function_labels(text: str, rows: list | None) -> tuple[str, list[dict]]:
     return "\n".join(out_lines), fixes
 
 
-def code_fixes(text: str, flags: list[dict], rows: list | None, shifts: list | None, cite=None) -> tuple[str, list[dict]]:
+RANKING_FLAG = "ranking question lead does not open on the largest computed change"
+
+
+def fix_ranking_lead(text: str, flags: list[dict], ranking: dict | None, cite=None) -> tuple[str, list[dict]]:
+    """A ranking question whose lead does not rank the computed changes gets the code-built ranking sentence in place of that
+    lead sentence (no model call, nothing worked out: every number is a computed line's own)."""
+    f = next((x for x in flags or [] if x.get("phrase") == RANKING_FLAG), None)
+    if f is None or not (ranking or {}).get("shifts"):
+        return text, []
+    from . import table_render as tr
+    new = tr.ranking_sentence(ranking["shifts"], ranking.get("intent", ""), cite, ranking.get("none_lines") or [])
+    if not new:
+        return text, []
+    out = _replace(text, f.get("snippet") or "", new)
+    if out is None:
+        return text, []
+    return out, [{"kind": "ranking lead", "before": f.get("snippet"), "after": new}]
+
+
+def code_fixes(text: str, flags: list[dict], rows: list | None, shifts: list | None, cite=None, ranking: dict | None = None) -> tuple[str, list[dict]]:
     text, a = fix_quarters(text, rows)
     text, b = fix_changes(text, flags, shifts)
     text, c = fix_unprinted_statistic(text, rows)
     text, d = fix_bands(text, rows, cite)
     text, e = fix_function_labels(text, rows)
-    return text, a + b + c + d + e
+    text, g = fix_ranking_lead(text, flags, ranking, cite)
+    return text, a + b + c + d + e + g
 
 
 # --- step 2: sentence repair ----------------------------------------------------------------------------------
@@ -453,19 +483,26 @@ def row_line(n, r: dict) -> str:
             f"{r.get('segment') or 'all'} | {r.get('data_period')} | {stat} | {r.get('value')} {r.get('unit') or ''}")
 
 
-def lead_guard(rows: list | None):
-    """A splice guard: refuse a replacement that makes the first sentence break a lead rule the text did not already break."""
+def lead_guard(rows: list | None, shifts: list | None = None):
+    """A splice guard: refuse a replacement that makes the first sentence break a lead rule the text did not already break,
+    and one that still carries a lead number no sent figure (or computed line) carries when the text had that flag: a repair
+    that keeps the number is no repair, and the full retry takes over (round 4, turn 204)."""
     from . import answer_lint as al, prose_lint as pl
 
     def phrases(t):
         found = {f["phrase"] for f in al.lead_without_figure_problems(t)}
-        found |= {f["phrase"] for f in al.bottom_line_problems(t, rows or [])}
+        found |= {f["phrase"] for f in al.bottom_line_problems(t, rows or [], shifts)}
         found |= {f["phrase"] for f in pl.lead_names_report_problems(t, rows or [])}
         return found
 
     def guard(old: str, new: str) -> str:
-        added = phrases(new) - phrases(old)
-        return ("would break the lead rule: " + ", ".join(sorted(added))) if added else ""
+        before, after = phrases(old), phrases(new)
+        added = after - before
+        if added:
+            return "would break the lead rule: " + ", ".join(sorted(added))
+        if LEAD_NUMBER in before and LEAD_NUMBER in after and old != new:
+            return "the lead still carries a number no sent figure carries"
+        return ""
     return guard
 
 
