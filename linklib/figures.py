@@ -1310,6 +1310,8 @@ def asked_populations(text) -> set[tuple[str, str]]:
     for rx, pairs in _ASK_POPULATION:
         if rx.search(t):
             out.update(pairs)
+    if any(d == "motion" for d, _ in out) and re.search(r"\bhybrid\b(?!\s+pric)", t, re.I):
+        out.add(("motion", "hybrid"))                # "sales-led vs hybrid vs product-led": hybrid is named bare beside the others
     if _NAMES_OTHER_BASIS.search(t) or headcount_names_size(t):
         out.update((("employees", "*"), ("deal_size", "*")))
     for k, v in approved_hits(raw):
@@ -1429,6 +1431,20 @@ def asked_selection(asked: set) -> set[tuple[str, str]]:
     return out
 
 
+def asked_order(text, groups) -> list:
+    """The asked groups in the order the question names them (a stable order for a chart's columns and its title)."""
+    t = _PRICE_ACTION.sub(" ", str(text or ""))
+    pos: dict = {}
+    for rx, pairs in _ASK_POPULATION:
+        m = rx.search(t)
+        if m:
+            for pr in pairs:
+                pos.setdefault(pr, m.start())
+    for m in re.finditer(r"\bhybrid\b", t, re.I):
+        pos.setdefault(("motion", "hybrid"), m.start())
+    return sorted(groups, key=lambda g: (pos.get(g, 10 ** 9), g))
+
+
 def mark_asked_population(rows: list[dict], text) -> set[tuple[str, str]]:
     """Set row["asked_pop"] (the (dimension, value) it is the group for, or None) on every row, and return the asked
     selection pairs. A pooled equity-backed row stands in for an asked VC or PE only when no row of the lookup prints the
@@ -1444,11 +1460,13 @@ def mark_asked_population(rows: list[dict], text) -> set[tuple[str, str]]:
     for r in rows:
         pops = [p for p in row_populations(r) if p[0] in SELECT_DIMS]
         hit = [p for p in pops if p in sel]
-        if not hit:
-            continue
         std = r.get("std") or {}
         pooled = std.get("ownership") == "equity_backed" and not std.get("ownership_detail")
-        if pooled and detail_asked and detail_printed and ("ownership_detail", "*") not in asked_populations(text):
+        if pooled and detail_asked and ("ownership_detail", "*") not in asked_populations(text):
+            if not detail_printed:
+                r["asked_pop"] = ("ownership", "equity_backed")    # stand-in: selection priority only, never a chart group
+            continue
+        if not hit:
             continue
         # most specific pair first (a VC row is the group "vc", not "equity-backed")
         hit.sort(key=lambda p: (p[0] != "ownership_detail", p[0]))
@@ -1456,16 +1474,19 @@ def mark_asked_population(rows: list[dict], text) -> set[tuple[str, str]]:
     return sel
 
 
+GROUP_WORDS = {"slg": "sales-led", "plg": "product-led", "hybrid": "hybrid", "vc": "VC-backed", "pe": "PE-backed",
+               "bootstrapped": "bootstrapped", "equity_backed": "equity-backed", "public": "public"}
+
+
+def group_word(dim: str, value: str) -> str:
+    """The plain name of one asked group, for a sentence."""
+    return GROUP_WORDS.get(value) or str(value).replace("_", " ")
+
+
 def asked_missing(rows: list[dict], sel: set) -> list[str]:
-    """Plain labels of an asked population no row of the lookup prints (a pooled stand-in does not count for a VC or PE)."""
-    have = set()
-    for r in rows:
-        if not r.get("asked_pop"):
-            continue
-        std = r.get("std") or {}
-        if r["asked_pop"][0] == "ownership_detail" or not (std.get("ownership") == "equity_backed" and not std.get("ownership_detail")):
-            have.add(r["asked_pop"])
-    return [_pop_label(d, v) for d, v in sorted(sel) if (d, v) not in have]
+    """Plain names of an asked population no row of the lookup prints (a pooled stand-in does not count for a VC or PE)."""
+    have = {r["asked_pop"] for r in rows if r.get("asked_pop")}
+    return [group_word(d, v) for d, v in sorted(sel) if (d, v) not in have]
 
 
 POOLED_NOTE = "VC and PE pooled"

@@ -11347,6 +11347,14 @@ it supersedes the old "`/save` is token-gated" note.
   and `tests/test_round4_accuracy_1213.py`. Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not
   checked against production.
 
+- **A8 and A9 (2026-12-14, round 4 addendum, ask_questions 209).** A population the question names (VC, bootstrapped, PE, sales-led, hybrid,
+  product-led, pricing, stage, business type, deal size) now drives row selection, not just exclusion: asked rows rank ahead of all-company rows
+  in `find_figures` and `pick_rows` keeps a report's asked groups whole; an asked group no report prints gets one plain sentence, never an
+  all-company fallback. Two to four asked groups draw one comparison chart (`population_pair_spec`, kind `pop`): one row per report printing at
+  least two of them, a group the report lacks is "not printed", one-group reports stay in "See the numbers"; more than four records
+  `pair_skipped`. The old "three or more groups" issue was not opened. See ARCHITECTURE.md "A8 and A9". Buddy page copy freshness gate: no
+  code-side page copy changed; stored `ai_surfaces` rows not checked against production.
+
 ## Authentication & security
 
 The site is one app with a **public face** and a **private back office**. Auth is a

@@ -350,15 +350,12 @@ def test_the_report_names_file_loads_short_name(tmp_path):
 # --- the sources line, hoisted fields, the writing rules --------------------------------------------------------------------
 
 def test_the_sources_line_lists_only_reports_the_answer_cites():
+    """Round 4, A6: the separate sources line is gone; the one "Go deeper: sources" list shows only what the answer cites."""
     rows = ARR + [row("zz", "Uncited Co", unit="dollars", metric="Net new ARR", value="5")]
     cite = cite_of(rows)
-    assert "Uncited Co" in sh.sources_block(rows, cite)
-    only = {"ha", "bk", "kb"}
-    assert "Uncited Co" not in sh.sources_block(rows, cite, only)
     ps = _ps(rows, cr.range_spec(ARR, "$5-20M"), [])
     out, _ = sh.assemble_chart_answer("High Alpha puts the median at 40% [1].", ps, [], cite)
-    src = out.split(":::srcline")[1]
-    assert "Uncited Co" not in src and "High Alpha" in src
+    assert ":::srcline" not in out and "Uncited Co" not in out
 
 
 def test_a_field_that_is_the_same_in_every_row_is_printed_once_above_the_table():
@@ -414,7 +411,7 @@ def test_a_turn_with_no_chartable_figures_still_gets_the_shape(tmp_path, monkeyp
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     lib = F.make_lib(tmp_path / "t.db")
     ans, _ = run_turn(lib, monkeypatch, PROSE)
-    assert "::: See the numbers" in ans.text and ":::srcline" in ans.text
+    assert "::: See the numbers" in ans.text and ":::srcline" not in ans.text
     outside = re.sub(r"::: See the numbers.*?\n:::\n", "", ans.text, flags=re.S)
     assert not [ln for ln in outside.split("\n") if ln.startswith("|")]          # no benchmark table outside the collapse
 

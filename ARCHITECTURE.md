@@ -12573,3 +12573,21 @@ Tests: `tests/test_ownership_dimension.py`.
   has a digest on the same topic (the text after "digest:" in the title). Each drop is in `prestep_json["digest_edition_drops"]`.
 
 Tests: `tests/test_round4_accuracy_1213.py`.
+
+### A8 and A9: a population the question names drives selection, and 2 to 4 groups get a comparison chart (2026-12-14, round 4 addendum)
+
+Cause (ask_questions 209): `apply_population` only EXCLUDES populations the question did not name. Nothing gave the rows of a population it
+DID name any priority, so with more all-company rows than the cap, KeyBanc 2026's VC and Bootstrapped rows were cut and the answer compared two
+all-company numbers. Fix: `figures.SELECT_DIMS` (ownership, ownership_detail, motion, pricing, stage, business_type, deal_size; size,
+employees, cohort and ai_role keep their own paths), `asked_selection`, `mark_asked_population` (sets `row["asked_pop"]`; a pooled equity row
+stands in only when no row of the lookup prints the asked detail, carries the parent pair and is never a chart group), `asked_missing`
+(`find_figures` returns `asked_missing`, `Sub.asked_missing`, one plain note: "No report in this window prints X for Y"; never an all-company
+fallback). `find_figures` sorts asked rows right after `basis_rank` (identical order when nothing is asked, tested with a sized question);
+`pick_rows` keeps `asked_units` whole (per report, metric, period, statistic, band; newest 6 reports; added to the cap), the publisher floor
+yields to them; `merge_figure_docs` writes asked rows into the documents first so the character budget cannot cut them.
+`fg.asked_populations` also reads a bare "hybrid" beside another motion. A9: `chart_render.population_pair_spec(rows, dimension, groups)`
+for 2 to 4 groups of one dimension (kind `pop`, `_layout_pop`, a sibling of `_layout_pair`, which and `variant_pair_spec` are untouched).
+One row per report printing at least two asked groups for one metric, period, statistic and band, at most 3, reports printing every group
+first then newest edition; one dot per group; names and values stacked under the row (a group not printed reads "not printed", never
+filled from another report); a report printing one group goes to "See the numbers". More than four groups, or groups on two dimensions:
+`prestep_json.pair_skipped`, existing main chart. JS twin: `askChartParse` and `chDesc` know `pop`. Not verified: WebKit.

@@ -575,6 +575,52 @@ def _layout_pair(spec: dict) -> None:
 
 
 
+POP_GROUPS_MAX = 4
+POP_FILLS = ("#002975", "#4E6AA8", "#5F5E5A", "#9DADD2")
+
+
+def _layout_pop(spec: dict) -> None:
+    """One dot per asked group on one line per report, then one legend line per group under it (name and value; a group the
+    report does not print reads "not printed"). The names sit under the row, never beside the dots, so four labelled dots
+    cannot collide at any width (the shift chart's stacked-label approach). Dots closer than DOT_CLEAR are nudged apart."""
+    rows, unit, rev = spec["rows"], spec.get("unit", "%"), spec.get("dir") == "lower"
+    names = spec.get("groups") or []
+    X = _axis([d["v"] for r in rows for d in r["dots"]], rev)
+    ops: list = []
+    y = 0.0
+    for r in rows:
+        lab = _wrap(r["label"], 12, W - 2)
+        for i, ln in enumerate(lab):
+            ops.append(_T(0, y + 14 + 15 * i, ln, 12, 0, "ink"))
+        y += 15.0 * (len(lab) - 1)
+        cy = y + 38
+        xs = [X(d["v"]) for d in r["dots"]]
+        ops.append(_L(min(xs), cy, max(xs), cy, GRAY_LINE, 2))
+        order = sorted(range(len(xs)), key=lambda i: xs[i])
+        dy = {}
+        last, flip = None, 1
+        for i in order:
+            if last is not None and xs[i] - xs[last] < DOT_CLEAR:
+                dy[i] = 7.0 * flip
+                flip = -flip
+            else:
+                dy[i], flip = 0.0, 1
+            last = i
+        for i, d in enumerate(r["dots"]):
+            ops.append(_C(xs[i], cy + dy[i], 7, POP_FILLS[d["gi"]], "#ffffff", 2))
+        ly = cy + 30
+        for gi, nm in enumerate(names):
+            d = next((x for x in r["dots"] if x["gi"] == gi), None)
+            ops.append(_C(8, ly - 4, 5, POP_FILLS[gi], "#ffffff", 1))
+            if d:
+                ops.append(_TT(20, ly, "start", [[d["name"] + "  ", 11, 0, "soft"], [_num_text(d["v"], unit), 12, 500, "ink"]]))
+            else:
+                ops.append(_TT(20, ly, "start", [[nm + "  ", 11, 0, "soft"], ["not printed", 11, 0, "soft"]]))
+            ly += 16
+        y = ly + 6
+    spec["ops"], spec["h"] = ops, int(math.ceil(y - 4))
+
+
 STACK_FILLS = ("#002975", "#4E6AA8", "#9DADD2", "#B4B2A9")
 STACK_TEXT = ("#ffffff", "#ffffff", "ink", "ink")
 # Six sequential navy steps for a bar of more than four parts (BRAND.md section 7, --ramp-1 to --ramp-6). No coral.
@@ -830,7 +876,7 @@ def reload_note_html(top: bool = False) -> str:
             + ' <a href="#" onclick="location.reload();return false;">Reload the page</a></p>')
 
 
-_LAYOUT_FNS = {"range": "_layout_range", "pair": "_layout_pair", "stack": "_layout_stack", "shift": "_layout_shift",
+_LAYOUT_FNS = {"range": "_layout_range", "pair": "_layout_pair", "pop": "_layout_pop", "stack": "_layout_stack", "shift": "_layout_shift",
                "driver": "_layout_driver", "cost": "_layout_cost"}
 
 
@@ -1257,6 +1303,62 @@ def variant_pair_spec(rows: list[dict], band: str = "") -> dict | None:
     return layout({"kind": "pair", "title": f"{metric}, new customer against expansion", "unit": unit, "dir": direction,
                    "subtitle": "One row per report that prints both forms", "key": key, "rows": out,
                    "slugs": [x["_s"] for x in items]})
+
+
+def population_pair_spec(rows: list[dict], dimension: str, groups: list[tuple[str, str]], band: str = "") -> dict | None:
+    """The main chart of a question that sets two to four populations of one dimension against each other ("bootstrapped vs
+    VC-backed", "sales-led vs hybrid vs product-led"): one row per report that prints at least two of the asked groups for
+    one metric, period, statistic and band, one dot per group, values from that report only. A group the report does not print
+    is named "not printed" on its row, never filled from another report. Reports printing every group first, then the newest
+    edition, at most PAIR_ROWS_MAX of 3. A report printing one group only is left to "See the numbers". None when fewer than two
+    groups, or no report prints two."""
+    if not (2 <= len(groups) <= POP_GROUPS_MAX):
+        return None
+    gi_of = {g: i for i, g in enumerate(groups)}
+    cells: dict = {}
+    for r in _chartable(rows):
+        g = r.get("asked_pop")
+        if g not in gi_of or _is_plan(r) or _num(r) is None or fg.statistic_not_printed(r) or r.get("pop_context"):
+            continue
+        key = (r.get("report_slug"), tr._metric_id(r), str(r.get("data_period") or ""), fg.stat_of(r), fg._band_key(r.get("band")))
+        cells.setdefault(key, []).append(r)
+    best: dict = {}
+    for key, rs in cells.items():
+        per: dict = {}
+        for r in sorted(rs, key=lambda r: (_stat_pref(r), str(r.get("figure_key")))):
+            per.setdefault(gi_of[r["asked_pop"]], r)
+        if len(per) < 2 or len({unit_suffix(fg.unit_of(x)) for x in per.values()}) != 1 or unit_suffix(fg.unit_of(next(iter(per.values())))) is None:
+            continue
+        slug = key[0]
+        rank = (-len(per), -fg.period_year(key[2]), _stat_pref(next(iter(per.values()))))
+        if slug not in best or rank < best[slug][0]:
+            best[slug] = (rank, key, per)
+    if not best:
+        return None
+    items = sorted(best.values(), key=lambda x: (x[0][0], -fg._year_num(next(iter(x[2].values())).get("report_year")), x[0][1:], str(x[1][0])))[:PAIR_ROWS_MAX]
+    items = items[:3]
+    units = {unit_suffix(fg.unit_of(next(iter(x[2].values())))) for x in items}
+    if len(units) != 1:
+        return None
+    unit = units.pop()
+    out, slugs = [], []
+    for _, key, per in items:
+        first = next(iter(per.values()))
+        b = tr._cell(first.get("band"))
+        bd = tr.band_display(b) if b and b.lower() not in ("all", "all sizes") else ""
+        label = " \u00b7 ".join(x for x in (_short(first), tr._cell(first.get("data_period")), bd) if x)
+        out.append({"label": label, "dots": [{"name": tr._cell(r.get("segment")) or fg.group_word(*groups[gi]), "v": _num(r), "gi": gi}
+                                              for gi, r in sorted(per.items())]})
+        slugs.append(key[0])
+    first_row = next(iter(items[0][2].values()))
+    direction = fg.metric_direction(first_row)
+    names = [fg.group_word(*g) for g in groups]
+    key_txt = "Same report only: each row holds one report's own figures for the groups it prints."
+    if direction == "lower":
+        key_txt = _dir_key(direction, unit) + " " + key_txt
+    return layout({"kind": "pop", "title": f"{canon(rows)}, " + " against ".join(names), "unit": unit, "dir": direction,
+                   "subtitle": "One row per report that prints at least two of the groups", "key": key_txt, "rows": out,
+                   "groups": names, "dimension": dimension, "slugs": slugs})
 
 
 def _core_function(name: str) -> str | None:
@@ -1859,7 +1961,7 @@ def rule_of_thumb_spec(rows: list[dict]) -> dict | None:
                    "rows": [{"label": seg, "v": _num(r)} for seg, r in ordered], "slugs": [head.get("report_slug")]})
 
 
-def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | None:
+def build_chart(rows: list[dict], band: str = "", kinds: tuple = (), pops: list | None = None) -> dict | None:
     """The one main chart for a turn, or None (the answer still gets the shape). The AI spread gets the paired-dot chart; a
     headcount mix gets the stacked bar; several metrics get the metric-rows range chart from the newest report that prints
     two; one metric gets the range chart. Never more than one."""
@@ -1878,6 +1980,10 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = ()) -> dict | N
             return vp
     if "ai_spread" in kinds:
         return ai_spec(rows, band)
+    if pops and "mix" not in kinds:
+        ps_ = population_pair_spec(rows, pops[0][0], pops, band)
+        if ps_:
+            return ps_
     if "mix" in kinds:
         spec = stack_spec(rows, band)
         if spec:
@@ -1913,7 +2019,7 @@ def parse_block(body: str) -> dict | None:
         spec = json.loads((body or "").strip())
     except Exception:
         return None
-    if not (isinstance(spec, dict) and spec.get("kind") in ("range", "pair", "stack", "shift", "driver", "cost") and isinstance(spec.get("rows"), list) and spec["rows"]):
+    if not (isinstance(spec, dict) and spec.get("kind") in ("range", "pair", "pop", "stack", "shift", "driver", "cost") and isinstance(spec.get("rows"), list) and spec["rows"]):
         return None
     for r in spec["rows"]:
         if not isinstance(r, dict) or not isinstance(r.get("label"), str):
@@ -1923,6 +2029,10 @@ def parse_block(body: str) -> dict | None:
                 return None
         elif spec["kind"] == "driver":
             if not isinstance(r.get("v"), (int, float)):
+                return None
+        elif spec["kind"] == "pop":
+            if not (isinstance(r.get("dots"), list) and r["dots"] and all(isinstance(d, dict) and isinstance(d.get("v"), (int, float))
+                                                                           and isinstance(d.get("name"), str) for d in r["dots"])):
                 return None
         elif spec["kind"] in ("pair", "shift"):
             if not all(isinstance(r.get(k), dict) and isinstance(r[k].get("v"), (int, float)) for k in ("a", "b")):
@@ -1989,6 +2099,8 @@ def _desc_text(spec: dict) -> str:
         elif k == "pair":
             tail = " (statistic not printed)" if r["a"].get("hollow") or r["b"].get("hollow") else ""
             out.append(f"{r['label']}: {r['a']['name']} {fmt_u(r['a']['v'], u)}{u}, {r['b']['name']} {fmt_u(r['b']['v'], u)}{u}{tail}")
+        elif k == "pop":
+            out.append(f"{r['label']}: " + ", ".join(f"{d['name']} {fmt_u(d['v'], u)}{u}" for d in r["dots"]))
         elif k in ("stack", "cost"):
             out.append(f"{r['label']}: " + ", ".join(seg_text(g) for g in r["segs"]))
         else:
@@ -2185,6 +2297,8 @@ function chDesc(spec) {
     } else if (spec.kind === 'pair') {
       var tail = (r.a.hollow || r.b.hollow) ? ' (statistic not printed)' : '';
       out.push(r.label + ': ' + r.a.name + ' ' + chFmt(r.a.v) + u + ', ' + r.b.name + ' ' + chFmt(r.b.v) + u + tail);
+    } else if (spec.kind === 'pop') {
+      out.push(r.label + ': ' + r.dots.map(function(d) { return d.name + ' ' + chFmt(d.v) + u; }).join(', '));
     } else if (spec.kind === 'stack' || spec.kind === 'cost') {
       out.push(r.label + ': ' + r.segs.map(function(g) { return g.name + ' ' + chFmt(g.v) + '%' + (g.balance && g.name !== 'Not labelled' ? ' (balance)' : ''); }).join(', '));
     } else {
@@ -2296,12 +2410,13 @@ function askReloadNote(top) {
 function askChartParse(body) {
   var spec;
   try { spec = JSON.parse(String(body || '').trim()); } catch (e) { return null; }
-  if (!spec || typeof spec !== 'object' || ['range', 'pair', 'stack', 'shift', 'driver', 'cost'].indexOf(spec.kind) < 0 || !Array.isArray(spec.rows) || !spec.rows.length) return null;
+  if (!spec || typeof spec !== 'object' || ['range', 'pair', 'pop', 'stack', 'shift', 'driver', 'cost'].indexOf(spec.kind) < 0 || !Array.isArray(spec.rows) || !spec.rows.length) return null;
   for (var i = 0; i < spec.rows.length; i++) {
     var r = spec.rows[i];
     if (!r || typeof r.label !== 'string') return null;
     if (spec.kind === 'range') { if (typeof r.mid !== 'number' && typeof r.good_only !== 'number') return null; }
     else if (spec.kind === 'driver') { if (typeof r.v !== 'number') return null; }
+    else if (spec.kind === 'pop') { if (!Array.isArray(r.dots) || !r.dots.length) return null; for (var q = 0; q < r.dots.length; q++) { if (!r.dots[q] || typeof r.dots[q].v !== 'number' || typeof r.dots[q].name !== 'string') return null; } }
     else if (spec.kind === 'pair' || spec.kind === 'shift') { if (!(r.a && r.b && typeof r.a.v === 'number' && typeof r.b.v === 'number')) return null; }
     else {
       if (!Array.isArray(r.segs) || !r.segs.length) return null;

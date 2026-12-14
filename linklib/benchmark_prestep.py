@@ -226,6 +226,7 @@ class Prestep:
     period_note: dict = field(default_factory=dict)          # the 2020 to 2022 site note: shown or not, the periods that triggered it (admin row)
     tables: dict = field(default_factory=dict)               # what the renderer did: rendered / fallback / selfcheck (admin row)
     digests_left_out: int = 0                                # digest articles left out of retrieval: their report edition is outside the window
+    pair_skipped: str = ""                                     # A9: why a population comparison chart was not drawn
     digest_edition_drops: list = field(default_factory=list)  # round 4, B2: older-edition digests dropped for a newer same-topic one
     digests_unmapped: int = 0                                # retrieved digests that map to no report (kept, counted)
     drivers_record: dict = field(default_factory=dict, repr=False)  # the admin record of what drivers tried and why (never empty once a metric turn ran)
@@ -270,6 +271,7 @@ class Prestep:
             "shifts_unpaired": self.shifts_unpaired, "shifts_unpaired_groups": self.shifts_unpaired_groups, "shifts_outliers": self.shifts_outliers,
             "table_rows_shaped": self.table_rows_shaped, "tables": self.tables, "period_note": self.period_note,
             "digests_left_out": self.digests_left_out, "digests_unmapped": self.digests_unmapped,
+            **({"pair_skipped": self.pair_skipped} if self.pair_skipped else {}),
             **({"digest_edition_drops": list(self.digest_edition_drops)} if self.digest_edition_drops else {}),
             "drivers": {**(self.drivers_record or {}),
                         **({"dims": self.drivers.get("dims"), "none": self.drivers.get("none"),
@@ -1592,6 +1594,9 @@ def merge_figure_docs(subs: list[Sub], tier: str, reports: dict) -> list[dict]:
                 merged.append(row)
     if not merged:
         return []
+    # A group the question named is written into the documents before the all-company reports, so the character budget
+    # never cuts the comparison (stable: every other row keeps its order).
+    merged.sort(key=lambda r: r.get("asked_pop") is None)
     budget = FIGURES_CHARS.get(tier, 9000) * len(active)
     included: set = set()
     docs, left = _figure_docs(merged, budget, reports, included)
@@ -1982,8 +1987,19 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         # The whole question counts, not only the split parts: the splitter often words one part per form and drops the other.
         _asked_v = fg.detect_variants(" ".join([question or ""] + [getattr(x, "text", "") or "" for x in todo]))
         ps.variant_pair = {"new_customer", "expansion"} <= set(_asked_v)
+        _all_text = " ".join([question or ""] + [getattr(x, "text", "") or "" for x in todo])
+        _groups = fg.asked_order(_all_text, fg.asked_selection(fg.asked_populations(_all_text)))
+        _pops = None
+        if len(_groups) >= 2:
+            _fam = {("ownership" if d in ("ownership", "ownership_detail") else d) for d, _ in _groups}
+            if len(_groups) > chart_render.POP_GROUPS_MAX:
+                ps.pair_skipped = "more than four groups asked"
+            elif len(_fam) > 1:
+                ps.pair_skipped = "groups on more than one dimension"
+            else:
+                _pops = _groups
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "",
-                                            tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()))
+                                            tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()), pops=_pops)
     if ps.drivers_record.get("tried"):
         drivers_mod.settle_record(ps.drivers_record, ps.drivers, (ps.chart or {}).get("kind"))
     if ps.table_rows:
@@ -2090,6 +2106,11 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
             plan.append("New customer and expansion are two forms of one metric. Give each its own figure and name it; "
                         "never put the two in one range. The first sentence gives both figures, from the pair chart's own report, "
                         "new customer first.")
+    if (ps.chart or {}).get("kind") == "pop":
+        plan.append("The chart sets " + ", ".join(ps.chart.get("groups") or []) + " against each other, one row per report. The "
+                     "first sentence gives each group's figure from the SAME report and cites it. A group a report does not "
+                     "print is \"not printed\" there: never fill it from another report. A statement across two reports "
+                     "must say they are different surveys and directional only.")
     ps.plan_text = "\n".join(
         ([("BENCHMARK LOOKUP NOTES:\n" + "\n".join(lines))] if lines else [])
         + (["\n".join(plan)] if plan else [])
