@@ -2127,6 +2127,10 @@ class Library:
             # Round 2, Part C: a formula metric names its inputs (JSON {"formula": "...", "inputs": [...]}); empty for every other metric.
             "ALTER TABLE metric_registry ADD COLUMN formula_inputs TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE metric_registry ADD COLUMN shift_kind TEXT NOT NULL DEFAULT ''",
+            # Round 6, companion metrics: canonical names (pipe-separated) of metrics shown beside this one as a labelled RELATED
+            # measure, never merged with it, and the admin-written sentence saying how the pair differs (the model never writes it).
+            "ALTER TABLE metric_registry ADD COLUMN companion_metrics TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE metric_registry ADD COLUMN companion_difference TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE tools ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE tools ADD COLUMN advisor INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE tools ADD COLUMN vendor_email TEXT NOT NULL DEFAULT ''",
@@ -12042,6 +12046,102 @@ class Library:
         self.conn.commit()
         self.set_setting("pipeline_metrics_seeded", "1")
         return {"seeded": True, "metrics_added": added_m, "aliases_added": added_a}
+
+    # --- companion metrics (round 6) ---------------------------------------------------------------------------------
+    COMPANION_DIFFERENCE_MAX = 400
+    COMPANION_SEEDS = (("ARR growth", "Revenue growth",
+                        "ARR growth tracks the recurring run rate; revenue growth also counts non-recurring revenue and is recognised "
+                        "over the period."),)
+
+    def _registry_row(self, name: str):
+        return self.conn.execute("SELECT * FROM metric_registry WHERE lower(canonical_metric) = lower(?)", (name or "",)).fetchone()
+
+    @staticmethod
+    def _split_companions(text: str) -> list[str]:
+        return [x.strip() for x in (text or "").split("|") if x.strip()]
+
+    def get_companions(self, canonical: str) -> list[dict]:
+        """[{"metric", "difference"}] for a registry metric: its related measures, each with the pair's admin-written
+        "how they differ" text ("" when none). A name no longer in the registry is skipped."""
+        row = self._registry_row(canonical)
+        if not row:
+            return []
+        out = []
+        for name in self._split_companions(row["companion_metrics"]):
+            other = self._registry_row(name)
+            if other:
+                out.append({"metric": other["canonical_metric"], "difference": (row["companion_difference"] or "").strip()})
+        return out
+
+    def set_related_measures(self, canonical: str, companions: list[str], difference: str = "") -> dict:
+        """Set a metric's related measures and the pair's difference text, in BOTH directions on one save: every added
+        companion lists this metric back (with the same text), every removed one stops listing it. Raises ValueError for an
+        unknown metric, a metric related to itself or a text over COMPANION_DIFFERENCE_MAX. Returns {"added", "removed"}."""
+        me = self._registry_row(canonical)
+        if not me:
+            raise ValueError("That metric is not in the registry.")
+        difference = re.sub(r"\s+", " ", difference or "").strip()
+        if len(difference) > self.COMPANION_DIFFERENCE_MAX:
+            raise ValueError(f"The difference text is limited to {self.COMPANION_DIFFERENCE_MAX} characters.")
+        names: list[str] = []
+        for c in companions:
+            row = self._registry_row(c)
+            if not row:
+                raise ValueError(f"'{c}' is not in the registry.")
+            if row["canonical_metric"] == me["canonical_metric"]:
+                raise ValueError("A metric cannot be related to itself.")
+            if row["canonical_metric"] not in names:
+                names.append(row["canonical_metric"])
+        old = self._split_companions(me["companion_metrics"])
+        added = [n for n in names if n not in old]
+        removed = [n for n in old if n not in names]
+        if self.conn.in_transaction:
+            self.conn.commit()
+        try:
+            self.conn.execute("UPDATE metric_registry SET companion_metrics = ?, companion_difference = ? WHERE id = ?",
+                              ("|".join(names), difference if names else "", me["id"]))
+            for n in names:
+                other = self._registry_row(n)
+                lst = self._split_companions(other["companion_metrics"])
+                if me["canonical_metric"] not in lst:
+                    lst.append(me["canonical_metric"])
+                self.conn.execute("UPDATE metric_registry SET companion_metrics = ?, companion_difference = ? WHERE id = ?",
+                                  ("|".join(lst), difference or other["companion_difference"], other["id"]))
+            for n in removed:
+                other = self._registry_row(n)
+                lst = [x for x in self._split_companions(other["companion_metrics"]) if x != me["canonical_metric"]]
+                self.conn.execute("UPDATE metric_registry SET companion_metrics = ?, companion_difference = ? WHERE id = ?",
+                                  ("|".join(lst), other["companion_difference"] if lst else "", other["id"]))
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        return {"added": added, "removed": removed}
+
+    def seed_companion_metrics(self) -> dict:
+        """Once per database (settings flag companion_metrics_seeded, never an emptiness check): ARR growth and Revenue growth
+        list each other as related measures with the seeded difference text. A seed never overwrites a stored value: a metric that
+        already has related measures or a text is left as it is. Both metrics must be in the registry; until they are, nothing is
+        written and the flag is not spent. Returns {"seeded": bool, "pairs": n}."""
+        if self.get_setting("companion_metrics_seeded") == "1":
+            return {"seeded": False, "pairs": 0}
+        done = 0
+        ready = True
+        for a, b, text in self.COMPANION_SEEDS:
+            ra, rb = self._registry_row(a), self._registry_row(b)
+            if not ra or not rb:
+                ready = False
+                continue
+            for me, other in ((ra, rb), (rb, ra)):
+                if (me["companion_metrics"] or "").strip() or (me["companion_difference"] or "").strip():
+                    continue
+                self.conn.execute("UPDATE metric_registry SET companion_metrics = ?, companion_difference = ? WHERE id = ?",
+                                  (other["canonical_metric"], text, me["id"]))
+            done += 1
+        self.conn.commit()
+        if ready:
+            self.set_setting("companion_metrics_seeded", "1")
+        return {"seeded": ready, "pairs": done}
 
     ROUND2_FOLLOWUP_DRIVERS = (("Pipeline Coverage", "motion", 1), ("CAC Ratio", "motion", 1), ("CAC Ratio", "deal_size", 2))
     ROUND2_FOLLOWUP_ALIASES = (("average pipeline coverage ratio for account executives", "Pipeline Coverage"),)

@@ -1033,7 +1033,8 @@ def prose_figure_problems(text: str, rows: list | None, shifts: list | None = No
 
 def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None,
                 report_numbers: set | None = None, driver_dims: list | None = None, source_numbers: set | None = None,
-                pair_groups: list | None = None, pair_dirs: list | None = None, ranking: dict | None = None) -> list[dict]:
+                pair_groups: list | None = None, pair_dirs: list | None = None, ranking: dict | None = None,
+                companions: list | None = None) -> list[dict]:
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
@@ -1046,7 +1047,8 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                          + _prose.quarter_problems(text, rows) + _prose.percent_change_problems(text, shifts) + _prose.vague_range_problems(text)
                          + (_prose.lead_names_report_problems(text, rows) if rows else []) + _prose.article_scope_problems(text, question, report_numbers)
                          + _prose.pair_names_problems(text, pair_groups) + _ais.lead_direction_problems(text, pair_dirs)
-                         + _prose.unsourced_explanation_problems(text) + _prose.prose_budget_problems(text))
+                         + _prose.unsourced_explanation_problems(text) + _prose.prose_budget_problems(text)
+                         + _prose.cross_report_problems(text, report_numbers) + _prose.companion_problems(text, companions))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):

@@ -10,12 +10,13 @@ from linklib import agent
 from linklib.answer_strip import MIN_WORDS_LEFT, PATTERNS, strip_answer
 from linklib.db import Library
 
-PAD = " ".join(["The newest figures are printed in the Example Benchmarks 2026 report.",
-                "Gross margin is stated for subscription revenue alone in the second table.",
-                "Customers were surveyed during the spring and summer of last year.",
-                "Respondents include founders, finance leaders and several operating partners.",
-                "Retention is measured on a trailing twelve month cohort definition.",
-                "Sales efficiency uses new bookings divided by prior quarter spending."]) + " [1]"
+# A two-sentence lead, then the body (round 6, B1: a lead over two sentences is trimmed, so a "clean" answer has to be built that way).
+PAD = (" ".join(["The newest figures are printed in the Example Benchmarks 2026 report.",
+                 "Gross margin is stated for subscription revenue alone in the second table."]) + "\n\n"
+       + " ".join(["Customers were surveyed during the spring and summer of last year.",
+                   "Respondents include founders, finance leaders and several operating partners.",
+                   "Retention is measured on a trailing twelve month cohort definition.",
+                   "Sales efficiency uses new bookings divided by prior quarter spending."]) + " [1]")
 
 
 def _with_pad(extra: str) -> str:

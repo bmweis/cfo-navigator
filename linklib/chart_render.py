@@ -696,7 +696,10 @@ def _layout_pop(spec: dict) -> None:
     Every bar is the one navy (the groups are told apart by name, never by colour, and no light-to-dark ramp implies a ranking)."""
     rows, unit = spec["rows"], spec.get("unit", "%")
     names = spec.get("groups") or []
-    ctx = _bar_ctx(list(names) + [d["name"] for r in rows for d in r["dots"]], [d["v"] for r in rows for d in r["dots"]], unit)
+    across = spec.get("across") or {}
+    xb = across.get("bars") or []
+    ctx = _bar_ctx(list(names) + [d["name"] for r in rows for d in r["dots"]] + [b["base"] for b in xb],
+                   [d["v"] for r in rows for d in r["dots"]] + [b["v"] for b in xb], unit)
     ops: list = []
     y = 0.0
     for r in rows:
@@ -705,6 +708,16 @@ def _layout_pop(spec: dict) -> None:
             d = next((x for x in r["dots"] if x["gi"] == gi), None)
             items.append({"name": d["name"] if d else nm, "v": d["v"] if d else None})
         y = _bar_block(ops, y, r["label"], items, unit, ctx)
+    if xb:
+        # Round 6, B5: bars from other reports, below the same-report blocks, on the same zero and scale. Each bar is its own
+        # small block whose heading names its report, period and n; the section heading says plainly they are different surveys.
+        y += 6
+        for i, ln in enumerate(_wrap(across["label"], 12, W - 2)):
+            ops.append(_T(0, y + 14 + 15 * i, ln, 12, 0, "ink"))
+            y += 15
+        y += 12
+        for b in xb:
+            y = _bar_block(ops, y, b["label"], [{"name": b["base"], "v": b["v"]}], unit, ctx)
     spec["ops"], spec["h"] = ops, int(math.ceil(y - 10))
 
 
@@ -1392,6 +1405,90 @@ def variant_pair_spec(rows: list[dict], band: str = "") -> dict | None:
                    "slugs": [x["_s"] for x in items]})
 
 
+ACROSS_HEADING = "Across reports: each bar is a different survey, period and sample"
+ACROSS_MIN_N = 30          # a thin group (n under 10) gets another report's bar only when that report prints a per-group n this large
+THIN_N = 10
+
+
+def _cell_n(per: dict) -> dict:
+    """{group index: n lower bound} for one report's cell. When every group of the cell carries the identical n text it is the
+    chart's respondent total, not a group's own n (the schema cannot say which), so no group has a usable n."""
+    texts = {str(r.get("n") or "").strip() for r in per.values()}
+    if len(per) >= 2 and len(texts) == 1:
+        return {}
+    return {gi: fg.sample_n(r)[1] for gi, r in per.items() if fg.sample_n(r)[1] is not None}
+
+
+def across_reports(cells: dict, items: list, groups: list, lead_row: dict, all_rows: list) -> dict | None:
+    """Round 6, B5. A comparison draws each report's own groups in its own block (same-report blocks, unchanged). Below them, ONE
+    block of bars from OTHER reports is added only when it adds something:
+      gap: no single report in the window prints every asked group; each group missing from the lead report gets a bar from the
+           best other report that prints it;
+      thin: a charted group's printed n is under THIN_N and another report prints that group with a per-group n of at least
+           ACROSS_MIN_N.
+    A bar from another report must match the lead on the canonical metric, statistic, band, unit and a compatible standard
+    denominator, and be one of the asked groups (a pooled row never stands in). Best = newest edition, then larger n. Returns
+    {label, bars:[{base,label,v,gi,slug,why}], why} or None. Nothing is computed across reports."""
+    lead_key, lead_per = items[0][1], items[0][2]
+    lead_slug = lead_key[0]
+    shown = {k[0] for _, k, _ in items}
+    lead_id, lead_stat, lead_band = lead_key[1], lead_key[3], lead_key[4]
+    lead_unit = unit_suffix(fg.unit_of(next(iter(lead_per.values()))))
+    lead_den = fg.denominator_group(str(lead_row.get("denominator") or ""))[0]
+    ngroups = len(groups)
+    covered = any(len(per) == ngroups for _, _, per in items)
+    thin_groups = {gi for _, k, per in items for gi, n in _cell_n(per).items() if n < THIN_N}
+    gap_groups = {gi for gi in range(ngroups) if gi not in lead_per} if not covered else set()
+    if not gap_groups and not thin_groups:
+        return None
+    best: dict = {}
+    for key, rs in cells.items():
+        slug = key[0]
+        if slug == lead_slug:
+            continue
+        if key[1] != lead_id or key[3] != lead_stat or key[4] != lead_band:
+            continue
+        per: dict = {}
+        for r in sorted(rs, key=lambda r: (_stat_pref(r), str(r.get("figure_key")))):
+            per.setdefault(fg_group_index(r, groups), r)
+        per.pop(None, None)
+        ns = _cell_n(per)
+        for gi, r in per.items():
+            if gi not in gap_groups and gi not in thin_groups:
+                continue
+            if unit_suffix(fg.unit_of(r)) != lead_unit or fg.denominator_group(str(r.get("denominator") or ""))[0] != lead_den:
+                continue
+            why = "gap" if gi in gap_groups else "thin"
+            if why == "gap" and slug in shown:
+                continue                  # a report already drawn above shows its own groups; a gap bar comes from another report
+            if why == "thin" and (ns.get(gi) is None or ns[gi] < ACROSS_MIN_N):
+                continue
+            rank = (-fg._year_num(r.get("report_year")), -(ns.get(gi) or 0), str(slug))
+            cur = best.get(gi)
+            if cur is None or rank < cur[0]:
+                best[gi] = (rank, r, key, why, fg.sample_n(r)[0])
+    bars = []
+    for gi in sorted(best):
+        _, r, key, why, nlabel = best[gi]
+        base = tr._cell(r.get("segment")) or fg.group_word(*groups[gi])
+        b = tr._cell(r.get("band"))
+        bd = tr.band_display(b) if b and b.lower() not in ("all", "all sizes") else ""
+        parts = [_short(r), tr._cell(r.get("data_period")), bd, nlabel]
+        bars.append({"base": base, "label": f"{base} (" + " \u00b7 ".join(x for x in parts if x) + ")", "v": _num(r), "gi": gi,
+                     "slug": key[0], "why": why})
+    if not bars:
+        return None
+    return {"label": ACROSS_HEADING, "bars": bars, "why": sorted({b["why"] for b in bars})}
+
+
+def fg_group_index(r: dict, groups: list):
+    g = r.get("asked_pop")
+    try:
+        return groups.index(tuple(g)) if g else None
+    except ValueError:
+        return None
+
+
 def population_pair_spec(rows: list[dict], dimension: str, groups: list[tuple[str, str]], band: str = "") -> dict | None:
     """The main chart of a question that sets two to four populations of one dimension against each other ("bootstrapped vs
     VC-backed", "sales-led vs hybrid vs product-led"): one row per report that prints at least two of the asked groups for
@@ -1434,18 +1531,32 @@ def population_pair_spec(rows: list[dict], dimension: str, groups: list[tuple[st
         b = tr._cell(first.get("band"))
         bd = tr.band_display(b) if b and b.lower() not in ("all", "all sizes") else ""
         label = " \u00b7 ".join(x for x in (_short(first), tr._cell(first.get("data_period")), bd) if x)
-        out.append({"label": label, "dots": [{"name": tr._cell(r.get("segment")) or fg.group_word(*groups[gi]), "v": _num(r), "gi": gi}
-                                              for gi, r in sorted(per.items())]})
+        dots = []
+        for gi, r in sorted(per.items()):
+            base = tr._cell(r.get("segment")) or fg.group_word(*groups[gi])
+            nlabel, nlo = fg.sample_n(r)
+            # Round 6, B4: a group's printed n rides on its bar label ("PE / Control (n=8)"); nothing is computed.
+            dots.append({"name": f"{base} ({nlabel})" if nlabel else base, "v": _num(r), "gi": gi, "base": base,
+                         **({"n_label": nlabel, "n_lo": nlo} if nlabel else {})})
+        out.append({"label": label, "dots": dots, "slug": key[0], "period": tr._cell(first.get("data_period"))})
         slugs.append(key[0])
     first_row = next(iter(items[0][2].values()))
     direction = fg.metric_direction(first_row)
     names = [fg.group_word(*g) for g in groups]
+    xblock = across_reports(cells, items, groups, first_row, rows)
+    if xblock:
+        slugs += [b["slug"] for b in xblock["bars"] if b["slug"] not in slugs]
     key_txt = "Same report only: each block holds one report's own figures for the groups it prints. A group the report does not print reads not printed. All bars start at zero on one scale."
+    if xblock:
+        key_txt = ("Each block above the last holds one report's own figures for the groups it prints; a group the report does not print "
+                   "reads not printed. The last block, across reports, is different surveys with different periods and samples. "
+                   "All bars start at zero on one scale.")
     if direction == "lower":
         key_txt = _dir_key(direction, unit) + " " + key_txt
     return layout({"kind": "pop", "title": f"{canon(rows)}: " + " vs ".join(names), "unit": unit, "dir": direction,
                    "subtitle": "One block per report that prints at least two of the groups", "key": key_txt, "rows": out,
-                   "groups": names, "dimension": dimension, "slugs": slugs})
+                   "groups": names, "dimension": dimension, "slugs": slugs,
+                   "group_keys": [list(g) for g in groups], **({"across": xblock} if xblock else {})})
 
 
 def _core_function(name: str) -> str | None:
@@ -2212,6 +2323,9 @@ def _desc_text(spec: dict) -> str:
         else:
             ru = r.get("unit") or u
             out.append(f"{r['label']}: {fmt_u(r['a']['v'], ru)}{ru} ({r['a']['period']}) to {fmt_u(r['b']['v'], ru)}{ru} ({r['b']['period']})")
+    xb = (spec.get("across") or {}).get("bars") or []
+    if xb:
+        out.append("Across reports (different surveys): " + ", ".join(f"{b['label']} {fmt_u(b['v'], u)}{u}" for b in xb))
     return ". ".join(out) + "."
 
 

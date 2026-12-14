@@ -1007,6 +1007,18 @@ def _seed_round2_followup():
 
 
 @app.on_event("startup")
+def _seed_companion_metrics():
+    """ARR growth and Revenue growth as related measures of each other, once (round 6). Never overwrites a stored value."""
+    lib = _lib()
+    try:
+        lib.seed_companion_metrics()
+    except Exception:
+        pass
+    finally:
+        lib.close()
+
+
+@app.on_event("startup")
 def _seed_metric_drivers():
     """Fill metric_drivers from the built-in driver map once (settings flag, never an emptiness check). Never blocks boot."""
     lib = _lib()
@@ -39600,7 +39612,8 @@ def _figures_page(*, error: str = "", notice: str = "", status: int = 200) -> HT
         alias_n = _ssl.deprecated_alias_count(lib)
         _own_mig = lib.ownership_migration_record()
         _reg = [dict(r) for r in lib.conn.execute(
-            "SELECT canonical_metric, shift_threshold, shift_kind FROM metric_registry ORDER BY canonical_metric")]
+            "SELECT canonical_metric, shift_threshold, shift_kind, companion_metrics, companion_difference FROM metric_registry "
+            "ORDER BY canonical_metric")]
         _deletes = lib.list_report_deletes(25)
     finally:
         lib.close()
@@ -39712,6 +39725,34 @@ applySortFilter('figures');
            f'<th style="{_FIGURES_TH}">Change it</th></tr></thead><tbody id="shifts-approved-tbody">{"".join(_srows)}</tbody></table></div>'
            "<script>applySortFilter('shifts');</script>"
            if _reg else '<p style="color:var(--muted);font-size:13.5px;margin:0;">No metrics in the registry yet.</p>'))
+    _rrows = []
+    for m in _reg:
+        c = m["canonical_metric"]
+        _rrows.append(
+            f'<tr><td class="admin-sticky-col" style="padding:8px 12px;font-size:13px;">{_esc(c)}</td>'
+            f'<td colspan="2" style="padding:8px 12px;"><form method="post" action="/admin/reader/figures/related-measures" '
+            f'style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;">'
+            f'<input type="hidden" name="canonical_metric" value="{_esc(c)}">'
+            f'<input type="text" name="related" value="{_esc((m["companion_metrics"] or "").replace("|", " | "))}" '
+            f'placeholder="none" aria-label="Related measures for {_esc(c)}" list="fg-metric-names" '
+            f'style="flex:1 1 200px;min-width:0;font-size:13px;padding:6px 8px;">'
+            f'<textarea name="difference" rows="2" maxlength="{Library.COMPANION_DIFFERENCE_MAX}" placeholder="How they differ (optional)" '
+            f'aria-label="How {_esc(c)} differs from its related measures" '
+            f'style="flex:2 1 280px;min-width:0;font-size:13px;padding:6px 8px;">{_esc(m["companion_difference"] or "")}</textarea>'
+            f'<button type="submit" class="btn btn-ghost" style="font-size:12px;padding:5px 10px;">Save</button></form></td></tr>')
+    related_section = (
+        '<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;max-width:900px;">A related measure is shown beside the '
+        'metric as a labelled, separate block, never merged with it (ARR growth and revenue growth are related, not the same). '
+        'Separate several with a vertical bar. Saving writes both directions: each related measure lists this metric back with the '
+        'same text, and removing one removes it from both. The &ldquo;How they differ&rdquo; text is used word for word in the '
+        'answer; the model never writes it. With more than one related measure the one text applies to each, so write it to be true '
+        'of all of them. Names must be in the registry.</p>'
+        + '<datalist id="fg-metric-names">' + "".join(f'<option value="{_esc(m["canonical_metric"])}">' for m in _reg) + '</datalist>'
+        + (f'<div class="table-frame" style="overflow-x:auto;overflow-y:hidden;"><table style="width:100%;min-width:{_TABLE_FLOOR_MEDIUM}px;">'
+           f'<thead><tr style="background:var(--accent-light);"><th class="admin-sticky-col" style="{_FIGURES_TH}">Metric</th>'
+           f'<th colspan="2" style="{_FIGURES_TH}">Related measures and how they differ</th></tr></thead>'
+           f'<tbody>{"".join(_rrows)}</tbody></table></div>' if _reg else
+           '<p style="color:var(--muted);font-size:13.5px;margin:0;">No metrics in the registry yet.</p>'))
     body = f"""<script>{_ADMIN_BULK_EDIT_JS}{_ADMIN_SORT_FILTER_JS}{_FIGURES_ADMIN_JS}</script>
 <div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
@@ -39747,6 +39788,8 @@ applySortFilter('figures');
 
 <h2 style="font-size:16px;margin:28px 0 10px;">Shift thresholds</h2>
 {shift_section}
+<h2 style="font-size:16px;margin:28px 0 10px;">Related measures</h2>
+{related_section}
 <h2 style="font-size:16px;margin:28px 0 10px;">Landing URLs</h2>
 <form method="post" action="/admin/reader/figures/landing-preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
@@ -40747,6 +40790,33 @@ async def admin_figures_bulk_edit(request: Request):
             lib.close()
         return JSONResponse({"ok": True, "label": _FIGURES_FIELD_LABELS[field], "results": results, **out})
     return await run_in_threadpool(_work)
+
+
+@app.post("/admin/reader/figures/related-measures", response_class=HTMLResponse)
+async def admin_figures_related_measures(request: Request):
+    """Sets or clears (blank) one registry metric's related measures and the pair's "how they differ" text, both directions."""
+    _digest_gate(request, post=True)
+    form = await request.form()
+    metric = str(form.get("canonical_metric") or "").strip()
+    related = [x.strip() for x in str(form.get("related") or "").split("|") if x.strip()]
+    difference = str(form.get("difference") or "")
+
+    def _work():
+        lib = _lib()
+        try:
+            try:
+                res = lib.set_related_measures(metric, related, difference)
+            except ValueError as e:
+                return str(e), False
+            _log_archive_audit(lib, request, "edit", None,
+                               detail=f"related measures for {metric}: {'|'.join(related) or 'cleared'} (added {res['added']}, removed {res['removed']})")
+            return "", True
+        finally:
+            lib.close()
+    msg, ok = await run_in_threadpool(_work)
+    if not ok:
+        return _figures_page(error=_esc(msg), status=400)
+    return _figures_page(notice=_esc(f"Related measures {'saved' if related else 'cleared'} for {metric}."))
 
 
 @app.post("/admin/reader/figures/shift-threshold", response_class=HTMLResponse)

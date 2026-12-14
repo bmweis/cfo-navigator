@@ -4261,6 +4261,8 @@ erDiagram
         text canonical_metric UK
         real shift_threshold "NULL = unit default"
         text shift_kind "points or relative"
+        text companion_metrics "pipe-separated related measures"
+        text companion_difference "admin text: how the pair differs"
     }
     metric_aliases {
         text alias PK "lowercase"
@@ -12613,3 +12615,74 @@ filled from another report); a report printing one group goes to "See the number
   definition section from the standard denominator (`std.denominator`, e.g. "percent of beginning ARR") and, with none, from the printed
   `denominator` cut at a word boundary (`SEC_WORDS_MAX` 60, ellipsis), never the raw string; `_layout_barpair` wraps the heading to the
   chart width. Tests: `tests/test_round5_bars.py`. Not verified: WebKit; the live rerun of 210 to 212.
+- **Round 6 (2026-12-14, after ask_questions 213 to 215 and the R5 report): the lead stays short, statistic shorthand is rewritten,
+  a repair never splices into a sentence, a group comparison names group sizes and may add a labelled across-reports block.**
+  (B1) `answer_strip.trim_lead` runs in `agent._post` straight after `strip_repeats`: any lead sentence after the second moves to its own
+  paragraph under the lead, or is dropped when it restates a later body sentence (the same figures and word-overlap test as
+  `strip_repeats`; a placeholder line is skipped, a `:::` block ends the body). Each move and drop is recorded in `stripped`
+  (`lead trimmed: sentence moved to the body` / `...restates the body`). `answer_repair.lead_guard` now also refuses any repair that
+  lengthens the lead (more sentences or more words), so the repair of turns 204 and 207 can no longer grow it; the full retry is
+  unchanged. `answer_strip.lead_span`/`lead_stats` are the one definition of the lead paragraph. (B2)
+  `answer_repair.fix_statistic_shorthand` is a code fix (no model call, runs inside `code_fixes`, recorded as kind `shorthand`):
+  p75/p25/p90/p10 in prose become top/bottom quartile and decile. On a lower-is-better metric (the sentence names one, or every sent
+  row is lower-is-better, `figures.metric_direction`) p25 is the good end and the answer rules forbid "top/bottom quartile" there, so
+  the words are best/worst quartile and decile. Table lines, headings and `:::` blocks are untouched. (B3) The "add" repair inserted a
+  sentence at `_SPLIT`'s first boundary, and `_SPLIT` ended a sentence at `]` plus a capital letter, so a citation marker in the middle
+  of a sentence ("...at 107%[1] NDR versus...") read as a boundary and a whole sentence landed inside another (turn 215). `_SPLIT` is
+  now `_SafeSplit`: a segment that does not end a sentence is joined to the next. `answer_repair.mid_sentence_breaks` counts places
+  in the lead that look like a break inside a sentence and `lead_guard` refuses a repair that adds one. Confirmed from turn 215's stored `prestep_json.retry`: a citation code fix put `[1]` after "107%" in the middle of a sentence, and the
+  "pair chart report not named in the prose" repair then added a sentence (`before: ""`) at that false boundary. B1's `lead_guard` (no
+  repair adds sentences to the lead) would also have blocked it. The same turn's "unsourced explanation" repair swapped a sentence for
+  filler about missing sources; `splice` now drops such a replacement (one with no figure) and the rule text says never to write it. Report only: turn 213's "the gap widens when you look at top-quartile or AI-native cuts" has no number, so
+  `change_claim_problems` (needs "from X to Y"), `inference_problems` and the `answer_strip` patterns all miss it; no lint covers a
+  trend or gap claim with no figure. (B4) `figures.sample_n` reads a row's printed n ("n=8", a range "7-9" uses its lower bound).
+  `chart_render.population_pair_spec` puts it on the bar label ("PE / Control (n=8)", `base` keeps the bare name) and records
+  `group_keys` and per-block `slug`/`period`. `linklib/pop_notes.py` (new) builds, from stored rows and in code, one cited line
+  ("Median ARR in this report: Bootstrapped $24M, VC $19M, PE / Control $71M.") when the same report prints a median (else mean) ARR
+  or revenue for EVERY charted group, and one sentence per group whose n lower bound is under 10; `answer_shape.assemble_chart_answer`
+  places them right under the chart. Size lookups use `find_figures` on the report's own stored ARR or revenue metric name with the
+  question's population text; a metric that does not cover every group is not used. Nothing is computed and no cause is claimed.
+  `Prestep.pop_notes` is on `prestep_json`. (B5) `chart_render.across_reports` adds ONE block of bars from other reports below the
+  same-report blocks, only when no single report prints every asked group (gap: each missing group from the best other report that
+  prints it) or a charted group's n is under 10 and another report prints that group with a per-group n of 30 or more (thin). The bar
+  must match the lead on canonical metric, statistic, band, unit and standard denominator group, and be an asked group (a pooled row
+  never stands in); best is the newest edition, then the larger n. Because the schema stores one free-text `n` per row, identical n
+  text on every group of a cell is read as the chart's respondent total, not a group's n (`_cell_n`). Production shapes (read through the
+  MCP, 2026-12-14): Benchmarkit 2025's ownership rows all carry n=149 and KeyBanc 2024's n=53 (totals, never qualify); KeyBanc 2026 differs
+  by group (VC "20-28", Bootstrapped "7-9", PE / Control "8", per-group; a range uses its lower bound). `pop_notes.money_text` reads
+  KeyBanc 2026's size rows (`unit "$M"`, 71) and KeyBanc 2023 to 2025's plain dollars (`unit "$"`, 34000000) as "$71M" and "$34M". Each bar is its own block headed
+  "PE (Benchmarkit 2025 · CY-24 · n=45)", under the heading "Across reports: each bar is a different survey, period and sample", on
+  the same zero and scale; the chart key stops saying "Same report only" when the block is present; `slugs` and the alt text include
+  it; `layout` draws it once in Python (no JS change). The plan text tells the model the lead is still the same-report comparison,
+  that any sentence setting two reports' figures side by side says "across reports" or names both, and never to compute a
+  difference or ratio across reports; `prose_lint.cross_report_problems` (flag-only, not a repair trigger) checks it. Tests:
+  `tests/test_round6_lead_shorthand_splice.py`, `tests/test_round6_pop_size_notes.py`, `tests/test_round6_across_reports.py`. Not
+  verified: WebKit; real production rows (every fixture is invented; the unit string of a stored size row and which report prints a
+  per-group n are unchecked against production); the live rerun of 213 to 215.
+
+- **Round 6, companion metrics (2026-12-14, Brian's decision: ARR growth and revenue growth are related but different measures).** Neither is
+  renamed or mapped into the other; asking for one also shows the other, labelled, never merged. **Data:** `metric_registry.companion_metrics`
+  (pipe-separated canonical names) and `companion_difference` (the pair's "how they differ" text, admin-written, at most 400 characters), both
+  idempotent migrations. `Library.set_related_measures` writes BOTH directions on one save (an added companion lists the metric back with
+  the same text; a removed one stops listing it), `get_companions` reads them, `seed_companion_metrics` (startup hook, settings flag
+  `companion_metrics_seeded`, never an emptiness check) pairs ARR growth with Revenue growth and the seeded text once, never overwrites a
+  stored value, and waits (flag not spent) until both metrics are in the registry. The admin field is the "Related measures" table on
+  `/admin/reader/figures` with `POST /admin/reader/figures/related-measures`, so adding or removing a pair is a data change. With more than
+  one companion the one text applies to each. **Retrieval:** `benchmark_prestep.companion_lookup` runs after the rows are picked (the drivers
+  lookup's pattern): for each metric the turn asked about, each companion is looked up with the asked part's own text, band, segment and year
+  through `gather` (so the question's population, band, window and statistic rules apply), kept to close matches, capped at
+  `COMPANION_REPORTS` (3) reports and `COMPANION_ROWS_PER_REPORT` (4) rows each, and held in `Prestep.companions` and bare `Sub`s whose
+  `picked` rides in the figures documents (so the sentence can cite it) and nowhere else: never `todo` picked rows, `table_rows`, the main or
+  extra chart, shifts, drivers or ranges. `prestep_json.companions` records what was fetched, dropped (reports and rows) and whether the asked
+  metric printed nothing (`only_companion`, with `asked_missing`). **Placement:** `answer_shape.companion_md` prints a block headed
+  "<Metric> (a related measure)" with a small cited table inside "See the numbers"; when the asked metric printed no row at all (no shape
+  runs) `agent` appends the same block in its own "See the numbers". **Prose:** the plan text allows at most ONE sentence, naming the
+  companion as a different measure with its figure and [n], ending with the stored difference text copied exactly (the model never writes the
+  difference; with no text the clause is left out); when `only_companion` the first sentence says plainly that no report in the window
+  prints the asked metric for the population, then gives the labelled companion figure. **Lint (flag-only):** `prose_lint.companion_problems`
+  flags a companion-only figure in a sentence that names the asked metric and not the companion ("companion figure stated as the asked
+  metric"), and one set in a range or change with an asked figure; a number the asked metric also prints is not a companion figure. Companion
+  rows are in the lint and repair row sets. **The name-map row:** production's global `metric_name_map` row `median revenue growth` ->
+  `ARR growth` (`safe`) is stored data, not in any repo seed (`scripts/seed_data` holds only the CAC ratio map); it treats revenue growth
+  as ARR growth. The fix is data: load `scripts/seed_data/name_map_revenue_growth.tsv` on `/admin/reader/figures` (the loader upserts, so it
+  replaces the stored row). Tests: `tests/test_round6_companions.py`. Not verified: production rows; WebKit; the live rerun of turn 209.

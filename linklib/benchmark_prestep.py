@@ -227,6 +227,8 @@ class Prestep:
     tables: dict = field(default_factory=dict)               # what the renderer did: rendered / fallback / selfcheck (admin row)
     digests_left_out: int = 0                                # digest articles left out of retrieval: their report edition is outside the window
     pair_skipped: str = ""                                     # A9: why a population comparison chart was not drawn
+    companions: list = field(default_factory=list, repr=False)  # round 6: related-measure lookups ({asked, metric, difference, rows, ...})
+    pop_notes: list = field(default_factory=list, repr=False)  # round 6, B4: group sizes and small groups under a comparison chart
     digest_edition_drops: list = field(default_factory=list)  # round 4, B2: older-edition digests dropped for a newer same-topic one
     digests_unmapped: int = 0                                # retrieved digests that map to no report (kept, counted)
     drivers_record: dict = field(default_factory=dict, repr=False)  # the admin record of what drivers tried and why (never empty once a metric turn ran)
@@ -272,6 +274,11 @@ class Prestep:
             "table_rows_shaped": self.table_rows_shaped, "tables": self.tables, "period_note": self.period_note,
             "digests_left_out": self.digests_left_out, "digests_unmapped": self.digests_unmapped,
             **({"pair_skipped": self.pair_skipped} if self.pair_skipped else {}),
+            **({"pop_notes": [{"slug": n["slug"], "size": n["size"], "small": n["small"]} for n in self.pop_notes]} if self.pop_notes else {}),
+            **({"companions": [{"asked": c["asked"], "metric": c["metric"], "reports": c["reports"], "reports_dropped": c["reports_dropped"],
+                                "rows": len(c["rows"]), "rows_dropped": c["rows_dropped"], "none": c["none"],
+                                "only_companion": c["only_companion"], "has_difference": bool(c["difference"]),
+                                "figure_keys": [r.get("figure_key") for r in c["rows"]]} for c in self.companions]} if self.companions else {}),
             **({"digest_edition_drops": list(self.digest_edition_drops)} if self.digest_edition_drops else {}),
             "drivers": {**(self.drivers_record or {}),
                         **({"dims": self.drivers.get("dims"), "none": self.drivers.get("none"),
@@ -1786,6 +1793,57 @@ def _apply_part_families(subs: list) -> None:
         s.metrics = (fams + keep)[:MAX_SUBQUERIES]
 
 
+COMPANION_REPORTS = 3          # a related measure shows rows from at most this many reports
+COMPANION_ROWS_PER_REPORT = 4  # and at most this many rows from each (round 6)
+
+
+def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
+    """Related measures (round 6). For each registry metric the turn asked about that lists companions (ARR growth and Revenue
+    growth list each other), look the companion up with the asked question's own rules (population, band, window, statistic),
+    cap it (COMPANION_REPORTS reports, COMPANION_ROWS_PER_REPORT rows each) and keep its rows APART: they never join a part's
+    picked rows, so they never reach the main chart, a table, a shift line, a driver chart or a range. Returns (records for the
+    prestep log and the answer, bare Subs whose `picked` the figures documents are built from). Reads only."""
+    idx = fg._load_metric_index(lib)
+    asked: dict[str, list] = {}
+    for sub in todo:
+        for m in sub.metrics:
+            res = fg.resolve_metric(lib, m, idx)
+            if len(res) == 1:
+                asked.setdefault(res[0]["canonical"], []).append(sub)
+    records: list[dict] = []
+    csubs: list = []
+    seen: set = set()
+    for canon, subs in asked.items():
+        for comp in lib.get_companions(canon):
+            name = comp["metric"]
+            if name in asked or (canon, name) in seen:
+                continue
+            seen.add((canon, name))
+            base = subs[0]
+            csub = Sub(intent="benchmark", text=base.text, metrics=[name], band=base.band, segment=base.segment, year=base.year,
+                       history=base.history)
+            gather(lib, csub, over_time=bool(base.history) or base.year == "all")
+            cands = [r for r in csub.candidates if r.get("match") in CLOSE_MATCHES]
+            by_report: dict = {}
+            for r in cands:
+                by_report.setdefault(r["report_slug"], []).append(r)
+            keep_slugs = list(by_report)[:COMPANION_REPORTS]
+            kept = [r for slug in keep_slugs for r in by_report[slug][:COMPANION_ROWS_PER_REPORT]]
+            csub.picked = kept
+            asked_rows = [r for sub in subs for r in sub.picked if (r.get("canonical_metric") or "") == canon]
+            missing = sorted({x for sub in subs for x in sub.asked_missing})
+            records.append({
+                "asked": canon, "metric": name, "difference": comp["difference"], "rows": kept,
+                "reports": len(keep_slugs), "reports_dropped": max(len(by_report) - len(keep_slugs), 0),
+                "rows_dropped": len(cands) - len(kept), "none": not kept, "asked_missing": missing,
+                "only_companion": bool(kept) and (not asked_rows or bool(missing)),
+                "asked_values": [r["value_num"] for r in asked_rows if r.get("value_num") is not None],
+            })
+            if kept:
+                csubs.append(csub)
+    return records, csubs
+
+
 def plan_turn(lib, question: str, **kw) -> Prestep:
     """Decide and prepare the pre-step for one turn (see `_plan_turn`). The approved question phrases are loaded with the
     metric index and set for the whole turn, so every detector sees them; they are reset when the turn ends."""
@@ -1938,7 +1996,13 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     if dplan and dplan["rows"]:
         dsub = Sub(intent="benchmark", text="what moves it")
         dsub.picked = list(dplan["rows"])
-    fdocs = merge_figure_docs(todo + ([dsub] if dsub is not None else []), tier, reports)
+    csubs: list = []
+    try:
+        ps.companions, csubs = companion_lookup(lib, todo, tier)
+    except Exception:
+        _log.exception("related-measure lookup failed; the answer is built without it")
+        ps.companions, csubs = [], []
+    fdocs = merge_figure_docs(todo + ([dsub] if dsub is not None else []) + csubs, tier, reports)
     ps.figure_documents = [{"title": d["title"], "rows": d.get("rows", 0), "parts": d.get("parts", [])} for d in fdocs]
     holder = next((s for s in todo if s.picked), None)
     if holder is not None:
@@ -2000,6 +2064,13 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                 _pops = _groups
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "",
                                             tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()), pops=_pops)
+    if (ps.chart or {}).get("kind") == "pop":
+        try:
+            from . import pop_notes as _pn
+            ps.pop_notes = _pn.build(lib, ps.chart, " ".join(getattr(x, "text", "") or "" for x in todo))
+        except Exception:
+            _log.exception("group size lines failed; the chart is drawn without them")
+            ps.pop_notes = []
     if ps.drivers_record.get("tried"):
         drivers_mod.settle_record(ps.drivers_record, ps.drivers, (ps.chart or {}).get("kind"))
     if ps.table_rows:
@@ -2085,6 +2156,21 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
             plan.append(table_placeholder_note(ps.table_kinds))
     if ps.driver_note:
         plan.append(ps.driver_note)
+    for c in ps.companions:
+        if c["none"]:
+            continue
+        txt = (f"RELATED MEASURE: {c['metric']} is a different measure from {c['asked']}; its rows are in the figures documents "
+               f"and the system prints them in their own block under \"See the numbers\". Write at most ONE sentence about it, after "
+               f"the answer to the question: name it as a different measure, give one of its figures with its [n]. "
+               f"Never put a {c['metric']} figure in a range, a level, a change, a chart or a comparison for {c['asked']}, never call "
+               f"it {c['asked']}, and never explain the difference yourself.")
+        if c["difference"]:
+            txt += f" End that sentence with this text, copied exactly: \"{c['difference']}\""
+        if c["only_companion"]:
+            who = ", ".join(c["asked_missing"]) or "this question"
+            txt += (f" No report in this window prints {c['asked']} for {who}. Say that in the FIRST sentence in plain words, then "
+                    f"give the {c['metric']} figure, labelled as a different measure.")
+        plan.append(txt)
     if ps.definition_rec:
         if ps.definition_rec.get("mode") == "both":
             plan.append("This metric is stored under more than one definition. Name each definition separately and give each its own "
@@ -2111,6 +2197,11 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                      "first sentence gives each group's figure from the SAME report and cites it. A group a report does not "
                      "print is \"not printed\" there: never fill it from another report. A statement across two reports "
                      "must say they are different surveys and directional only.")
+        if ps.chart.get("across"):
+            plan.append("The chart ends with an \"Across reports\" block of bars from OTHER reports (each a different survey, period "
+                        "and sample, named on its bar). The first sentence is still the same-report comparison. Any sentence that "
+                        "puts figures from two reports side by side must say \"across reports\" or name both reports. Never write a "
+                        "difference, ratio or range between figures of two different reports.")
     ps.plan_text = "\n".join(
         ([("BENCHMARK LOOKUP NOTES:\n" + "\n".join(lines))] if lines else [])
         + (["\n".join(plan)] if plan else [])
