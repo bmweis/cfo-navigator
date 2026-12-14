@@ -171,3 +171,9 @@ def test_r4_every_heading_line_fits_the_chart_width_in_both_layouts():
         assert heads
         for o in heads:
             assert o[1] + cr.tw(o[3], 13) <= width + 1, o[3]
+
+
+def test_ai_spread_title_follows_the_vs_pattern_of_the_group_comparison_titles():
+    spec = cr.ai_spec(nrr_with_denominators())
+    assert spec["title"] == "Net revenue retention: AI-native vs other SaaS"
+    assert "against" not in spec["title"]

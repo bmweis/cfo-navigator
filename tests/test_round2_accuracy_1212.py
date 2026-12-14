@@ -110,7 +110,7 @@ def test_the_repair_prompt_names_the_printed_statistic_of_every_row_and_forbids_
 # --- 4: direction lines and the lead lint for the AI spread (turn 189) ---------------------------------------------
 
 def _pair_spec():
-    return {"kind": "pair", "title": "NRR, AI-native against other SaaS", "unit": "%", "rows": [
+    return {"kind": "pair", "title": "NRR: AI-native vs other SaaS", "unit": "%", "rows": [
         {"label": "Sample Survey 2025 · $1-5M", "a": {"name": "AI-native", "v": 53.7, "hollow": False},
          "b": {"name": "Non-AI", "v": 84.0, "hollow": False}, "sec": "percent of prior-year revenue"},
         {"label": "Example Benchmarks · CY-24", "a": {"name": "AI-native", "v": 132.0, "hollow": True},

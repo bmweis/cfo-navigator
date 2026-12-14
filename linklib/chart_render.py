@@ -1332,7 +1332,7 @@ def ai_spec(rows: list[dict], band: str = "") -> dict | None:
         key += " Each section is a different definition."
     if direction == "lower":
         key = _dir_key(direction, unit) + " " + key
-    return layout({"kind": "pair", "title": f"{metric}, AI-native against other SaaS", "unit": unit, "dir": direction,
+    return layout({"kind": "pair", "title": f"{metric}: AI-native vs other SaaS", "unit": unit, "dir": direction,
                    "subtitle": "One block per report: its all-sizes figures, or the band nearest your ask",
                    "key": key, "rows": out, "slugs": slugs, "bars": True})
 
