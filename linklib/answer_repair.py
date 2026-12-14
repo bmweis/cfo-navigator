@@ -570,10 +570,10 @@ def lead_guard(rows: list | None, shifts: list | None = None):
 
     def guard(old: str, new: str) -> str:
         # Round 6, B1: a repair never lengthens the lead (turn 207's repair made a two-sentence lead three; turn 204's grew the
-        # prose from 202 to 219 words). The lead keeps its sentence count and does not gain words.
+        # prose from 202 to 219 words). The lead keeps its sentence count; a full (two-sentence) lead does not gain words either.
         from .answer_strip import lead_stats
         (os_, ow), (ns_, nw) = lead_stats(old), lead_stats(new)
-        if os_ and (ns_ > os_ or nw > ow):
+        if os_ and (ns_ > os_ or (os_ >= 2 and nw > ow)):
             return "would lengthen the lead"
         if mid_sentence_breaks(new) > mid_sentence_breaks(old):
             return "would put a sentence break inside a sentence"
