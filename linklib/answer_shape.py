@@ -110,6 +110,30 @@ def see_title(n_reports: int = 0, plans: bool = False, left_out: bool = False) -
 _MARKER = re.compile(r"\[(\d{1,3})\]")
 
 
+def companion_md(ps, cite) -> str:
+    """The labelled block for each related measure (round 6): "<Metric> (a related measure)" and a small table of its rows, each
+    row's report cited. Code-built; the rows were kept out of every table, chart, range and shift line, so this is the only
+    place they print. "" when the turn had no companion rows."""
+    out = []
+    for c in getattr(ps, "companions", None) or []:
+        if not c.get("rows"):
+            continue
+        lines = [f"**{c['metric']} (a related measure)**", "",
+                 "| Report | Group | Band | Period | Statistic | Value |", "| --- | --- | --- | --- | --- | --- |"]
+        for r in c["rows"]:
+            n = cite(r) if cite else None
+            b = tr._cell(r.get("band"))
+            bd = tr.band_display(b) if b and b.lower() not in ("all", "all sizes") else "All"
+            suf = chart_render.unit_suffix(fg.unit_of(r)) or ""
+            v = chart_render._num(r)
+            val = (chart_render.fmt(v) + suf) if v is not None else tr._cell(r.get("value"))
+            stat = "statistic not printed" if fg.statistic_not_printed(r) else (fg.stat_of(r) or "")
+            lines.append("| " + " | ".join([f"{fg.report_cite_name(r)}{f' [{n}]' if n else ''}", tr._cell(r.get("segment")) or "All", bd,
+                                              tr._cell(r.get("data_period")), stat.replace("_", " "), val]) + " |")
+        out.append("\n".join(lines))
+    return "\n\n".join(out)
+
+
 def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, max_shift_lines: int = tr.SHIFT_LINES,
                           note: str = "", citations: list | None = None,
                           report_names: dict | None = None, digest_names: dict | None = None) -> tuple[str, dict]:
@@ -166,6 +190,10 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     body.extend(alt_md)
     if chart and chart.get("balance"):
         body.append(chart["balance"])
+    cmd = companion_md(ps, cite)
+    if cmd:
+        body.append(cmd)
+        tinfo["companions"] = [c["metric"] for c in ps.companions if c.get("rows")]
     body.extend(c for c in ps.see_clauses if c)
     see = "\n\n".join(body)
     trig = pn.triggering_periods(list(tinfo.get("periods") or []), getattr(ps, "shifts", None))

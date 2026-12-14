@@ -257,3 +257,32 @@ def cross_report_problems(text: str, report_numbers: set | None) -> list[dict]:
             continue                       # it names both reports
         out.append({"phrase": "figures from two reports without saying so", "snippet": sent[:200]})
     return out
+
+
+# --- companion metrics (round 6): a related measure is never the asked metric ---------------------------------------------
+_RANGE_CUE = re.compile(r"\b\d[\d.,]*\s?%?\s*(?:to|and|-|–)\s*\d|\b(?:range|ranges|ranging|between|from|gap|difference|higher than|lower than|"
+                        r"up from|down from|rose|fell|grew|dropped|widen\w*|narrow\w*)\b", re.I)
+_NUM_TOKEN = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s?(?:%|percent)?")
+
+
+def companion_problems(text: str, companions: list[dict] | None) -> list[dict]:
+    """Flag-only. For each related measure (companion) of the turn: a sentence that gives a figure only the companion carries
+    (not one the asked metric also prints) must name the companion ("revenue growth"), never present it as the asked metric,
+    and never put it in a range or change with an asked figure. `companions`: [{asked, metric, values, asked_values}]."""
+    out = []
+    for c in companions or []:
+        comp_only = {round(float(v), 1) for v in c.get("values") or []} - {round(float(v), 1) for v in c.get("asked_values") or []}
+        if not comp_only:
+            continue
+        asked_name, comp_name = str(c.get("asked") or "").lower(), str(c.get("metric") or "").lower()
+        for sent in _prose_sentences(text):
+            body = _MARK.sub("", sent)
+            nums = {round(float(m.group(1)), 1) for m in _NUM_TOKEN.finditer(body)}
+            if not (nums & comp_only):
+                continue
+            low = body.lower()
+            if asked_name and asked_name in low and comp_name not in low:
+                out.append({"phrase": "companion figure stated as the asked metric", "snippet": sent[:200]})
+            elif (nums - comp_only) and _RANGE_CUE.search(body):
+                out.append({"phrase": "companion figure inside a range or change", "snippet": sent[:200]})
+    return out

@@ -1314,10 +1314,12 @@ def answer_question(
         figures_turn = bool(prestep.active and getattr(prestep, "table_rows", None))
         lint_rows = ([r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])]
                      + list(getattr(prestep, "table_rows", None) or [])
-                     + list((getattr(prestep, "drivers", None) or {}).get("rows") or []))
+                     + list((getattr(prestep, "drivers", None) or {}).get("rows") or [])
+                     + [r for c in (getattr(prestep, "companions", None) or []) for r in c.get("rows", [])])
         # Every row the answer renders (main tables, driver splits), for the repair: a repair that only sees some of them
         # reports a row it cannot see as missing (turn 196).
-        render_rows = list(getattr(prestep, "table_rows", None) or []) + list((getattr(prestep, "drivers", None) or {}).get("rows") or [])
+        render_rows = (list(getattr(prestep, "table_rows", None) or []) + list((getattr(prestep, "drivers", None) or {}).get("rows") or [])
+                       + [r for c in (getattr(prestep, "companions", None) or []) for r in c.get("rows", [])])
 
         def _carriers() -> tuple[dict, dict]:
             """(strong, weak): Sources number -> the (value, unit) figures that source carries. Strong is the stored rows of a
@@ -1432,7 +1434,9 @@ def answer_question(
                 lint = lint_answer(txt, shifts=list(shifts_all), question=question, report_numbers=_rnums, source_numbers=_snums,
                                    driver_dims=[d["dim"] for d in (getattr(prestep, "drivers", None) or {}).get("drawn", []) if d.get("spec")],
                                    rows=lint_rows, pair_groups=_pair, pair_dirs=getattr(prestep, "pair_dirs", None),
-                                   ranking=getattr(prestep, "ranking", None) or None)
+                                   ranking=getattr(prestep, "ranking", None) or None,
+                                   companions=[{"asked": c["asked"], "metric": c["metric"], "values": [r.get("value_num") for r in c["rows"] if r.get("value_num") is not None],
+                                                "asked_values": c.get("asked_values", [])} for c in (getattr(prestep, "companions", None) or [])])
                 lint += cc_amb
                 if dropped_markers:
                     lint.append({"phrase": "marker with no source",
@@ -1605,6 +1609,16 @@ def answer_question(
                     done["prestep"] = dict(done["prestep"], tables=tinfo, period_note=getattr(prestep, "period_note", {}))
             except Exception:
                 _log.exception("answer assembly failed; answer left as written")
+        elif prestep.active and any(c.get("rows") for c in (getattr(prestep, "companions", None) or [])) and not prestep.table_kinds and not shifts_all:
+            # Round 6: the asked metric printed nothing, only its related measure did. The block still goes under the answer.
+            try:
+                from . import answer_shape as _as
+                _cite = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
+                _cm = _as.companion_md(prestep, _cite)
+                if _cm:
+                    text = f"{text}\n\n::: {_as.SEE_TITLE}\n{_cm}\n:::"
+            except Exception:
+                _log.exception("related-measure block failed; answer left as written")
         elif (prestep.active and prestep.table_kinds) or shifts_all:
             try:
                 from . import table_render as _tr

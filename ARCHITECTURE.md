@@ -4261,6 +4261,8 @@ erDiagram
         text canonical_metric UK
         real shift_threshold "NULL = unit default"
         text shift_kind "points or relative"
+        text companion_metrics "pipe-separated related measures"
+        text companion_difference "admin text: how the pair differs"
     }
     metric_aliases {
         text alias PK "lowercase"
@@ -12657,3 +12659,30 @@ filled from another report); a report printing one group goes to "See the number
   `tests/test_round6_lead_shorthand_splice.py`, `tests/test_round6_pop_size_notes.py`, `tests/test_round6_across_reports.py`. Not
   verified: WebKit; real production rows (every fixture is invented; the unit string of a stored size row and which report prints a
   per-group n are unchecked against production); the live rerun of 213 to 215.
+
+- **Round 6, companion metrics (2026-12-14, Brian's decision: ARR growth and revenue growth are related but different measures).** Neither is
+  renamed or mapped into the other; asking for one also shows the other, labelled, never merged. **Data:** `metric_registry.companion_metrics`
+  (pipe-separated canonical names) and `companion_difference` (the pair's "how they differ" text, admin-written, at most 400 characters), both
+  idempotent migrations. `Library.set_related_measures` writes BOTH directions on one save (an added companion lists the metric back with
+  the same text; a removed one stops listing it), `get_companions` reads them, `seed_companion_metrics` (startup hook, settings flag
+  `companion_metrics_seeded`, never an emptiness check) pairs ARR growth with Revenue growth and the seeded text once, never overwrites a
+  stored value, and waits (flag not spent) until both metrics are in the registry. The admin field is the "Related measures" table on
+  `/admin/reader/figures` with `POST /admin/reader/figures/related-measures`, so adding or removing a pair is a data change. With more than
+  one companion the one text applies to each. **Retrieval:** `benchmark_prestep.companion_lookup` runs after the rows are picked (the drivers
+  lookup's pattern): for each metric the turn asked about, each companion is looked up with the asked part's own text, band, segment and year
+  through `gather` (so the question's population, band, window and statistic rules apply), kept to close matches, capped at
+  `COMPANION_REPORTS` (3) reports and `COMPANION_ROWS_PER_REPORT` (4) rows each, and held in `Prestep.companions` and bare `Sub`s whose
+  `picked` rides in the figures documents (so the sentence can cite it) and nowhere else: never `todo` picked rows, `table_rows`, the main or
+  extra chart, shifts, drivers or ranges. `prestep_json.companions` records what was fetched, dropped (reports and rows) and whether the asked
+  metric printed nothing (`only_companion`, with `asked_missing`). **Placement:** `answer_shape.companion_md` prints a block headed
+  "<Metric> (a related measure)" with a small cited table inside "See the numbers"; when the asked metric printed no row at all (no shape
+  runs) `agent` appends the same block in its own "See the numbers". **Prose:** the plan text allows at most ONE sentence, naming the
+  companion as a different measure with its figure and [n], ending with the stored difference text copied exactly (the model never writes the
+  difference; with no text the clause is left out); when `only_companion` the first sentence says plainly that no report in the window
+  prints the asked metric for the population, then gives the labelled companion figure. **Lint (flag-only):** `prose_lint.companion_problems`
+  flags a companion-only figure in a sentence that names the asked metric and not the companion ("companion figure stated as the asked
+  metric"), and one set in a range or change with an asked figure; a number the asked metric also prints is not a companion figure. Companion
+  rows are in the lint and repair row sets. **The name-map row:** production's global `metric_name_map` row `median revenue growth` ->
+  `ARR growth` (`safe`) is stored data, not in any repo seed (`scripts/seed_data` holds only the CAC ratio map); it treats revenue growth
+  as ARR growth. The fix is data: load `scripts/seed_data/name_map_revenue_growth.tsv` on `/admin/reader/figures` (the loader upserts, so it
+  replaces the stored row). Tests: `tests/test_round6_companions.py`. Not verified: production rows; WebKit; the live rerun of turn 209.

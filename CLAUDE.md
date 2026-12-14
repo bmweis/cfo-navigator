@@ -13987,7 +13987,11 @@ subscription.
   each group's printed n on its bar, gives the report's own median ARR or revenue for the groups in one cited line and names a group
   under n=10 (`linklib/pop_notes.py`, all code-built, nothing computed). Brian's call (2026-12-14): an "Across reports" block of bars
   from other reports is allowed, labelled as different surveys, when no report prints every asked group or a thin group has a better
-  per-group n elsewhere; this relaxes the "same report only" rule of #852 (A9) and #855 for that block alone. The companion-metrics
-  work (ARR growth and revenue growth shown as labelled related measures) is a separate decision, not built in B1 to B5. See
+  per-group n elsewhere; this relaxes the "same report only" rule of #852 (A9) and #855 for that block alone. Companion metrics (approved the same day): ARR growth and revenue growth are related, different measures, so asking for one shows the
+  other in its own labelled block under "See the numbers" (cap 3 reports, 4 rows each), never in the asked metric's chart, tables, ranges,
+  shifts or drivers. Pairs and the "how they differ" text are admin data (`metric_registry.companion_metrics`/`companion_difference`, the
+  "Related measures" table on `/admin/reader/figures`, both directions on one save); the model never writes the difference. Production's
+  global name-map row `median revenue growth` -> `ARR growth` contradicts the decision and is stored data, not a repo seed: load
+  `scripts/seed_data/name_map_revenue_growth.tsv` to replace it. See
   ARCHITECTURE.md "Round 6" and the three `tests/test_round6_*.py` files. Buddy page copy freshness gate: no code-side page copy
   changed; stored `ai_surfaces` rows not checked against production.
