@@ -218,12 +218,12 @@ def test_every_marker_shown_anywhere_has_an_entry_in_the_sources_line():
     rows = ARR
     cite = cite_of(rows)
     ps = _ps(rows, None, [])                 # no chart: the prose cites [1]; the tables inside the collapse cite [2] and [3]
-    out, _ = sh.assemble_chart_answer("High Alpha puts the median at 40% [1].", ps, [], cite)
+    cites: list = [{"n": 1, "url": "https://example.test/f", "title": "Figures: High Alpha"}]
+    out, _ = sh.assemble_chart_answer("High Alpha puts the median at 40% [1].", ps, [], cite, citations=cites)
     import re
-    src = out.split(":::srcline")[1]
-    outside = out.split(":::srcline")[0]
-    shown = {int(n) for n in re.findall(r"\[(\d{1,3})\]", outside)}
-    listed = {int(n) for n in re.findall(r"\[(\d{1,3})\]", src)}
+    assert ":::srcline" not in out            # round 4, A6: the one "Go deeper: sources" list replaced the sources line
+    shown = {int(n) for n in re.findall(r"\[(\d{1,3})\]", out)}
+    listed = {int(c["n"]) for c in cites}
     assert shown and shown <= listed, (shown, listed)
 
 

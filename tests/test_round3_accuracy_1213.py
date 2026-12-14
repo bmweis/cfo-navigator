@@ -317,13 +317,6 @@ def test_a7_without_shown_rows_the_clause_is_unchanged():
 
 # --- A8: one entry per report in the source line; a cause given and denied -----------------------------------------------
 
-def test_a8_a_digest_and_the_figures_of_one_report_are_one_source_entry_with_both_numbers():
-    from linklib import answer_shape as ash
-    items = [(1, "KeyBanc Private SaaS Survey 2025"), (2, "Emergence Beyond Benchmarks 2024"), (4, "KeyBanc Private SaaS Survey 2025")]
-    out = ash.sources_block([], lambda r: None, extra=items)
-    assert out == (":::srcline\n[1] [4] KeyBanc Private SaaS Survey 2025 · [2] Emergence Beyond Benchmarks 2024\n:::")
-
-
 def test_a8_a_sentence_that_gives_a_cause_and_denies_one_is_removed():
     from linklib import answer_strip as st
     text = ("Median opex fell.[1]\n\nKeyBanc attributes the overall median decline, from 118% in 2022 to 88% in 2024, to multi-year "
