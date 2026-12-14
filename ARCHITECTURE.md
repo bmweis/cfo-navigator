@@ -12588,6 +12588,6 @@ yields to them; `merge_figure_docs` writes asked rows into the documents first s
 `fg.asked_populations` also reads a bare "hybrid" beside another motion. A9: `chart_render.population_pair_spec(rows, dimension, groups)`
 for 2 to 4 groups of one dimension (kind `pop`, `_layout_pop`, a sibling of `_layout_pair`, which and `variant_pair_spec` are untouched).
 One row per report printing at least two asked groups for one metric, period, statistic and band, at most 3, reports printing every group
-first then newest edition; one dot per group; names and values stacked under the row (a group not printed reads "not printed", never
+first then newest edition; one dot per group (navy ramp steps, never gray; title "Metric: a vs b vs c"); names and values stacked under the row (a group not printed reads "not printed", never
 filled from another report); a report printing one group goes to "See the numbers". More than four groups, or groups on two dimensions:
 `prestep_json.pair_skipped`, existing main chart. JS twin: `askChartParse` and `chDesc` know `pop`. Not verified: WebKit.

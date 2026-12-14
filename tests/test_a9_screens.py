@@ -15,12 +15,16 @@ from test_a8_a9_populations import build, plan, Q3, QM  # noqa: E402
 from linklib import chart_render as cr  # noqa: E402
 
 
+LEADS = {"ownership": "KeyBanc puts bootstrapped at 24%, VC at 25% and PE at 19% [1].",
+         "motion": "Benchmarkit puts sales-led at 30%, hybrid at 33% and product-led at 38% [1]."}
+
+
 @pytest.mark.parametrize("q,name", [(Q3, "ownership"), (QM, "motion")])
 @pytest.mark.parametrize("width", (1280, 390))
 def test_population_chart_on_the_real_page(buddy_html, tmp_path, q, name, width):
     html, _ = buddy_html
     spec = plan(build(tmp_path / "x" if (tmp_path / "x").mkdir() is None else tmp_path), q).chart
-    answer = "KeyBanc puts bootstrapped at 24%, VC at 25% and PE at 19% [1].\n\n" + cr.block(spec)
+    answer = LEADS[name] + "\n\n" + cr.block(spec)
     launched = _launch()
     if launched is None:
         pytest.skip("no Chromium available")

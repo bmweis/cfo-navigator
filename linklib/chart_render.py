@@ -576,7 +576,7 @@ def _layout_pair(spec: dict) -> None:
 
 
 POP_GROUPS_MAX = 4
-POP_FILLS = ("#002975", "#4E6AA8", "#5F5E5A", "#9DADD2")
+POP_FILLS = ("#002975", "#4E6AA8", "#9DADD2", "#7487BB")      # the navy series steps of RAMP_FILLS: every group looks equally present
 
 
 def _layout_pop(spec: dict) -> None:
@@ -1356,7 +1356,7 @@ def population_pair_spec(rows: list[dict], dimension: str, groups: list[tuple[st
     key_txt = "Same report only: each row holds one report's own figures for the groups it prints."
     if direction == "lower":
         key_txt = _dir_key(direction, unit) + " " + key_txt
-    return layout({"kind": "pop", "title": f"{canon(rows)}, " + " against ".join(names), "unit": unit, "dir": direction,
+    return layout({"kind": "pop", "title": f"{canon(rows)}: " + " vs ".join(names), "unit": unit, "dir": direction,
                    "subtitle": "One row per report that prints at least two of the groups", "key": key_txt, "rows": out,
                    "groups": names, "dimension": dimension, "slugs": slugs})
 
