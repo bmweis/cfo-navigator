@@ -167,6 +167,7 @@ class Sub:
     window_widened: bool = False
     window_grace: list = field(default_factory=list)     # reports shown from before window_from only as the newest edition of their series
     long_run_left_out: int = 0           # multi-year scorecard figures a default lookup left out
+    asked_missing: list = field(default_factory=list)          # asked populations no report prints for the metric (A8)
     population_left_out: dict = field(default_factory=dict)   # {population label: rows} the default-population rule left out (SV3)
     std_duplicates: int = 0              # rows folded into another by the standard-view dedupe (SV3)
     shift_window: tuple | None = None    # (kept_from, anchor) of the window this part's table used; None when no window applied
@@ -1012,6 +1013,31 @@ def ai_spread_units(rows: list[dict]) -> list[list[int]]:
     return sp.split_units(rows)       # AI_SPREAD_MAX_REPORTS reports, AI_SPREAD_UNITS_PER_REPORT cells each (ai_spread.py)
 
 
+ASKED_MAX_REPORTS = 6
+
+
+def asked_units(rows: list[dict]) -> list[list[int]]:
+    """Indexes of the rows that are a group the question named (fg.mark_asked_population), as one unit per report, metric,
+    period, statistic and band, newest report first, at most ASKED_MAX_REPORTS reports. Empty when nothing was asked."""
+    units: dict[tuple, list[int]] = {}
+    for i, r in enumerate(rows):
+        if not r.get("asked_pop"):
+            continue
+        key = (r.get("report_slug"), (r.get("std") or {}).get("metric") or _norm(r.get("metric")), _norm(r.get("data_period")),
+               fg.stat_of(r), _norm(r.get("band")))
+        units.setdefault(key, []).append(i)
+    ordered = sorted(units.items(), key=lambda kv: (-fg._year_num(rows[kv[1][0]].get("report_year")), kv[1][0]))
+    reports: list = []
+    out: list[list[int]] = []
+    for key, idx in ordered:
+        if key[0] not in reports:
+            if len(reports) >= ASKED_MAX_REPORTS:
+                continue
+            reports.append(key[0])
+        out.append(idx)
+    return out
+
+
 def pick_rows(rows: list[dict], cap: int, band: str = "") -> list[dict]:
     """At most `cap` rows from rows already sorted best first (basis group, match, band,
     sample, newest year). Before the rest is filled, the best row of every publisher and of
@@ -1044,6 +1070,13 @@ def pick_rows(rows: list[dict], cap: int, band: str = "") -> list[dict]:
     # like a mix: the spread is the answer, and a cap must never keep one side of it. Only reached when the question
     # named an AI group (apply_population leaves AI-role rows out otherwise).
     for unit in ai_spread_units(rows):
+        new = [i for i in unit if i not in chosen]
+        chosen += new
+        cap += len(new)
+    # A population the question named (VC-backed, bootstrapped, sales-led, per-seat ...): every row that is the group asked
+    # about is kept, a report's groups for one metric, period, statistic and band together, so a comparison never loses one
+    # side to the cap and all-company rows fill what is left. Newest reports first, at most ASKED_MAX_REPORTS reports.
+    for unit in asked_units(rows):
         new = [i for i in unit if i not in chosen]
         chosen += new
         cap += len(new)
@@ -1268,6 +1301,11 @@ def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool
         pop = res.get("population_left_out") or {}
         for lab, n in (pop.get("counts") or {}).items():
             sub.population_left_out[lab] = sub.population_left_out.get(lab, 0) + n
+        for lab in res.get("asked_missing") or []:
+            if lab not in sub.asked_missing:
+                sub.asked_missing.append(lab)
+                sub.notes.append(f"No report in this window prints {m} for {lab}. Say that in one plain sentence. Never answer "
+                                 f"for {lab} with an all-company figure, and never present one as that group's figure.")
         sub.std_duplicates += res.get("std_duplicates", 0)
         sub.long_run_left_out += res.get("long_run_left_out", 0)
         pw = res.get("period_window")

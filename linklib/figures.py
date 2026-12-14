@@ -1411,6 +1411,63 @@ def apply_population(rows: list[dict], text) -> dict:
             "illustrative": [r for r in rows if id(r) in illus]}
 
 
+# --- asked populations drive SELECTION (round 4, A8) ----------------------------------------------------
+# apply_population only EXCLUDES rows of populations the question did not name. Nothing gave the rows of a population
+# it DID name any priority, so with more all-company rows than the cap, KeyBanc's VC and Bootstrapped rows (ask_questions
+# id 209) were cut and the answer compared two all-company numbers. The dimensions below get a selection path; size
+# (ARR and revenue bands, employees) stays on the band-matching path and employees/cohort/ai_role keep theirs.
+SELECT_DIMS = ("ownership", "ownership_detail", "motion", "pricing", "stage", "business_type", "deal_size")
+
+
+def asked_selection(asked: set) -> set[tuple[str, str]]:
+    """The (dimension, value) pairs a question names on the selection dimensions. A wildcard (deal_size, any value) is the
+    exclusion rule's, not a group to compare. A detail (vc, pe) implies its parent (equity_backed): the parent is not a group
+    the user named unless "equity-backed" was asked directly (which adds ownership_detail *)."""
+    out = {(d, v) for d, v in asked if d in SELECT_DIMS and v != "*"}
+    if any(d == "ownership_detail" for d, _ in out) and ("ownership_detail", "*") not in asked:
+        out.discard(("ownership", "equity_backed"))
+    return out
+
+
+def mark_asked_population(rows: list[dict], text) -> set[tuple[str, str]]:
+    """Set row["asked_pop"] (the (dimension, value) it is the group for, or None) on every row, and return the asked
+    selection pairs. A pooled equity-backed row stands in for an asked VC or PE only when no row of the lookup prints the
+    detail asked (it keeps its "VC and PE pooled" label from _mark_pooled_ownership)."""
+    sel = asked_selection(asked_populations(text))
+    for r in rows:
+        r["asked_pop"] = None
+    if not sel:
+        return sel
+    printed = {p for r in rows for p in row_populations(r)}
+    detail_asked = {p for p in sel if p[0] == "ownership_detail"}
+    detail_printed = bool(detail_asked & printed)
+    for r in rows:
+        pops = [p for p in row_populations(r) if p[0] in SELECT_DIMS]
+        hit = [p for p in pops if p in sel]
+        if not hit:
+            continue
+        std = r.get("std") or {}
+        pooled = std.get("ownership") == "equity_backed" and not std.get("ownership_detail")
+        if pooled and detail_asked and detail_printed and ("ownership_detail", "*") not in asked_populations(text):
+            continue
+        # most specific pair first (a VC row is the group "vc", not "equity-backed")
+        hit.sort(key=lambda p: (p[0] != "ownership_detail", p[0]))
+        r["asked_pop"] = hit[0]
+    return sel
+
+
+def asked_missing(rows: list[dict], sel: set) -> list[str]:
+    """Plain labels of an asked population no row of the lookup prints (a pooled stand-in does not count for a VC or PE)."""
+    have = set()
+    for r in rows:
+        if not r.get("asked_pop"):
+            continue
+        std = r.get("std") or {}
+        if r["asked_pop"][0] == "ownership_detail" or not (std.get("ownership") == "equity_backed" and not std.get("ownership_detail")):
+            have.add(r["asked_pop"])
+    return [_pop_label(d, v) for d, v in sorted(sel) if (d, v) not in have]
+
+
 POOLED_NOTE = "VC and PE pooled"
 
 
@@ -4298,10 +4355,13 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     if dup_removed:
         notes.append(f"{dup_removed} duplicate row(s) inside a report (the same figure stored twice) were collapsed to one.")
     pop_out = {"counts": {}, "n": 0, "fail_open": []}
+    asked_miss: list[str] = []
     if population_text is not None and not (segment and str(segment).strip()):
         pop = apply_population(rows, population_text)
         rows = pop["rows"]
         pop_out = {"counts": pop["counts"], "n": len(pop["left_out"]), "fail_open": pop["fail_open"]}
+        asked_sel = mark_asked_population(pop["rows"], population_text)
+        asked_miss = asked_missing(pop["rows"], asked_sel) if (asked_sel and not pop["fail_open"]) else []
         seg = apply_segment_groups(rows, population_text)
         rows = seg["rows"]
         for lab, n in seg["counts"].items():                # one left-out clause carries both (population_clause)
@@ -4552,7 +4612,8 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     # Newest edition first, always: when a cap cuts rows it cuts the oldest.
     wants = statistic_wants(f"{metric} {basis_hint}")
     mark_period_gap(rows)
-    rows.sort(key=lambda r: (r["basis_rank"], bool(r.get("older_fallback")), _MATCH_RANK[r["match"]], r["band_context"],
+    rows.sort(key=lambda r: (r["basis_rank"], r.get("asked_pop") is None,     # a group the question named before all-company rows
+                             bool(r.get("older_fallback")), _MATCH_RANK[r["match"]], r["band_context"],
                              is_estimate(r),        # an actual before a plan or expectation, whatever their periods (a plan never takes an actual's slot)
                              is_company_row(r),     # a single company's rows after the group's aggregate rows
                              r["period_gap"],       # within a report, the newest data period first (FY2025 before FY2024)
@@ -4595,7 +4656,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     return {"rows": rows, "resolution": resolution, "notes": notes, "groups": groups_out, "total_matching": total,
             "returned": len(rows), "truncated": truncated, "unplaced_bands": unplaced, "variants_asked": asked_variants,
             "illustrative_left_out": illustrative_left_out, "illustrative_ids": illustrative_ids,
-            "period_window": period_info, "std_duplicates": std_dups, "population_left_out": pop_out,
+            "period_window": period_info, "std_duplicates": std_dups, "population_left_out": pop_out, "asked_missing": asked_miss,
             "long_run_left_out": long_run_out}
 
 
