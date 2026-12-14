@@ -151,7 +151,9 @@ def test_a9_a_group_a_report_does_not_print_is_named_not_printed_on_its_row(tmp_
     ps = plan(build(tmp_path, pe=False), Q3)
     c = ps.chart
     texts = [json.dumps(op) for op in c["ops"]]
-    assert any("PE-backed" in t and "not printed" in t for t in texts)
+    ops = c["ops"]
+    i = next(k for k, o in enumerate(ops) if o[0] == "t" and o[3] == "PE-backed")
+    assert ops[i + 1][0] == "t" and ops[i + 1][3] == "not printed"          # the name, then "not printed" with no bar between
     assert [d["name"] for d in c["rows"][0]["dots"]] == ["Bootstrapped", "VC"]
 
 

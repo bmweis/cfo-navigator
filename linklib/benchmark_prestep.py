@@ -2294,7 +2294,9 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
         ranked_ids = {id(x) for x in (ps.ranking or {}).get("shifts", [])}
         given = [sh for sh in ps.shifts if id(sh) in ranked_ids or chart_render.shift_in_scope(sh, ps.chart, band, allowed)]
         if len(given) < len(ps.shifts):
-            ps.shifts_skipped.append(f"{len(ps.shifts) - len(given)} computed shift(s) not given to the model: outside the main chart's band or population")
+            why = ("not about the groups the chart compares" if (ps.chart or {}).get("kind") == "pop"
+                   else "outside the main chart's band or population")
+            ps.shifts_skipped.append(f"{len(ps.shifts) - len(given)} computed shift(s) not given to the model or drawn in the shift chart: {why}")
         if not given:
             return NO_SHIFTS_NOTE
         return shifts_block(given, ranking=ps.ranking)

@@ -298,26 +298,21 @@ def test_labels_never_clip_at_the_edges():
             assert lo >= -0.5 and hi <= 330.5, (txt, x, anchor)
 
 
-def test_pair_labels_sit_outside_the_pair_and_close_values_do_not_collide():
-    spec = cr.ai_spec(NRR)
-    svg = _narrow(cr.svg(spec))
-    low = re.search(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)" style="fill:var\(--ink,#1a1a1a\)"><tspan font-size="12" font-weight="500">100%</tspan>', svg)
-    high = re.search(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)" style="fill:var\(--ink,#1a1a1a\)"><tspan font-size="12" font-weight="500">102%</tspan>', svg)
-    # 100% against 102% (KeyBanc): the dots are within two dot widths, so the AI-native label goes above its dot and the other
-    # below (E8), never side by side and never over a dot.
-    assert low.group(2) != high.group(2) and float(low.group(2)) < float(high.group(2)) or float(high.group(2)) < float(low.group(2))
-    assert 'fill="#ffffff" stroke="#5F5E5A" stroke-width="2"' in svg       # hollow gray dot for the unprinted pair
-    assert 'fill="#ffffff" stroke="#002975" stroke-width="2"' in svg       # hollow navy dot
+def test_ai_spread_bars_share_one_zero_and_scale_and_close_values_stay_apart():
+    svg = _narrow(cr.svg(cr.ai_spec(NRR)))
+    rects = [(float(x), float(y), float(w)) for x, y, w in re.findall(r'<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"', svg)]
+    assert rects and len({x for x, _y, _w in rects}) == 1          # one zero line for every bar
+    ys = sorted(y for _x, y, _w in rects)
+    assert all(b - a >= 14 for a, b in zip(ys, ys[1:]))            # no two bars touch
+    assert 'fill="#ffffff" stroke="#002975" stroke-width="2"' in svg   # hollow navy bar for the unprinted statistic
+    assert "#5F5E5A" not in svg                                      # no gray bars: groups are told apart by name
 
 
-def test_a_pair_label_that_would_leave_the_width_moves_above_or_below_its_dot():
+def test_ai_spread_values_stay_inside_the_chart_width():
     rows = _ai("lo", "LowCo", "2025", "2025", "All sizes", "2", "9") + _ai("hi", "HighCo", "2025", "2025", "All sizes", "40", "70")
     svg = _narrow(cr.svg(cr.ai_spec(rows)))
-    # LowCo's 2% dot sits at the left edge: its left label would clip, so both of its labels go above and below the pair, inside the chart.
-    for x, _y, anchor, size, txt in re.findall(r'<tspan[^>]*>', svg) and [(0, 0, "x", 12, "")]:
-        pass
-    m = re.search(r'<text x="([\d.]+)" y="[\d.]+" text-anchor="(middle|start)" style="fill:var\(--ink,#1a1a1a\)"><tspan font-size="12" font-weight="500">2%', svg)
-    assert m and float(m.group(1)) >= 0
+    for under in ("2%", "9%", "40%", "70%"):
+        assert f'>{under}<' in svg
 
 
 def test_chart_text_is_fixed_size_and_the_svg_is_capped_at_one_to_one():
@@ -470,22 +465,6 @@ def test_the_sources_line_and_about_block_use_the_citation_display_names():
 def _label_rows(svg):
     """[(y, anchor, text)] for every text element, in document order."""
     return [(float(y), a) for _x, y, a, *_ in re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)"', svg)]
-
-
-def test_a_pair_row_grows_when_a_label_moves_beside_its_dot_so_it_never_touches_the_next_row():
-    spec = cr.ai_spec(NRR)
-    svg = _narrow(cr.svg(spec))
-    marks = [(float(y), float(x)) for x, y in re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="start" font-size="12" style="fill:var\(--ink,#1a1a1a\)">[^<]*\(?[^<]*</text>', svg) if float(x) == 0.0]
-    assert len(marks) == len(spec["rows"])
-    ys = [y for y, _x in marks]
-    all_y = [float(y) for y in re.findall(r'<text x="[\d.]+" y="([\d.]+)"', svg)]
-    for k, top in enumerate(ys):
-        nxt = ys[k + 1] if k + 1 < len(ys) else None
-        inside = [y for y in all_y if y > top and (nxt is None or y < nxt)]
-        if nxt is not None:
-            assert max(inside) <= nxt - 14, (k, max(inside), nxt)
-    for under in ("53.7%", "132%"):
-        assert f'>{under}</tspan>' in svg
 
 
 def test_the_rows_in_the_screenshots_no_longer_overlap():

@@ -158,13 +158,20 @@ def test_on_an_ai_spread_turn_only_ai_split_shifts_are_charted():
 
 # --- E8: the pair chart's labels ------------------------------------------------------------------------------------------
 
-def test_close_pair_dots_put_one_label_above_and_one_below_and_never_over_a_dot():
+def test_ai_spread_bars_label_every_bar_with_its_value_and_print_the_name_on_the_left():
+    """Round 5 (R1): the AI spread is grouped bars from zero. The value sits at the bar end, the printed group name at the
+    left; a report that does not print the statistic is an outlined bar."""
     rows = _ai("kb", "KeyBanc", "2025", "2024", "All sizes", "100", "102") + _ai("em", "Emergence", "2025", "CY-24", "All sizes", "132", "108",
                                                                                stat="other", orole="supporting", note="statistic not printed")
     spec = cr.ai_spec(rows)
+    assert spec["bars"] is True
     svg = _narrow(cr.svg(spec))
     for val in ("100%", "102%", "132%", "108%"):
-        assert f">{val}</tspan>" in svg
-    ys = [o[2] for o in spec["ops"] if o[0] == "tt" and o[4][0][0] in ("100%", "102%")]
-    assert len(ys) == 2 and ys[0] != ys[1]
-    assert any(min(ys) < c[2] < max(ys) for c in spec["ops"] if c[0] == "c")      # one label above the dot line, one below
+        assert f">{val}</text>" in svg
+    texts = [o[3] for o in spec["ops"] if o[0] == "t"]
+    assert "AI-native" in texts
+    rects = [o for o in spec["ops"] if o[0] == "r"]
+    assert len(rects) == 4 and {o[6] for o in rects} == {"#002975"}                    # every bar is navy (fill or outline)
+    assert sum(1 for o in rects if o[5] == "#ffffff") == 2                              # the two Emergence bars are outlined
+    xs = {o[1] for o in rects}
+    assert len(xs) == 1                                                                 # all bars start at the one zero line

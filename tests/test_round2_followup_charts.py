@@ -37,10 +37,9 @@ def test_two_definitions_are_two_labelled_sections_on_one_scale():
     secs = [r.get("sec") for r in spec["rows"]]
     assert len(set(secs)) == 2 and all(secs)
     svg = cr.svg(spec)
-    heads = [t for t in _texts(svg) if "Net revenue retention" in t]
-    assert len(heads) == 2, heads            # the two section headings are DRAWN, not only carried in the data
-    assert any("mrr" in h.lower() or "annualized" in h.lower() or "pct_prior_mrr" in h for h in heads)
-    assert any("arr" in h.lower() for h in heads)
+    drawn = " ".join(_texts(svg))
+    assert drawn.count("Net revenue retention,") == 2, drawn   # the two section headings are DRAWN (wrapped), not only carried in the data
+    assert "annualized from monthly MRR" in drawn and "percent of beginning ARR" in drawn
 
 
 def test_one_definition_draws_no_section_heading():
@@ -74,13 +73,12 @@ def test_lowercase_business_type_values_are_sentence_cased():
 
 
 # 3. overlapping dots
-def test_close_dots_are_nudged_apart_vertically_and_x_stays_exact():
+def test_close_values_are_bars_of_nearly_equal_length_from_one_zero_and_the_values_stay_exact():
     spec = cr.ai_spec(nrr_with_denominators())
     kb = next(r for r in spec["rows"] if r["label"].startswith("KeyBanc"))
     assert (kb["a"]["v"], kb["b"]["v"]) == (100.0, 102.0)                              # the values stay as printed
-    for svg in (cr.svg(spec), cr.svg({**spec, "ops": spec["wide"]["ops"], "h": spec["wide"]["h"], "w": 660}) if spec.get("wide") else cr.svg(spec)):
-        cs = _circles(svg)
-        close = [(p, q) for i, p in enumerate(cs) for q in cs[i + 1:] if abs(p[0] - q[0]) < 16 and abs(p[1] - q[1]) < 40]
-        assert close, "no near pair found"
-        for p, q in close:
-            assert ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** 0.5 >= 14, (p, q)       # no two dots overlap (radius 7)
+    for ops in (spec["ops"], spec["wide"]["ops"]):
+        rects = [(o, ops[i + 1]) for i, o in enumerate(ops) if o[0] == "r"]
+        assert len({o[1] for o, _ in rects}) == 1                                      # one zero line for every bar
+        ratios = {round(o[3] / float(t[3].rstrip("%")), 2) for o, t in rects}
+        assert len(ratios) == 1, ratios                                                # bar length is proportional to its value, from zero

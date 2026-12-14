@@ -20,7 +20,7 @@ from . import figures as fg
 from . import standard_slices as ss
 from . import table_render as tr
 
-BLOCK_VERSION = 3            # the block format the server writes; the page (CHART_JS) knows the version it was built with
+BLOCK_VERSION = 4            # the block format the server writes; the page (CHART_JS) knows the version it was built with
 RELOAD_NOTE = "This chart needs a page reload."
 RELOAD_NOTE_TOP = "This answer uses a newer format than this page."
 W = 330                      # viewBox width (narrow); layout() sets it to WIDE_W for the wide pass
@@ -219,7 +219,40 @@ def split_definitions(live: list[dict]) -> tuple[list[tuple], list[str]]:
     return shown, dropped
 
 
-def section_titles(groups: list[tuple], metric: str) -> list[str]:
+_DENOM_PHRASE = {
+    "pct_prior_arr": "percent of beginning ARR", "pct_prior_mrr": "annualized from monthly MRR",
+    "pct_prior_revenue": "percent of prior-year revenue", "pct_revenue": "percent of revenue", "pct_arr": "percent of ARR",
+    "pct_headcount": "percent of headcount", "pct_subscription_revenue": "percent of subscription revenue",
+    "months": "months", "months_gm_adjusted": "months, gross-margin adjusted", "ratio": "ratio", "dollars": "dollars",
+    "dollars_per_fte": "dollars per employee", "count": "count", "points": "points",
+}
+SEC_WORDS_MAX = 60
+
+
+def _cut_words(text: str, limit: int = SEC_WORDS_MAX) -> str:
+    """The text cut at a word boundary under `limit` characters, with an ellipsis; never mid-word."""
+    text = " ".join(str(text).split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:(-/+")
+    return cut + "\u2026"
+
+
+def clean_section_label(row: dict, metric: str) -> tuple[str, str]:
+    """The heading of one definition section on the AI spread: the metric name plus a short plain phrase for the definition,
+    and the stored field it came from. The phrase is the standard denominator's (`std.denominator`, "percent of beginning
+    ARR"); with no standard denominator it is the report's printed `denominator` cut at a word boundary. The raw stored string is
+    never printed whole (a 90-character formula ran off the card at 390px)."""
+    std = str((row.get("std") or {}).get("denominator") or "")
+    if std in _DENOM_PHRASE:
+        return f"{metric}, {_DENOM_PHRASE[std]}", "std.denominator"
+    den = tr._cell(str(row.get("denominator") or ""))
+    if den:
+        return f"{metric}, {_cut_words(den)}", "denominator"
+    return metric, ""
+
+
+def section_titles(groups: list[tuple], metric: str, clean: bool = False) -> list[str]:
     """One title per definition group. A subscription group is "Subscription <metric>" and the group beside it "Total
     <metric>"; any other pair is named from the first row's printed denominator ("CAC payback, months, (LTM S&M + COGS) / new ARR")."""
     low = metric[:1].lower() + metric[1:] if metric else metric
@@ -233,6 +266,9 @@ def section_titles(groups: list[tuple], metric: str) -> list[str]:
         elif ("sub",) in keys:
             out.append(f"Total {low}")
         else:
+            if clean:
+                out.append(clean_section_label(rows[0], metric)[0])
+                continue
             den = tr._cell(str(rows[0].get("denominator") or "")) or str((rows[0].get("std") or {}).get("denominator") or "")
             den = den[:60].rstrip()
             out.append(f"{metric}, {den}" if den else metric)
@@ -521,8 +557,8 @@ def _layout_range(spec: dict) -> None:
 DOT_CLEAR = 16.0          # two 7px-radius dots closer than this (centre to centre) would touch
 
 
-def _layout_pair(spec: dict) -> None:
-    """The AI-spread pair rows (E8). Labels sit on the OUTER sides of the two dots; when the dots are within about two dot
+def _layout_dotpair(spec: dict) -> None:
+    """The dot rows of a before-and-after style pair (the new customer against expansion chart; the AI spread is bars, see _layout_pair). (E8) Labels sit on the OUTER sides of the two dots; when the dots are within about two dot
     widths, or a label would leave the chart, the AI-native label goes above its dot and the other below. Wide layout: the row
     label in a left column."""
     rows, unit, rev = spec["rows"], spec.get("unit", "%"), spec.get("dir") == "lower"
@@ -573,52 +609,103 @@ def _layout_pair(spec: dict) -> None:
     spec["ops"], spec["h"] = ops, int(math.ceil(y - 4))
 
 
+BAR_H = 14                # bar thickness
+BAR_PITCH = 22.0          # one bar row
+
+
+def _bar_ctx(names: list[str], vals: list[float], unit: str) -> dict:
+    """The geometry every block of one bar chart shares: the name column, the zero line and the scale. One zero and one scale
+    for the whole chart, so equal figures are equal bars across blocks and sections."""
+    nw = min(max([tw(n, 11) for n in names] or [0.0]) + 10, 0.42 * W)
+    bx = nw + 4
+    vals = list(vals) or [0.0]
+    lo, hi = min(0.0, min(vals)), max(0.0, max(vals))
+    room = max(tw(_num_text(v, unit), 12) for v in vals) + 10
+    x0 = bx + (room if lo < 0 else 0)
+    scale = (W - bx - room - (room if lo < 0 else 0)) / ((hi - lo) or 1.0)
+    return {"bx": bx, "zero": x0 + (0.0 - lo) * scale, "x0": x0, "lo": lo, "scale": scale}
+
+
+def _bar_block(ops: list, y: float, label: str, items: list[dict], unit: str, ctx: dict) -> float:
+    """One report's block of horizontal bars from zero. `items` are {name, v|None, hollow}; every bar is the one navy (the
+    groups are told apart by their printed names, never by colour). The group name sits on the left, the value at the bar end.
+    A group the report does not print (v None) reads "not printed" with no bar; a figure whose statistic is not printed is an
+    outlined bar. A negative value draws left of the visible zero line."""
+    lab = _wrap(label, 12, W - 2)
+    for i, ln in enumerate(lab):
+        ops.append(_T(0, y + 14 + 15 * i, ln, 12, 0, "ink"))
+    top = y + 15.0 * len(lab) + 6
+    bx, zero = ctx["bx"], ctx["zero"]
+    X = lambda v: ctx["x0"] + (v - ctx["lo"]) * ctx["scale"]
+    cy = top
+    for it in items:
+        mid = cy + BAR_H / 2
+        ops.append(_T(0, mid + 4, it["name"], 11, 0, "soft"))
+        if it["v"] is None:
+            ops.append(_T(bx + 4, mid + 4, "not printed", 11, 0, "soft"))
+        else:
+            v = it["v"]
+            xl, xr = (zero, X(v)) if v >= 0 else (X(v), zero)
+            w = max(xr - xl, 1.5)
+            ops.append(_R(xl, cy, w, BAR_H, "#ffffff", NAVY, 2) if it.get("hollow") else _R(xl, cy, w, BAR_H, NAVY, NAVY, 0))
+            txt = _num_text(v, unit)
+            if v >= 0:
+                ops.append(_T(xl + w + 6, mid + 4, txt, 12, 500, "ink"))
+            else:
+                ops.append(_T(xl - 6, mid + 4, txt, 12, 500, "ink", "end"))
+        cy += BAR_PITCH
+    bottom = cy - (BAR_PITCH - BAR_H)
+    ops.append(_L(zero, top - 3, zero, bottom + 3, GRAY_LINE, 1))
+    return bottom + 18
+
+
+def _layout_barpair(spec: dict) -> None:
+    """The AI-spread rows as grouped bars from zero: one block per report (every bar navy), definition
+    sections kept as headings that wrap to the chart width. A bar chart compares two named groups at one point in time, so the
+    scale starts at zero and a 5-point gap reads as 5 points."""
+    rows, unit = spec["rows"], spec.get("unit", "%")
+    ctx = _bar_ctx([r[k]["name"] for r in rows for k in ("a", "b")], [r[k]["v"] for r in rows for k in ("a", "b")], unit)
+    ops: list = []
+    y = 0.0
+    sec = None
+    for r in rows:
+        if r.get("sec") and r["sec"] != sec:
+            sec = r["sec"]
+            y += 6 if y else 0
+            for ln in _wrap(sec, 13, W - 2):
+                ops.append(_T(0, y + 14, ln, 13, 600, "ink"))
+                y += 16
+            y += 8
+        items = [{"name": r["a"]["name"], "v": r["a"]["v"], "hollow": r["a"].get("hollow")},
+                 {"name": r["b"]["name"], "v": r["b"]["v"], "hollow": r["b"].get("hollow")}]
+        y = _bar_block(ops, y, r["label"], items, unit, ctx)
+    spec["ops"], spec["h"] = ops, int(math.ceil(y - 10))
+
+
+def _layout_pair(spec: dict) -> None:
+    """The AI spread draws bars from zero (spec["bars"]); the new customer against expansion chart keeps its paired dots."""
+    (_layout_barpair if spec.get("bars") else _layout_dotpair)(spec)
 
 
 POP_GROUPS_MAX = 4
-POP_FILLS = ("#002975", "#4E6AA8", "#9DADD2", "#7487BB")      # the navy series steps of RAMP_FILLS: every group looks equally present
 
 
 def _layout_pop(spec: dict) -> None:
-    """One dot per asked group on one line per report, then one legend line per group under it (name and value; a group the
-    report does not print reads "not printed"). The names sit under the row, never beside the dots, so four labelled dots
-    cannot collide at any width (the shift chart's stacked-label approach). Dots closer than DOT_CLEAR are nudged apart."""
-    rows, unit, rev = spec["rows"], spec.get("unit", "%"), spec.get("dir") == "lower"
+    """The group comparison ("bootstrapped vs VC-backed") as grouped bars from zero: one block per report, one bar per asked
+    group with its printed name on the left and its value at the bar end; a group the report does not print reads "not printed".
+    Every bar is the one navy (the groups are told apart by name, never by colour, and no light-to-dark ramp implies a ranking)."""
+    rows, unit = spec["rows"], spec.get("unit", "%")
     names = spec.get("groups") or []
-    X = _axis([d["v"] for r in rows for d in r["dots"]], rev)
+    ctx = _bar_ctx(list(names) + [d["name"] for r in rows for d in r["dots"]], [d["v"] for r in rows for d in r["dots"]], unit)
     ops: list = []
     y = 0.0
     for r in rows:
-        lab = _wrap(r["label"], 12, W - 2)
-        for i, ln in enumerate(lab):
-            ops.append(_T(0, y + 14 + 15 * i, ln, 12, 0, "ink"))
-        y += 15.0 * (len(lab) - 1)
-        cy = y + 38
-        xs = [X(d["v"]) for d in r["dots"]]
-        ops.append(_L(min(xs), cy, max(xs), cy, GRAY_LINE, 2))
-        order = sorted(range(len(xs)), key=lambda i: xs[i])
-        dy = {}
-        last, flip = None, 1
-        for i in order:
-            if last is not None and xs[i] - xs[last] < DOT_CLEAR:
-                dy[i] = 7.0 * flip
-                flip = -flip
-            else:
-                dy[i], flip = 0.0, 1
-            last = i
-        for i, d in enumerate(r["dots"]):
-            ops.append(_C(xs[i], cy + dy[i], 7, POP_FILLS[d["gi"]], "#ffffff", 2))
-        ly = cy + 30
+        items = []
         for gi, nm in enumerate(names):
             d = next((x for x in r["dots"] if x["gi"] == gi), None)
-            ops.append(_C(8, ly - 4, 5, POP_FILLS[gi], "#ffffff", 1))
-            if d:
-                ops.append(_TT(20, ly, "start", [[d["name"] + "  ", 11, 0, "soft"], [_num_text(d["v"], unit), 12, 500, "ink"]]))
-            else:
-                ops.append(_TT(20, ly, "start", [[nm + "  ", 11, 0, "soft"], ["not printed", 11, 0, "soft"]]))
-            ly += 16
-        y = ly + 6
-    spec["ops"], spec["h"] = ops, int(math.ceil(y - 4))
+            items.append({"name": d["name"] if d else nm, "v": d["v"] if d else None})
+        y = _bar_block(ops, y, r["label"], items, unit, ctx)
+    spec["ops"], spec["h"] = ops, int(math.ceil(y - 10))
 
 
 STACK_FILLS = ("#002975", "#4E6AA8", "#9DADD2", "#B4B2A9")
@@ -1230,7 +1317,7 @@ def ai_spec(rows: list[dict], band: str = "") -> dict | None:
     shown = [(k, v) for k, v in shown if v]
     direction = shown[0][1][0]["_d"]
     metric = canon([r for r in rows if (r.get("std") or {}).get("ai_role")] or rows)
-    titles = section_titles([(k, [x["_row"] for x in v]) for k, v in shown], metric) if len(shown) > 1 else []
+    titles = section_titles([(k, [x["_row"] for x in v]) for k, v in shown], metric, clean=True) if len(shown) > 1 else []
     out, slugs = [], []
     for n, (k, v) in enumerate(shown):
         for x in sorted(v, key=lambda x: x["_k"]):
@@ -1240,14 +1327,14 @@ def ai_spec(rows: list[dict], band: str = "") -> dict | None:
                 row["sec"] = titles[n]
             out.append(row)
     unit = units.pop()
-    key = "Same report only. A hollow dot means the report does not print the statistic."
+    key = "Same report only. An outlined bar means the report does not print the statistic. All bars start at zero on one scale."
     if len(shown) > 1:
-        key += " Each section is a different definition; both share one scale."
+        key += " Each section is a different definition."
     if direction == "lower":
         key = _dir_key(direction, unit) + " " + key
-    return layout({"kind": "pair", "title": f"{metric}, AI-native against other SaaS", "unit": unit, "dir": direction,
-                   "subtitle": "One row per report: its all-sizes figures, or the band nearest your ask",
-                   "key": key, "rows": out, "slugs": slugs})
+    return layout({"kind": "pair", "title": f"{metric}: AI-native vs other SaaS", "unit": unit, "dir": direction,
+                   "subtitle": "One block per report: its all-sizes figures, or the band nearest your ask",
+                   "key": key, "rows": out, "slugs": slugs, "bars": True})
 
 
 def _stat_pref(r: dict) -> int:
@@ -1353,11 +1440,11 @@ def population_pair_spec(rows: list[dict], dimension: str, groups: list[tuple[st
     first_row = next(iter(items[0][2].values()))
     direction = fg.metric_direction(first_row)
     names = [fg.group_word(*g) for g in groups]
-    key_txt = "Same report only: each row holds one report's own figures for the groups it prints."
+    key_txt = "Same report only: each block holds one report's own figures for the groups it prints. A group the report does not print reads not printed. All bars start at zero on one scale."
     if direction == "lower":
         key_txt = _dir_key(direction, unit) + " " + key_txt
     return layout({"kind": "pop", "title": f"{canon(rows)}: " + " vs ".join(names), "unit": unit, "dir": direction,
-                   "subtitle": "One row per report that prints at least two of the groups", "key": key_txt, "rows": out,
+                   "subtitle": "One block per report that prints at least two of the groups", "key": key_txt, "rows": out,
                    "groups": names, "dimension": dimension, "slugs": slugs})
 
 
@@ -1615,6 +1702,23 @@ def _chart_bands(main: dict | None, band: str) -> set:
     return keys
 
 
+def pop_group_names(main: dict | None) -> set:
+    """The printed group names a group-comparison chart draws ("Bootstrapped", "VC", "PE / Control"), casefolded."""
+    out = set()
+    for r in (main or {}).get("rows", []) or []:
+        for d in r.get("dots") or []:
+            if d.get("name"):
+                out.add(" ".join(str(d["name"]).split()).casefold())
+    return out
+
+
+def shift_for_asked_group(sh: dict, main: dict | None) -> bool:
+    """True when a computed shift is about one of the groups a group-comparison chart sets against each other: its printed
+    segment is one of the chart's group names. An all-company size-band change is not."""
+    seg = " ".join(str(sh.get("segment") or "").split()).casefold()
+    return bool(seg) and seg in pop_group_names(main)
+
+
 def shift_in_scope(sh: dict, main: dict | None, band: str = "", allowed: set | None = None) -> bool:
     """E10's band-and-population filter: a computed shift line is about what the main chart draws only when it is in the asked
     band or a band the chart draws, and, on an AI-spread turn, when it is an AI-split shift. The chart draws only these, and
@@ -1623,6 +1727,8 @@ def shift_in_scope(sh: dict, main: dict | None, band: str = "", allowed: set | N
     ai_turn = bool(main and main.get("kind") == "pair")
     if ai_turn and not sh.get("ai_role"):
         return False
+    if main and main.get("kind") == "pop" and not shift_for_asked_group(sh, main):
+        return False                                    # round 5 (R2): a group comparison charts only changes of the asked groups
     if allowed and not ai_turn and fg._band_key(sh.get("band")) not in allowed:
         return False
     return True

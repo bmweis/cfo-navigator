@@ -354,6 +354,15 @@ def _content(sentence: str) -> set[str]:
     return {w for w in re.findall(r"[a-z&]{4,}", _MARKER.sub("", sentence).lower()) if w not in _STOP}
 
 
+_YEAR_FIG = re.compile(r"^(?:19|20)\d\d$")
+LEAD_OVERLAP = 0.4
+
+
+def _core_figs(figs: set) -> set:
+    """The figures of a sentence without its years ("2025" in "2025A data" is a label, not a figure the sentence states)."""
+    return {f for f in figs if not _YEAR_FIG.match(f)}
+
+
 def strip_repeats(text: str) -> tuple[str, list[dict]]:
     """Drop a later prose sentence that says what an earlier one already said: every figure it states is one an earlier
     sentence states, and at least 60% (75% when it states no figure) of its content words are the earlier sentence's. The first sentence is never dropped,
@@ -366,9 +375,13 @@ def strip_repeats(text: str) -> tuple[str, list[dict]]:
     uwords: set = set()
     record: list[dict] = []
     first = True
+    lead_core: set = set()             # round 5 (R3): the lead's own figures (years left out) and words; a later sentence that restates them goes
+    lead_words: set = set()
+    in_lead = True                     # only the prose before the first block
     for line in text.split("\n"):
         st = line.strip()
         if st.startswith(":::") or st.startswith("{{"):
+            in_lead = False
             out_lines.append(line)
             seen = []
             ufigs, uwords = set(), set()
@@ -391,10 +404,18 @@ def strip_repeats(text: str) -> tuple[str, list[dict]]:
                 # too. Stricter than the one-sentence test: it needs figures, six content words and 75% of them already said.
                 if not dup and figs and len(words) >= 6 and figs <= ufigs and len(words & uwords) >= 0.75 * len(words):
                     dup = True
+                # A body sentence that states every figure of the lead (years aside) and mostly the lead's own words restates the
+                # lead, even when it adds a count or a derived delta (212: "...107%... 102%... AI-native higher by 5 points";
+                # 211: the same three medians with their sample sizes). The lead stays.
+                if (not dup and in_lead and len(lead_core) >= 2 and lead_core <= _core_figs(figs)
+                        and len(words & lead_words) >= LEAD_OVERLAP * len(words)):
+                    dup = True
             if dup:
                 record.append({"sentence": sent.strip(), "pattern": REPEAT, "action": "removed"})
                 continue
             kept.append(sent)
+            if first and in_lead:
+                lead_core, lead_words = _core_figs(figs), set(words)
             seen.append((figs, words))
             ufigs |= figs
             uwords |= words
