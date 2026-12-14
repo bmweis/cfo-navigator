@@ -12591,3 +12591,25 @@ One row per report printing at least two asked groups for one metric, period, st
 first then newest edition; one dot per group (navy ramp steps, never gray; title "Metric: a vs b vs c"); names and values stacked under the row (a group not printed reads "not printed", never
 filled from another report); a report printing one group goes to "See the numbers". More than four groups, or groups on two dimensions:
 `prestep_json.pair_skipped`, existing main chart. JS twin: `askChartParse` and `chDesc` know `pop`. Not verified: WebKit.
+
+- **Round 5 (2026-12-14, after ask_questions 210 to 212): group comparisons are bars, the shift chart follows the asked groups, a restated
+  lead is removed, section headings are cleaned.** (R1) `chart_render._layout_pop` (`pop`, "bootstrapped vs VC-backed") and the new
+  `_layout_barpair` (the AI spread: `pair` with `spec["bars"]`) draw grouped horizontal bars from zero through `_bar_block`, using only
+  the existing `r`, `t`, `l` ops, so both renderers (Python SVG, `CHART_JS`) needed no new op. One block per report (label on its own line,
+  one bar per group, the printed name at the left, the value at the bar end); `_bar_ctx` gives every block of a chart one name column, one
+  zero line and one scale, so equal figures are equal bars across blocks and sections; every bar is navy (a statistic-not-printed figure
+  is an outlined bar); a group a report does not print reads "not printed" with no bar; a negative value draws left of the zero line.
+  `variant_pair_spec` (new customer against expansion, kind `pair` without `bars`) keeps `_layout_dotpair`, the old dot layout, byte for
+  byte. `BLOCK_VERSION` is 4 (the op set is unchanged; the bump marks the new drawing of `pop` and AI-spread blocks, and a stored v3 answer
+  keeps its baked dots). `ai_spec`'s selection (one row per report, exact band first, sections, `PAIR_ROWS_MAX`) is untouched: a fixture
+  returns the identical rows and slugs on `main` and here. The `pop` and AI spread `key` and `subtitle` no longer say "dot" or "row":
+  "One block per report ...", "An outlined bar means the report does not print the statistic. All bars start at zero on one scale." The
+  all-company reference line (Option B) was designed, mocked and not built. (R2) `chart_render.shift_in_scope` takes a `pop` main chart's
+  asked groups: a shift is in scope only when its printed `segment` is one of the chart's group names (`shift_for_asked_group`); an
+  all-company size-band shift is not. The model is handed the same filtered lines (`benchmark_prestep` records the count and the reason in
+  `shifts_skipped`); code still prints every computed line under "See the numbers". (R3) `answer_strip.strip_repeats` also removes a
+  body sentence, before the first block, that states every figure of the lead (years aside, at least two figures) and shares 40% of its
+  content words, even when it adds a sample size or a derived delta; the lead stays. (R4) `chart_render.clean_section_label` names a
+  definition section from the standard denominator (`std.denominator`, e.g. "percent of beginning ARR") and, with none, from the printed
+  `denominator` cut at a word boundary (`SEC_WORDS_MAX` 60, ellipsis), never the raw string; `_layout_barpair` wraps the heading to the
+  chart width. Tests: `tests/test_round5_bars.py`. Not verified: WebKit; the live rerun of 210 to 212.
