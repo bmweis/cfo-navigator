@@ -227,6 +227,7 @@ class Prestep:
     tables: dict = field(default_factory=dict)               # what the renderer did: rendered / fallback / selfcheck (admin row)
     digests_left_out: int = 0                                # digest articles left out of retrieval: their report edition is outside the window
     pair_skipped: str = ""                                     # A9: why a population comparison chart was not drawn
+    pop_notes: list = field(default_factory=list, repr=False)  # round 6, B4: group sizes and small groups under a comparison chart
     digest_edition_drops: list = field(default_factory=list)  # round 4, B2: older-edition digests dropped for a newer same-topic one
     digests_unmapped: int = 0                                # retrieved digests that map to no report (kept, counted)
     drivers_record: dict = field(default_factory=dict, repr=False)  # the admin record of what drivers tried and why (never empty once a metric turn ran)
@@ -272,6 +273,7 @@ class Prestep:
             "table_rows_shaped": self.table_rows_shaped, "tables": self.tables, "period_note": self.period_note,
             "digests_left_out": self.digests_left_out, "digests_unmapped": self.digests_unmapped,
             **({"pair_skipped": self.pair_skipped} if self.pair_skipped else {}),
+            **({"pop_notes": [{"slug": n["slug"], "size": n["size"], "small": n["small"]} for n in self.pop_notes]} if self.pop_notes else {}),
             **({"digest_edition_drops": list(self.digest_edition_drops)} if self.digest_edition_drops else {}),
             "drivers": {**(self.drivers_record or {}),
                         **({"dims": self.drivers.get("dims"), "none": self.drivers.get("none"),
@@ -2000,6 +2002,13 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                 _pops = _groups
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "",
                                             tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()), pops=_pops)
+    if (ps.chart or {}).get("kind") == "pop":
+        try:
+            from . import pop_notes as _pn
+            ps.pop_notes = _pn.build(lib, ps.chart, " ".join(getattr(x, "text", "") or "" for x in todo))
+        except Exception:
+            _log.exception("group size lines failed; the chart is drawn without them")
+            ps.pop_notes = []
     if ps.drivers_record.get("tried"):
         drivers_mod.settle_record(ps.drivers_record, ps.drivers, (ps.chart or {}).get("kind"))
     if ps.table_rows:

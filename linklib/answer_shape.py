@@ -12,6 +12,7 @@ import re
 
 from . import chart_render
 from . import drivers as drivers_mod
+from . import pop_notes as pop_notes_mod
 from . import figures as fg
 from . import table_render as tr
 
@@ -174,6 +175,11 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     parts = [prose]
     if chart:
         parts.append(chart_render.block(chart))
+        if getattr(ps, "pop_notes", None):
+            pn_md = pop_notes_mod.render(ps.pop_notes, cite, rows)      # round 6, B4: code-built, cited, under the comparison chart
+            if pn_md:
+                parts.append(pn_md)
+                tinfo["pop_notes"] = len(ps.pop_notes)
     for espec in extra_specs:
         parts.append(chart_render.block(espec))
     for dspec in driver_specs:

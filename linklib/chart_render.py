@@ -1434,8 +1434,14 @@ def population_pair_spec(rows: list[dict], dimension: str, groups: list[tuple[st
         b = tr._cell(first.get("band"))
         bd = tr.band_display(b) if b and b.lower() not in ("all", "all sizes") else ""
         label = " \u00b7 ".join(x for x in (_short(first), tr._cell(first.get("data_period")), bd) if x)
-        out.append({"label": label, "dots": [{"name": tr._cell(r.get("segment")) or fg.group_word(*groups[gi]), "v": _num(r), "gi": gi}
-                                              for gi, r in sorted(per.items())]})
+        dots = []
+        for gi, r in sorted(per.items()):
+            base = tr._cell(r.get("segment")) or fg.group_word(*groups[gi])
+            nlabel, nlo = fg.sample_n(r)
+            # Round 6, B4: a group's printed n rides on its bar label ("PE / Control (n=8)"); nothing is computed.
+            dots.append({"name": f"{base} ({nlabel})" if nlabel else base, "v": _num(r), "gi": gi, "base": base,
+                         **({"n_label": nlabel, "n_lo": nlo} if nlabel else {})})
+        out.append({"label": label, "dots": dots, "slug": key[0], "period": tr._cell(first.get("data_period"))})
         slugs.append(key[0])
     first_row = next(iter(items[0][2].values()))
     direction = fg.metric_direction(first_row)
@@ -1445,7 +1451,8 @@ def population_pair_spec(rows: list[dict], dimension: str, groups: list[tuple[st
         key_txt = _dir_key(direction, unit) + " " + key_txt
     return layout({"kind": "pop", "title": f"{canon(rows)}: " + " vs ".join(names), "unit": unit, "dir": direction,
                    "subtitle": "One block per report that prints at least two of the groups", "key": key_txt, "rows": out,
-                   "groups": names, "dimension": dimension, "slugs": slugs})
+                   "groups": names, "dimension": dimension, "slugs": slugs,
+                   "group_keys": [list(g) for g in groups]})
 
 
 def _core_function(name: str) -> str | None:

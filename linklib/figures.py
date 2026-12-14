@@ -1693,6 +1693,26 @@ def is_illustrative(row: dict) -> bool:
     return any(_ILLUSTRATIVE.search(str(row.get(f) or "")) for f in ("data_period", "segment", "note", "metric"))
 
 
+_N_NUMS = re.compile(r"\d[\d,]*")
+_N_RANGE = re.compile(r"(?:n\s*=\s*)?(\d[\d,]*)\s*[-\u2013]\s*(\d[\d,]*)", re.I)
+
+
+def sample_n(row: dict) -> tuple[str, int | None]:
+    """The group size a row prints: ("n=8", 8), ("n=7-9", 7) for a range (the lower bound decides "small"), ("", None) when
+    none is stored. It is the row's own n as stored: a report that prints one n for a whole chart stores it on every row, and
+    the schema cannot tell that from a group's own n."""
+    t = str(row.get("n") or "").strip()
+    if not t or t.lower() in ("n/a", "na", "-", "none", "not stated"):
+        return "", None
+    m = _N_RANGE.fullmatch(t)
+    if m:
+        return f"n={m.group(1)}-{m.group(2)}", int(m.group(1).replace(",", ""))
+    nums = _N_NUMS.findall(t)
+    if not nums:
+        return "", None
+    return f"n={nums[0]}", int(nums[0].replace(",", ""))
+
+
 def _has_sample_size(row: dict) -> int:
     """0 when the report states a sample size (a survey), 1 when it does not."""
     n = str(row.get("n") or "").strip().lower()
