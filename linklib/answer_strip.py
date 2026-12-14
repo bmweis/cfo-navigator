@@ -425,3 +425,82 @@ def strip_repeats(text: str) -> tuple[str, list[dict]]:
     if not record:
         return text, []
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip(), record
+
+
+# --- the lead is at most two sentences (round 6, B1) -----------------------------------------------------------------
+LEAD_MAX_SENTENCES = 2
+LEAD_MOVED = "lead trimmed: sentence moved to the body"
+LEAD_RESTATED = "lead trimmed: sentence restates the body"
+_BLOCK_START = ("|", "{{", ":::")
+
+
+def lead_span(lines: list[str]) -> tuple[int, int] | None:
+    """(first line, line after the last) of the lead paragraph: the first run of prose lines before a blank line or a block.
+    Headings are skipped, and a list is not a lead. None when the text opens on a block or a list."""
+    i = 0
+    n = len(lines)
+    while i < n and (not lines[i].strip() or lines[i].strip().startswith("#")):
+        i += 1
+    if i >= n:
+        return None
+    st = lines[i].strip()
+    if st.startswith(_BLOCK_START) or _BULLET.match(lines[i]):
+        return None
+    j = i
+    while j < n and lines[j].strip() and not lines[j].strip().startswith(_BLOCK_START + ("#",)):
+        j += 1
+    return i, j
+
+
+def lead_stats(text: str) -> tuple[int, int]:
+    """(sentences, words) of the lead paragraph; (0, 0) when there is none."""
+    from .sentences import SPLITTER
+    lines = (text or "").split("\n")
+    span = lead_span(lines)
+    if not span:
+        return 0, 0
+    par = " ".join(l.strip() for l in lines[span[0]:span[1]])
+    sents = [s for s in SPLITTER.split(par) if s.strip()]
+    return len(sents), len(_MARKER.sub("", par).split())
+
+
+def trim_lead(text: str) -> tuple[str, list[dict]]:
+    """Any lead sentence after the second moves to the body, as its own paragraph right under the lead; one that restates a
+    later body sentence (the same test strip_repeats uses) is dropped instead. Never touches a table, a block or a list, and
+    never the first two sentences. Each move and drop is recorded."""
+    from .sentences import SPLITTER
+    if not text:
+        return text or "", []
+    lines = text.split("\n")
+    span = lead_span(lines)
+    if not span:
+        return text, []
+    a, b = span
+    sents = [s.strip() for s in SPLITTER.split(" ".join(l.strip() for l in lines[a:b])) if s.strip()]
+    if len(sents) <= LEAD_MAX_SENTENCES:
+        return text, []
+    keep, extra = sents[:LEAD_MAX_SENTENCES], sents[LEAD_MAX_SENTENCES:]
+    # the body: the prose after the lead (a placeholder line is skipped, a ::: block ends it)
+    body: list[tuple[set, set]] = []
+    for ln in lines[b:]:
+        st = ln.strip()
+        if st.startswith(":::"):
+            break
+        if not st or st.startswith(("|", "#", "{{")):
+            continue
+        for sent in SPLITTER.split(ln):
+            if sent.strip():
+                body.append((set(_FIG.findall(_MARKER.sub("", sent))), _content(sent)))
+    moved: list[str] = []
+    record: list[dict] = []
+    for e in extra:
+        figs, words = set(_FIG.findall(_MARKER.sub("", e))), _content(e)
+        dup = len(words) >= 4 and any(
+            figs <= ofigs and len(words & owords) >= (0.6 if figs else 0.75) * len(words) for ofigs, owords in body)
+        if dup:
+            record.append({"sentence": e, "pattern": LEAD_RESTATED, "action": "removed"})
+        else:
+            moved.append(e)
+            record.append({"sentence": e, "pattern": LEAD_MOVED, "action": "moved"})
+    new = lines[:a] + [" ".join(keep)] + ([""] + [" ".join(moved)] if moved else []) + lines[b:]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(new)).strip(), record

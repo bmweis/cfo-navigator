@@ -1385,6 +1385,9 @@ def answer_question(
                 from .answer_strip import strip_repeats
                 txt, reps = strip_repeats(txt)
                 stripped = list(stripped) + reps
+                from .answer_strip import trim_lead
+                txt, trimmed = trim_lead(txt)          # round 6, B1: the lead is at most two sentences
+                stripped = list(stripped) + trimmed
             except Exception:
                 _log.exception("answer strip failed; answer left as written")
             cc_changes: list = []

@@ -128,7 +128,26 @@ def structural(flags: list[dict]) -> list[dict]:
 
 # --- step 1: code fixes ---------------------------------------------------------------------------------------
 
-_SPLIT = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z0-9$\"'(])")
+_SPLIT_RX = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z0-9$\"'(])")
+_SENTENCE_END = re.compile(r"""[.!?]["'\u201d\u2019)]*(?:\[\d{1,3}\])*$""")
+
+
+class _SafeSplit:
+    """The sentence splitter the repairs use. The bare regex ends a sentence at "]" plus a capital letter, so a marker in the
+    MIDDLE of a sentence ("...at 107%[1] NDR versus AI-enabled...") read as a boundary and a repair inserted a whole new
+    sentence there (round 6, B3, turn 215). A segment that does not itself end a sentence is joined to the next one."""
+
+    def split(self, text: str) -> list[str]:
+        out: list[str] = []
+        for seg in _SPLIT_RX.split(text or ""):
+            if out and not _SENTENCE_END.search(out[-1].rstrip()):
+                out[-1] = out[-1] + " " + seg
+            else:
+                out.append(seg)
+        return out
+
+
+_SPLIT = _SafeSplit()
 _QUARTER_FIX = re.compile(r"\b(the\s+)?(best|worst|slowest|fastest|top|bottom|highest|lowest)\s+quarter\b", re.I)
 _TOP_WORDS = ("best", "top", "fastest", "highest")
 _CHANGE_PHRASES = frozenset({"change written by the model with no computed line", "percent change written by the model",
@@ -183,6 +202,45 @@ def fix_quarters(text: str, rows: list | None) -> tuple[str, list[dict]]:
     for line in (text or "").split("\n"):
         out.append(line if line.strip().startswith(("|", ":::", "{{", "#")) else one(line))
     return "\n".join(out), fixes
+
+
+# Round 6, B2: statistic shorthand in prose ("p25", "p75") becomes the level word. The words follow the metric's direction: on a
+# higher-is-better or neutral metric p75 is the top quartile and p25 the bottom one; on a lower-is-better metric (CAC payback,
+# churn) p25 is the GOOD end, and the answer rules forbid "top/bottom quartile" there (they read backwards), so it is the best
+# or worst quartile. Prose only: tables and "See the numbers" keep their own statistic columns.
+_SHORTHAND = re.compile(r"\bp(10|25|75|90)\b", re.I)
+_SHORTHAND_WORDS = {
+    "higher": {"10": "bottom decile", "25": "bottom quartile", "75": "top quartile", "90": "top decile"},
+    "lower": {"10": "best decile", "25": "best quartile", "75": "worst quartile", "90": "worst decile"},
+}
+
+
+def fix_statistic_shorthand(text: str, rows: list | None) -> tuple[str, list[dict]]:
+    from . import figures as fg
+    row_dirs = {fg.metric_direction(r) for r in (rows or [])}
+    all_lower = bool(row_dirs) and row_dirs == {"lower"}
+    fixes: list[dict] = []
+
+    def one(line: str) -> str:
+        out = []
+        for sent in _SPLIT.split(line):
+            if not _SHORTHAND.search(sent):
+                out.append(sent)
+                continue
+            lower = all_lower or fg.metric_direction(sent) == "lower"
+            words = _SHORTHAND_WORDS["lower" if lower else "higher"]
+
+            def sub(m: re.Match) -> str:
+                new = words[m.group(1)]
+                fixes.append({"kind": "shorthand", "before": m.group(0), "after": new})
+                return new
+            out.append(_SHORTHAND.sub(sub, sent))
+        return " ".join(out)
+
+    lines = []
+    for line in (text or "").split("\n"):
+        lines.append(line if line.strip().startswith(("|", ":::", "{{", "#")) or not line.strip() else one(line))
+    return "\n".join(lines), fixes
 
 
 def _locate(text: str, snippet: str):
@@ -424,7 +482,8 @@ def code_fixes(text: str, flags: list[dict], rows: list | None, shifts: list | N
     text, d = fix_bands(text, rows, cite)
     text, e = fix_function_labels(text, rows)
     text, g = fix_ranking_lead(text, flags, ranking, cite)
-    return text, a + b + c + d + e + g
+    text, h = fix_statistic_shorthand(text, rows)
+    return text, a + b + c + d + e + g + h
 
 
 # --- step 2: sentence repair ----------------------------------------------------------------------------------
@@ -483,6 +542,20 @@ def row_line(n, r: dict) -> str:
             f"{r.get('segment') or 'all'} | {r.get('data_period')} | {stat} | {r.get('value')} {r.get('unit') or ''}")
 
 
+_MID_BREAK = re.compile(r"[^.!?\]\s\[](?:\s*\[\d{1,3}\])+\s+[A-Z]")
+
+
+def mid_sentence_breaks(text: str) -> int:
+    """How many places in the lead paragraph look like a sentence break inside a sentence: a citation marker after a word or
+    figure (no full stop before it) and then a capital letter, which is where a sentence was spliced into another (turn 215)."""
+    from .answer_strip import lead_span
+    lines = (text or "").split("\n")
+    span = lead_span(lines)
+    if not span:
+        return 0
+    return len(_MID_BREAK.findall(" ".join(l.strip() for l in lines[span[0]:span[1]])))
+
+
 def lead_guard(rows: list | None, shifts: list | None = None):
     """A splice guard: refuse a replacement that makes the first sentence break a lead rule the text did not already break,
     and one that still carries a lead number no sent figure (or computed line) carries when the text had that flag: a repair
@@ -496,6 +569,14 @@ def lead_guard(rows: list | None, shifts: list | None = None):
         return found
 
     def guard(old: str, new: str) -> str:
+        # Round 6, B1: a repair never lengthens the lead (turn 207's repair made a two-sentence lead three; turn 204's grew the
+        # prose from 202 to 219 words). The lead keeps its sentence count and does not gain words.
+        from .answer_strip import lead_stats
+        (os_, ow), (ns_, nw) = lead_stats(old), lead_stats(new)
+        if os_ and (ns_ > os_ or nw > ow):
+            return "would lengthen the lead"
+        if mid_sentence_breaks(new) > mid_sentence_breaks(old):
+            return "would put a sentence break inside a sentence"
         before, after = phrases(old), phrases(new)
         added = after - before
         if added:
