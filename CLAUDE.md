@@ -13995,3 +13995,21 @@ subscription.
   `scripts/seed_data/name_map_revenue_growth.tsv` to replace it. See
   ARCHITECTURE.md "Round 6" and the three `tests/test_round6_*.py` files. Buddy page copy freshness gate: no code-side page copy
   changed; stored `ai_surfaces` rows not checked against production.
+
+- **Answer accuracy, round 7 (2026-12-14, after ask_questions 216 to 220; A1 to A6, B1 to B7).** A big gap between groups or a large move
+  between editions is checked against other reports before it is presented as a finding (`linklib/corroborate.py`, no model call). A
+  same-report pair differing by more than `corroborate_gap_pct` (admin setting on `/admin/reader/figures`, default 20 percent, larger over
+  smaller; a percent metric under 5 also needs 3 points) triggers it; a computed shift already flagged a large move triggers it too
+  (`large_move`; the points rule is unchanged and a relative rule of 20 percent a year was added for months and ratios, since the old
+  rule never covered turn 220's CAC payback). One cited pattern line under the chart counts, per pair, how many reports order the groups
+  the same way (same-size band comparisons inside one report first, then the all-size medians labelled "all sizes mixed"; a pooled equity
+  row is "VC and PE pooled" and never counts as VC; a related measure's counts go in its own block, never in the asked metric's line). The
+  model is told to open with the same-report comparison, state the pattern second, and never present a gap seen in no other report as
+  a finding; two repair-trigger lints enforce it. Figures a check could not confirm land on `/admin/reader/figures/recheck` (a manual
+  "Mark checked" toggle, one badge count per figure). Part B: the related-measure block prefers the asked population, a figure quoted
+  with another report's band is flagged, statistic shorthand is rewritten on every draft and in chart labels, a citation marker never
+  hangs on the admin-written "how they differ" text, a question naming one population draws that population's chart and shift lines,
+  "per the system's computed spread" loses the phrase, not the sentence, and a percent change counts as computed only when a computed
+  line of the same metric carries it. Not covered: #857 (a gap or trend claim with no figure) stays open. See ARCHITECTURE.md "Round 7"
+  and BRAND.md "Pattern line". Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked
+  against production.

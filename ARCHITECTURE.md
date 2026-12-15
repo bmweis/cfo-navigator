@@ -1281,6 +1281,7 @@ later drift scan would eventually flag it.
 | `benchmarks` | The Resources page at `/tools/resources` (renamed from `/tools/benchmarks`/"Benchmarking" in the admin URL convention PR — URL/copy only, table name unchanged), managed at `/admin/tools/resources`. `_DEFAULT_BENCHMARKS` in `webapp/app.py` syncs the same way as `tools`: run by hand it adds any entry missing by URL and syncs `name`/`description` on existing rows via `Library.update_benchmark_content`, leaving `coverage`/`pricing` untouched so admin edits survive a re-sync — but the `_seed_toolbox` startup hook's per-boot pass over `_DEFAULT_BENCHMARKS` only performs that sync, same insert-never fix and same reasoning as `tools` above (no soft-delete column here either). `section` (`'benchmarking'`\|`'books'`, default `'benchmarking'`) splits the page into two headings — see "Resources — Book recommendations" below for the full write-up; `_DEFAULT_BENCHMARKS`/`_seed_toolbox` only ever cover the `'benchmarking'` rows, since a sync-only mechanism can't originate new `'books'` rows. | `coverage` (`Private`\|`Public`\|`Both`), `pricing` (`free`\|`paid`\|`freemium`), `section` (`benchmarking`\|`books`) |
 | `benchmark_reports` | One row per loaded benchmark-figures report (issue #738, Phase A), written by `Library.replace_benchmark_report` in the same transaction as its figures. `row_count`/`sha256` come from the zip's `MANIFEST.tsv`; the `/admin/checks` row "Figures loaded match their manifests" compares `row_count` with the figures stored. `landing_url`/`article_id` are set only when exactly one `benchmark-digest` article has the report name as its `source`. `sample_note` (SV4.2) is the report's own one-line description of who it surveyed (plain text, target 120, max 200), edited on the per-report edit page and not yet shown in answers. `short_name` (2026-12-08, max 30) is the label chart rows use (blank falls back to the source at 20 characters or fewer, else the display name without its year); loaded by the report names TSV, edited on the per-report page, never a citation. `landing_url_manual` (Phase B) is the URL an admin types on `/admin/reader/figures`; a reload never touches it and it wins over `landing_url`. `cited_source` and `cited_source_metric` (2026-11) mark a republisher: the original source the report's footer cites (for example "High Alpha 2025 SaaS Benchmarks") and, optionally, a metric-name substring that limits the mark to one family; set on the same page (`POST /admin/reader/figures/cited-source`, audit-logged), never touched by a reload. Not the `benchmarks` table above, which is the Resources page. See "Benchmark figures" below. | `report_slug` unique (CSV filename stem) |
 | `benchmark_report_deletes` | One durable row per benchmark report deleted from its edit page (2026-12): who, when, slug, report name, source, figures removed, `slice_map` rows removed, scoped `metric_name_map` rows left behind, linked digest article id. Written in the same transaction as the delete (`Library.delete_benchmark_report`); read only by the "Recent deletes" table on `/admin/reader/figures`. A restore to an older backup drops newer rows; `figures-audit.jsonl` keeps the line. | `id` |
+| `figure_rechecks` | A stored figure a corroboration check could not confirm in another report (round 7, 2026-12): `report_slug` + `row_no` (unique), the value and page when seen, metric, band, segment, report name, `triggers` (gap, move), the check line, `turn_ids` (JSON), first and last seen, `checked_at`/`checked_by` (a person's "Mark checked: matches the report"). Written by `run_ask` after a turn; read by `/admin/reader/figures/recheck` and the Admin badge. A checked row whose stored value or page changes reads "Changed since checked" and counts again. A restore to an older backup drops newer rows. |
 | `metric_drivers` | The dimensions that move a registry metric, most useful first (2026-12-09): `metric`, `dimension`, `rank`, key (metric, dimension). Seeded once from `standard_slices.DRIVER_SEED`, edited as a TSV on `/admin/reader/figures`; read by `linklib/drivers.py` to look for ONE report's own split on a dimension (the "What moves it" chart). Never read by a table. See "What moves it". |
 | `benchmark_figures` | Every extracted figure: `report_slug`, `row_no` and the 16 CSV columns stored verbatim as TEXT (`source`, `report`, `report_year`, `data_period`, `band_basis`, `band`, `segment`, `metric`, `denominator`, `statistic`, `value`, `unit`, `n`, `page`, `read_from`, `note`), plus `value_num` (REAL, only when `value` is one plain number; `figures.parse_value_num`). `benchmark_figures_fts` (FTS5 over metric, segment, band, note, report) is kept in sync by triggers. Statistic names are stored as printed (`p75` is not merged with `top_quartile`). | `UNIQUE(report_slug, row_no)` |
 | `metric_registry`, `metric_aliases` | Brian's canonical metrics (card URL, the "Contains:" line) and their lowercase aliases, seeded from a TSV on `/admin/reader/figures` by `Library.seed_metric_registry` (idempotent; an alias with `edited=1` is never changed; an alias listed under two metrics keeps the first). `metric_registry.shift_threshold`/`shift_kind` (2026-11) set the size of a change worth reporting (`points` or `relative`); NULL means the unit default (more than 3 points for a percent metric, more than 10 percent relative for everything else), edited in the "Shift thresholds" table on `/admin/reader/figures`. | `metric_aliases.alias` primary key |
@@ -12686,3 +12687,60 @@ filled from another report); a report printing one group goes to "See the number
   `ARR growth` (`safe`) is stored data, not in any repo seed (`scripts/seed_data` holds only the CAC ratio map); it treats revenue growth
   as ARR growth. The fix is data: load `scripts/seed_data/name_map_revenue_growth.tsv` on `/admin/reader/figures` (the loader upserts, so it
   replaces the stored row). Tests: `tests/test_round6_companions.py`. Not verified: production rows; WebKit; the live rerun of turn 209.
+
+- **Round 7 (2026-12-14, after ask_questions 216 to 220): a big gap between groups, or a large move between editions, is checked against
+  other reports before it is presented as a finding; seven fixes from the #856 rerun.** (A1) `linklib/corroborate.py` (code only, no model
+  call, nothing computed across reports). **Trigger:** two charted groups of one report (a `pop` chart or the AI spread) differ by more
+  than `CORROBORATE_GAP_PCT` (admin setting `corroborate_gap_pct`, default 20, on `/admin/reader/figures`; relative, larger over smaller; a
+  percent metric whose smaller value is under 5 also needs a 3-point gap, so 2% vs 3% never fires). The trigger reads the lead report's own
+  cells, the all-size figures drawn AND its same-size (band) cells (A6). A related measure's pattern line (below) forces the asked metric's
+  line too (`trigger: "context"`, nothing held back) so the two read side by side. **A large move** is a computed shift the shift code
+  already flags: `figures.compute_shifts` now stores `large_move` on each line, true for a points-kind line over
+  `SHIFT_OUTLIER_POINTS_PER_YEAR` (15, the existing rule) and, new, a relative-kind line (months, ratios) over
+  `SHIFT_LARGE_RELATIVE_PCT_PER_YEAR` (20 percent a year), because the existing rule never covered months (turn 220's CAC payback).
+  Shift endpoints now carry `figure_key` and `page`. **Check:** the same canonical metric, statistic, unit and denominator group are looked up
+  in every report (`find_figures(all_editions=True)`, editions up to 5 years back, older ones labelled "(older data, YEAR)", the lead's own
+  report and a republication of it never count as a check). Per report, pairwise gaps are computed inside that report only: a percent
+  reads "18 points (72% lower)" (base: the better group), any other unit "9 months longer (82% longer)", direction-aware; nothing is
+  averaged. (A2) **One pattern line, code-built and cited** (`answer_shape` puts it under the chart; `corroborate.render_line`): same-size
+  comparisons first (A6), then "Across N reports, all sizes mixed: VC above PE in 4 of 4 (gap from 4 points, KeyBanc 2024 (older data,
+  2023), to 18 points, KeyBanc 2026); Bootstrapped above PE in 3 of 4; VC vs Bootstrapped split 2 to 2." The gap range names the lead pair
+  only. A move reads "Not seen elsewhere: High Alpha 2026 Q2 2026 puts $20-50M at 11 mo." or "Also seen elsewhere: ..." or "No other
+  report on file prints this band." `prestep_json.corroboration` records the trigger, the lead pair, every fired pair with its gap, the
+  per-report gaps, `pairs` and `sized` counts, what was dropped and why, the verdict (`seen`, `in_none`, `nothing_to_check`) and the
+  figures to recheck. (A3) `notes_block` hands the model the line and the rule: the first sentence stays the same-report comparison, the
+  second states the pattern from the line as a secondary observation, "at the same size" when a same-size count exists; a gap not seen
+  elsewhere is never a finding. Two lints, both repair triggers with the pattern line quoted in the repair prompt
+  (`answer_repair.build_prompt(pattern=)`): `gap or move stated as a finding without its pattern line` and `order claimed that the pairwise
+  counts do not support` (a sentence putting one group above another, or naming one "fastest", when the counts show a split or the other
+  order; same-size counts outrank all-size counts). #857 (a trend claim with no figure) is NOT covered by these: it is a different
+  lint and stays open. (A4) `figure_rechecks` (new table, one row per figure `report_slug + row_no`, `turn_ids`, `triggers`,
+  `check_line`, `checked_at/by`): `webapp.ask_orchestrator.run_ask` writes the figures a check could not confirm after the turn is
+  recorded (`Library.record_figure_rechecks`); `/admin/reader/figures/recheck` lists them with a manual "Mark checked: matches the report"
+  toggle (date and who); a checked row whose stored value or page changes comes back as "Changed since checked"; the Admin badge counts
+  one per unchecked figure (`webapp.tasks`); the hub lists it under Manage archive. Nothing is seeded. (A6) **Same size first:** a
+  report that prints the asked groups by size band is counted band by band inside that report, newest period only ("SaaS Capital 2025
+  (2024 data): equity-backed above bootstrapped in 5 of 6 ARR bands, by -6 to 21 points"), then the all-size medians follow labelled "all
+  sizes mixed"; a question that names a band uses only that band. A pooled equity-backed row is its own group, "VC and PE pooled", and
+  never counts as VC or PE. One metric per line: a related measure's rows never enter the asked metric's line;
+  `benchmark_prestep._corroborate` gives each companion its own `companion_patterns` line (`Revenue Growth: At the same size, ...`),
+  printed under that companion's block by `answer_shape.companion_md`. **B1** `companion_lookup` applies the asked population first:
+  rows of the asked group are kept ahead of every all-company row; an all-company row is used only when no report prints the group, and the
+  block's Group cell then reads "All companies" (`companion["population"]`). **B2** `answer_lint.band_label_problems` (repair trigger):
+  each band named in a sentence is paired with the nearest figure, whose stored rows must carry that band (turn 218 quoted "Less than $1
+  Million", another report's band, for High Alpha's $1-5M and $5-20M). The cause (rows sent with wrong text, or the model mislabelling) is
+  not verifiable without the stored turn; the rows' line carries the band, so mislabelling is the likelier. **B3** `agent._post` now runs
+  `fix_statistic_shorthand` on EVERY draft (the repair splice and the full retry wrote "p25" after step 1's code fixes had run, turn 219);
+  `chart_render.stat_label` writes shift-chart labels with level words (best or worst quartile on a lower-is-better metric), never "p25" or
+  `bottom_quartile`. **B4** `answer_strip.fix_difference_markers` removes (or moves before the text) a citation marker hung on the
+  admin-written "how they differ" text. **B5** a question that names one population (`Prestep.asked_groups`) draws that population's own
+  range chart (a segment with `asked_pop` is a charted segment, the title says which; an all-company row stays in "See the numbers") and
+  its shift lines and shift chart keep only that population's shifts (`chart_render.shift_for_asked_population`, read from each shift's
+  `pop_std` tags), even when no chart is drawn. Turn 218's no-chart cause was this: a "Bootstrapped" segment failed `chart_segment_ok`; the
+  stored turn's `tables.chart_reason` was not read. **B6** `answer_strip.strip_pipeline_phrases` removes "per the system's computed
+  spread" and kin (the phrase, not the sentence). **B7** the percent-change lint and `answer_strip.strip_model_percent_change` count a
+  percent as carried only when a relative computed shift OF THE SENTENCE'S METRIC has that size (turn 220's 45 percent equalled a size
+  the lint accepted); an uncarried "a 45 percent drop in one year" clause is removed and the computed wording stays. Tests:
+  `tests/test_round7_corroborate.py`, `tests/test_round7_partb.py`. Not verified: WebKit; real production rows (every fixture is
+  invented in the shape of the rows quoted in the brief); the live rerun of 216 to 220; the Mostly Metrics p. 16 figure is Brian's to
+  mark checked after deploy.

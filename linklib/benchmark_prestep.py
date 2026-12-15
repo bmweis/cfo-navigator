@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from . import figures as fg
 from . import table_render
 from . import chart_render
+from . import corroborate as corroborate_mod
 from . import drivers as drivers_mod
 from .answer_rules import ANSWER_SHAPE, CHART_NOTE, shape_rules, table_placeholder_note
 
@@ -229,6 +230,10 @@ class Prestep:
     pair_skipped: str = ""                                     # A9: why a population comparison chart was not drawn
     companions: list = field(default_factory=list, repr=False)  # round 6: related-measure lookups ({asked, metric, difference, rows, ...})
     pop_notes: list = field(default_factory=list, repr=False)  # round 6, B4: group sizes and small groups under a comparison chart
+    corroboration: dict = field(default_factory=dict, repr=False)  # round 7: a big gap or move checked against other reports (linklib.corroborate)
+    companion_patterns: list = field(default_factory=list, repr=False)  # round 7, A6.4: one pattern line per related measure, its own metric
+    pop_groups: list = field(default_factory=list, repr=False)  # the asked groups of a comparison question, in asked order
+    asked_groups: list = field(default_factory=list, repr=False)  # every population the question names (one or more), (dimension, value)
     digest_edition_drops: list = field(default_factory=list)  # round 4, B2: older-edition digests dropped for a newer same-topic one
     digests_unmapped: int = 0                                # retrieved digests that map to no report (kept, counted)
     drivers_record: dict = field(default_factory=dict, repr=False)  # the admin record of what drivers tried and why (never empty once a metric turn ran)
@@ -274,6 +279,8 @@ class Prestep:
             "table_rows_shaped": self.table_rows_shaped, "tables": self.tables, "period_note": self.period_note,
             "digests_left_out": self.digests_left_out, "digests_unmapped": self.digests_unmapped,
             **({"pair_skipped": self.pair_skipped} if self.pair_skipped else {}),
+            **({"corroboration": corroborate_mod.record_view(self.corroboration)} if self.corroboration else {}),
+            **({"companion_patterns": [{"metric": c["metric"], "line": c["line"]} for c in self.companion_patterns]} if self.companion_patterns else {}),
             **({"pop_notes": [{"slug": n["slug"], "size": n["size"], "small": n["small"]} for n in self.pop_notes]} if self.pop_notes else {}),
             **({"companions": [{"asked": c["asked"], "metric": c["metric"], "reports": c["reports"], "reports_dropped": c["reports_dropped"],
                                 "rows": len(c["rows"]), "rows_dropped": c["rows_dropped"], "none": c["none"],
@@ -1824,6 +1831,13 @@ def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
                        history=base.history)
             gather(lib, csub, over_time=bool(base.history) or base.year == "all")
             cands = [r for r in csub.candidates if r.get("match") in CLOSE_MATCHES]
+            # Round 7, B1: the asked population comes first (round 4, A8). A report that prints it is kept ahead of every
+            # all-company row; an all-company row is used only when no report prints the asked population, and says so.
+            pop_rows = [r for r in cands if r.get("asked_pop")]          # a pooled equity row (pop_context) is kept as context
+            asked_on = bool(fg.asked_selection(fg.asked_populations(base.text)))
+            population = "asked" if pop_rows or not asked_on else "all companies"
+            if pop_rows:
+                cands = pop_rows
             by_report: dict = {}
             for r in cands:
                 by_report.setdefault(r["report_slug"], []).append(r)
@@ -1833,7 +1847,7 @@ def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
             asked_rows = [r for sub in subs for r in sub.picked if (r.get("canonical_metric") or "") == canon]
             missing = sorted({x for sub in subs for x in sub.asked_missing})
             records.append({
-                "asked": canon, "metric": name, "difference": comp["difference"], "rows": kept,
+                "asked": canon, "metric": name, "difference": comp["difference"], "rows": kept, "population": population,
                 "reports": len(keep_slugs), "reports_dropped": max(len(by_report) - len(keep_slugs), 0),
                 "rows_dropped": len(cands) - len(kept), "none": not kept, "asked_missing": missing,
                 "only_companion": bool(kept) and (not asked_rows or bool(missing)),
@@ -2053,6 +2067,7 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         ps.variant_pair = {"new_customer", "expansion"} <= set(_asked_v)
         _all_text = " ".join([question or ""] + [getattr(x, "text", "") or "" for x in todo])
         _groups = fg.asked_order(_all_text, fg.asked_selection(fg.asked_populations(_all_text)))
+        ps.asked_groups = list(_groups)
         _pops = None
         if len(_groups) >= 2:
             _fam = {("ownership" if d in ("ownership", "ownership_detail") else d) for d, _ in _groups}
@@ -2062,6 +2077,7 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                 ps.pair_skipped = "groups on more than one dimension"
             else:
                 _pops = _groups
+        ps.pop_groups = list(_pops or [])
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "",
                                             tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()), pops=_pops)
     if (ps.chart or {}).get("kind") == "pop":
@@ -2088,6 +2104,12 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         for t, c in s.left_out_by_report.items():
             ps.left_out_detail[t] = ps.left_out_detail.get(t, 0) + c
     shift_block = _shift_notes(lib, ps, todo, prior_shifts)
+    corr_block = ""
+    try:
+        corr_block = _corroborate(lib, ps, todo, _bands_of(todo))
+    except Exception:
+        _log.exception("corroboration failed; the answer is built without it")
+        ps.corroboration, ps.companion_patterns = {}, []
     for s_ in todo:
         order = _order_note(s_.picked)
         if order:
@@ -2205,7 +2227,7 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     ps.plan_text = "\n".join(
         ([("BENCHMARK LOOKUP NOTES:\n" + "\n".join(lines))] if lines else [])
         + (["\n".join(plan)] if plan else [])
-        + ([shift_block] if shift_block else []))
+        + ([shift_block] if shift_block else []) + ([corr_block] if corr_block else []))
     return ps
 
 
@@ -2383,15 +2405,62 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
         band = next(iter(bands)) if len(bands) == 1 else ""
         allowed = chart_render._chart_bands(ps.chart, band)
         ranked_ids = {id(x) for x in (ps.ranking or {}).get("shifts", [])}
-        given = [sh for sh in ps.shifts if id(sh) in ranked_ids or chart_render.shift_in_scope(sh, ps.chart, band, allowed)]
+        given = [sh for sh in ps.shifts if id(sh) in ranked_ids or chart_render.shift_in_scope(sh, ps.chart, band, allowed, ps.asked_groups)]
         if len(given) < len(ps.shifts):
             why = ("not about the groups the chart compares" if (ps.chart or {}).get("kind") == "pop"
-                   else "outside the main chart's band or population")
+                   else "not about the population asked" if ps.asked_groups else "outside the main chart's band or population")
             ps.shifts_skipped.append(f"{len(ps.shifts) - len(given)} computed shift(s) not given to the model or drawn in the shift chart: {why}")
         if not given:
             return NO_SHIFTS_NOTE
         return shifts_block(given, ranking=ps.ranking)
+    if ps.asked_groups:
+        # Round 7, B5: no chart was drawn, but a question that names a population still gets only that population's shift lines.
+        given = [sh for sh in ps.shifts if chart_render.shift_for_asked_population(sh, ps.asked_groups)]
+        if len(given) < len(ps.shifts):
+            ps.shifts_skipped.append(f"{len(ps.shifts) - len(given)} computed shift(s) not given to the model or drawn in the shift chart: not about the population asked")
+        if not given:
+            return NO_SHIFTS_NOTE
+        return shifts_block(given, ranking=ps.ranking)
     return shifts_block(ps.shifts, ranking=ps.ranking)
+
+
+def _bands_of(subs: list) -> str:
+    bands = {b for b in ((getattr(x, "band", "") or "").strip() for x in subs) if b}
+    return next(iter(bands)) if len(bands) == 1 else ""
+
+
+def _corroborate(lib, ps: "Prestep", subs: list[Sub], band: str) -> str:
+    """Round 7: check a big gap between the charted groups, or a large computed move, against other reports; and give each
+    related measure its own pattern line (A6.4). Sets ps.corroboration and ps.companion_patterns; returns the notes block for
+    the model ("" when nothing fired). Reads only."""
+    text = " ".join(getattr(x, "text", "") or "" for x in subs)
+    ps.corroboration, ps.companion_patterns = {}, []
+    ch = ps.chart or {}
+    gap = None
+    if ch.get("kind") == "pop" and len(ps.pop_groups) >= 2:
+        gap = corroborate_mod.check_groups(lib, ch, ps.table_rows, text, ps.pop_groups, "pop", band)
+    elif ch.get("kind") == "pair" and ch.get("bars"):
+        gap = corroborate_mod.check_groups(lib, ch, ps.table_rows, text, [], "ai", band)
+    if len(ps.pop_groups) >= 2 and ch.get("kind") == "pop":
+        for c in ps.companions:
+            if not c.get("rows"):
+                continue
+            cp = corroborate_mod.companion_pattern(lib, c["metric"], ps.pop_groups, text, band)
+            if cp:
+                ps.companion_patterns.append(cp)
+        if gap is None and any(cp.get("sized") for cp in ps.companion_patterns):
+            gap = corroborate_mod.check_groups(lib, ch, ps.table_rows, text, ps.pop_groups, "pop", band, force=True)
+    move = corroborate_mod.check_moves(lib, ps.shifts, text) if ps.shifts else None
+    rec = gap or move
+    if gap and move:
+        gap["move"] = move
+    ps.corroboration = rec or {}
+    parts = [corroborate_mod.notes_block(gap)] if gap else []
+    if move:
+        parts.append(corroborate_mod.notes_block(move))
+    for cp in ps.companion_patterns:
+        parts.append(f"RELATED MEASURE PATTERN (computed; a different metric, never merged with the asked metric's line): {cp['line']}")
+    return "\n".join(p for p in parts if p)
 
 
 def _order_note(picked: list[dict]) -> str:

@@ -650,6 +650,15 @@ triangle, hand-drawn chevron, indicator size or turn. To resize every indicator,
 
 ### Charts in Buddy answers
 
+**Pattern line under a comparison chart (round 7, 2026-12-14).** When a gap between groups or a large move is checked against other reports,
+one plain line sits right under the chart, body text size, cited, built by code. Same-size comparisons come first ("At the same size,
+SaaS Capital 2025 (2024 data): equity-backed above bootstrapped in 5 of 6 ARR bands, by -6 to 21 points."), then "Across 4 reports, all
+sizes mixed: VC above PE in 4 of 4 (gap from 4 points, KeyBanc 2024 (older data, 2023), to 18 points, KeyBanc 2026); ...". A related measure's
+line starts with its own metric name and sits inside that measure's block. A pooled equity row reads "VC and PE pooled". A move reads
+"Not seen elsewhere: ...", "Also seen elsewhere: ..." or "No other report on file prints this band." Points are the unit for a percent
+metric. Shift-chart and range-chart labels use the level words (best or worst quartile on a lower-is-better metric, top or bottom
+elsewhere); a raw token such as `p25` or `bottom_quartile` never reaches a label.
+
 An FP&A Buddy answer that has a benchmark lookup behind it is built top to bottom as: a **bottom line** (15px, weight 500, one or two sentences), body paragraphs (14px, weight 400, line-height 1.6, 12px apart), **one chart**, a footer, and nothing else the model wrote. The whole answer sits in `.ask-sh`, so none of this restyles an older stored answer. This section is the standard; **where it differs from the rest of BRAND.md it wins for these charts, at Brian's direction (2026-12-07)**: gray `#888780`, `#5F5E5A`, `#B4B2A9` are chart-only neutrals (`brand_check.AUX_COLORS`), the footer links use a chevron instead of the disclosure triangle, and chart text is 11 to 13px, below the normal 12px floor for secondary text.
 
 

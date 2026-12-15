@@ -17,6 +17,7 @@ import re
 from . import drivers as _drv
 from . import prose_lint as _prose
 from . import ai_spread as _ais
+from . import corroborate as _corr
 
 WINDOW_WORDS = 12
 TRIGGERS = ("driven by", "reflects", "reflecting", "likely", "almost certainly", "good threshold", "should")
@@ -1034,7 +1035,7 @@ def prose_figure_problems(text: str, rows: list | None, shifts: list | None = No
 def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None,
                 report_numbers: set | None = None, driver_dims: list | None = None, source_numbers: set | None = None,
                 pair_groups: list | None = None, pair_dirs: list | None = None, ranking: dict | None = None,
-                companions: list | None = None) -> list[dict]:
+                companions: list | None = None, corroboration: dict | None = None) -> list[dict]:
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
@@ -1048,7 +1049,9 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                          + (_prose.lead_names_report_problems(text, rows) if rows else []) + _prose.article_scope_problems(text, question, report_numbers)
                          + _prose.pair_names_problems(text, pair_groups) + _ais.lead_direction_problems(text, pair_dirs)
                          + _prose.unsourced_explanation_problems(text) + _prose.prose_budget_problems(text)
-                         + _prose.cross_report_problems(text, report_numbers) + _prose.companion_problems(text, companions))
+                         + _prose.cross_report_problems(text, report_numbers) + _prose.companion_problems(text, companions)
+                         + _corr.order_problems(text, corroboration) + _corr.finding_problems(text, corroboration)
+                         + band_label_problems(text, rows))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):
@@ -1098,7 +1101,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
 
 # Words that belong to the site's plumbing, not to a reader's answer. Flag-only here; the strip removes the plain
 # "no source on file" sentences, this catches the rest.
-_PIPE_WORDS = re.compile(r"\b(?:pre-step|on file|the (?:archive|library|database)|digests?|computed (?:shifts?|lines?))\b", re.I)
+_PIPE_WORDS = re.compile(r"\b(?:pre-step|on file|the (?:archive|library|database)|digests?|computed (?:shifts?|lines?|spreads?)|(?:per|according to) the (?:system|computed)|the system['\u2019]s)\b", re.I)
 
 
 def pipeline_vocab_problems(text: str) -> list[dict]:
@@ -1106,4 +1109,51 @@ def pipeline_vocab_problems(text: str) -> list[dict]:
     for sent in _SENTENCE.split(text or ""):
         if not sent.strip().startswith("|") and _PIPE_WORDS.search(sent):
             out.append({"phrase": "pipeline vocabulary", "snippet": sent.strip()[:200]})
+    return out
+
+
+# --- round 7, B2: a figure quoted with a band its row does not carry ---------------------------------------------------------
+_BAND_PHRASE = "figure quoted with a band its row does not carry"
+_PCT_TOKEN = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s?(?:%|percent\b|months?\b|mo\b|x\b)", re.I)
+
+
+def band_label_problems(text: str, rows: list | None) -> list[dict]:
+    """Each band named in a sentence is paired with the NEAREST figure; the figure's stored rows must carry that band (turn 218:
+    "ARR growth medians of 51% at Less than $1 Million ARR and 40% at Less than $1 Million ARR", where the rows said $1-5M and
+    $5-20M and "Less than $1 Million" was another report's band). A figure no sent row carries is left to the other lints."""
+    from . import figures as fg
+    from . import table_render as tr
+    by_value: dict[float, list[dict]] = {}
+    bands: dict[tuple, str] = {}
+    for r in rows or []:
+        v = r.get("value_num")
+        b = str(r.get("band") or "").strip()
+        if v is None or not b or b.lower() in ("all", "all sizes", "all companies"):
+            continue
+        by_value.setdefault(round(float(v), 1), []).append(r)
+        bands.setdefault(fg._band_key(b), b)
+    if not bands:
+        return []
+    out = []
+    for sent in _SENTENCE.split(text or ""):
+        sent = sent.strip()
+        if not sent or sent.startswith("|"):
+            continue
+        figs = [(m.start(), round(float(m.group(1)), 1)) for m in _PCT_TOKEN.finditer(sent)]
+        if not figs:
+            continue
+        low = sent.lower()
+        for key, band in bands.items():
+            for form in {band.lower(), tr.band_display(band).lower()}:
+                if not form or form not in low:
+                    continue
+                pos = low.find(form)
+                near = min(figs, key=lambda f: abs(f[0] - pos))
+                carriers = by_value.get(near[1])
+                if carriers and not any(fg._band_key(c.get("band")) == key for c in carriers):
+                    out.append({"phrase": _BAND_PHRASE, "snippet": sent[:200]})
+                break
+            else:
+                continue
+            break
     return out

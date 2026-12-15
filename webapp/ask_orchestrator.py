@@ -373,6 +373,14 @@ def _run_ask_turn(lib, user_id, question, *, model, effort, use_library, use_fee
         )
         new_conversation_id = conversation_id or str(row_id)
         turn_id = row_id
+        # Round 7: a figure the corroboration check could not confirm in another report goes on the admin "Figures to recheck" list.
+        try:
+            corr = (getattr(ans, "prestep", None) or {}).get("corroboration") or {}
+            figs = list(corr.get("figures") or []) + list((corr.get("move") or {}).get("figures") or [])
+            if figs:
+                lib.record_figure_rechecks(figs, row_id)
+        except Exception:
+            _log.exception("figure recheck list could not be written; the turn is unaffected")
         cap = lib.get_effective_ask_cap(user_id)
         spent = lib.ask_cost_this_month(user_id)
         usage_line = {"spent": round(spent, 2), "cap": round(cap, 2)}

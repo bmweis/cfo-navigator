@@ -300,12 +300,40 @@ _COMPUTED_LEADIN = re.compile(r"^([^:\n]{0,90}\bcomputed\s+(?:upward\s+|downward
 _WHAT_SHIFTED_HEAD = re.compile(r"^\s*(?:#{1,6}\s*|\*\*)?what shifted\b", re.I)
 
 
+# Round 7, B6 (turn 219): "AI-native higher by 5 points on KeyBanc's basis, per the system's computed spread." The phrase goes, the sentence
+# and its figures stay.
+_NOUN = r"(?:spreads?|shifts?|lines?|changes?|gaps?|figures?|calculations?|computations?)"
+_PIPE_PHRASES = (
+    (re.compile(r"\s*[,;]?\s*(?:per|according to|as computed by|computed by|as calculated by|calculated by|from)\s+the\s+(?:system|pipeline|pre-step)"
+                r"(?:['\u2019]s)?(?:\s+computed)?(?:\s+" + _NOUN + r")?", re.I), ""),
+    (re.compile(r"\s*[,;]?\s*(?:per|according to)\s+the\s+computed\s+" + _NOUN, re.I), ""),
+    (re.compile(r"\b(the|our)\s+(?:system|pipeline)['\u2019]s\s+(?:computed\s+)?", re.I), r"\1 "),
+)
+
+
+def strip_pipeline_phrases(text: str) -> tuple[str, list[dict]]:
+    """Remove the pipeline phrase, never the sentence ("per the system's computed spread"). Table rows, headings and the
+    code-built change lines are left alone."""
+    out_lines: list[str] = []
+    record: list[dict] = []
+    for line in (text or "").split("\n"):
+        s = line.strip()
+        if s and not s.startswith(("|", "#", ":::", "{{")) and "derived from stored reports" not in s:
+            for rx, rep in _PIPE_PHRASES:
+                for m in rx.finditer(line):
+                    record.append({"sentence": m.group(0).strip(" ,;"), "pattern": PIPELINE_VOCAB, "action": "removed_phrase"})
+                line = rx.sub(rep, line)
+        out_lines.append(line)
+    return ("\n".join(out_lines) if record else (text or "")), record
+
+
 def strip_pipeline_vocab(text: str) -> tuple[str, list[dict]]:
     """(clean text, record) with each sentence that states an absence in pipeline words removed. Table rows and headings stay."""
     if not text:
         return text or "", []
+    text, phrase_rec = strip_pipeline_phrases(text)
     out_lines: list[str] = []
-    record: list[dict] = []
+    record: list[dict] = list(phrase_rec)
     in_shift = False
     for line in text.split("\n"):
         s = line.strip()
@@ -504,3 +532,71 @@ def trim_lead(text: str) -> tuple[str, list[dict]]:
             record.append({"sentence": e, "pattern": LEAD_MOVED, "action": "moved"})
     new = lines[:a] + [" ".join(keep)] + ([""] + [" ".join(moved)] if moved else []) + lines[b:]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(new)).strip(), record
+
+
+# --- round 7, B4: no citation marker on the admin-written "how they differ" text ----------------------------------------------
+
+_MARKS = r"(?:\s*\[\d{1,3}\])+"
+
+
+def fix_difference_markers(text: str, differences: list[str]) -> tuple[str, list[dict]]:
+    """The "how they differ" text of a related measure is written by the admin and cites no report. The model ends a sentence with
+    it and the citation step then hangs a marker on the end ("...over the period.[2]", turn 216). A marker straight after that
+    text is taken off; when nothing earlier in its sentence carries one, it moves to just before the text, where the figure it
+    belongs to is. Returns (text, [{pattern, sentence, action}])."""
+    out = text or ""
+    rec: list[dict] = []
+    for d in {x.strip() for x in differences or [] if x and x.strip()}:
+        rx = re.compile(re.escape(d) + r"(" + _MARKS + r")")
+        while True:
+            m = rx.search(out)
+            if not m:
+                break
+            marks = " ".join(re.findall(r"\[\d{1,3}\]", m.group(1)))
+            start = out.rfind("\n", 0, m.start()) + 1
+            head = out[start:m.start()]
+            segs = [x for x in re.split(r"(?<=[.!?])\s+", head) if x.strip()]
+            sent_head = segs[-1] if segs else ""
+            if re.search(r"\[\d{1,3}\]", sent_head):
+                out = out[:m.start()] + d + out[m.end():]
+                act = "removed"
+            else:
+                out = out[:m.start()].rstrip() + (" " + marks + " " if marks else " ") + d + out[m.end():]
+                act = "moved before the text"
+            rec.append({"pattern": "marker on admin-written text", "sentence": d[:120] + " " + marks, "action": act})
+    return out, rec
+
+
+# --- round 7, B7: a percent change the model worked out is taken off the sentence ---------------------------------------------
+
+_PCT_CLAUSE = re.compile(
+    r"\s*[,;(]?\s*(?:(?:a|an|about|roughly|nearly|almost)\s+)?\d[\d.,]*\s?(?:%|percent)\s+"
+    r"(?:drop|decline|decrease|increase|jump|rise|reduction|improvement|gain|fall|swing)"
+    r"(?:\s+(?:in|over|within|from|since)\s+[^.,;)\[\n]{1,40}?(?=\s*(?:\[|[.,;)]|$)))?\)?"
+    r"|\s*[,;(]?\s*(?:a\s+)?(?:drop|decline|decrease|increase|jump|rise|reduction|improvement|gain|fall)\s+of\s+(?:about\s+|roughly\s+)?"
+    r"\d[\d.,]*\s?(?:%|percent)(?:\s+(?:in|over|within|from|since)\s+[^.,;)\[\n]{1,40}?(?=\s*(?:\[|[.,;)]|$)))?\)?", re.I)
+
+
+def strip_model_percent_change(text: str, shifts: list | None) -> tuple[str, list[dict]]:
+    """Remove "a 45 percent drop in one year" when no computed line carries that percent for the metric the sentence names. The
+    clause goes, the sentence, its figures and the code's computed wording stay (turn 220). Prose only."""
+    from .prose_lint import percent_change_carried
+    out_lines, record = [], []
+    for line in (text or "").split("\n"):
+        s = line.strip()
+        if not s or s.startswith(("|", "#", ":::", "{{")):
+            out_lines.append(line)
+            continue
+        parts = []
+        for sent in _SENT.split(line):
+            new = sent
+            for m in list(_PCT_CLAUSE.finditer(sent)):
+                n = re.search(r"\d[\d.,]*", m.group(0))
+                mag = float(n.group(0).replace(",", "").rstrip(".")) if n else None
+                if percent_change_carried(sent, mag, shifts):
+                    continue
+                new = new.replace(m.group(0), "", 1)
+                record.append({"sentence": m.group(0).strip(" ,;()"), "pattern": "percent change written by the model", "action": "removed_phrase"})
+            parts.append(new)
+        out_lines.append(" ".join(parts) if len(parts) > 1 else parts[0])
+    return ("\n".join(out_lines) if record else (text or "")), record

@@ -1387,11 +1387,24 @@ def answer_question(
                 from .answer_strip import strip_repeats
                 txt, reps = strip_repeats(txt)
                 stripped = list(stripped) + reps
+                from .answer_strip import strip_model_percent_change
+                txt, pcts = strip_model_percent_change(txt, list(shifts_all))        # round 7, B7
+                stripped = list(stripped) + pcts
                 from .answer_strip import trim_lead
                 txt, trimmed = trim_lead(txt)          # round 6, B1: the lead is at most two sentences
                 stripped = list(stripped) + trimmed
             except Exception:
                 _log.exception("answer strip failed; answer left as written")
+            if figures_turn:
+                # Round 7, B3: statistic shorthand ("p25", "p75") is rewritten on EVERY draft, not only in step 1. A sentence a repair
+                # or the full retry wrote after step 1 used to reach the answer still saying "a p25 of 96%" (turn 219).
+                try:
+                    from .answer_repair import fix_statistic_shorthand
+                    txt, _sh = fix_statistic_shorthand(txt, lint_rows)
+                    stripped = list(stripped) + [{"pattern": "statistic shorthand", "sentence": f["before"], "action": "rewritten to " + f["after"]}
+                                                 for f in _sh]
+                except Exception:
+                    _log.exception("shorthand fix failed; answer left as written")
             cc_changes: list = []
             cc_amb: list = []
             if figures_turn:
@@ -1401,6 +1414,13 @@ def answer_question(
                     txt, cc_changes, cc_amb = check_citations(txt, _cs, _cw)
                 except Exception:
                     _log.exception("citation check failed; markers left as written")
+            if figures_turn:
+                try:
+                    from .answer_strip import fix_difference_markers
+                    txt, _dm = fix_difference_markers(txt, [c.get("difference") for c in (getattr(prestep, "companions", None) or [])])
+                    stripped = list(stripped) + _dm
+                except Exception:
+                    _log.exception("difference marker fix failed; answer left as written")
             try:
                 from .answer_lint import lint_answer
                 _rnums = None
@@ -1435,6 +1455,7 @@ def answer_question(
                                    driver_dims=[d["dim"] for d in (getattr(prestep, "drivers", None) or {}).get("drawn", []) if d.get("spec")],
                                    rows=lint_rows, pair_groups=_pair, pair_dirs=getattr(prestep, "pair_dirs", None),
                                    ranking=getattr(prestep, "ranking", None) or None,
+                                   corroboration=getattr(prestep, "corroboration", None) or None,
                                    companions=[{"asked": c["asked"], "metric": c["metric"], "values": [r.get("value_num") for r in c["rows"] if r.get("value_num") is not None],
                                                 "asked_values": c.get("asked_values", [])} for c in (getattr(prestep, "companions", None) or [])])
                 lint += cc_amb
@@ -1497,7 +1518,7 @@ def answer_question(
                         shift_lines = [str(x.get("line")) for x in shifts_all if x.get("line")]
                         voice = require_voice_setting(lib, "voice_core")
                         rmodel = _ar.repair_model(lib, model)
-                        prompt = _ar.build_prompt(items, rows_for_prompt, shift_lines)
+                        prompt = _ar.build_prompt(items, rows_for_prompt, shift_lines, pattern=(getattr(prestep, "corroboration", None) or {}).get("line", ""))
                         from .pricing import compute_cost as _cc_cost
                         est = _cc_cost(rmodel, int(len(prompt + voice) / 3.5) + 300, 500)
                         if budget_usd is not None and spent + est > budget_usd:
