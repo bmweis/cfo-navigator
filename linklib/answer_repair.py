@@ -52,6 +52,9 @@ TRIGGER_PHRASES = frozenset({
     "lead direction contradicts a report's own comparison",
     "first sentence has no figure",
     "lead opens on a report name",
+    "gap or move stated as a finding without its pattern line",
+    "figure quoted with a band its row does not carry",
+    "order claimed that the pairwise counts do not support",
 })
 # A repair cannot fix these by sentence alone: the lead itself is wrong. A failed repair falls back to one full retry.
 # Round 4 (turn 204): a lead whose number matches no sent figure is structural too. Repair alone left "well above 100% of revenue"
@@ -85,6 +88,9 @@ RULE_TEXT = {
     "line held flat with no computed line": "Do not say a line held, stayed or remained at a value over time: a line that did not move has no computed change. Say 'no computed change' for it, or state each report's figure for its own period.",
     "citation ambiguous": "Two sources carry that figure. Name the report in the sentence and cite the one you mean.",
     "first sentence has no figure": "The first sentence is a bottom line with at least one figure from the sent rows.",
+    "gap or move stated as a finding without its pattern line": "The check found this gap or move in no other report (or no other report prints it). Do not present it as a finding: give the figure, the report and its n, and say it is not seen elsewhere, or that no other report prints it. Use the PATTERN LINE below only; invent no count.",
+    "figure quoted with a band its row does not carry": "Each figure goes with the band its own row prints (the BAND column of the stored rows). Fix the band or drop the clause; never borrow another report's band.",
+    "order claimed that the pairwise counts do not support": "The pattern line's counts do not show that order. Say only what the PATTERN LINE below shows: name a group above another only when its count is the larger one, and say 'split' for an even count. Invent no count.",
     "lead opens on a report name": "The first sentence is a bottom line with numbers, not a report's details. Name reports after the figures.",
 }
 
@@ -587,7 +593,7 @@ def lead_guard(rows: list | None, shifts: list | None = None):
     return guard
 
 
-def build_prompt(items: list[dict], row_lines: list[str], shift_lines: list[str]) -> str:
+def build_prompt(items: list[dict], row_lines: list[str], shift_lines: list[str], pattern: str = "") -> str:
     out = ["FLAGGED SENTENCES"]
     for it in items:
         rules = "; ".join(dict.fromkeys(RULE_TEXT.get(r, r) for r in it["rules"]))
@@ -602,6 +608,9 @@ def build_prompt(items: list[dict], row_lines: list[str], shift_lines: list[str]
     out.extend(row_lines[:80] or ["(none)"])
     out.append("\nCOMPUTED CHANGE LINES")
     out.extend(shift_lines or ["(none)"])
+    if pattern:
+        out.append("\nPATTERN LINE (built by the system from stored reports; quote its counts, invent none)")
+        out.append(pattern)
     return "\n".join(out)
 
 

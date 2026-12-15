@@ -27210,6 +27210,7 @@ _LIBRARY_TOOLS = [
     ("/admin/reader/enrich",       "Enrich archive",      "Uses Claude to draft a summary and tags for each saved article. This is where new tags get created."),
     ("/admin/reader/digests",      "Benchmark digests",   "Load digests of third-party benchmark reports into the Archive from a text bundle, so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs; each digest is stored as written and skipped by every automatic rewrite."),
     ("/admin/reader/figures",      "Benchmark figures",   "Load the figures extracted from benchmark reports (a zip of CSVs with a manifest), stored exactly as written, plus the metric registry. Checked against the manifest. Each report has an edit page for its name, year, landing URL and republished-from source."),
+    ("/admin/reader/figures/recheck", "Figures to recheck", "Stored figures that FP&amp;A Buddy could not confirm in another report: a big gap between groups, or a large move between editions, seen nowhere else. Mark one checked once you have opened the report at the page shown."),
     ("/admin/reader/figures/definitions", "Metric definitions", "The &ldquo;How these differ&rdquo; notes shown when a metric is stored under more than one definition (gross and net magic number, Rule of 40 on free cash flow or EBITDA). Draft until you approve; only approved text is shown in an answer."),
     ("/admin/reader/bulk-delete",   "Bulk delete articles", "Permanently remove a specific list of articles you've already decided aren't needed&mdash;paste their URLs into the CSV template, mark <code>confirm_delete</code>, and re-upload. For a known list, not a scan&mdash;different from the &lt;60-word Purge tool under Reader content backfill. A single article can also be removed straight from its Reader toolbar."),
 ]
@@ -32373,7 +32374,7 @@ def _reader_admin_quadrants(task_counts: dict) -> list[str]:
         "Manage archive",
         ["/admin/reader/backfill-content", "/admin/reader/dedupe",
          "/admin/reader/bulk-delete", "/admin/reader/digests",
-         "/admin/reader/figures", "/admin/reader/figures/definitions"],
+         "/admin/reader/figures", "/admin/reader/figures/recheck", "/admin/reader/figures/definitions"],
         "Working with what's already saved, including the benchmark digests and figures loaders.")
 
     tag_mgmt_html = _lib_section(
@@ -39753,6 +39754,24 @@ applySortFilter('figures');
            f'<th colspan="2" style="{_FIGURES_TH}">Related measures and how they differ</th></tr></thead>'
            f'<tbody>{"".join(_rrows)}</tbody></table></div>' if _reg else
            '<p style="color:var(--muted);font-size:13.5px;margin:0;">No metrics in the registry yet.</p>'))
+    from linklib import corroborate as _corr
+    _lib_c = _lib()
+    try:
+        _gap_now = _corr.gap_threshold(_lib_c)
+        _n_recheck = _lib_c.count_unchecked_figure_rechecks()
+    finally:
+        _lib_c.close()
+    corroborate_section = (
+        '<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;max-width:900px;">When two groups in one report differ by more than '
+        'this share (the larger over the smaller), FP&amp;A Buddy checks whether other reports order the groups the same way before it '
+        'calls the gap a finding. A percent figure under 5 also needs a 3-point gap, so 2% against 3% never counts. Default '
+        f'{_corr.DEFAULT_GAP_PCT:g}.</p>'
+        '<form method="post" action="/admin/reader/figures/corroborate-threshold" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">'
+        f'<label for="corr-gap" style="font-size:13px;font-weight:600;">Gap that triggers a check (percent)</label>'
+        f'<input type="number" id="corr-gap" name="gap_pct" min="1" step="any" value="{_gap_now:g}" style="width:100px;font-size:13px;padding:6px 8px;">'
+        '<button type="submit" class="btn btn-ghost" style="font-size:12px;padding:5px 10px;">Save</button></form>'
+        f'<p style="font-size:13.5px;margin:0;"><a href="/admin/reader/figures/recheck">Figures to recheck</a>'
+        f'{f" ({_n_recheck} unchecked)" if _n_recheck else ""}</p>')
     body = f"""<script>{_ADMIN_BULK_EDIT_JS}{_ADMIN_SORT_FILTER_JS}{_FIGURES_ADMIN_JS}</script>
 <div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
@@ -39788,6 +39807,8 @@ applySortFilter('figures');
 
 <h2 style="font-size:16px;margin:28px 0 10px;">Shift thresholds</h2>
 {shift_section}
+<h2 style="font-size:16px;margin:28px 0 10px;">Gap check against other reports</h2>
+{corroborate_section}
 <h2 style="font-size:16px;margin:28px 0 10px;">Related measures</h2>
 {related_section}
 <h2 style="font-size:16px;margin:28px 0 10px;">Landing URLs</h2>
@@ -40817,6 +40838,107 @@ async def admin_figures_related_measures(request: Request):
     if not ok:
         return _figures_page(error=_esc(msg), status=400)
     return _figures_page(notice=_esc(f"Related measures {'saved' if related else 'cleared'} for {metric}."))
+
+
+@app.post("/admin/reader/figures/corroborate-threshold", response_class=HTMLResponse)
+async def admin_figures_corroborate_threshold(request: Request):
+    """Sets the gap (percent, larger over smaller) that makes FP&A Buddy check a group gap against other reports."""
+    _digest_gate(request, post=True)
+    form = await request.form()
+    raw = str(form.get("gap_pct") or "").strip()
+    try:
+        val = float(raw)
+        if val <= 0:
+            raise ValueError
+    except ValueError:
+        return _figures_page(error="The gap must be a number above zero. Nothing was saved.", status=400)
+
+    def _work():
+        lib = _lib()
+        try:
+            lib.set_setting("corroborate_gap_pct", f"{val:g}")
+            _log_archive_audit(lib, request, "edit", None, detail=f"corroboration gap threshold set to {val:g} percent")
+        finally:
+            lib.close()
+    await run_in_threadpool(_work)
+    return _figures_page(notice=_esc(f"Gap check set to {val:g} percent."))
+
+
+def _recheck_page(notice: str = "") -> HTMLResponse:
+    lib = _lib()
+    try:
+        items = lib.list_figure_rechecks()
+    finally:
+        lib.close()
+    rows = []
+    for d in items:
+        state = {"unchecked": "Unchecked", "checked": "Checked", "changed": "Changed since checked"}[d["state"]]
+        who = f'{_esc(d["checked_by"])}, {_esc((d["checked_at"] or "")[:10])}' if d["checked_at"] else ""
+        if d["gone"]:
+            state = "No longer stored"
+        btn = ""
+        if not d["gone"]:
+            if d["state"] == "checked":
+                btn = (f'<form method="post" action="/admin/reader/figures/recheck/{d["id"]}/check" style="margin:0;">'
+                       '<input type="hidden" name="checked" value="0"><button type="submit" class="btn btn-ghost" style="font-size:12px;padding:5px 10px;">Undo</button></form>')
+            else:
+                btn = (f'<form method="post" action="/admin/reader/figures/recheck/{d["id"]}/check" style="margin:0;">'
+                       '<input type="hidden" name="checked" value="1"><button type="submit" class="btn btn-ghost" style="font-size:12px;padding:5px 10px;">Mark checked: matches the report</button></form>')
+        turns = ", ".join(f"#{t}" for t in d["turn_ids"][-6:]) or "none"
+        rows.append(
+            f'<tr><td style="padding:8px 12px;font-size:13px;">{_esc(d["report_name"] or d["report_slug"])}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;white-space:nowrap;">p. {_esc(d["page"])}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;white-space:nowrap;">{_esc(d["value"])}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;">{_esc(d["metric"])}{(", " + _esc(d["band"])) if d["band"] else ""}'
+            f'{(", " + _esc(d["segment"])) if d["segment"] else ""}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;">{"gap" if "gap" in d["triggers"] else ""}{" and " if "gap" in d["triggers"] and "move" in d["triggers"] else ""}{"large move" if "move" in d["triggers"] else ""}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;min-width:260px;">{_esc(d["check_line"])}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;">{_esc(turns)}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;">{_esc(state)}{("<br>" + who) if who else ""}</td>'
+            f'<td style="padding:8px 12px;">{btn}</td></tr>')
+    th = "padding:8px 12px;text-align:left;font-size:13px;font-weight:600;"
+    table = (f'<div class="table-frame" style="overflow-x:auto;overflow-y:hidden;"><table style="width:100%;min-width:{_TABLE_FLOOR_XWIDE}px;">'
+             f'<thead><tr style="background:var(--accent-light);"><th style="{th}">Report</th><th style="{th}">Page</th><th style="{th}">Value</th>'
+             f'<th style="{th}">Figure</th><th style="{th}">Trigger</th><th style="{th}min-width:260px;">Check</th><th style="{th}">Turns</th>'
+             f'<th style="{th}">State</th>{_actions_th(th)}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+             if rows else '<p style="color:var(--muted);">Nothing to recheck.</p>')
+    msg = f'<p style="background:var(--seafoam-wash);padding:10px 14px;border-radius:8px;max-width:900px;">{_esc(notice)}</p>' if notice else ""
+    body = f"""<div class="page page-standard">
+<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<h1>Figures to recheck</h1>
+<p style="color:var(--muted);max-width:760px;">A stored figure lands here when a big gap between groups, or a large move between editions, was
+not seen in any other report (or no other report prints it). Open the report at the page shown and mark the figure checked when it
+matches. A checked figure stays checked until its stored value or page changes. The Admin badge counts unchecked figures.</p>
+{msg}{table}
+</div>"""
+    return HTMLResponse(_page("Figures to recheck—Admin", "Admin", body, authed=True))
+
+
+@app.get("/admin/reader/figures/recheck", response_class=HTMLResponse)
+def admin_figures_recheck(request: Request, saved: str = ""):
+    gate = _digest_gate(request, post=False)
+    if gate is not None:
+        return gate
+    return _recheck_page(notice="Saved." if saved == "1" else "")
+
+
+@app.post("/admin/reader/figures/recheck/{recheck_id}/check", response_class=HTMLResponse)
+async def admin_figures_recheck_check(request: Request, recheck_id: int):
+    _digest_gate(request, post=True)
+    form = await request.form()
+    checked = str(form.get("checked") or "1") == "1"
+    claims = _current_claims(request)
+    who = (claims.get("username") if claims else "") or "admin"
+
+    def _work():
+        lib = _lib()
+        try:
+            return lib.set_figure_recheck_checked(recheck_id, who, checked)
+        finally:
+            lib.close()
+    if not await run_in_threadpool(_work):
+        return _recheck_page(notice="That row no longer exists.")
+    return RedirectResponse("/admin/reader/figures/recheck?saved=1", status_code=303)
 
 
 @app.post("/admin/reader/figures/shift-threshold", response_class=HTMLResponse)

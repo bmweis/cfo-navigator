@@ -81,7 +81,9 @@ def test_a_shift_the_pair_chart_filters_out_is_not_given_to_the_model(lib):
     ps2, block2 = _shifts_for(lib, {"kind": "pair", "rows": []})   # an AI-spread chart keeps only AI-split shifts
     assert ps2.shifts and block2.startswith("COMPUTED SHIFTS: none") and "Jurassic" not in block2
     assert any("not given to the model" in x for x in ps2.shifts_skipped)
-    assert ps2.shifts == ps.shifts                                 # code still prints every line under "See the numbers"
+    def _no_ids(shifts):                                           # figure ids differ between two loads of the same report (round 7)
+        return [{k: ({kk: vv for kk, vv in v.items() if kk != "figure_key"} if k in ("from", "to") else v) for k, v in x.items()} for x in shifts]
+    assert _no_ids(ps2.shifts) == _no_ids(ps.shifts)               # code still prints every line under "See the numbers"
 
 
 def test_a_shift_outside_the_charts_band_is_not_given_to_the_model(lib):

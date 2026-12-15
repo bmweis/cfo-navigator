@@ -1854,6 +1854,31 @@ CREATE TABLE IF NOT EXISTS benchmark_report_deletes (
     name_map_rows_left INTEGER NOT NULL DEFAULT 0,
     digest_article_id INTEGER
 );
+
+-- figure_rechecks (round 7, 2026-12-14): a stored figure that a corroboration check (linklib.corroborate) could not confirm in
+-- another report: a big gap between groups or a large move, "not seen elsewhere" or "no other report prints it". One row per
+-- figure (report_slug + row_no, which survives a reload as long as the CSV row order does), kept until a person marks it
+-- checked against the report. A checked row stays checked until the stored value or page of that row changes. turn_ids is a
+-- JSON list of ask_questions ids where it fired. Written by run_ask after a turn; read by /admin/reader/figures/recheck.
+CREATE TABLE IF NOT EXISTS figure_rechecks (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_slug   TEXT NOT NULL,
+    row_no        INTEGER NOT NULL,
+    value         TEXT NOT NULL DEFAULT '',
+    page          TEXT NOT NULL DEFAULT '',
+    metric        TEXT NOT NULL DEFAULT '',
+    band          TEXT NOT NULL DEFAULT '',
+    segment       TEXT NOT NULL DEFAULT '',
+    report_name   TEXT NOT NULL DEFAULT '',
+    triggers      TEXT NOT NULL DEFAULT '',
+    check_line    TEXT NOT NULL DEFAULT '',
+    turn_ids      TEXT NOT NULL DEFAULT '[]',
+    first_seen    TEXT NOT NULL DEFAULT '',
+    last_seen     TEXT NOT NULL DEFAULT '',
+    checked_at    TEXT,
+    checked_by    TEXT NOT NULL DEFAULT '',
+    UNIQUE (report_slug, row_no)
+);
 """
 
 # Indexes that reference a column added via the ALTER TABLE migration list in
@@ -8752,6 +8777,81 @@ class Library:
                 + self.conn.execute("SELECT COUNT(*) FROM slice_map WHERE report_slug = ?", (report_slug,)).fetchone()[0])
         assert left == 0, "read-back: rows remain after delete"
         return {"figures": n_fig, "slice_rows": n_slice, "name_map_rows_left": radius["name_map_rows"]}
+
+    # --- figure_rechecks (round 7) ---------------------------------------------------------------------------------------
+    def record_figure_rechecks(self, figures: list[dict], turn_id: int | None = None) -> int:
+        """Upsert the figures a corroboration check could not confirm. A figure is found by its figure_key (benchmark_figures.id);
+        one that is no longer stored is skipped. Returns rows written. A checked row whose stored value or page has changed
+        since it was checked is put back to unchecked."""
+        n = 0
+        now = _now()
+        for f in figures or []:
+            try:
+                fid = int(f.get("figure_key"))
+            except (TypeError, ValueError):
+                continue
+            b = self.conn.execute("SELECT report_slug, row_no, value, page FROM benchmark_figures WHERE id = ?", (fid,)).fetchone()
+            if not b:
+                continue
+            cur = self.conn.execute("SELECT * FROM figure_rechecks WHERE report_slug = ? AND row_no = ?", (b["report_slug"], b["row_no"])).fetchone()
+            trig = str(f.get("trigger") or "")
+            if cur is None:
+                self.conn.execute(
+                    """INSERT INTO figure_rechecks (report_slug,row_no,value,page,metric,band,segment,report_name,triggers,check_line,turn_ids,first_seen,last_seen)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (b["report_slug"], b["row_no"], b["value"], b["page"], str(f.get("metric") or ""), str(f.get("band") or ""),
+                     str(f.get("segment") or ""), str(f.get("report") or ""), trig, str(f.get("check_line") or ""),
+                     json.dumps([turn_id] if turn_id else []), now, now))
+            else:
+                ids = json.loads(cur["turn_ids"] or "[]")
+                if turn_id and turn_id not in ids:
+                    ids.append(turn_id)
+                trigs = sorted({t for t in (cur["triggers"].split(",") + [trig]) if t})
+                reset = cur["checked_at"] is not None and (cur["value"] != b["value"] or cur["page"] != b["page"])
+                extra = ", checked_at=NULL, checked_by=''" if reset else ""
+                self.conn.execute(
+                    f"UPDATE figure_rechecks SET value=?, page=?, triggers=?, check_line=?, turn_ids=?, last_seen=?{extra} WHERE id=?",
+                    (b["value"], b["page"], ",".join(trigs), str(f.get("check_line") or cur["check_line"]), json.dumps(ids), now, cur["id"]))
+            n += 1
+        self.conn.commit()
+        return n
+
+    def list_figure_rechecks(self) -> list[dict]:
+        """Every recheck row, unchecked first, newest last_seen first. `state` is "unchecked", "checked" or "changed" (checked,
+        but the stored figure's value or page differs from what was checked, so it counts as unchecked again)."""
+        out = []
+        for r in self.conn.execute("SELECT * FROM figure_rechecks ORDER BY last_seen DESC, id DESC").fetchall():
+            d = dict(r)
+            cur = self.conn.execute("SELECT value, page FROM benchmark_figures WHERE report_slug = ? AND row_no = ?",
+                                    (d["report_slug"], d["row_no"])).fetchone()
+            d["gone"] = cur is None
+            d["current_value"] = cur["value"] if cur else ""
+            if d["checked_at"] and cur is not None and (cur["value"] != d["value"] or cur["page"] != d["page"]):
+                d["state"] = "changed"
+            else:
+                d["state"] = "checked" if d["checked_at"] else "unchecked"
+            d["turn_ids"] = json.loads(d["turn_ids"] or "[]")
+            out.append(d)
+        out.sort(key=lambda d: d["state"] == "checked")
+        return out
+
+    def count_unchecked_figure_rechecks(self) -> int:
+        return sum(1 for d in self.list_figure_rechecks() if d["state"] != "checked" and not d["gone"])
+
+    def set_figure_recheck_checked(self, recheck_id: int, who: str, checked: bool) -> bool:
+        """Mark a recheck row "checked: matches the report" (records date and who), or put it back."""
+        cur = self.conn.execute("SELECT * FROM figure_rechecks WHERE id = ?", (recheck_id,)).fetchone()
+        if not cur:
+            return False
+        if checked:
+            b = self.conn.execute("SELECT value, page FROM benchmark_figures WHERE report_slug = ? AND row_no = ?",
+                                  (cur["report_slug"], cur["row_no"])).fetchone()
+            self.conn.execute("UPDATE figure_rechecks SET checked_at=?, checked_by=?, value=?, page=? WHERE id=?",
+                              (_now(), who or "admin", b["value"] if b else cur["value"], b["page"] if b else cur["page"], recheck_id))
+        else:
+            self.conn.execute("UPDATE figure_rechecks SET checked_at=NULL, checked_by='' WHERE id=?", (recheck_id,))
+        self.conn.commit()
+        return True
 
     def list_report_deletes(self, limit: int = 25) -> list[dict]:
         return [dict(r) for r in self.conn.execute(

@@ -2524,6 +2524,7 @@ def _endpoint_outliers(shifts: list[dict], ok: list[dict], rules: dict | None) -
 # size, or two different notes on the rows means the stored rows do not prove it, so the line carries a plain
 # note of how each endpoint is printed instead (ask_questions id 85: a 2021 figure stated in the text, a 2022
 # figure read from a chart, the band labelled ARR in one and revenue in the other).
+SHIFT_LARGE_RELATIVE_PCT_PER_YEAR = 20   # round 7: a relative-kind move (months, ratios) over this percent a year is a "large move" for the corroboration check
 SHIFT_OUTLIER_POINTS_PER_YEAR = 15      # a computed move of more than this many points a year is noted for the admin row
 _BASIS_WORD = re.compile(r"\b(ARR|revenue|GAAP)\b", re.I)
 
@@ -3073,7 +3074,11 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                 + _basis_text_note(a, b)
                 + "; derived from stored reports")
         yrs = max(period_year(b["data_period"]) - period_year(a["data_period"]), 1)
-        if kind == "points" and size / yrs > SHIFT_OUTLIER_POINTS_PER_YEAR:
+        large_pts = kind == "points" and size / yrs > SHIFT_OUTLIER_POINTS_PER_YEAR
+        # Round 7: the same idea for a metric shifted by a relative size (months, ratios): a move over this share a year is large too,
+        # so a CAC payback that went from 22 to 37 months in a quarter is checked like a growth rate that moved 20 points.
+        large = large_pts or (kind == "relative" and size / yrs > SHIFT_LARGE_RELATIVE_PCT_PER_YEAR)
+        if large_pts:
             big_moves.append(f"large move: {b['metric']} at {b['band'] or 'no band'} ({b['statistic'] or 'statistic not stated'}), "
                              f"{_num(size)} points over {yrs} year{'s' if yrs != 1 else ''}, {_ends(a)} to {_ends(b)}; "
                              f"check the two endpoints measure the same thing")
@@ -3081,10 +3086,13 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
                        "metric_from": a["metric"], "line_item_differs": _lc(a["metric"]) != _lc(b["metric"]),
                        "threshold": thr, "delta": round(delta, 4), "size": round(size, 4), "directional": directional,
                        "from": {"report_slug": a.get("report_slug", ""), "source": a["source"], "report": a["report"], "year": a["report_year"], "period": a["data_period"],
-                                "value": a["value"], "report_named": bool(a.get("report_named"))},
+                                "value": a["value"], "report_named": bool(a.get("report_named")),
+                                "figure_key": a.get("figure_key", ""), "page": a.get("page", "")},
                        "to": {"report_slug": b.get("report_slug", ""), "source": b["source"], "report": b["report"], "year": b["report_year"], "period": b["data_period"],
-                              "value": b["value"], "report_named": bool(b.get("report_named"))},
-                       "newest_edition": newest, "line": line, "_norm": size / thr,
+                              "value": b["value"], "report_named": bool(b.get("report_named")),
+                              "figure_key": b.get("figure_key", ""), "page": b.get("page", "")},
+                       "newest_edition": newest, "line": line, "_norm": size / thr, "large_move": large,
+                       "pop_std": {d_: (b.get("std") or {}).get(d_, "") for d_ in SELECT_DIMS},
                        "basis": denominator_basis(str(b.get("denominator") or ""), str(b.get("metric") or "")),
                        "line_item": expense_line_of(str(b.get("metric") or ""), str(b.get("denominator") or ""), str(b.get("unit") or "")),
                        "level": shift_level(b), "series": a.get("series") or a["source"], "stat_std": stat_of(b),

@@ -13,6 +13,7 @@ import re
 from . import chart_render
 from . import drivers as drivers_mod
 from . import pop_notes as pop_notes_mod
+from . import corroborate as corroborate_mod
 from . import figures as fg
 from . import table_render as tr
 
@@ -128,8 +129,12 @@ def companion_md(ps, cite) -> str:
             v = chart_render._num(r)
             val = (chart_render.fmt(v) + suf) if v is not None else tr._cell(r.get("value"))
             stat = "statistic not printed" if fg.statistic_not_printed(r) else (fg.stat_of(r) or "")
-            lines.append("| " + " | ".join([f"{fg.report_cite_name(r)}{f' [{n}]' if n else ''}", tr._cell(r.get("segment")) or "All", bd,
+            lines.append("| " + " | ".join([f"{fg.report_cite_name(r)}{f' [{n}]' if n else ''}", ("All companies" if c.get("population") == "all companies" and fg.segment_is_all(tr._cell(r.get("segment"))) else (tr._cell(r.get("segment")) or "All")), bd,
                                               tr._cell(r.get("data_period")), stat.replace("_", " "), val]) + " |")
+        for cp in getattr(ps, "companion_patterns", None) or []:
+            if cp["metric"] == c["metric"]:
+                lines.append("")
+                lines.append(corroborate_mod.render_line(cp, cite, c["rows"]))
         out.append("\n".join(lines))
     return "\n\n".join(out)
 
@@ -155,7 +160,7 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
         # A which-line-moves-most question: one row per line, the ranked order, none filtered by the main chart's band.
         shift_chart = chart_render.shift_spec(rank_shifts_, main=chart, band=band, ranking=True)
     else:
-        shift_chart = chart_render.shift_spec(shown_shifts, main=chart, band=band) if shown_shifts else None
+        shift_chart = chart_render.shift_spec(shown_shifts, main=chart, band=band, asked=getattr(ps, "asked_groups", None) or None) if shown_shifts else None
     # "What moves it": the driver charts (one report's own split, never part of the main chart or the tables).
     drv = getattr(ps, "drivers", None) or {}
     driver_specs = [d["spec"] for d in drv.get("drawn", []) if d.get("spec")] if (chart or {}).get("kind") in drivers_mod.CHART_KINDS_OK else []
@@ -194,6 +199,12 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     if cmd:
         body.append(cmd)
         tinfo["companions"] = [c["metric"] for c in ps.companions if c.get("rows")]
+    if not chart:
+        for rec_ in (getattr(ps, "corroboration", None) or {}, (getattr(ps, "corroboration", None) or {}).get("move")):
+            cl = corroborate_mod.render_line(rec_, cite, rows) if rec_ else ""
+            if cl:
+                body.append(cl)
+                tinfo["corroboration"] = {"trigger": rec_.get("trigger"), "verdict": rec_.get("verdict")}
     body.extend(c for c in ps.see_clauses if c)
     see = "\n\n".join(body)
     trig = pn.triggering_periods(list(tinfo.get("periods") or []), getattr(ps, "shifts", None))
@@ -208,6 +219,16 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
             if pn_md:
                 parts.append(pn_md)
                 tinfo["pop_notes"] = len(ps.pop_notes)
+    # Round 7: the code-built, cited pattern line under the chart (a big gap or move checked against other reports).
+    corr = getattr(ps, "corroboration", None) or {}
+    if chart and corr:
+        for rec_ in (corr, corr.get("move")):
+            if not rec_:
+                continue
+            cl = corroborate_mod.render_line(rec_, cite, rows)
+            if cl:
+                parts.append(cl)
+                tinfo["corroboration"] = {"trigger": corr.get("trigger"), "verdict": corr.get("verdict")}
     for espec in extra_specs:
         parts.append(chart_render.block(espec))
     for dspec in driver_specs:

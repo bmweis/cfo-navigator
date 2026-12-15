@@ -83,10 +83,33 @@ def quarter_problems(text: str, rows: list | None) -> list[dict]:
     return out
 
 
+def _metric_words(name: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z&]{3,}", str(name or "").lower()) if w not in ("the", "and", "total")]
+
+
+def percent_change_carried(sent: str, mag: float | None, shifts: list | None) -> bool:
+    """True when `mag` percent is the size of a RELATIVE computed shift whose metric the sentence names (round 7, B7: a size that
+    only happens to equal some other metric's computed size is not carried: the model worked it out)."""
+    if mag is None:
+        return False
+    low = sent.lower()
+    for x in shifts or []:
+        if x.get("kind") != "relative" or x.get("size") is None:
+            continue
+        try:
+            if abs(mag - float(x["size"])) >= 0.1:
+                continue
+        except (TypeError, ValueError):
+            continue
+        words = _metric_words(x.get("metric"))
+        if words and all(w in low for w in words):
+            return True
+    return False
+
+
 def percent_change_problems(text: str, shifts: list | None) -> list[dict]:
     """C2. A percent change the model computed. Only a computed shift line (its own units) carries a change; a sentence whose
-    percent equals a relative computed shift's size is allowed."""
-    rel = [float(x.get("size")) for x in (shifts or []) if x.get("kind") == "relative" and x.get("size") is not None]
+    percent equals the size of a relative computed shift of the metric it names is allowed."""
     out = []
     for sent in _prose_sentences(text):
         m = _PCT_CHANGE.search(sent)
@@ -94,7 +117,7 @@ def percent_change_problems(text: str, shifts: list | None) -> list[dict]:
             continue
         n = re.search(r"\d[\d.,]*", m.group(0))
         mag = float(n.group(0).replace(",", "").rstrip(".")) if n else None
-        if mag is not None and any(abs(mag - r) < 0.1 for r in rel):
+        if percent_change_carried(sent, mag, shifts):
             continue
         out.append({"phrase": "percent change written by the model", "snippet": sent[:200]})
     return out

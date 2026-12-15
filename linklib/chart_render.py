@@ -109,6 +109,10 @@ def chart_segment_ok(r: dict) -> bool:
     """A row's segment is the all-company case: blank or "All", or a plain "Private" (Mostly Metrics prints its private
     sample that way; the standard view's cohort is "all"). Public, IPO and performance-tier segments are not."""
     seg = " ".join(str(r.get("segment") or "").split()).casefold()
+    # Round 7, B5: a row of the population the question names ("bootstrapped") is the asked case, not an off-sample segment. Its
+    # chart says which population it is (asked_title_suffix); a pooled stand-in (pop_context) is never it.
+    if r.get("asked_pop") and not r.get("pop_context"):
+        return True
     return fg.segment_is_all(seg) or seg in _ALL_COMPANY_SEGMENTS
 
 
@@ -1134,6 +1138,15 @@ def _group_items(live: list[dict], band: str, trim: bool = True) -> list[dict]:
     return items
 
 
+def asked_title_suffix(rows: list[dict]) -> str:
+    """" · bootstrapped": the one population a question named, when every row the chart draws is that population's (round 7, B5);
+    "" for a question that named none or several."""
+    groups = {tuple(r["asked_pop"]) for r in rows if r.get("asked_pop") and not r.get("pop_context")}
+    if len(groups) != 1 or any(not r.get("asked_pop") for r in rows if chart_segment_ok(r) and _num(r) is not None):
+        return ""
+    return " \u00b7 " + fg.group_word(*next(iter(groups)))
+
+
 def range_spec(rows: list[dict], band: str = "", allow_context: bool = False, allow_single: bool = False) -> dict | None:
     """A level question (one metric): one row per report, newest first, at most RANGE_ROWS_MAX. The bar runs from the report's
     weak figure to its good figure (Low to High for a neutral metric) where it prints them. When the rows hold TWO known
@@ -1189,7 +1202,7 @@ def range_spec(rows: list[dict], band: str = "", allow_context: bool = False, al
         key += " Not charted, a different definition: " + ", ".join(dropped) + " (see the numbers)."
     if v_dropped:
         key += " Not charted, another form of the metric: " + ", ".join(v_dropped) + " (see the numbers)."
-    return layout({"kind": "range", "title": f"{metric}{' at ' + bt if bt else ''}", "unit": unit, "dir": direction,
+    return layout({"kind": "range", "title": f"{metric}{' at ' + bt if bt else ''}{asked_title_suffix(rows)}", "unit": unit, "dir": direction,
                    "subtitle": "Each report's typical figure, with its weak and good ends where it prints them",
                    "key": key, "rows": flat, "slugs": slugs, "bands": sorted({b for b in drawn_bands if b})})
 
@@ -1830,7 +1843,20 @@ def shift_for_asked_group(sh: dict, main: dict | None) -> bool:
     return bool(seg) and seg in pop_group_names(main)
 
 
-def shift_in_scope(sh: dict, main: dict | None, band: str = "", allowed: set | None = None) -> bool:
+def shift_for_asked_population(sh: dict, asked: list | None) -> bool:
+    """Round 7, B5: on a question that names a population (bootstrapped, VC-backed, AI-native ...), a computed shift counts only
+    when its own figures are that population's, read from the standard view's tags. An all-company row, a segment the question
+    did not ask about (an industry, "private") and a different population are out. A shift with no stored tags (one carried from
+    an earlier answer) is kept, since nothing says it is off the population."""
+    if not asked:
+        return True
+    tags = sh.get("pop_std")
+    if tags is None:
+        return True
+    return any(tags.get(d) == v for d, v in asked)
+
+
+def shift_in_scope(sh: dict, main: dict | None, band: str = "", allowed: set | None = None, asked: list | None = None) -> bool:
     """E10's band-and-population filter: a computed shift line is about what the main chart draws only when it is in the asked
     band or a band the chart draws, and, on an AI-spread turn, when it is an AI-split shift. The chart draws only these, and
     (2026-12-11) the lines handed to the model use the same test, so the prose never discusses a shift the chart left out."""
@@ -1840,13 +1866,33 @@ def shift_in_scope(sh: dict, main: dict | None, band: str = "", allowed: set | N
         return False
     if main and main.get("kind") == "pop" and not shift_for_asked_group(sh, main):
         return False                                    # round 5 (R2): a group comparison charts only changes of the asked groups
+    if not shift_for_asked_population(sh, asked):
+        return False                                    # round 7 (B5): the same for a question that names one population
     if allowed and not ai_turn and fg._band_key(sh.get("band")) not in allowed:
         return False
     return True
 
 
+_QUARTILE_SIDE = {"p25": "bottom", "bottom_quartile": "bottom", "lower_quartile": "bottom", "q1": "bottom",
+                  "p75": "top", "top_quartile": "top", "upper_quartile": "top", "q3": "top"}
+_DECILE_SIDE = {"p10": "bottom", "bottom_decile": "bottom", "p90": "top", "top_decile": "top"}
+
+
+def stat_label(stat, direction: str = "higher") -> str:
+    """A statistic as a chart label reads it (round 7, B3): never "p25" or "bottom_quartile". A quartile or decile follows the
+    metric's direction: top and bottom when more is better or not better or worse, best and worst when LOWER is better (the
+    answer rules ban "top quartile" there, it reads backwards). Any other statistic (median, mean) is its own words."""
+    s = str(stat or "").strip().lower().replace("-", "_").replace(" ", "_")
+    for table, noun in ((_QUARTILE_SIDE, "quartile"), (_DECILE_SIDE, "decile")):
+        side = table.get(s)
+        if side:
+            word = ("best" if side == "bottom" else "worst") if direction == "lower" else side
+            return f"{word} {noun}"
+    return s.replace("_", " ")
+
+
 def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | None = None, band: str = "",
-               ranking: bool = False) -> dict | None:
+               ranking: bool = False, asked: list | None = None) -> dict | None:
     """Before and after, one small dumbbell per computed shift line: the older figure to the newer, each labelled with its value
     and period on its dot's outer side, with a change line under it (size, better or worse, time). Per-row scale; a
     lower-is-better metric runs its axis high to low. Only rows about what the main chart draws (E4, E10): the asked band or a
@@ -1859,7 +1905,7 @@ def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | 
             break
         # A which-line-moves-most question (round 4, turn 205) charts every ranked line, whatever band or report it came from:
         # each row has its own scale, and its label names the basis.
-        if not ranking and not shift_in_scope(sh, main, band, allowed):
+        if not ranking and not shift_in_scope(sh, main, band, allowed, asked):
             continue
         a, b = sh.get("from") or {}, sh.get("to") or {}
         va, vb = _num({"value": a.get("value")}), _num({"value": b.get("value")})
@@ -1869,7 +1915,7 @@ def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | 
         if va is None or vb is None or u is None or not a.get("period") or not b.get("period"):
             continue
         who = str(sh.get("short") or sh.get("source") or b.get("source") or a.get("source") or "").strip()
-        stat = str(sh.get("statistic") or "").strip()
+        stat = stat_label(sh.get("statistic"), fg.metric_direction(str(sh.get("canonical") or sh.get("metric") or "")))
         name = tr.canonical_display(sh.get("canonical") or sh.get("metric") or "")
         bt = tr.band_display(str(sh.get("band") or "").strip()) if str(sh.get("band") or "").strip() else "all sizes"
         seg = str(sh.get("segment") or "").strip()
@@ -2205,6 +2251,10 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = (), pops: list 
         spec = stack_spec(rows, band)
         if spec:
             return spec
+    # Round 7, B5: a question that names one population charts that population's rows; an all-company row (or another segment)
+    # stays in "See the numbers" and never rides in a chart titled for the population.
+    if not pops and any(r.get("asked_pop") and not r.get("pop_context") for r in _chartable(rows)):
+        rows = [r for r in rows if r.get("asked_pop") and not r.get("pop_context")]
     dist = distribution_spec(rows)
     if dist:
         return dist
