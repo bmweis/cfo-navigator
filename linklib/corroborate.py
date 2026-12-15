@@ -333,7 +333,6 @@ def build_pattern(cells: list[dict], names: list[str], band: str, lead_pair: tup
 
 def _lead_cells_pop(chart: dict, groups: list, rows: list[dict]) -> list[dict]:
     """The lead report cells exactly as drawn on a `pop` chart."""
-    keys = [tuple(k) for k in (chart.get("group_keys") or [])]
     out = []
     for row in chart.get("rows") or []:
         vals = {d["gi"]: d["v"] for d in row.get("dots") or [] if d.get("gi") is not None}
@@ -510,7 +509,6 @@ def check_groups(lib, chart: dict, table_rows: list[dict], text: str, groups: li
     rec["line"] = (rec["line"] + " " + extra).strip() if rec["line"] else extra
     figs = []
     if rec["verdict"] != "seen" and not forced:
-        gk = (names[top], names[bot])
         for gi, nm in ((top, names[top]), (bot, names[bot])):
             r = _find_row(lead_rows + allrows, lcell.get("slug"), groups[gi] if kind == "pop" else None, lcell.get("period"),
                           lcell["vals"][gi], kind, gi)
@@ -760,8 +758,7 @@ def order_problems(text: str, rec: dict | None) -> list[dict]:
                 pos.append((m.start(), n))
         pos.sort()
         if len(pos) >= 2:
-            (p1, g1), (p2, g2) = pos[0], pos[1]
-            between = sent[p1:p2 + 1]
+            (_, g1), (_, g2) = pos[0], pos[1]
             up, down = bool(_UP.search(sent)), bool(_DOWN.search(sent))
             claim = None
             if up and not down:

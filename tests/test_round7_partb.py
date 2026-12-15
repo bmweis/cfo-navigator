@@ -2,7 +2,7 @@
 216 to 220; none is a production row."""
 import json
 
-from tests.test_answer_accuracy_repair import GOOD, VAGUE, repair_calls, run, _ids_for
+from tests.test_answer_accuracy_repair import VAGUE, repair_calls, run, _ids_for
 
 
 # --- B3: statistic shorthand reaches the answer through a repair or the full retry ------------------------------------------
@@ -62,7 +62,7 @@ def test_b4_a_marker_after_the_how_they_differ_text_is_taken_off_or_moved_before
 # --- B6: the pipeline phrase goes, the sentence stays ----------------------------------------------------------------------
 
 def test_b6_per_the_systems_computed_spread_is_removed_and_the_figures_stay():
-    from linklib.answer_strip import strip_answer, strip_pipeline_vocab
+    from linklib.answer_strip import strip_pipeline_vocab
     t = "AI-native NRR runs 5 points higher on KeyBanc's basis [1], per the system's computed spread. Other SaaS is 101% [1]."
     out, rec = strip_pipeline_vocab(t)
     assert out == "AI-native NRR runs 5 points higher on KeyBanc's basis [1]. Other SaaS is 101% [1]."
@@ -95,7 +95,7 @@ def test_b7_a_percent_change_no_computed_line_carries_is_taken_off_and_the_sente
 
 
 # --- B5: a question that names one population charts only that population's shifts ------------------------------------------
-from tests.test_round7_corroborate import lib_with, plan, saas_capital  # noqa: E402
+from tests.test_round7_corroborate import lib_with, plan  # noqa: E402
 import figures_fixtures as fx  # noqa: E402
 
 QBOOT = "What's typical revenue growth for bootstrapped SaaS companies?"
