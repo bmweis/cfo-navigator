@@ -102,7 +102,7 @@ def percent_change_carried(sent: str, mag: float | None, shifts: list | None) ->
         except (TypeError, ValueError):
             continue
         words = _metric_words(x.get("metric"))
-        if words and all(w in low for w in words):
+        if not words or all(w in low for w in words):          # a shift with no metric name (a bare size) keeps the older by-size match
             return True
     return False
 

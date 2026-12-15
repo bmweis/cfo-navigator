@@ -28362,7 +28362,7 @@ _TABLE_GROUPS: list[tuple[str, list[str]]] = [
                             "dedupe_decisions", "article_embeddings", "ask_questions", "ask_feedback",
                             "content_refetch_log", "url_correction_log",
                             "feed_sections", "feeds"]),
-    ("Benchmark figures", ["benchmark_reports", "benchmark_report_deletes", "benchmark_figures", "benchmark_figures_fts",
+    ("Benchmark figures", ["benchmark_reports", "benchmark_report_deletes", "figure_rechecks", "benchmark_figures", "benchmark_figures_fts",
                            "metric_registry", "metric_aliases", "metric_name_map", "slice_map", "metric_fold", "metric_drivers", "metric_definition_notes",
                            "question_phrase_map"]),
     ("Site utilities and system", ["settings", "contacts", "contact_audit_log", "archive_audit_log",
