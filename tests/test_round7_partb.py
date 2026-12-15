@@ -190,3 +190,14 @@ def test_b2_a_figure_quoted_with_another_reports_band_is_flagged():
     assert not al.band_label_problems(good, rows)
     from linklib import answer_repair as ar
     assert "figure quoted with a band its row does not carry" in ar.TRIGGER_PHRASES
+
+
+def test_b5_a_saas_capital_all_size_bootstrapped_median_now_draws_a_main_chart_titled_with_the_population(tmp_path):
+    """The shape of turn 218's figure 48603 (SaaS Capital 2026, Bootstrapped, all sizes, median 20%) beside another report that prints
+    bootstrapped growth: the chart is drawn and says which population it is."""
+    reps = {"sc-2026": [_rg("SaaS Capital", "SaaS Capital Growth Benchmarks 2026", "2026", "2025", "Bootstrapped", "20", band="All sizes"),
+                        _rg("SaaS Capital", "SaaS Capital Growth Benchmarks 2026", "2026", "2025", "Bootstrapped", "28", band="$1 - $3 Million")],
+            "bk-2025": [_rg("Benchmarkit", "Benchmarkit 2025", "2025", "2025", "Bootstrapped", "34", band="All sizes")]}
+    ps = plan(lib_with(tmp_path, reps), QBOOT)
+    assert ps.chart and ps.chart["kind"] == "range" and ps.chart["title"].endswith("· bootstrapped")
+    assert "sc-2026" in ps.chart["slugs"] and not ps.tables.get("chart_reason")
