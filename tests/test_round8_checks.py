@@ -111,7 +111,7 @@ def test_c3_222_the_newer_figure_in_line_with_openview_is_not_a_finding(tmp_path
     ps = r8.plan(lib, "What's typical revenue growth for $25M-$50M SaaS companies?")
     mv = _move(ps)
     assert mv and mv["verdict"] == "seen" and mv["moves"][0]["verdict"] == "in_line"
-    assert mv["moves"][0]["line"].startswith("Mostly Metrics' $25-50M median fell from 45% to 24% between LTM 2025-07 and LTM 2026-05")
+    assert mv["moves"][0]["line"].startswith("Mostly Metrics' $25-50M median fell from 45% to 24% (LTM 2025-07 to LTM 2026-05)")
     assert "in line with OpenView 2023" in mv["line"] and "not seen elsewhere" not in mv["line"]
     assert not mv["figures"]                                           # nothing goes on the recheck list
 
@@ -142,7 +142,7 @@ def test_c3_the_older_figure_in_line_and_the_newer_not_breaks_from(tmp_path):
 def test_c3_no_other_report_means_nothing_to_check(tmp_path):
     only = {k: v for k, v in r8.rows_223().items() if k.startswith("mm")}
     mv = _move(r8.plan(r8.lib_with(tmp_path, only), r8.Q223))
-    assert mv["moves"][0]["verdict"] == "nothing_to_check" and "No other report on file prints this band." in mv["line"] and not mv["figures"]
+    assert mv["moves"][0]["verdict"] == "nothing_to_check" and "no other report on file prints this band." in mv["line"] and not mv["figures"]
 
 
 def test_c3_224_a_report_never_checks_itself(tmp_path):

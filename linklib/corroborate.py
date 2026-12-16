@@ -25,6 +25,7 @@ DEFAULT_GAP_PCT = 20.0
 SMALL_VALUE = 5.0          # a percent metric with a smaller value under this needs FLOOR_POINTS as well
 FLOOR_POINTS = 3.0
 WINDOW_YEARS = 5           # other reports' data periods up to this many years before the lead's
+MAX_MOVES = 3              # round 9 (D3): at most this many move lines reach an answer
 NORMAL_BACK = 1            # the normal recency window: the newest period plus one year back
 _ALL_BAND = {"", "all", "all sizes", "all companies", "overall", "all sizes (mixed)"}
 _AI_OTHER = ("none", "supporting", "all")
@@ -200,9 +201,12 @@ def cells_from_rows(rows: list[dict], groups: list, kind: str, lead: dict) -> li
         if any(cr.unit_suffix(fg.unit_of(r)) != lead_unit or cr._num(r) is None for r in rs):
             continue
         compat = [den_compatible(r, lead) for r in rs]
-        if not all(ok for ok, _ in compat):
-            continue
         first = rs[0]
+        # Round 9 (D7): a SAME-SIZE cell is read inside its own report (both groups share the report's own denominator), so another
+        # report's different wording of the base ("percent change in revenue" vs "percent of prior-year revenue") never drops it.
+        # Only the all-sizes counts, which pool reports, need one basis. Turn 226's SaaS Capital 2025 bands vanished this way.
+        if not all(ok for ok, _ in compat) and is_all_band(first.get("band")):
+            continue
         notes = [n for _, n in compat if n]
         out.append({"slug": key[0], "name": report_name(first), "period": key[1], "band": str(first.get("band") or ""),
                     "band_basis": _basis_word(first), "year": fg._year_num(first.get("report_year")),
@@ -276,9 +280,19 @@ def _count(cs: list[dict], i: int, j: int) -> dict:
     return {"i_above": a, "j_above": b, "ties": t, "n": a + b + t, "gaps": gaps}
 
 
-def _order_phrase(ni: str, nj: str, k: dict, noun: str, signed: list | None = None, unit="", lead: bool = False) -> str:
-    """"X above Y in 4 of 5 ARR bands (by -6 to 21 points)" or "X vs Y split 2 to 2"."""
+def _order_phrase(ni: str, nj: str, k: dict, noun: str, signed: list | None = None, unit="", lead: bool = False, reports: bool = False) -> str:
+    """"X above Y in 4 of 5 ARR bands (by -6 to 21 points)" or "X vs Y split 2 to 2". Round 9 (D9): two reports that point opposite
+    ways read "Reports disagree: A puts X higher, B puts Y higher" (`reports=True`, the all-size comparison across reports); each
+    report's basis note, when it has one, follows its name in brackets."""
     n = k["n"]
+    if reports and k["i_above"] == k["j_above"] == 1 and not k["ties"]:
+        by = {True: None, False: None}
+        for d, c in k["gaps"]:
+            by[d > 0] = c
+        if by[True] is not None and by[False] is not None:
+            def nm(c):
+                return c["name"] + (f" ({c['den_note']})" if c.get("den_note") else "")
+            return f"Reports disagree: {nm(by[True])} puts {ni} higher, {nm(by[False])} puts {nj} higher"
     if k["i_above"] == k["j_above"]:
         tail = f", {k['ties']} level" if k["ties"] else ""
         return f"{ni} vs {nj} split {k['i_above']} to {k['j_above']}{tail}"
@@ -340,7 +354,7 @@ def build_pattern(cells: list[dict], names: list[str], band: str, lead_pair: tup
         ni, nj = names[i], names[j]
         if k["i_above"] == k["j_above"] and lead_pair and names[j] in {names[x] for x in lead_pair} and names[i] not in {names[x] for x in lead_pair}:
             ni, nj = nj, ni                      # a split reads with the lead pair's group first
-        txt = _order_phrase(ni, nj, k, "")
+        txt = _order_phrase(ni, nj, k, "", reports=True)
         if lead_pair and (i, j) == tuple(lead_pair) and k["i_above"] != k["j_above"]:
             hi_first = k["i_above"] > k["j_above"]
             diffs = [(g if hi_first else -g, c) for g, c in k["gaps"] if (g > 0) == hi_first and g != 0]
@@ -363,17 +377,20 @@ def build_pattern(cells: list[dict], names: list[str], band: str, lead_pair: tup
     # the all-size counts stay in the record (the order lints read them) and out of the line.
     if pair_txt and len({c["slug"] for c in all_cells}) > 1:
         parts.append(f"Across {len(all_cells)} report{'s' if len(all_cells) != 1 else ''}, all sizes mixed: " + "; ".join(pair_txt) + ".")
+    noted_inline = " ".join(pair_txt)
     unmapped = list(dict.fromkeys((c["den_note"], c["name"]) for c in all_cells + [x for d_ in per.values() for x in d_["sized"]]
-                                  if c.get("den_note")))
+                                  if c.get("den_note") and f"{c['name']} ({c['den_note']})" not in noted_inline))
+    notes = ""
     if parts and unmapped:
         by_note: dict = {}
         for note_, name_ in unmapped:
             by_note.setdefault(note_, []).append(name_)
-        parts.append(" ".join(f"({n_}: {', '.join(dict.fromkeys(v_))})" for n_, v_ in by_note.items()))
-    line = " ".join(parts)
-    if line and metric_label:
-        line = f"{metric_label}: " + line
-    return {"line": line, "pairs": pair_rec, "sized": sized_rec, "all_n": len(all_cells), "per": per}
+        notes = " ".join(f"({n_}: {', '.join(dict.fromkeys(v_))})" for n_, v_ in by_note.items())
+    core = " ".join(parts)
+    if core and metric_label:
+        core = f"{metric_label}: " + core
+    line = (core + (" " + notes if notes else "")).strip()
+    return {"line": line, "core": core, "notes": notes, "pairs": pair_rec, "sized": sized_rec, "all_n": len(all_cells), "per": per}
 
 
 # --- the check itself ---------------------------------------------------------------------------------------------
@@ -500,7 +517,8 @@ def check_groups(lib, chart: dict, table_rows: list[dict], text: str, groups: li
             continue
         kept.append(c)
     pat = build_pattern(kept, names, band, (top, bot), uf, anchor)
-    rec["line"] = pat["line"]
+    rec["line"] = pat["core"]
+    rec["_notes"] = pat["notes"]
     rec["pairs"] = pat["pairs"]
     rec["sized"] = pat["sized"]
     rec["dropped"] = dropped
@@ -550,10 +568,11 @@ def check_groups(lib, chart: dict, table_rows: list[dict], text: str, groups: li
     elif rec["verdict"] == "nothing_to_check":
         extra = "No other report on file prints this split."
     elif rec["verdict"] == "in_none":
-        extra = f"Not seen in {others} other report{'s' if others != 1 else ''} on file."
+        extra = ("The other report on file does not show this order." if others == 1
+                 else f"None of the {others} other reports on file shows this order.")
     else:
         extra = ""
-    rec["line"] = (rec["line"] + " " + extra).strip() if rec["line"] else extra
+    rec["line"] = " ".join(x for x in (rec["line"], extra, rec.pop("_notes", "")) if x).strip()
     figs = []
     if rec["verdict"] != "seen" and not forced:
         for gi, nm in ((top, names[top]), (bot, names[bot])):
@@ -567,6 +586,17 @@ def check_groups(lib, chart: dict, table_rows: list[dict], text: str, groups: li
     rec["figures"] = figs
     rec["cited_rows"] = [c["row"] for c in kept]
     return rec
+
+
+def stat_key(r: dict) -> tuple:
+    """Round 9 (D1): what a statistic MEANS, so two figures are compared like with like across reports. A quartile or decile is
+    matched by its pulse level (`std.level`, direction-aware: on a lower-is-better metric a positional p25 is the good end and a
+    printed "bottom quartile" is the bad end), never by its token. The median and the mean match only themselves."""
+    return _key(fg.shift_level(r), fg.stat_of(r))
+
+
+def _key(lv, st) -> tuple:
+    return ("level", lv) if lv in ("elite", "strong", "weak", "lagging") else ("stat", st or "")
 
 
 def _unit_for(unit) -> str:
@@ -614,6 +644,7 @@ def comparable_rows(lib, sh: dict, text: str) -> list[dict]:
     move_band = str(sh.get("band") or "").strip()
     move_pop = sh.get("pop_std") or {}
     unit_sfx = cr.unit_suffix(sh.get("unit"))
+    move_stat = _key(sh.get("level"), sh.get("stat_std"))
     try:
         res = fg.find_figures(lib, sh.get("canonical") or sh["metric"], band=move_band or None, all_editions=True, limit=400,
                               population_text=text)
@@ -628,7 +659,7 @@ def comparable_rows(lib, sh: dict, text: str) -> list[dict]:
             continue
         if fg.name_key(r.get("canonical_metric") or r.get("metric") or "") != canon:
             continue
-        if cr._is_plan(r) or cr._num(r) is None or fg.stat_of(r) != sh.get("stat_std") or cr.unit_suffix(fg.unit_of(r)) != unit_sfx:
+        if cr._is_plan(r) or cr._num(r) is None or stat_key(r) != move_stat or cr.unit_suffix(fg.unit_of(r)) != unit_sfx:
             continue
         std = r.get("std") or {}
         if any(str(std.get(d_, "") or "") != str(move_pop.get(d_, "") or "") for d_ in fg.SELECT_DIMS):
@@ -674,7 +705,7 @@ def check_moves(lib, shifts: list[dict], text: str) -> dict | None:
       neither is in line with any other report                                   -> "in_none" (not seen elsewhere)
       no other report prints this band                                           -> "nothing_to_check"
     The line names the move first. Only a "not seen elsewhere" move puts a figure on the recheck list, and only its newer figure."""
-    big = [s for s in shifts if s.get("large_move")]
+    big = [s for s in shifts if s.get("large_move")][:MAX_MOVES]
     if not big:
         return None
     pct = gap_threshold(lib)
@@ -689,30 +720,31 @@ def check_moves(lib, shifts: list[dict], text: str) -> dict | None:
         near_old = [r for r in others if not fires(older, cr._num(r), unit, pct)]
         who = sh.get("series") or sh["from"].get("source") or ""
         bd = tr.band_display(sh["band"]) if str(sh.get("band") or "").strip() else "all sizes"
-        stat = str(sh.get("statistic") or "").strip().lower()
+        stat = fg.level_words(sh.get("stat_std") or sh.get("statistic"), sh.get("level") or "",
+                              fg.metric_direction(str(sh.get("canonical") or sh.get("metric") or ""))).lower()
         head = (f"{who}{chr(39) if who.endswith('s') else chr(39) + 's'} {bd} {stat} {'rose' if (sh.get('delta') or 0) > 0 else 'fell'} from {_val_text(sh['from'].get('value'), unit)} to "
-                f"{_val_text(sh['to'].get('value'), unit)} between {sh['from'].get('period')} and {sh['to'].get('period')}").replace("  ", " ")
+                f"{_val_text(sh['to'].get('value'), unit)} ({sh['from'].get('period')} to {sh['to'].get('period')})").replace("  ", " ")
         if not others:
             verdict = VERDICT_NOTHING
-            line = head + ". No other report on file prints this band."
+            line = head + "; no other report on file prints this band."
             shown: list[dict] = []
         elif near:
             verdict, shown = VERDICT_IN_LINE, near[:2]
             line = head + "; the newer figure is in line with " + "; ".join(_other_text(r) for r in shown) + "."
         elif near_old:
             verdict, shown = VERDICT_BREAKS, others[:2]
-            line = (head + "; the newer figure breaks from other reports (" + "; ".join(_other_text(r) for r in shown)
-                    + "), while the older figure was in line with " + _other_text(near_old[0]) + ".")
+            line = head + "; the newer figure breaks from " + "; ".join(_other_text(r) for r in shown) + "."
         else:
             verdict, shown = VERDICT_NONE, others[:2]
-            line = head + "; not seen elsewhere: " + "; ".join(_other_text(r) for r in shown) + "."
-        recs.append({"metric": sh["metric"], "band": sh["band"], "verdict": verdict, "line": line})
-        cite_rows.extend(shown)
+            line = head + "; the newer figure is not seen elsewhere (" + "; ".join(_other_text(r) for r in shown) + ")."
+        mv_cites = list(shown)
         for end in ("from", "to"):
             e = sh[end]
             if e.get("report_slug"):
-                cite_rows.append({"report_slug": e["report_slug"], "source": e.get("source", ""), "report": e.get("report", ""),
+                mv_cites.append({"report_slug": e["report_slug"], "source": e.get("source", ""), "report": e.get("report", ""),
                                   "report_year": e.get("year", ""), "report_named": bool(e.get("report_named"))})
+        cite_rows.extend(mv_cites)
+        recs.append({"metric": sh["metric"], "band": sh["band"], "verdict": verdict, "line": line, "cite_rows": mv_cites})
         out_lines.append(line)
         if verdict == VERDICT_NONE:
             e = sh["to"]
@@ -754,10 +786,21 @@ def notes_block(rec: dict) -> str:
 
 
 def render_line(rec: dict, cite, rows: list[dict]) -> str:
-    """The code-built, cited pattern line that goes under the chart. `cite(row)` gives a report's [n]; a report it cannot cite
-    adds no marker."""
+    """The code-built, cited line that goes under the chart (a gap's pattern line) or under the shift chart (a move). `cite(row)`
+    gives a report's [n]; a report it cannot cite adds no marker. A move record prints one short sentence per move (at most
+    MAX_MOVES), each with the markers of the reports it names, on its own line."""
     if not rec or not rec.get("line"):
         return ""
+    if rec.get("trigger") == "move" and rec.get("moves"):
+        out = []
+        for mv in rec["moves"][:MAX_MOVES]:
+            marks = []
+            for r in mv.get("cite_rows") or []:
+                n = cite(r) if cite else None
+                if n and f"[{n}]" not in marks:
+                    marks.append(f"[{n}]")
+            out.append(mv["line"] + ((" " + " ".join(marks)) if marks else ""))
+        return "\n\n".join(out)
     marks = []
     for r in list(rec.get("cited_rows") or []) + list(rec.get("cite_rows") or []):
         n = cite(r) if cite else None
@@ -799,9 +842,14 @@ def record_view(rec: dict) -> dict:
     if not rec:
         return {}
     skip = {"cited_rows", "cite_rows"}
-    out = {k: v for k, v in rec.items() if k not in skip and k != "move"}
+    def _clean(d: dict) -> dict:
+        o = {k: v for k, v in d.items() if k not in skip and k != "move"}
+        if o.get("moves"):
+            o["moves"] = [{k: v for k, v in m.items() if k not in skip} for m in o["moves"]]
+        return o
+    out = _clean(rec)
     if rec.get("move"):
-        out["move"] = {k: v for k, v in rec["move"].items() if k not in skip}
+        out["move"] = _clean(rec["move"])
     return out
 
 
@@ -953,6 +1001,8 @@ def finding_problems(text: str, rec: dict | None) -> list[dict]:
 
 CLEANUP_FLAG = "recheck_cleanup_done"
 CLEANUP_LOG = "recheck_cleanup_json"
+CLEANUP9_FLAG = "recheck_cleanup_r9_done"     # round 9 (D10): the same cleanup again, after the like-for-like statistic fix (D1)
+CLEANUP9_LOG = "recheck_cleanup_r9_json"
 
 
 def _figure_row(lib, slug: str, row_no: int, metric: str, band: str) -> dict | None:
@@ -977,7 +1027,7 @@ def _move_reason(lib, rc: dict, turn_text: str) -> str:
             and not std.get("cohort") and turn_text and not fg._segment_named(f, turn_text)):
         return "a segment the question did not ask about (it never reached the answer)"
     synth = {"canonical": f.get("canonical_metric") or (std.get("metric") or ""), "metric": f.get("metric"), "band": f.get("band") or "",
-             "segment": f.get("segment") or "", "stat_std": fg.stat_of(f), "unit": fg.unit_of(f),
+             "segment": f.get("segment") or "", "stat_std": fg.stat_of(f), "level": fg.shift_level(f), "unit": fg.unit_of(f),
              "pop_std": {d_: std.get(d_, "") for d_ in fg.SELECT_DIMS}, "series": f.get("series") or f.get("source"),
              "from": {"report_slug": None, "source": f.get("source")}, "to": {"report_slug": f.get("report_slug"), "source": f.get("source"),
                                                                               "period": f.get("data_period")}}
@@ -1037,14 +1087,14 @@ def _default_replan(lib, question: str):
     return bp.plan_turn(lib, question, tier="standard", settings=st, model=st["model"], remaining_usd=None, client_factory=_nosplit)
 
 
-def cleanup_rechecks(lib, replan=None, force: bool = False) -> dict:
+def cleanup_rechecks(lib, replan=None, force: bool = False, flag: str = CLEANUP_FLAG, log: str = CLEANUP_LOG) -> dict:
     """Run ONCE (behind the `recheck_cleanup_done` setting): re-evaluate every unchecked "Figures to recheck" row under the
     round 8 rules (C3: like with like, the newer figure only; C4: only what reaches the answer) and remove the ones that no
     longer qualify. A checked row is never touched. Each removal is recorded (figure, reason, date) in `recheck_cleanup_json`;
     nothing changes quietly. A row the code cannot judge (a gap row whose turn cannot be planned again) is kept."""
     from datetime import datetime, timezone
     import json
-    if not force and lib.get_setting(CLEANUP_FLAG):
+    if not force and lib.get_setting(flag):
         return {"ran": False, "removed": [], "kept": 0}
     replan = replan or _default_replan
     removed, kept = [], 0
@@ -1064,6 +1114,6 @@ def cleanup_rechecks(lib, replan=None, force: bool = False) -> dict:
                                 "date": datetime.now(timezone.utc).isoformat(timespec="seconds")})
         else:
             kept += 1
-    lib.set_setting(CLEANUP_LOG, json.dumps(removed))
-    lib.set_setting(CLEANUP_FLAG, datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    lib.set_setting(log, json.dumps(removed))
+    lib.set_setting(flag, datetime.now(timezone.utc).isoformat(timespec="seconds"))
     return {"ran": True, "removed": removed, "kept": kept}

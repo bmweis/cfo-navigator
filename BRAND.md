@@ -657,10 +657,16 @@ sizes mixed: VC above PE in 4 of 4 (gap from 4 points, KeyBanc 2024 (older data,
 line starts with its own metric name and sits inside that measure's block. A pooled equity row reads "VC and PE pooled". A report is named by its display name once, with its data period once ("KeyBanc AI x Software Benchmark 2026 (2025A)"). One report prints no
 pairwise counts, only "No other report on file prints this split."; a single gap reads "gap of 18 points", never "from 18 points to 18 points";
 only an asked group enters a pair (a growth-equity row keeps its own name and is left out unless asked; only generic equity backing reads "VC and
-PE pooled"). A move names itself first and is judged by its NEWER figure against other reports' figures for the same metric, statistic,
-population and band: "Mostly Metrics' $25-50M median fell from 45% to 24% between LTM 2025-07 and LTM 2026-05; the newer figure is in line with
-OpenView 2023 (2022, $20-50M, 24%).", "...; the newer figure breaks from other reports (...), while the older figure was in line with ...",
-"...; not seen elsewhere: ...", or "...No other report on file prints this band." Points are the unit for a percent
+PE pooled"). A move names itself first and is judged by its NEWER figure against other reports' figures for the same metric, population and band,
+and for the same LEVEL of statistic (round 9, 2026-12-16): a quartile is matched by what it means, so on a lower-is-better metric a
+positional p25 is only compared with other reports' good-end figures, never with a printed "bottom quartile" (the bad end); the median
+matches only the median. A move is one short sentence with the period range in brackets, at most three of them, each with the markers of
+the reports it names, set under the shift chart it describes (in "See the numbers" when the answer draws no shift chart): "Mostly Metrics'
+$25-50M median fell from 45% to 24% (LTM 2025-07 to LTM 2026-05); the newer figure is in line with OpenView 2023 (2022, $20-50M, 24%).",
+"...; the newer figure breaks from ...", "...; the newer figure is not seen elsewhere (...)", or "...; no other report on file prints this
+band." Two reports that point opposite ways read "Reports disagree: A puts X higher, B puts Y higher", the basis note after the report it
+describes in brackets; a gap line never says "not seen elsewhere" (only a move does). A statistic in any code-built line is written in
+level words ("best quartile", "top quartile", "worst decile"), never as a token. Points are the unit for a percent
 metric. Shift-chart and range-chart labels use the level words (best or worst quartile on a lower-is-better metric, top or bottom
 elsewhere); a raw token such as `p25` or `bottom_quartile` never reaches a label.
 

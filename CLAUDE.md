@@ -14037,3 +14037,19 @@ subscription.
   is no longer a pooled stand-in). Not verified: WebKit; production rows; the live rerun of 221 to 224; the recheck cleanup count (it runs on
   the first boot after deploy). #857 (a gap or trend claim with no figure) stays open. See ARCHITECTURE.md "Round 8" and BRAND.md "Pattern
   line". Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
+
+- **Answer accuracy, round 9 (2026-12-16, after ask_questions 226 to 229; D1 to D11).** Full write-up in ARCHITECTURE.md "Round 9". D1: a move is
+  compared with other reports by what its statistic MEANS (`corroborate.stat_key`, the direction-aware `std.level`), so a p25 on a
+  lower-is-better metric (the good end) never meets a printed "bottom quartile" (the bad end); the median matches only the median. D2:
+  `figures.level_words` writes "best quartile" and the like in move lines, computed shift lines and shift-chart labels; no code-built text
+  prints `p25` or `bottom_quartile`. D3: a move is one short sentence, at most three, each with its own markers, under the shift chart (in
+  "See the numbers" with no shift chart). D4: the strips' and the citation check's sentence splitters broke at "]" plus "(" and a strip removed
+  the front half of "fell from 20 months[2] (Q2 2025) to 11 months[1]"; both now join a piece that does not end a sentence, and a flag-only
+  "sentence fragment" lint is a repair trigger. D5: older-edition rows no longer clear a lead range's end, the rule runs without computed
+  shifts, and a cross-report range in the lead needs two markers (structural; this adds a possible full retry, watch the cost). D6: a pinned
+  related measure's sentence with no marker gets its report's marker. D7: reproduced and fixed (a same-size cell no longer needs the lead
+  cell's denominator wording). D8: not measurable offline. D9: "Reports disagree: A puts X higher, B puts Y higher". D10: the recheck
+  cleanup runs once more under its own flag and log. D11: `figures.page_text`. Brian's calls this round: none new. **No production was
+  read** (the standing rule), so D4's stripped_json, D5's exact path and D8's cost split are inferred or reported as unmeasured. Buddy page
+  copy freshness gate (rule 6): no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
+

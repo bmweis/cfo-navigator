@@ -199,12 +199,21 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     if cmd:
         body.append(cmd)
         tinfo["companions"] = [c["metric"] for c in ps.companions if c.get("rows")]
-    if not chart:
-        for rec_ in (getattr(ps, "corroboration", None) or {}, (getattr(ps, "corroboration", None) or {}).get("move")):
-            cl = corroborate_mod.render_line(rec_, cite, rows) if rec_ else ""
-            if cl:
-                body.append(cl)
-                tinfo["corroboration"] = {"trigger": rec_.get("trigger"), "verdict": rec_.get("verdict")}
+    # Round 9 (D3): a move's short sentences sit under the shift chart they describe; with no shift chart they go in "See the
+    # numbers". A gap's pattern line stays under the main chart, or in "See the numbers" when there is no main chart.
+    corr = getattr(ps, "corroboration", None) or {}
+    recs_ = [x for x in (corr, corr.get("move")) if x]
+    move_lines = []
+    for rec_ in recs_:
+        cl = corroborate_mod.render_line(rec_, cite, rows)
+        if cl and rec_.get("trigger") == "move":
+            move_lines.append(cl)
+            tinfo["corroboration"] = {"trigger": corr.get("trigger"), "verdict": corr.get("verdict")}
+        elif cl and not chart:
+            body.append(cl)
+            tinfo["corroboration"] = {"trigger": rec_.get("trigger"), "verdict": rec_.get("verdict")}
+    if move_lines and not shift_chart:
+        body.extend(move_lines)
     body.extend(c for c in ps.see_clauses if c)
     see = "\n\n".join(body)
     trig = pn.triggering_periods(list(tinfo.get("periods") or []), getattr(ps, "shifts", None))
@@ -219,11 +228,10 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
             if pn_md:
                 parts.append(pn_md)
                 tinfo["pop_notes"] = len(ps.pop_notes)
-    # Round 7: the code-built, cited pattern line under the chart (a big gap or move checked against other reports).
-    corr = getattr(ps, "corroboration", None) or {}
+    # Round 7: the code-built, cited pattern line under the chart (a big gap between groups checked against other reports).
     if chart and corr:
-        for rec_ in (corr, corr.get("move")):
-            if not rec_:
+        for rec_ in recs_:
+            if rec_.get("trigger") == "move":
                 continue
             cl = corroborate_mod.render_line(rec_, cite, rows)
             if cl:
@@ -238,6 +246,7 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
         tinfo["definitions"] = getattr(ps, "definition_rec", {})
     if shift_chart:
         parts.append(chart_render.block(shift_chart))
+        parts.extend(move_lines)
     if see.strip():
         parts.append(f"::: {title}\n{see}\n:::")
     if about:

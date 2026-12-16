@@ -36,7 +36,27 @@ _DIGIT = re.compile(r"\d")
 _SEP = re.compile(r"—|;|,(?=\s)")
 
 _MARKER = re.compile(r"\[\d{1,2}\]")
-_SENT = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z\"'(\[$0-9])")
+_SENT_RX = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z\"'(\[$0-9])")
+_SENT_END = re.compile(r"""[.!?]["'\u201d\u2019)]*(?:\[\d{1,3}\])*$""")
+
+
+class _SafeSent:
+    """Round 9 (D4): the strips' sentence splitter. The bare regex ends a sentence at "]" plus "(" or a capital, so a marker in the
+    MIDDLE of a sentence ("fell from 20 months[2] (Q2 2025) to 11 months[1] (Q2 2026)") read as a boundary, a strip removed the
+    front half and left "(Q2 2025) to 11 months[1]..." (turn 229). A piece that does not itself end a sentence (. ! ? plus any
+    quote, bracket or markers) is joined to the next one, so a strip removes a whole sentence or none of it."""
+
+    def split(self, text: str) -> list[str]:
+        out: list[str] = []
+        for seg in _SENT_RX.split(text or ""):
+            if out and not _SENT_END.search(out[-1].rstrip()):
+                out[-1] = out[-1] + " " + seg
+            else:
+                out.append(seg)
+        return out
+
+
+_SENT = _SafeSent()
 _BULLET = re.compile(r"^(\s*(?:[-*]|\d+[.)])\s+)")
 
 
