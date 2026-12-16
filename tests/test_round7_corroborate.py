@@ -131,7 +131,8 @@ def test_same_size_comparisons_inside_one_report_come_first(tmp_path):
     assert "SaaS Capital" in line and "(2024 data)" in line
     assert "equity-backed above bootstrapped in 5 of 6 ARR bands" in line
     assert "by -6 to 21 points" in line
-    assert line.index("At the same size") < line.index("all sizes mixed")
+    # round 8, C2: one report is no pattern, so its all-size "1 of 1" counts are not printed (the same-size counts are)
+    assert line.startswith("At the same size") and "all sizes mixed" not in line
 
 
 def test_a_named_band_uses_only_that_bands_comparisons(tmp_path):
@@ -144,7 +145,7 @@ def test_arr_growth_pattern_line_never_holds_revenue_growth_rows_and_the_compani
     reports = {"kbcm-2026": kb("KeyBanc Private SaaS Survey 2026", "2026", "2025A", "25", "24", "7"), "sc-2025": saas_capital()}
     ps = plan(lib_with(tmp_path, reports), "What's typical ARR growth for bootstrapped vs VC-backed SaaS companies?")
     rec = ps.corroboration
-    assert "SaaS Capital" not in rec["line"] and "all sizes mixed" in rec["line"]
+    assert "SaaS Capital" not in rec["line"]                      # round 8, C2: one report prints no pairwise counts
     (cp,) = [c for c in ps.companion_patterns if c["metric"] == "Revenue Growth"]
     assert "SaaS Capital" in cp["line"] and "5 of 6 ARR bands" in cp["line"] and cp["line"].startswith("Revenue Growth:")
 
@@ -301,7 +302,8 @@ def test_a_large_move_not_seen_elsewhere_names_what_other_reports_print(tmp_path
     rec = ps.corroboration
     assert rec and rec.get("trigger") in ("move",) or rec.get("move"), rec
     mv = rec if rec.get("trigger") == "move" else rec["move"]
-    assert mv["verdict"] == "in_none" and mv["line"].startswith("Not seen elsewhere:") and "High Alpha" in mv["line"] and "11 mo" in mv["line"]
+    assert mv["verdict"] == "in_none" and "not seen elsewhere" in mv["line"] and "High Alpha" in mv["line"] and "11 mo" in mv["line"]
+    assert mv["line"].startswith("Mostly Metrics' $25-50M median rose from 22 months to 37 months")      # the move first (round 8, C3)
     assert mv["figures"] and all(f["trigger"] == "move" for f in mv["figures"])
 
 

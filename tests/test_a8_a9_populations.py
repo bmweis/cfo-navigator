@@ -112,13 +112,22 @@ def test_a8_every_selection_dimension_ranks_an_asked_group_first(monkeypatch, di
 
 
 def test_a8_pooled_equity_row_stands_in_only_when_no_report_prints_the_detail(monkeypatch):
-    pooled = {"segment": "Minority / Growth", "std": {"ownership": "equity_backed"}, "report_slug": "p", "figure_key": "1"}
+    pooled = {"segment": "Equity-backed", "std": {"ownership": "equity_backed"}, "report_slug": "p", "figure_key": "1"}
     vc = {"segment": "VC", "std": {"ownership": "equity_backed", "ownership_detail": "vc"}, "report_slug": "k", "figure_key": "2"}
     fg.mark_asked_population([pooled], "VC-backed companies")
     assert pooled["asked_pop"] == ("ownership", "equity_backed")        # stand-in: selection priority only
     pooled2 = dict(pooled)
     fg.mark_asked_population([pooled2, vc], "VC-backed companies")
     assert pooled2["asked_pop"] is None and vc["asked_pop"] == ("ownership_detail", "vc")
+
+
+def test_a8_a_growth_equity_row_is_not_a_pooled_stand_in(monkeypatch):
+    """Round 8, C2: only generic equity backing is pooled; a report's "Minority / Growth" keeps its own name and is left out."""
+    growth = {"segment": "Minority / Growth", "std": {"ownership": "equity_backed"}, "report_slug": "p", "figure_key": "1"}
+    fg.mark_asked_population([growth], "VC-backed companies")
+    assert growth["asked_pop"] is None and not growth.get("pop_context")
+    fg._mark_pooled_ownership([growth], {("ownership_detail", "vc")})
+    assert not growth.get("pop_context")
 
 
 # --- A9 -------------------------------------------------------------------------------------------------------

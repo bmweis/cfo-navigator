@@ -8835,6 +8835,12 @@ class Library:
         out.sort(key=lambda d: d["state"] == "checked")
         return out
 
+    def delete_figure_recheck(self, recheck_id: int) -> bool:
+        """Remove one UNCHECKED recheck row (round 8, C5). A row a person marked checked is never deleted here."""
+        cur = self.conn.execute("DELETE FROM figure_rechecks WHERE id = ? AND checked_at IS NULL", (recheck_id,))
+        self.conn.commit()
+        return cur.rowcount == 1
+
     def count_unchecked_figure_rechecks(self) -> int:
         return sum(1 for d in self.list_figure_rechecks() if d["state"] != "checked" and not d["gone"])
 

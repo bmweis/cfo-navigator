@@ -55,6 +55,8 @@ TRIGGER_PHRASES = frozenset({
     "gap or move stated as a finding without its pattern line",
     "figure quoted with a band its row does not carry",
     "order claimed that the pairwise counts do not support",
+    "causal claim linking metrics or groups",
+    "range end is not a current figure",
 })
 # A repair cannot fix these by sentence alone: the lead itself is wrong. A failed repair falls back to one full retry.
 # Round 4 (turn 204): a lead whose number matches no sent figure is structural too. Repair alone left "well above 100% of revenue"
@@ -81,6 +83,8 @@ RULE_TEXT = {
     "article claim about public companies, not asked": "The user did not ask about public companies. Drop the sentence.",
     "article claim on a metric the question did not ask about": "Stay on the asked metric. Drop the sentence.",
     "pair chart report not named in the prose": "Name each report the chart draws, with its figure.",
+    "causal claim linking metrics or groups": "Remove the clause that says one measure or group explains, drives or leads to another. Keep every figure and its citation. A cause stays only if a cited source states it, and then names that source. If nothing is left once the clause is gone, drop the sentence (null).",
+    "range end is not a current figure": "A range across reports uses only named, cited, current figures at both ends. Replace the range with each current figure and its report, or name the older edition and its year.",
     "unsourced explanation": "Remove the clause that explains why the figures differ. Keep every figure and its citation. A reason stays only if a cited source states it, and then names that source. Never replace it with a comment about missing sources or unexplained differences; if nothing is left once the explanation is gone, drop the sentence (null).",
     "lead direction contradicts a report's own comparison": "The reports do not all point the same way. Say so in the first sentence and give each report's direction, using the DIRECTION lines only.",
     "basis stated for a report whose rows carry the other basis": "Say each report's own basis (percent of ARR or percent of revenue) from its row; never say two reports share a basis unless both rows say so.",
@@ -707,7 +711,7 @@ def splice(text: str, items: list[dict], repl: dict[int, str | None], guard=None
         rule = "; ".join(dict.fromkeys(it["rules"]))
         # Round 6: an unsourced explanation is removed, not swapped for commentary about missing sources (turn 215: "The figures
         # across reports vary without a single cited explanation."). A replacement that keeps no figure is that commentary: drop.
-        if (it["kind"] != "add" and new and set(it["rules"]) == {"unsourced explanation"} and not re.search(r"\d", new)):
+        if (it["kind"] != "add" and new and set(it["rules"]) <= {"unsourced explanation", "causal claim linking metrics or groups"} and not re.search(r"\d", new)):
             new = None
         if it["kind"] == "add":
             if not new:

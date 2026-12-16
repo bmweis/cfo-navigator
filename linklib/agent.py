@@ -1240,7 +1240,9 @@ def answer_question(
     # the same block. Nothing is recomputed; the "none" note is dropped when there are lines to give.
     carried_in = list((prior_context or {}).get("shifts") or []) if trimmed_history else []
     if prestep.active and getattr(prestep, "shifts", None):
-        shifts_all = list(prestep.shifts)
+        # Round 8, C4: only the lines that reach the answer (the main chart's band-and-population scope), the same ones the
+        # model was given and the shift chart draws; the text under "See the numbers" no longer lists a left-out population's shift.
+        shifts_all = _bp.answer_shifts(prestep)
     else:
         shifts_all = _bp.merge_shifts([], carried_in)
         if shifts_all:
@@ -1332,6 +1334,9 @@ def answer_question(
             main_rows: dict = {}
             for r in getattr(prestep, "table_rows", None) or []:
                 main_rows.setdefault(tuple(_bp._row_identity(r)), []).append(r)
+            for c_ in getattr(prestep, "companions", None) or []:       # round 8, C8: a related measure's rows carry its figures
+                for r in c_.get("rows") or []:
+                    main_rows.setdefault(tuple(_bp._row_identity(r)), []).append(r)
             drv_rows: dict = {}
             for r in (getattr(prestep, "drivers", None) or {}).get("rows") or []:
                 drv_rows.setdefault(tuple(_bp._row_identity(r)), []).append(r)
@@ -1359,6 +1364,25 @@ def answer_question(
                 if n is not None and hw:
                     weak[int(n)] = hw
             return strong, weak
+
+        def _pins() -> list:
+            """Round 8, C8: [(regex of a related measure's name, {Sources numbers of the reports that print its rows})]. A sentence that
+            names the related measure and already cites one of those reports is never re-pointed by the citation fix."""
+            out_: list = []
+            if not (figures_turn and citations):
+                return out_
+            for c_ in getattr(prestep, "companions", None) or []:
+                idents = {tuple(_bp._row_identity(r)) for r in c_.get("rows") or []}
+                nums: set = set()
+                for c in citations:
+                    for blk, sd in zip(doc_blocks, sent_docs):
+                        if sd.get("title") == c.get("title") and sd.get("url") == c.get("url") and sd.get("identity") \
+                                and tuple(sd["identity"]) in idents and c.get("n") is not None:
+                            nums.add(int(c["n"]))
+                name = str(c_.get("metric") or "").strip()
+                if nums and name:
+                    out_.append((re.compile(r"\b" + re.escape(name) + r"\b", re.I), nums))
+            return out_
 
         def _post(txt: str):
             """(text, stripped, lint, citation changes) for one draft."""
@@ -1411,7 +1435,7 @@ def answer_question(
                 try:
                     from .citation_check import check_citations
                     _cs, _cw = _carriers()
-                    txt, cc_changes, cc_amb = check_citations(txt, _cs, _cw)
+                    txt, cc_changes, cc_amb = check_citations(txt, _cs, _cw, pinned=_pins())
                 except Exception:
                     _log.exception("citation check failed; markers left as written")
             if figures_turn:
@@ -1419,6 +1443,9 @@ def answer_question(
                     from .answer_strip import fix_difference_markers
                     txt, _dm = fix_difference_markers(txt, [c.get("difference") for c in (getattr(prestep, "companions", None) or [])])
                     stripped = list(stripped) + _dm
+                    from .answer_strip import collapse_dangling_punctuation
+                    txt, _dp = collapse_dangling_punctuation(txt)               # round 8, C10
+                    stripped = list(stripped) + _dp
                 except Exception:
                     _log.exception("difference marker fix failed; answer left as written")
             try:

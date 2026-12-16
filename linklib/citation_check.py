@@ -79,7 +79,8 @@ def _spans(sent: str):
     return out, clean
 
 
-def check_citations(text: str, carriers: dict[int, set], weak: dict[int, set] | None = None) -> tuple[str, list[dict], list[dict]]:
+def check_citations(text: str, carriers: dict[int, set], weak: dict[int, set] | None = None,
+                    pinned: list | None = None) -> tuple[str, list[dict], list[dict]]:
     """(text, changes, ambiguous). `carriers` maps a Sources number to the (value, family) figures its stored report rows carry.
     `weak` is the looser evidence (a driver split's rows, an article's text, where any number matches any unit). A figure is
     resolved by the first tier that has a carrier, so a digest that happens to print "68" no longer makes a report's 68%
@@ -87,7 +88,11 @@ def check_citations(text: str, carriers: dict[int, set], weak: dict[int, set] | 
     already cited in the sentence.
 
     A sentence whose figures resolve to more than one source cites each at its own figure ("68%[2] to 79%[1]"); one source is
-    cited at the end of the sentence as before."""
+    cited at the end of the sentence as before.
+
+    `pinned` (round 8, C8): [(compiled regex, {source numbers})]. A sentence that matches the regex (a related measure's own
+    name) and already carries one of those numbers is left exactly as written: the citation fix may not move a companion
+    sentence's marker to another report that happens to print the same figure (turn 222: KeyBanc [4] became Mostly Metrics [2])."""
     weak = weak or {}
     if not carriers and not weak:
         return text, [], []
@@ -107,6 +112,9 @@ def check_citations(text: str, carriers: dict[int, set], weak: dict[int, set] | 
                 new_sents.append(sent)
                 continue
             marks = {int(m) for m in _MARK.findall(sent)}
+            if pinned and any(rx.search(clean) and (marks & nums) for rx, nums in pinned):
+                new_sents.append(sent)
+                continue
             per_fig: list[tuple[int, int]] = []          # (end offset, source) for a figure resolved to one source
             keep: set[int] = set()
             amb = False

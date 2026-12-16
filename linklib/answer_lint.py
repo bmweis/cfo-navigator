@@ -519,6 +519,71 @@ def scope_range_problems(text: str, rows: list[dict] | None) -> list[dict]:
     return out
 
 
+# Round 8, C9: a cause stated between two metrics or two groups ("which helps explain the growth gap between the two groups").
+# No report states it, so the answer may not. Flag only here; the repair takes the causal clause out and keeps the figures.
+# A sentence whose subject is a named source ("the report explains", "KeyBanc writes") is the allowed, attributed form.
+_CAUSAL_LINK = re.compile(r"\b(?:helps?\s+explain|explains?|explaining|because|driven by|drives?|driving|leads?\s+to|results?\s+in|resulting\s+in"
+                          r"|accounts?\s+for|is\s+why|causes?)\b", re.I)
+_CAUSAL_SOURCE = re.compile(r"\baccording to\b|\b(?:the\s+)?(?:report|survey|study|author|article|authors|source|sources)\s+"
+                            r"(?:states?|notes?|says?|explains?|attributes?|writes?)\b|\b[A-Z][A-Za-z&]+\s+(?:says|writes|argues|notes|states)\b")
+PHRASE_CAUSAL = "causal claim linking metrics or groups"
+
+
+def causal_claim_problems(text: str) -> list[dict]:
+    out: list[dict] = []
+    for line in (text or "").split("\n"):
+        if line.lstrip().startswith(("|", "#", "{{", ":::")):
+            continue
+        for sent in _SENTENCE.split(line):
+            if not re.search(r"\d", sent) and not re.search(r"\b(?:gap|groups?|metrics?|growth|retention|margin|spend|payback)\b", sent, re.I):
+                continue
+            m = _CAUSAL_LINK.search(sent)
+            if m and not _CAUSAL_SOURCE.search(sent):
+                out.append({"phrase": PHRASE_CAUSAL, "snippet": sent.strip()[:200], "matched": m.group(0).lower()})
+    return out
+
+
+# Round 8, C10: "a median falls between 11 and 20 months" where 20 is an older edition's figure the answer does not name as
+# older. A range across reports uses only named, cited, CURRENT figures at both ends. An end that is only the older endpoint
+# of a computed shift (and no sent row's current figure) is flagged. Flag only here; a repair trigger.
+_RANGE_ANY = re.compile(r"\b(?:between|from)\s+(\d+(?:\.\d+)?)\s*(?:%|x|months?|mo|weeks?|points?)?\s+(?:and|to)\s+(\d+(?:\.\d+)?)\b"
+                        r"|(?<![\w.])(\d+(?:\.\d+)?)\s?(?:%|x|months?|mo)?(?:\s?\[\d+\])*\s*(?:to|–|—|-)\s*(\d+(?:\.\d+)?)\s?(?:%|x|months?|mo)", re.I)
+PHRASE_RANGE_END = "range end is not a current figure"
+
+
+def _vals_of_shift(sh: dict, end: str):
+    from . import figures as _fg
+    return _fg.parse_value_num((sh.get(end) or {}).get("value"))
+
+
+def range_end_problems(text: str, rows: list | None, shifts: list | None) -> list[dict]:
+    if not shifts:
+        return []
+    old, cur = set(), set()
+    for sh in shifts:
+        a, b = _vals_of_shift(sh, "from"), _vals_of_shift(sh, "to")
+        if a is not None:
+            old.add(round(float(a), 2))
+        if b is not None:
+            cur.add(round(float(b), 2))
+    for r in rows or []:
+        if r.get("value_num") is not None and not r.get("older_fallback"):
+            cur.add(round(float(r["value_num"]), 2))
+    out: list[dict] = []
+    for line in (text or "").split("\n"):
+        if line.lstrip().startswith(("|", "#", "{{", ":::")):
+            continue
+        for sent in _SENTENCE.split(line):
+            for m in _RANGE_ANY.finditer(sent):
+                nums = [g for g in m.groups() if g is not None]
+                for n in nums:
+                    v = round(float(n), 2)
+                    if v in old and v not in cur:
+                        out.append({"phrase": PHRASE_RANGE_END, "snippet": sent.strip()[:200], "matched": n})
+                        break
+    return out
+
+
 # Visible self-correction in the answer ("..., wait, actually $5M-$25M printed higher"). Flag only, never rewritten:
 # the answer is shown as the model wrote it and the admin row says it leaked. A clause-start "wait" (then a comma,
 # dash, full stop or "actually"), "hold on", "hmm" and "let me <verb>" count; a bare "actually" and "wait" inside a
@@ -1051,7 +1116,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                          + _prose.unsourced_explanation_problems(text) + _prose.prose_budget_problems(text)
                          + _prose.cross_report_problems(text, report_numbers) + _prose.companion_problems(text, companions)
                          + _corr.order_problems(text, corroboration) + _corr.finding_problems(text, corroboration)
-                         + band_label_problems(text, rows))
+                         + band_label_problems(text, rows) + causal_claim_problems(text) + range_end_problems(text, rows, shifts))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):

@@ -2253,8 +2253,10 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = (), pops: list 
             return spec
     # Round 7, B5: a question that names one population charts that population's rows; an all-company row (or another segment)
     # stays in "See the numbers" and never rides in a chart titled for the population.
+    pop_only = False
     if not pops and any(r.get("asked_pop") and not r.get("pop_context") for r in _chartable(rows)):
         rows = [r for r in rows if r.get("asked_pop") and not r.get("pop_context")]
+        pop_only = True
     dist = distribution_spec(rows)
     if dist:
         return dist
@@ -2269,6 +2271,11 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = (), pops: list 
         # printing several bands, or one report in the band plus another that prints only an all-sizes row) draw the all-sizes
         # rows as grey context; failing that, the one report there is. Any answer with a charted row gets its one main chart.
         spec = range_spec(rows, band, allow_context=True) or range_spec(rows, band, allow_context=True, allow_single=True)
+    elif spec is None and pop_only:
+        # Round 8, C7: no band asked and only one report prints the rows left after the asked-population filter (turn 222:
+        # SaaS Capital's bootstrapped all-size growth, the one report that splits the metric by ownership). The rule is the
+        # same as with a band: any answer with a charted row gets its one main chart.
+        spec = range_spec(rows, band, allow_single=True)
     return spec
 
 

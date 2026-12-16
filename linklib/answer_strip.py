@@ -557,12 +557,22 @@ def fix_difference_markers(text: str, differences: list[str]) -> tuple[str, list
             head = out[start:m.start()]
             segs = [x for x in re.split(r"(?<=[.!?])\s+", head) if x.strip()]
             sent_head = segs[-1] if segs else ""
+            # Round 8, C8: the admin-written text is always its own sentence after the cited companion sentence, never joined to
+            # it by a dash, comma or colon ("...rather than revenue growth— [2] ARR growth tracks..."). A marker the head lacks
+            # goes on the head, before its full stop.
+            before = re.sub(r"[\s\u2014\u2013,;:\-]+$", "", out[:m.start()])
             if re.search(r"\[\d{1,3}\]", sent_head):
-                out = out[:m.start()] + d + out[m.end():]
+                head = before
                 act = "removed"
             else:
-                out = out[:m.start()].rstrip() + (" " + marks + " " if marks else " ") + d + out[m.end():]
                 act = "moved before the text"
+                if before and before[-1] in ".!?":
+                    head = before + (" " + marks if marks else "")           # the head is a whole sentence: the marker follows it
+                else:
+                    head = before + marks.replace(" ", "")                    # a dash or comma join: the marker, then a full stop
+            if head and head[-1] not in ".!?" and not re.search(r"[.!?]\s*\[\d{1,3}\]$", head):
+                head += "."
+            out = (head + " " + d if head else d) + out[m.end():]
             rec.append({"pattern": "marker on admin-written text", "sentence": d[:120] + " " + marks, "action": act})
     return out, rec
 
@@ -600,3 +610,31 @@ def strip_model_percent_change(text: str, shifts: list | None) -> tuple[str, lis
             parts.append(new)
         out_lines.append(" ".join(parts) if len(parts) > 1 else parts[0])
     return ("\n".join(out_lines) if record else (text or "")), record
+
+
+# --- round 8, C10: punctuation a strip leaves behind -----------------------------------------------------------------------------
+
+_DANGLING = (
+    (re.compile(r"\s*[\u2014\u2013]\s*(?=[,.;:])"), ""),                  # "—," "—." -> the punctuation alone
+    (re.compile(r"\s*,\s*(?=\.(?!\d))"), ""),                            # ",." -> "."
+    (re.compile(r",(?:\s*,)+"), ","),                                      # ",," -> ","
+    (re.compile(r"\s*[\u2014\u2013]\s*(?=\[\d{1,3}\])"), ""),            # "— [n]" -> the marker straight after the text
+)
+
+
+def collapse_dangling_punctuation(text: str) -> tuple[str, list[dict]]:
+    """Take out a dash or comma a strip left hanging: "(Q2 2026)[1]—, not a confirmed move" -> "(Q2 2026)[1], not a confirmed move".
+    Prose lines only (a table row, a heading and a chart block are never touched). Returns (text, record)."""
+    record: list[dict] = []
+    lines = []
+    for line in (text or "").split("\n"):
+        if not line.strip() or line.lstrip().startswith(("|", "#", ":::", "{{", "```")):
+            lines.append(line)
+            continue
+        new = line
+        for rx, rep in _DANGLING:
+            new = rx.sub(rep, new)
+        if new != line:
+            record.append({"sentence": line.strip()[:200], "pattern": "dangling punctuation after a strip", "action": "collapsed"})
+        lines.append(new)
+    return "\n".join(lines), record

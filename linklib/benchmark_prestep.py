@@ -230,6 +230,7 @@ class Prestep:
     pair_skipped: str = ""                                     # A9: why a population comparison chart was not drawn
     companions: list = field(default_factory=list, repr=False)  # round 6: related-measure lookups ({asked, metric, difference, rows, ...})
     pop_notes: list = field(default_factory=list, repr=False)  # round 6, B4: group sizes and small groups under a comparison chart
+    shifts_given: list | None = field(default=None, repr=False)  # round 8, C4: the computed lines that reach the answer (given to the model and drawn); None = all of ps.shifts
     corroboration: dict = field(default_factory=dict, repr=False)  # round 7: a big gap or move checked against other reports (linklib.corroborate)
     companion_patterns: list = field(default_factory=list, repr=False)  # round 7, A6.4: one pattern line per related measure, its own metric
     pop_groups: list = field(default_factory=list, repr=False)  # the asked groups of a comparison question, in asked order
@@ -2396,6 +2397,7 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
     for sh in chosen:
         if sh.get("line_item_differs"):
             ps.shifts_outliers.append(f"endpoint basis differs: {sh['metric_from']} (from) vs {sh['metric']} (to) in one computed line; check they are the same line item")
+    ps.shifts_given = None
     if not ps.shifts:
         return NO_SHIFTS_NOTE
     # The model is handed only the lines the main chart's scope allows (the same band-and-population filter the shift chart
@@ -2406,6 +2408,7 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
         allowed = chart_render._chart_bands(ps.chart, band)
         ranked_ids = {id(x) for x in (ps.ranking or {}).get("shifts", [])}
         given = [sh for sh in ps.shifts if id(sh) in ranked_ids or chart_render.shift_in_scope(sh, ps.chart, band, allowed, ps.asked_groups)]
+        ps.shifts_given = given
         if len(given) < len(ps.shifts):
             why = ("not about the groups the chart compares" if (ps.chart or {}).get("kind") == "pop"
                    else "not about the population asked" if ps.asked_groups else "outside the main chart's band or population")
@@ -2416,12 +2419,20 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
     if ps.asked_groups:
         # Round 7, B5: no chart was drawn, but a question that names a population still gets only that population's shift lines.
         given = [sh for sh in ps.shifts if chart_render.shift_for_asked_population(sh, ps.asked_groups)]
+        ps.shifts_given = given
         if len(given) < len(ps.shifts):
             ps.shifts_skipped.append(f"{len(ps.shifts) - len(given)} computed shift(s) not given to the model or drawn in the shift chart: not about the population asked")
         if not given:
             return NO_SHIFTS_NOTE
         return shifts_block(given, ranking=ps.ranking)
     return shifts_block(ps.shifts, ranking=ps.ranking)
+
+
+def answer_shifts(ps) -> list:
+    """The computed shift lines that reach the answer: the lines given to the model, drawn in the shift chart and printed under
+    "See the numbers" (the main chart's band-and-population scope), never the ones that scope left out (round 8, C4)."""
+    given = getattr(ps, "shifts_given", None)
+    return list(ps.shifts if given is None else given)
 
 
 def _bands_of(subs: list) -> str:
@@ -2450,7 +2461,8 @@ def _corroborate(lib, ps: "Prestep", subs: list[Sub], band: str) -> str:
                 ps.companion_patterns.append(cp)
         if gap is None and any(cp.get("sized") for cp in ps.companion_patterns):
             gap = corroborate_mod.check_groups(lib, ch, ps.table_rows, text, ps.pop_groups, "pop", band, force=True)
-    move = corroborate_mod.check_moves(lib, ps.shifts, text) if ps.shifts else None
+    reach = answer_shifts(ps)                  # round 8, C4: only a move that reaches the answer is checked
+    move = corroborate_mod.check_moves(lib, reach, text) if reach else None
     rec = gap or move
     if gap and move:
         gap["move"] = move

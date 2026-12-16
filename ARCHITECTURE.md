@@ -12705,7 +12705,7 @@ filled from another report); a report printing one group goes to "See the number
   averaged. (A2) **One pattern line, code-built and cited** (`answer_shape` puts it under the chart; `corroborate.render_line`): same-size
   comparisons first (A6), then "Across N reports, all sizes mixed: VC above PE in 4 of 4 (gap from 4 points, KeyBanc 2024 (older data,
   2023), to 18 points, KeyBanc 2026); Bootstrapped above PE in 3 of 4; VC vs Bootstrapped split 2 to 2." The gap range names the lead pair
-  only. A move reads "Not seen elsewhere: High Alpha 2026 Q2 2026 puts $20-50M at 11 mo." or "Also seen elsewhere: ..." or "No other
+  only. (Superseded by round 8, C3, below.) A move read "Not seen elsewhere: High Alpha 2026 Q2 2026 puts $20-50M at 11 mo." or "Also seen elsewhere: ..." or "No other
   report on file prints this band." `prestep_json.corroboration` records the trigger, the lead pair, every fired pair with its gap, the
   per-report gaps, `pairs` and `sized` counts, what was dropped and why, the verdict (`seen`, `in_none`, `nothing_to_check`) and the
   figures to recheck. (A3) `notes_block` hands the model the line and the rule: the first sentence stays the same-report comparison, the
@@ -12744,3 +12744,40 @@ filled from another report); a report printing one group goes to "See the number
   `tests/test_round7_corroborate.py`, `tests/test_round7_partb.py`. Not verified: WebKit; real production rows (every fixture is
   invented in the shape of the rows quoted in the brief); the live rerun of 216 to 220; the Mostly Metrics p. 16 figure is Brian's to
   mark checked after deploy.
+- **Round 8 (2026-12-15, after ask_questions 221 to 224): the round 7 checks made right on real data.** Round 7 passed 31 tests built on
+  invented fixtures and misfired on production in ten ways; every round 8 test is built from the rows the brief quotes
+  (`tests/round8_fixtures.py`: real slugs, periods, printed segments and denominators, `std` stamps, values and n; the slice-map text mirrors
+  production's tagging, with KeyBanc 2023 and 2024 untagged until slice-map batch 29). **C1** the pattern lookup dropped three of four
+  reports because `corroborate.cells_from_rows` compared each row's PRINTED denominator group ("ending arr beginning arr" vs "year over
+  year arr growth"), not the standard denominator. `corroborate.den_compatible` now compares `std.denominator` when both rows have one; a
+  row whose standard denominator is blank is compatible with any group (#836), the line says so ("(basis not classified: KeyBanc 2024,
+  KeyBanc 2023)", or "definition not printed" when the report prints none); only when both are unmapped does the printed group decide. The
+  other hypotheses did not hold: the lookup was already a fresh `find_figures(all_editions=True)` with a 5-year reach and no recency window.
+  **C2** a pooled "VC and PE pooled" row is only a report's generic equity backing (`figures.is_generic_equity_segment`: "Equity-backed",
+  "VC-backed or PE-backed", "VC/PE"); "Minority / Growth" keeps its printed name and is left out unless asked (`mark_asked_population`,
+  `_mark_pooled_ownership`). One report prints no "Across 1 report ... 1 of 1" text (the counts stay in the record for the order lint);
+  a single gap reads "(gap of 18 points, KeyBanc 2026)"; a report is named by its display name (`report_name`) with its data period once.
+  **C3** `corroborate.check_moves` compares a move's NEWER value only with other reports' figures for the same canonical metric, statistic,
+  unit, population (`pop_std`) and band (an adjacent band is labelled; all-sizes and band-context rows never stand in for a size band;
+  another segment cut, the same publisher and the move's own reports never count), using the round 7 gap threshold. Verdicts: `in_line`,
+  `breaks_from` (the older figure was in line, the newer is not), `in_none` ("not seen elsewhere": neither is), `nothing_to_check`. The
+  line names the move first. Only `in_none` creates a recheck row, and only for the newer figure. **C4** `Prestep.shifts_given` (the lines
+  the main chart's scope lets through) is what the model, the shift chart, the "Changes between editions" text, the lints and the move
+  check use (`benchmark_prestep.answer_shifts`); a shift the scope leaves out is never checked or listed. This reopens the item #855
+  killed, because its trigger fired (turn 222). **C5** `corroborate.cleanup_rechecks` runs once at startup behind the
+  `recheck_cleanup_done` setting: it re-evaluates every UNCHECKED recheck row (a move row is removed when it is the older endpoint of its
+  move, in line with another report, has nothing to compare, or is a segment the question did not ask about; a gap row only when the turn
+  planned again with the current rules no longer lists it, and never when the turn cannot be planned), never touches a checked row, and
+  writes each removal (figure, reason, date) to `recheck_cleanup_json`. **C6** a universal word ("every", "all", "each", "always") over a
+  count below n of n trips `order_problems`; `_lc` no longer lower-cases "AI-native"; "other B2B SaaS" is an alias of "Other SaaS".
+  **C7** turn 222's no-chart cause: after the asked-population filter only one report (SaaS Capital's bootstrapped all-size growth) was
+  left, and `build_chart`'s single-report fallback was gated on a band being asked; it now applies whenever nothing drew. #858's B5 test
+  passed because its fixture had two reports. **C8** `citation_check.check_citations(pinned=)` leaves a sentence that names a related
+  measure and already cites a report that prints its rows alone (companion rows are also strong carriers now), and
+  `fix_difference_markers` always makes the admin-written "how they differ" text its own sentence (no dash, comma or colon join).
+  **C9** `answer_lint.causal_claim_problems` ("helps explain", "explains", "because", "driven by", "drives", "leads to", "results in",
+  "accounts for", "causes" with no named source as the subject) is a flag and a repair trigger; the repair removes the clause and keeps
+  the figures. **C10** `answer_lint.range_end_problems` flags a range whose end is only the older endpoint of a computed shift
+  (turn 224's "between 11 and 20 months"), a repair trigger; `answer_strip.collapse_dangling_punctuation` removes "—," ",." ",," and
+  "— [n]" left behind by a strip, in the same pass. Not verified: WebKit; production rows (fixtures carry the quoted values only); the
+  live rerun of 221 to 224; the recheck cleanup count (it runs on the first boot after deploy).
