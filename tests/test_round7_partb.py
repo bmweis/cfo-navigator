@@ -54,7 +54,7 @@ def test_b4_a_marker_after_the_how_they_differ_text_is_taken_off_or_moved_before
     t, rec = fix_difference_markers(f"Revenue growth, a different measure, runs 31%[1]. {DIFF}[2]", [DIFF])
     assert t.endswith(DIFF) and "[2]" not in t and rec[0]["action"] == "removed"
     t2, rec2 = fix_difference_markers(f"Revenue growth is a different measure at 31%, rising. {DIFF}[2]", [DIFF])
-    assert t2 == f"Revenue growth is a different measure at 31%, rising. [2] {DIFF}" and rec2[0]["action"] == "moved before the text"
+    assert t2 == f"Revenue growth is a different measure at 31%, rising.[2] {DIFF}" and rec2[0]["action"] == "moved before the text"
     assert fix_difference_markers("No such text here[1].", [DIFF]) == ("No such text here[1].", [])
     assert fix_difference_markers("x", [""]) == ("x", [])
 

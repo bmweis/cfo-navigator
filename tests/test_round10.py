@@ -123,22 +123,33 @@ def test_e2_a_follow_up_is_sent_the_stripped_history_and_the_numbers(monkeypatch
     assert after < before * 0.2
 
 
-def test_e2_the_rest_part_with_no_metric_does_not_search_when_another_part_does(tmp_path):
+def test_e2_the_rest_part_with_no_metric_does_not_search_when_it_is_only_leftover_words(tmp_path):
     from linklib import benchmark_prestep as bp
+    assert bp.REST_WORDS_SKIP_MAX == 3
     lib = F.make_lib(tmp_path / "t.db")
     F.add_articles(lib)
-    subs = [bp.Sub(intent="benchmark", text="Total employees at $20-$30M ARR", metrics=["total employees"]),
-            bp.Sub(intent="other", text="organizational structure and spend profile")]
-    hits, _tin, _cost = agent._retrieve_per_sub(lib, subs, 8)
-    assert hits[0] and hits[1] == [] and subs[1].retrieval_skipped and not subs[0].retrieval_skipped
-    # a lone rest part is the only source there is: it still searches
+
+    def subs():
+        return [bp.Sub(intent="benchmark", text="Total employees at $20-$30M ARR", metrics=["total employees"]),
+                bp.Sub(intent="other", text="organizational structure and spend profile")]
+    # 228 had rest_words 2 and 231 had 1: both skip. 3 is the last value that skips.
+    for rw in (1, 2, 3):
+        ss = subs()
+        hits, _tin, _cost = agent._retrieve_per_sub(lib, ss, 8, rest_words=rw)
+        assert hits[0] and hits[1] == [] and ss[1].retrieval_skipped and not ss[0].retrieval_skipped, rw
+    # 4 leftover words is a question of its own: it retrieves. So does a turn with no rest_words signal.
+    for rw in (4, 16, None):
+        ss = subs()
+        hits, _tin, _cost = agent._retrieve_per_sub(lib, ss, 8, rest_words=rw)
+        assert hits[1] and not ss[1].retrieval_skipped, rw
+    # a lone rest part is the only source there is: it still searches, whatever its word count
     lone = [bp.Sub(intent="other", text="total employees headcount fte")]
-    h2, _a, _b = agent._retrieve_per_sub(lib, lone, 8)
+    h2, _a, _b = agent._retrieve_per_sub(lib, lone, 8, rest_words=1)
     assert h2[0] and not lone[0].retrieval_skipped
     # a rest part that names a metric of its own still searches
     named = [bp.Sub(intent="benchmark", text="Total employees", metrics=["total employees"]),
              bp.Sub(intent="other", text="operating expenses by function", metrics=["operating expenses"])]
-    h3, _a, _b = agent._retrieve_per_sub(lib, named, 8)
+    h3, _a, _b = agent._retrieve_per_sub(lib, named, 8, rest_words=1)
     assert h3[1] and not named[1].retrieval_skipped
 
 
@@ -193,6 +204,7 @@ KB = ("KeyBanc's 2026 AI x Software Benchmark reports a bootstrapped median ARR 
 COMP = [{"difference": DIFF, "names": ["KeyBanc"], "values": [24.0]}]
 
 
+# The fixture below is INVENTED (a marker mid-sentence on the KeyBanc sentence); 231's stored text is the test above. Both shapes are handled.
 def test_e4_a_removed_marker_moves_to_the_end_of_the_sentence_that_names_the_companion():
     text = f"Bootstrapped revenue growth is 20%[1]. {KB} {DIFF}[2]"
     old, rec_old = st.fix_difference_markers(text, [DIFF])
@@ -201,6 +213,25 @@ def test_e4_a_removed_marker_moves_to_the_end_of_the_sentence_that_names_the_com
     assert rec[0]["action"] == "moved to the end of the preceding sentence"
     assert "different measure from revenue growth.[2] " + DIFF in out and "2025A," in out and "2025A[2]" not in out
     assert out.endswith(DIFF) and out.count("[2]") == 1
+
+
+# The stored text of ask_questions 231 as Planning Claude read it over the MCP (the answer's first part is elided, the quoted tail is exact).
+STORED_231 = ("...measured as year-over-year revenue growth.[1] KeyBanc's 2026 AI x Software Benchmark reports a bootstrapped median ARR growth "
+              "of 24% for 2025A, though that is a different measure from revenue growth. ARR growth tracks the recurring run rate; revenue growth "
+              "also counts non-recurring revenue and is recognised over the period.")
+DIFF_231 = "ARR growth tracks the recurring run rate; revenue growth also counts non-recurring revenue and is recognised over the period."
+
+
+def test_e4_231_the_marker_after_the_admin_text_moves_onto_the_companion_sentence_that_carries_none():
+    """The real 231 shape: the previous sentence's [1] sits after its full stop (".[1] KeyBanc's"), the KeyBanc sentence has no marker, and
+    [2] sits only after the admin text. The old split left that [1] on the KeyBanc sentence, so the sentence looked cited and [2] was removed."""
+    out, rec = st.fix_difference_markers(STORED_231 + "[2]", [DIFF_231], [dict(COMP[0], difference=DIFF_231)])
+    assert out == STORED_231.replace("revenue growth. ARR growth tracks", "revenue growth.[2] ARR growth tracks")
+    assert not out.rstrip().endswith("]") and out.count("[2]") == 1 and out.count("[1]") == 1
+    assert rec[0]["pattern"] == "marker on admin-written text" and rec[0]["action"] == "moved before the text"
+    # the same without the companion anchor (the strip has no report names to go on): same result, since the cause was the split
+    out2, _ = st.fix_difference_markers(STORED_231 + "[2]", [DIFF_231])
+    assert out2 == out
 
 
 def test_e4_a_preceding_sentence_that_does_not_name_the_companion_loses_the_marker_as_before():

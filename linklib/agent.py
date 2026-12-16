@@ -1117,7 +1117,8 @@ def answer_question(
     if use_library:
         if split_used:
             sub_hits, embed_in, embed_cost = _retrieve_per_sub(
-                lib, prestep.subs, settings["max_library"], exclude_reprints=prestep.active)
+                lib, prestep.subs, settings["max_library"], exclude_reprints=prestep.active,
+                rest_words=(prestep.signals or {}).get("rest_words"))
             seen_ids: set = set()
             for hits in sub_hits:
                 for h in hits:
@@ -1770,17 +1771,22 @@ def trim_to_full_sentence(text: str) -> str:
     return t[:cut].rstrip()
 
 
-def _retrieve_per_sub(lib: Library, subs, max_sources: int, *, exclude_reprints: bool = False) -> tuple[list[list[dict]], int, float]:
+def _retrieve_per_sub(lib: Library, subs, max_sources: int, *, exclude_reprints: bool = False,
+                      rest_words: int | None = None) -> tuple[list[list[dict]], int, float]:
     """Library retrieval for each sub-query, each with the tier's FULL cap
     (nothing is divided across them). The query embeddings, the only network
     part, run in parallel on a small bounded pool; the SQLite searches then run
     in this thread, because a connection can't cross threads. Returns (hits per
     sub-query, embedding tokens, embedding cost)."""
     from concurrent.futures import ThreadPoolExecutor
-    # Round 10 (E2, #853): the rest-of-question part with no metric of its own searches the archive for nothing the other parts did
-    # not (its text is the part of the question no lookup named), so its separate retrieval is skipped whenever another part
-    # retrieves. A lone such part still retrieves: it is the only source there is.
-    skip = {i for i, s_ in enumerate(subs) if s_.intent == "other" and not s_.metrics and len(subs) > 1}
+    # Round 10 (E2, #853): a rest-of-question part that is only leftover words (the question's own rest_words signal, 3 or fewer:
+    # "typical NRR for AI-native vs other SaaS" leaves 2) searches the archive for nothing the other parts did not, so its separate
+    # retrieval is skipped whenever another part retrieves. A rest part with more words is a question of its own and retrieves as
+    # before; so does a lone part, and a turn with no rest_words signal.
+    from .benchmark_prestep import REST_WORDS_SKIP_MAX
+    skip = {i for i, s_ in enumerate(subs)
+            if s_.intent == "other" and not s_.metrics and len(subs) > 1
+            and rest_words is not None and rest_words <= REST_WORDS_SKIP_MAX}
     texts = [s.text for s in subs]
     embedded: list = [None] * len(texts)
     if lib.vector_search_available():

@@ -604,7 +604,9 @@ def fix_difference_markers(text: str, differences: list[str], companions: list[d
             marks = " ".join(re.findall(r"\[\d{1,3}\]", m.group(1)))
             start = out.rfind("\n", 0, m.start()) + 1
             head = out[start:m.start()]
-            segs = [x for x in re.split(r"(?<=[.!?])\s+", head) if x.strip()]
+            # Round 10 (E4): a marker after the full stop ("...revenue growth.[1] KeyBanc's ...") ends its sentence too; the plain
+            # full-stop split left that [1] on the next sentence and the companion sentence looked cited (turn 231).
+            segs = [x for x in _SENT_RX.split(head) if x.strip()]
             sent_head = segs[-1] if segs else ""
             # Round 8, C8: the admin-written text is always its own sentence after the cited companion sentence, never joined to
             # it by a dash, comma or colon ("...rather than revenue growth— [2] ARR growth tracks..."). A marker the head lacks
@@ -624,7 +626,7 @@ def fix_difference_markers(text: str, differences: list[str], companions: list[d
             else:
                 act = "moved before the text"
                 if before and before[-1] in ".!?":
-                    head = before + (" " + marks if marks else "")           # the head is a whole sentence: the marker follows it
+                    head = before + marks.replace(" ", "")                    # the head is a whole sentence: the marker follows it
                 else:
                     head = before + marks.replace(" ", "")                    # a dash or comma join: the marker, then a full stop
             if head and head[-1] not in ".!?" and not re.search(r"[.!?]\s*\[\d{1,3}\]$", head):

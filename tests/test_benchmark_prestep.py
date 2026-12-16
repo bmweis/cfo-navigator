@@ -23,6 +23,9 @@ SPLIT_JSON = json.dumps({
     "rest_of_question": "What the FP&A team should look like."})
 MULTI_Q = ("At about $25M ARR, how do our net revenue retention and burn multiple compare to peers, "
            "and how should we structure the FP&A team?")
+# Round 10 (E2): the rest ask above is 2 leftover words (rest_words 2), so it runs no search of its own; this one leaves more than 3.
+MULTI_Q_LONG = ("At about $25M ARR, how do our net revenue retention and burn multiple compare to peers, "
+                "and how should we structure the FP&A team, hire a controller and plan board reporting cadence?")
 
 
 class FakeClient:
@@ -230,12 +233,12 @@ def test_each_subquery_gets_the_tiers_full_library_cap(lib, monkeypatch):
         seen.append((question, max_sources))
         return [], 0, 0.0
     monkeypatch.setattr(agent, "retrieve", fake_retrieve)
-    _ask(lib, MULTI_Q, effort="standard")
-    # Round 10 (E2, #853): the rest-of-question part has no metric of its own, so it runs no separate retrieval.
-    assert [m for _, m in seen] == [agent.EFFORT_SETTINGS["standard"]["max_library"]] * 2
-    assert [q for q, _ in seen] == ["median net revenue retention at $25M ARR", "burn multiple at $25M ARR"]
+    _ask(lib, MULTI_Q_LONG, effort="standard")
+    assert [m for _, m in seen] == [agent.EFFORT_SETTINGS["standard"]["max_library"]] * 3
+    assert [q for q, _ in seen] == ["median net revenue retention at $25M ARR", "burn multiple at $25M ARR",
+                                    "how to structure an FP&A team at that size"]
     seen.clear()
-    _ask(lib, MULTI_Q, effort="deep")
+    _ask(lib, MULTI_Q_LONG, effort="deep")
     assert {m for _, m in seen} == {agent.EFFORT_SETTINGS["deep"]["max_library"]}
 
 
@@ -251,13 +254,13 @@ def test_each_subquery_keeps_its_own_character_budget(lib, monkeypatch):
     monkeypatch.setattr(agent, "retrieve", fake_retrieve)
     c = FakeClient()
     monkeypatch.setattr(agent, "_get_client", lambda: c)
-    _ask(lib, MULTI_Q, effort="standard")
+    _ask(lib, MULTI_Q_LONG, effort="standard")
     lib_docs = [d for d in _docs(c.answer_calls()[0]) if not _is_figures(d)]
     total = sum(len(_doc_text(d)) for d in lib_docs)
     per_source = agent.EFFORT_SETTINGS["standard"]["source_chars"]
-    # Two figure parts, none sharing one budget. A part that holds stored figure rows sends half the tier's articles
-    # (hit_allowance, PR 759); the rest-of-question part searches nothing of its own (round 10, E2).
-    assert total == (4 + 4) * per_source
+    # 3 sub-queries, none sharing one budget. A part that holds stored figure rows sends half the tier's
+    # articles (hit_allowance, PR 759); the rest-of-question part sends all of them.
+    assert total == (4 + 4 + 8) * per_source > budget
     assert total <= 3 * budget
 
 
@@ -279,8 +282,8 @@ def test_embeddings_run_per_subquery_and_are_costed(lib, monkeypatch):
         return SimpleNamespace(vectors=[[0.1]], input_tokens=10, cost_usd=0.001)
     monkeypatch.setattr("linklib.embeddings.embed_text", fake_embed)
     _client(monkeypatch)
-    ans = _ask(lib, MULTI_Q)
-    assert len(calls) == 2 and ans.embed_cost_usd == pytest.approx(0.002)      # the rest part has no metric: no query embedding (E2)
+    ans = _ask(lib, MULTI_Q_LONG)
+    assert len(calls) == 3 and ans.embed_cost_usd == pytest.approx(0.003)
 
 
 # --- B3.2/B3.3: fallbacks ----------------------------------------------------------
@@ -601,3 +604,33 @@ def test_the_registry_still_wins_and_fts_adds_only_what_it_does_not_cover(lib, m
     fx.load_report(lib, "eb-2099", [fx.frow(metric="Total employees", basis="Revenue", band="$20M-$30M", value="9")])
     sig = bp.detect(lib, "What is median net revenue retention at $25M ARR, and total employees?")
     assert sig["metrics"][0] == "Net revenue retention" and "Total employees" in sig["metrics"]
+
+
+# --- Round 10, E2: the skip is gated on the question's rest_words signal (3 or fewer) ---------------------------------------------
+
+def test_a_rest_part_of_two_leftover_words_runs_no_search_of_its_own(lib, monkeypatch):
+    c = _client(monkeypatch)
+    seen = []
+
+    def fake_retrieve(lib_, question, max_sources=8, *, embedded=agent._UNSET, **_kw):
+        seen.append(question)
+        return [], 0, 0.0
+    monkeypatch.setattr(agent, "retrieve", fake_retrieve)
+    ans = _ask(lib, MULTI_Q)
+    assert ans.prestep["signals"]["rest_words"] == 2
+    assert "how to structure an FP&A team at that size" not in seen and len(seen) == 2
+    assert ans.prestep["subs"][-1]["retrieval_skipped"]
+
+
+def test_a_rest_part_above_the_threshold_still_searches(lib, monkeypatch):
+    c = _client(monkeypatch)
+    seen = []
+
+    def fake_retrieve(lib_, question, max_sources=8, *, embedded=agent._UNSET, **_kw):
+        seen.append(question)
+        return [], 0, 0.0
+    monkeypatch.setattr(agent, "retrieve", fake_retrieve)
+    ans = _ask(lib, MULTI_Q_LONG)
+    assert ans.prestep["signals"]["rest_words"] > 3
+    assert "how to structure an FP&A team at that size" in seen and len(seen) == 3
+    assert not ans.prestep["subs"][-1]["retrieval_skipped"]

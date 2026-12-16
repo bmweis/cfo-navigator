@@ -12832,9 +12832,13 @@ filled from another report); a report printing one group goes to "See the number
   2020 to 2022 note strip); prose and markers stay, an unclosed block stays as text, an answer of only blocks becomes one line. On the
   test fixture (30 chart rows, 40 table rows, 12 report lines) the replayed turn is 4,143 characters before and 200 after (about 1,035
   and 50 tokens at four characters a token; an estimate, no API count was available). And `agent._retrieve_per_sub` skips the separate
-  article retrieval (and its query embedding) for the "other" part with no metric when another part exists (`Sub.retrieval_skipped`,
-  logged per part); a lone rest part, and one that names a metric, still search. The trade-off: a rest part that asked a qualitative
-  question loses its own articles; the other parts' retrievals (half the tier allowance each) still supply context. **E3** (#790)
+  article retrieval (and its query embedding) for the "other" part with no metric when another part exists AND the question's own
+  `signals.rest_words` is `benchmark_prestep.REST_WORDS_SKIP_MAX` (3) or fewer (`Sub.retrieval_skipped`, logged per part). `rest_words`
+  counts the words left in the whole question once the detected metric phrases, size bands and benchmark-asking words are removed, so it
+  measures "leftover words", which is what the rule needs (228 had 2, 231 had 1). A rest part with more words is a question of its own and
+  retrieves as before; a lone rest part, one that names a metric, and a turn with no `rest_words` signal also still search. Saving on the
+  fixture (MULTI_Q, rest_words 2, Standard): one query embedding and up to 8 articles x 1,800 characters = 14,400 characters (about 3,600
+  tokens at four characters a token, an estimate) out of the prompt; the character-budget fixture total goes from 28,800 to 14,400. **E3** (#790)
   `linklib/history_trim.trim_history` groups messages into turns (a question and the answer after it) and keeps or drops each whole,
   newest first, within the budget; the newest turn is always kept, even over budget, so a follow-up never loses its thread; an assistant
   message with no question before it is dropped. `agent._trim_history` and `matchmaker._trim_history` both use it. Reproduced: with a
@@ -12843,12 +12847,20 @@ filled from another report); a report printing one group goes to "See the number
   companions)`: when the preceding sentence names the related measure's report (`source`, `short_name`) or one of its figures and does
   not end with a marker, the marker taken off the admin text goes to that sentence's end (the same marker mid-sentence, where the API
   puts it after the span it cited, is taken out so there is one) and the record says "moved to the end of the preceding sentence"; the
-  pin (`citation_check.check_citations(pinned=)`) then runs again over the result. The fixture's admin text is invented where the brief
-  elides it ("..."); the stored text of 231 was not read. **E5** `corroborate._reversal_range`: a gap range with a band that goes the
+  pin (`citation_check.check_citations(pinned=)`) then runs again over the result. Cause in 231 (read from its stored text and
+  `stripped_json` by Planning Claude; reproduced here): the stored answer has the companion sentence with NO marker and `[2]` only after the
+  admin text, and the removal was logged under "marker on admin-written text", which is this function's own record (so this path, not the
+  other strips). The sentence before it ended "...revenue growth.[1] KeyBanc's ...", and the old split (`(?<=[.!?])\s+`) does not break at
+  `.[1] `, so that `[1]` counted as the KeyBanc sentence's marker, the sentence looked cited, and the `[2]` was removed instead of moved.
+  Fix: the head is split with `_SENT_RX` (breaks after a marker too), and the moved marker attaches straight after the full stop
+  ("revenue growth.[2] ARR growth tracks...", the form the stored text uses; the round 7 test's "rising. [2]" was changed to match). The
+  mid-sentence case above is a second shape, handled by the anchor-based move; its fixture is invented where the brief elides text. **E5** `corroborate._reversal_range`: a gap range with a band that goes the
   other way reads "by up to 21 points (6 points the other way in More than $20 Million)" (up to three bands, largest first), never
   "by -6 to 21 points"; the one-other-report "does not show this order" sentence is gone (the "Reports disagree" sentence says it).
   **E6** `figures.apply_asked_scope`, run in `find_figures` after the segment-group rule when the question names a population: a row whose
   printed segment is an unasked industry or business type (no tag in any population dimension, not the asked group, not named by the
   question) leaves the table, counted as "industry or business-type" in the existing left-out clause; all-company and "Private" rows, the
-  asked group's rows and tagged populations stay, and a metric whose every row would go keeps them. Not verified: WebKit; production rows;
+  asked group's rows and tagged populations stay, and a metric whose every row would go keeps them. It is opt-in
+  (`find_figures(scope_asked_segments=True)`), passed only by the table lookup in `benchmark_prestep.gather`; the shift, pattern
+  (corroboration) and driver lookups keep every segment. Not verified: WebKit; production rows;
   the live rerun; the E2 token figures are character-based.

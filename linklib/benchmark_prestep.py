@@ -45,6 +45,9 @@ from .answer_rules import ANSWER_SHAPE, CHART_NOTE, shape_rules, table_placehold
 
 _log = logging.getLogger(__name__)
 
+# Round 10 (E2): a rest-of-question part with this many leftover words or fewer is not a question of its own; it runs no separate
+# archive search (agent._retrieve_per_sub). Real values: ask_questions 228 had 2 and 231 had 1.
+REST_WORDS_SKIP_MAX = 3
 MAX_SUBQUERIES = 4
 # The fourth retrieval is reserved for the part of the question that is not a benchmark
 # lookup, so benchmark parts stop at three (a 4-of-4 split left the rest unsearched).

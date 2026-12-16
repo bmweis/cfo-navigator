@@ -179,21 +179,20 @@ def _two_benchmark_parts():
         "rest_of_question": "How should we structure the org?"})
 
 
-def test_the_rest_of_the_question_has_no_separate_article_search(lib, monkeypatch):
-    """Round 10 (E2, #853) reverses the earlier design: the rest-of-question part has no metric of its own, so it runs no
-    separate retrieval; the figure parts' own retrieval still supplies articles."""
+def test_the_rest_of_the_question_is_searched_for_articles(lib, monkeypatch):
     fx.add_digest(lib, "org-1", text="How to structure the org: functions, spans and layers at a mid-size SaaS company.",
                   title="Org structure digest")
     c = tbp.FakeClient(split_text=_two_benchmark_parts())
     monkeypatch.setattr(agent, "_get_client", lambda: c)
     ans = agent.answer_question(lib, Q, use_feed=False)
     docs = [b["title"] for b in c.answer_calls()[0]["messages"][-1]["content"] if b.get("type") == "document"]
-    assert not any("Org structure digest" in t for t in docs), docs
-    last = ans.prestep["subs"][-1]
-    assert last["intent"] == "other" and last["retrieval_skipped"] and last["library_hits"] == 0
+    assert any("Org structure digest" in t for t in docs), docs
+    assert [s["intent"] for s in ans.prestep["subs"]][-1] == "other"
 
 
-def test_figures_stay_and_the_rest_part_sends_no_articles_of_its_own(lib, monkeypatch):
+def test_figures_never_displace_the_articles(lib, monkeypatch):
+    """Separate budgets: even with every figures part at its full character budget the
+    articles retrieved for the broader half are all still sent."""
     for i in range(6):
         fx.add_digest(lib, f"org-{i}", text=f"How to structure the org part {i}: functions, spans and layers.",
                       title=f"Org structure digest {i}")
@@ -201,7 +200,7 @@ def test_figures_stay_and_the_rest_part_sends_no_articles_of_its_own(lib, monkey
     monkeypatch.setattr(agent, "_get_client", lambda: c)
     agent.answer_question(lib, Q, use_feed=False)
     docs = [b for b in c.answer_calls()[0]["messages"][-1]["content"] if b.get("type") == "document"]
-    assert sum(1 for d in docs if d["title"].startswith("Org structure digest")) == 0
+    assert sum(1 for d in docs if d["title"].startswith("Org structure digest")) == 6
     assert any(d["source"]["data"].startswith(bp.FIGURES_HEADER) for d in docs)
 
 
