@@ -911,6 +911,21 @@ def _seed_model_catalog():
 
 
 @app.on_event("startup")
+def _cleanup_figure_rechecks_once():
+    """Round 8, C5: once, remove the unchecked "Figures to recheck" rows the old corroboration rules made and the new ones no
+    longer create. Flag-guarded (`recheck_cleanup_done`); every removal is recorded in `recheck_cleanup_json`; a checked row is
+    never touched; never blocks boot."""
+    lib = _lib()
+    try:
+        from linklib import corroborate as _co
+        _co.cleanup_rechecks(lib)
+    except Exception:
+        logging.getLogger("webapp.startup").exception("figure recheck cleanup failed; the list is unchanged")
+    finally:
+        lib.close()
+
+
+@app.on_event("startup")
 def _seed_homepage_status_clock():
     """Start the Status staleness clock once, so the first deploy counts as
     confirmed today instead of failing on day one. Never overwrites a stamp."""
@@ -40868,6 +40883,11 @@ def _recheck_page(notice: str = "") -> HTMLResponse:
     lib = _lib()
     try:
         items = lib.list_figure_rechecks()
+        try:
+            cleaned = json.loads(lib.get_setting("recheck_cleanup_json") or "[]")
+            cleaned_on = (lib.get_setting("recheck_cleanup_done") or "")[:10]
+        except Exception:
+            cleaned, cleaned_on = [], ""
     finally:
         lib.close()
     rows = []
@@ -40903,13 +40923,20 @@ def _recheck_page(notice: str = "") -> HTMLResponse:
              f'<th style="{th}">State</th>{_actions_th(th)}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
              if rows else '<p style="color:var(--muted);">Nothing to recheck.</p>')
     msg = f'<p style="background:var(--seafoam-wash);padding:10px 14px;border-radius:8px;max-width:900px;">{_esc(notice)}</p>' if notice else ""
+    clean_note = ""
+    if cleaned_on:
+        det = "".join(f"<li>{_esc(x.get('report_slug', ''))}, {_esc(x.get('metric', ''))}{(' ' + _esc(x.get('band', ''))) if x.get('band') else ''}, "
+                      f"{_esc(x.get('value', ''))}: {_esc(x.get('reason', ''))}</li>" for x in cleaned[:60])
+        clean_note = (f'<details style="margin:0 0 14px;max-width:900px;"><summary style="font-size:13.5px;cursor:pointer;">On {_esc(cleaned_on)} the list was cleaned once: '
+                      f'{len(cleaned)} unchecked figure{"s" if len(cleaned) != 1 else ""} no longer met the rules and {"were" if len(cleaned) != 1 else "was"} removed.</summary>'
+                      f'<ul style="font-size:13px;color:var(--muted);">{det or "<li>None.</li>"}</ul></details>')
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>Figures to recheck</h1>
 <p style="color:var(--muted);max-width:760px;">A stored figure lands here when a big gap between groups, or a large move between editions, was
 not seen in any other report (or no other report prints it). Open the report at the page shown and mark the figure checked when it
 matches. A checked figure stays checked until its stored value or page changes. The Admin badge counts unchecked figures.</p>
-{msg}{table}
+{clean_note}{msg}{table}
 </div>"""
     return HTMLResponse(_page("Figures to recheck—Admin", "Admin", body, authed=True))
 

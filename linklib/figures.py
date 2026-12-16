@@ -1445,6 +1445,22 @@ def asked_order(text, groups) -> list:
     return sorted(groups, key=lambda g: (pos.get(g, 10 ** 9), g))
 
 
+# Round 8, C2: the pooled label ("VC and PE pooled") is for a row whose PRINTED group is generic equity backing and nothing else
+# ("Equity-backed", "VC-backed or PE-backed", "VC/PE"). A report's growth-equity or minority group ("Minority / Growth") is
+# its own group: it keeps its printed name and is left out unless the question asks for it.
+_GENERIC_EQUITY = re.compile(
+    r"^\s*(?:"
+    r"(?:equity|investor|institution(?:al)?|sponsor)[\s-]*(?:backed|funded)"
+    r"|(?:vc|pe|venture)[\s-]*(?:backed)?\s*(?:/|,|&|and|or)\s*(?:vc|pe|private equity)(?:[\s-]*backed)?"
+    r"|externally[\s-]*funded|funded"
+    r")\s*$", re.I)
+
+
+def is_generic_equity_segment(segment) -> bool:
+    """True when a row's printed segment names generic equity backing only (not a specific group such as growth equity)."""
+    return bool(_GENERIC_EQUITY.match(str(segment or "")))
+
+
 def mark_asked_population(rows: list[dict], text) -> set[tuple[str, str]]:
     """Set row["asked_pop"] (the (dimension, value) it is the group for, or None) on every row, and return the asked
     selection pairs. A pooled equity-backed row stands in for an asked VC or PE only when no row of the lookup prints the
@@ -1461,7 +1477,8 @@ def mark_asked_population(rows: list[dict], text) -> set[tuple[str, str]]:
         pops = [p for p in row_populations(r) if p[0] in SELECT_DIMS]
         hit = [p for p in pops if p in sel]
         std = r.get("std") or {}
-        pooled = std.get("ownership") == "equity_backed" and not std.get("ownership_detail")
+        pooled = (std.get("ownership") == "equity_backed" and not std.get("ownership_detail")
+                  and is_generic_equity_segment(r.get("segment")))
         if pooled and detail_asked and ("ownership_detail", "*") not in asked_populations(text):
             if not detail_printed:
                 r["asked_pop"] = ("ownership", "equity_backed")    # stand-in: selection priority only, never a chart group
@@ -1500,7 +1517,8 @@ def _mark_pooled_ownership(rows: list[dict], asked: set) -> None:
         return
     for r in rows:
         std = r.get("std") or {}
-        if std.get("ownership") == "equity_backed" and not std.get("ownership_detail"):
+        if (std.get("ownership") == "equity_backed" and not std.get("ownership_detail")
+                and is_generic_equity_segment(r.get("segment"))):
             r["pop_context"] = POOLED_NOTE
             gaps = r.setdefault("gaps", [])
             note = f"{POOLED_NOTE}: the report does not split VC from PE; context only, not the figure for the group asked"

@@ -14013,3 +14013,27 @@ subscription.
   line of the same metric carries it. Not covered: #857 (a gap or trend claim with no figure) stays open. See ARCHITECTURE.md "Round 7"
   and BRAND.md "Pattern line". Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked
   against production.
+
+- **Answer accuracy, round 8 (2026-12-15, after ask_questions 221 to 224): the round 7 checks made right on real data.** Round 7's 31
+  tests used invented fixtures and misfired on production; every round 8 test is built from the rows the brief quotes
+  (`tests/round8_fixtures.py`). C1: the pattern lookup compared each row's PRINTED denominator group, so three of four reports were dropped;
+  it now compares `std.denominator`, and a blank one is compatible with any group and says so ("basis not classified"). C2: only generic
+  equity backing is "VC and PE pooled" (`figures.is_generic_equity_segment`; "Minority / Growth" keeps its name and is left out unless asked);
+  one report prints no pairwise counts; a single gap reads "gap of 18 points"; a report is named by its display name with its period once.
+  C3: a large move's NEWER figure is compared only with other reports' figures for the same metric, statistic, unit, population and band
+  (never the same series or publisher, all sizes, or another cut): `in_line`, `breaks_from`, `in_none` ("not seen elsewhere") or
+  `nothing_to_check`; the line names the move first; only `in_none` makes a recheck row, for the newer figure only. C4: only the shift
+  lines that reach the answer (`Prestep.shifts_given`, the main chart's band and population scope) are given to the model, drawn, printed
+  under "See the numbers", linted or checked; this reopens the item #855 killed, because its trigger fired. C5: once at startup, behind
+  `recheck_cleanup_done`, unchecked recheck rows the old rules made are re-evaluated and removed when they no longer qualify (checked rows
+  never touched, every removal in `recheck_cleanup_json`, shown on the recheck page). C6: "every", "all", "each", "always" over a count below
+  n of n trips the order lint; "AI-native" keeps its capitals. C7: turn 222 drew no chart because after the asked-population filter one
+  report was left and the single-report fallback was gated on a band; it now applies whenever nothing drew. C8: a companion sentence's
+  citation is pinned to the companion row's report, and the "how they differ" text is always its own sentence. C9: a causal claim linking
+  metrics or groups is a flag and a repair trigger. C10: a range whose end is only an older edition's figure is a repair trigger, and a
+  strip leaves no dangling "—," or ",.". **Decisions and deviations:** the brief's "(definition not printed)" is only used when the
+  report prints no denominator; a printed-but-unmapped one reads "basis not classified", since saying a report prints no definition when it
+  does would be false. Two round 7 assertions changed on purpose (one report no longer prints "all sizes mixed" counts; "Minority / Growth"
+  is no longer a pooled stand-in). Not verified: WebKit; production rows; the live rerun of 221 to 224; the recheck cleanup count (it runs on
+  the first boot after deploy). #857 (a gap or trend claim with no figure) stays open. See ARCHITECTURE.md "Round 8" and BRAND.md "Pattern
+  line". Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.

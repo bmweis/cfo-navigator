@@ -86,6 +86,10 @@ def diff_text(d: float, unit) -> str:
 # --- cells: one report's printed figures for the asked groups ----------------------------------------------------
 
 def report_name(r: dict) -> str:
+    """How the pattern line names a report: its admin display name when it has one (the provider and year are already in
+    it, so nothing is added), else the short name with the edition year once. The data period is added by the caller, once."""
+    if r.get("report_named") and str(r.get("report") or "").strip():
+        return fg.report_cite_name(r)
     short = cr._short(r)
     yr = str(r.get("report_year") or "").strip()
     return f"{short} {yr}".strip() if yr and yr not in short else short
@@ -100,8 +104,12 @@ def group_label(g) -> str:
 
 
 def _lc(name: str) -> str:
+    """The name inside a sentence: lower-case a leading capital ("Bootstrapped" -> "bootstrapped") but never a name that already
+    carries its own capitals ("VC", "AI-native", "SaaS")."""
     first = name.split()[0] if name.split() else name
-    return name if first.isupper() and len(first) > 1 else name[:1].lower() + name[1:]
+    if len(first) > 1 and first[1:] != first[1:].lower():
+        return name
+    return name[:1].lower() + name[1:]
 
 
 POOLED_LABEL = fg.POOLED_NOTE          # "VC and PE pooled": a report's single equity-backed row; never counted as VC or PE
@@ -129,13 +137,32 @@ def _gid_ai(r: dict, _gi_of: dict):
     return None
 
 
+def _std_den(r: dict) -> str:
+    return str((r.get("std") or {}).get("denominator") or "")
+
+
+def den_compatible(r: dict, lead: dict) -> tuple[bool, str]:
+    """(compatible, note). Two rows measure the same thing when their STANDARD denominators match (std.denominator); a row
+    whose standard denominator is blank is compatible with any group (#836), and the line says so for that report. Only when
+    BOTH are unmapped do the printed denominators decide (the formatting-and-synonym group). Round 8, C1: the printed text
+    is never compared when a standard value exists, since each report words the same base differently."""
+    a, b = _std_den(r), _std_den(lead)
+    if a and b:
+        return a == b, ""
+    if a or b:
+        if a:
+            return True, ""
+        printed = str(r.get("denominator") or "").strip()
+        return True, "definition not printed" if (not printed or fg.denominator_group(printed)[1] == "own") else "basis not classified"
+    return fg.denominator_group(str(r.get("denominator") or ""))[0] == fg.denominator_group(str(lead.get("denominator") or ""))[0], ""
+
+
 def cells_from_rows(rows: list[dict], groups: list, kind: str, lead: dict) -> list[dict]:
     """One cell per (report, period, statistic, band): {slug, name, period, band, band_basis, vals {group index: float},
     rows {group index: row}}, only for cells printing two or more groups, the lead's statistic, unit and denominator group.
     kind "pop": groups are (dimension, value) pairs read from `asked_pop`; kind "ai": group 0 is AI-native, group 1 the other."""
     lead_stat = fg.stat_of(lead)
     lead_unit = cr.unit_suffix(fg.unit_of(lead))
-    lead_den = fg.denominator_group(str(lead.get("denominator") or ""))[0]
     cells: dict = {}
     if kind == "ai":
         from . import ai_spread as sp
@@ -172,13 +199,15 @@ def cells_from_rows(rows: list[dict], groups: list, kind: str, lead: dict) -> li
         rs = list(per.values())
         if any(cr.unit_suffix(fg.unit_of(r)) != lead_unit or cr._num(r) is None for r in rs):
             continue
-        if any(fg.denominator_group(str(r.get("denominator") or ""))[0] != lead_den for r in rs):
+        compat = [den_compatible(r, lead) for r in rs]
+        if not all(ok for ok, _ in compat):
             continue
         first = rs[0]
+        notes = [n for _, n in compat if n]
         out.append({"slug": key[0], "name": report_name(first), "period": key[1], "band": str(first.get("band") or ""),
                     "band_basis": _basis_word(first), "year": fg._year_num(first.get("report_year")),
                     "vals": {gi: cr._num(r) for gi, r in per.items()}, "rows": dict(per), "row": first,
-                    "cited_source": str(first.get("cited_source") or "")})
+                    "cited_source": str(first.get("cited_source") or ""), "den_note": notes[0] if notes else ""})
     return out
 
 
@@ -222,8 +251,13 @@ def _older(period, anchor: int) -> bool:
 
 
 def _label(c: dict, anchor: int) -> str:
+    """The report's name, then its data period once: "(older data, 2023)" when it is outside the normal window, else the
+    period as printed ("(2025A)")."""
     y = fg.period_year(c["period"])
-    return f"{c['name']} (older data, {y})" if _older(c["period"], anchor) else c["name"]
+    if _older(c["period"], anchor):
+        return f"{c['name']} (older data, {y})"
+    per = str(c.get("period") or "").strip()
+    return f"{c['name']} ({per})" if per else c["name"]
 
 
 def _count(cs: list[dict], i: int, j: int) -> dict:
@@ -313,16 +347,29 @@ def build_pattern(cells: list[dict], names: list[str], band: str, lead_pair: tup
             if diffs:
                 lo = min(diffs, key=lambda x: x[0])
                 hi = max(diffs, key=lambda x: x[0])
-                txt += (f" (gap from {diff_text(lo[0], unit)}, {_label(lo[1], anchor)}, to {diff_text(hi[0], unit)}, "
-                        f"{_label(hi[1], anchor)})")
+                if abs(lo[0] - hi[0]) < 1e-9:
+                    who = " and ".join(dict.fromkeys(_label(c_, anchor) for d_, c_ in diffs if abs(d_ - lo[0]) < 1e-9))
+                    txt += f" (gap of {diff_text(lo[0], unit)}, {who})"
+                else:
+                    txt += (f" (gap from {diff_text(lo[0], unit)}, {_label(lo[1], anchor)}, to {diff_text(hi[0], unit)}, "
+                            f"{_label(hi[1], anchor)})")
         pair_txt.append(txt)
         pair_rec.append({"pair": [names[i], names[j]], "i_above": k["i_above"], "j_above": k["j_above"], "ties": k["ties"],
                          "n": k["n"], "text": txt})
     parts = []
     if sized_parts:
         parts.append("At the same size, " + "; ".join(sized_parts) + ".")
-    if pair_txt:
+    # Round 8, C2: one report is no pattern. A count of "1 of 1" and a gap "from X to X" are noise, so with a single report
+    # the all-size counts stay in the record (the order lints read them) and out of the line.
+    if pair_txt and len({c["slug"] for c in all_cells}) > 1:
         parts.append(f"Across {len(all_cells)} report{'s' if len(all_cells) != 1 else ''}, all sizes mixed: " + "; ".join(pair_txt) + ".")
+    unmapped = list(dict.fromkeys((c["den_note"], c["name"]) for c in all_cells + [x for d_ in per.values() for x in d_["sized"]]
+                                  if c.get("den_note")))
+    if parts and unmapped:
+        by_note: dict = {}
+        for note_, name_ in unmapped:
+            by_note.setdefault(note_, []).append(name_)
+        parts.append(" ".join(f"({n_}: {', '.join(dict.fromkeys(v_))})" for n_, v_ in by_note.items()))
     line = " ".join(parts)
     if line and metric_label:
         line = f"{metric_label}: " + line
@@ -540,71 +587,142 @@ def _same_data(c: dict, lead_slugs: set, cited: dict, lead_ref: dict) -> bool:
 
 # --- moves --------------------------------------------------------------------------------------------------------
 
+VERDICT_IN_LINE = "in_line"
+VERDICT_BREAKS = "breaks_from"
+VERDICT_NONE = "in_none"            # "not seen elsewhere": neither endpoint is in line with any other report
+VERDICT_NOTHING = "nothing_to_check"
+
+
+def _val_text(v, unit) -> str:
+    t = str(v or "").strip()
+    if not t:
+        return ""
+    if is_pct(unit):
+        return t if t.endswith("%") else t + "%"
+    w = _unit_word(unit)
+    return f"{t} {w}".strip() if w and w not in t else t
+
+
+def comparable_rows(lib, sh: dict, text: str) -> list[dict]:
+    """Round 8, C3: other reports' figures that measure what a computed move measures: the same metric, statistic, unit,
+    population and band (an adjacent band is allowed and labelled; all-sizes and band-context rows never stand in for a size
+    band; another population, another industry segment or the same series never do). Newest data period first, one per
+    publisher. The move's own two reports and their publisher are never used."""
+    ends = {sh["from"].get("report_slug"), sh["to"].get("report_slug")}
+    own = {str(x or "").strip().lower() for x in (sh["from"].get("source"), sh["to"].get("source"), sh.get("series"))} - {""}
+    canon = fg.name_key(sh.get("canonical") or sh.get("metric") or "")
+    move_band = str(sh.get("band") or "").strip()
+    move_pop = sh.get("pop_std") or {}
+    unit_sfx = cr.unit_suffix(sh.get("unit"))
+    try:
+        res = fg.find_figures(lib, sh.get("canonical") or sh["metric"], band=move_band or None, all_editions=True, limit=400,
+                              population_text=text)
+    except Exception:
+        return []
+    anchor = fg.period_year(sh["to"].get("period"))
+    out, seen_src = [], set()
+    for r in sorted(res.get("rows") or [], key=lambda r: (-fg.period_year(r.get("data_period")), -fg._year_num(r.get("report_year")))):
+        if r.get("report_slug") in ends or str(r.get("source") or "").strip().lower() in own:
+            continue
+        if r.get("match") not in ("exact", "adjacent_band") or r.get("match") == "related_metric":
+            continue
+        if fg.name_key(r.get("canonical_metric") or r.get("metric") or "") != canon:
+            continue
+        if cr._is_plan(r) or cr._num(r) is None or fg.stat_of(r) != sh.get("stat_std") or cr.unit_suffix(fg.unit_of(r)) != unit_sfx:
+            continue
+        std = r.get("std") or {}
+        if any(str(std.get(d_, "") or "") != str(move_pop.get(d_, "") or "") for d_ in fg.SELECT_DIMS):
+            continue                                              # another population
+        if r.get("band_context") or r.get("pop_context"):
+            continue
+        rb = str(r.get("band") or "").strip()
+        if move_band and not is_all_band(move_band):
+            if is_all_band(rb):
+                continue                                          # all sizes never stands in for a size band
+        elif not is_all_band(rb):
+            continue                                              # an all-sizes move compares with all-sizes figures
+        sg = str(r.get("segment") or "").strip()
+        msg = str(sh.get("segment") or "").strip()
+        if (sg and not fg.segment_is_all(sg) and sg.lower() not in cr._ALL_COMPANY_SEGMENTS and sg.lower() != msg.lower()
+                and not any(std.get(d_) for d_ in fg.SELECT_DIMS) and not std.get("cohort")):
+            continue                                              # an industry or other cut the move is not about
+        y = fg.period_year(r.get("data_period"))
+        if anchor >= 0 and y >= 0 and y < anchor - WINDOW_YEARS:
+            continue
+        pub = str(r.get("source") or "")
+        if pub in seen_src:
+            continue
+        seen_src.add(pub)
+        out.append(r)
+    return out
+
+
+def _other_text(r: dict) -> str:
+    b = tr._cell(r.get("band"))
+    bd = tr.band_display(b) if b and not is_all_band(b) else "all sizes"
+    adj = ", adjacent band" if r.get("match") == "adjacent_band" else ""
+    u = cr.unit_suffix(fg.unit_of(r)) or ""
+    per = tr._cell(r.get("data_period"))
+    return f"{report_name(r)} ({', '.join(x for x in (per, bd + adj, cr.fmt(cr._num(r)) + u) if x)})".replace("  ", " ")
+
+
 def check_moves(lib, shifts: list[dict], text: str) -> dict | None:
-    """A computed shift flagged as a large move is checked against other series (same metric, statistic and band) in other
-    reports: another series moving the same way is "seen elsewhere"; otherwise other reports' own values for the band are named."""
+    """A computed shift flagged as a large move is checked against other reports' figures for the same metric, statistic,
+    population and band (round 8, C3). The move's NEWER value decides:
+      in line (within the gap threshold of at least one other report)          -> "in_line"
+      the older value is in line and the newer is not                            -> "breaks_from"
+      neither is in line with any other report                                   -> "in_none" (not seen elsewhere)
+      no other report prints this band                                           -> "nothing_to_check"
+    The line names the move first. Only a "not seen elsewhere" move puts a figure on the recheck list, and only its newer figure."""
     big = [s for s in shifts if s.get("large_move")]
     if not big:
         return None
-    out_lines = []
-    figures = []
-    recs = []
-    cite_rows: list[dict] = []
+    pct = gap_threshold(lib)
+    out_lines, figures, recs, cite_rows = [], [], [], []
     for sh in big:
-        ends = {sh["from"].get("report_slug"), sh["to"].get("report_slug")}
-        same_dir = [x for x in shifts if x is not sh and x.get("series") != sh.get("series") and x.get("canonical") == sh.get("canonical")
-                    and fg._band_key(x.get("band")) == fg._band_key(sh.get("band")) and x.get("stat_std") == sh.get("stat_std")
-                    and (x.get("delta", 0) > 0) == (sh.get("delta", 0) > 0)]
-        vals = []
-        try:
-            res = fg.find_figures(lib, sh.get("canonical") or sh["metric"], band=sh.get("band") or None, all_editions=True, limit=400,
-                                  population_text=text)
-        except Exception:
-            res = {"rows": []}
-        anchor = fg.period_year(sh["to"].get("period"))
-        seen_src = set()
-        for r in sorted(res["rows"], key=lambda r: (-fg.period_year(r.get("data_period")), -fg._year_num(r.get("report_year")))):
-            if r.get("report_slug") in ends or r.get("match") not in ("exact", "adjacent_band") or cr._is_plan(r) or cr._num(r) is None:
-                continue
-            if fg.stat_of(r) != sh.get("stat_std") or cr.unit_suffix(fg.unit_of(r)) is None:
-                continue
-            if (r.get("source") or "") == (sh.get("series") or "") or r.get("source") in seen_src:
-                continue
-            y = fg.period_year(r.get("data_period"))
-            if anchor >= 0 and y >= 0 and y < anchor - WINDOW_YEARS:
-                continue
-            seen_src.add(r.get("source"))
-            b = tr._cell(r.get("band"))
-            bd = tr.band_display(b) if b and not is_all_band(b) else "all sizes"
-            cite_rows.append(r)
-            vals.append(f"{report_name(r)} {tr._cell(r.get('data_period'))} puts {bd} at {cr.fmt(cr._num(r))}{cr.unit_suffix(fg.unit_of(r))}".replace("  ", " "))
-            if len(vals) == 2:
-                break
-        if same_dir:
-            verdict = "seen"
-            line = "Also seen elsewhere: " + "; ".join(f"{x.get('series')} {x['from']['period']} to {x['to']['period']}" for x in same_dir[:2]) + "."
-        elif vals:
-            verdict = "in_none"
-            line = "Not seen elsewhere: " + "; ".join(vals) + "."
+        unit = sh.get("unit") or ""
+        newer, older = fg.parse_value_num(sh["to"].get("value")), fg.parse_value_num(sh["from"].get("value"))
+        others = comparable_rows(lib, sh, text)
+        if newer is None or older is None:
+            others = []
+        near = [r for r in others if not fires(newer, cr._num(r), unit, pct)]
+        near_old = [r for r in others if not fires(older, cr._num(r), unit, pct)]
+        who = sh.get("series") or sh["from"].get("source") or ""
+        bd = tr.band_display(sh["band"]) if str(sh.get("band") or "").strip() else "all sizes"
+        stat = str(sh.get("statistic") or "").strip().lower()
+        head = (f"{who}{chr(39) if who.endswith('s') else chr(39) + 's'} {bd} {stat} {'rose' if (sh.get('delta') or 0) > 0 else 'fell'} from {_val_text(sh['from'].get('value'), unit)} to "
+                f"{_val_text(sh['to'].get('value'), unit)} between {sh['from'].get('period')} and {sh['to'].get('period')}").replace("  ", " ")
+        if not others:
+            verdict = VERDICT_NOTHING
+            line = head + ". No other report on file prints this band."
+            shown: list[dict] = []
+        elif near:
+            verdict, shown = VERDICT_IN_LINE, near[:2]
+            line = head + "; the newer figure is in line with " + "; ".join(_other_text(r) for r in shown) + "."
+        elif near_old:
+            verdict, shown = VERDICT_BREAKS, others[:2]
+            line = (head + "; the newer figure breaks from other reports (" + "; ".join(_other_text(r) for r in shown)
+                    + "), while the older figure was in line with " + _other_text(near_old[0]) + ".")
         else:
-            verdict = "nothing_to_check"
-            line = "No other report on file prints this band."
+            verdict, shown = VERDICT_NONE, others[:2]
+            line = head + "; not seen elsewhere: " + "; ".join(_other_text(r) for r in shown) + "."
         recs.append({"metric": sh["metric"], "band": sh["band"], "verdict": verdict, "line": line})
+        cite_rows.extend(shown)
         for end in ("from", "to"):
             e = sh[end]
             if e.get("report_slug"):
                 cite_rows.append({"report_slug": e["report_slug"], "source": e.get("source", ""), "report": e.get("report", ""),
                                   "report_year": e.get("year", ""), "report_named": bool(e.get("report_named"))})
         out_lines.append(line)
-        if verdict != "seen":
-            for end in ("from", "to"):
-                e = sh[end]
-                if e.get("figure_key"):
-                    figures.append({"report_slug": e.get("report_slug", ""), "figure_key": str(e["figure_key"]), "value": str(e.get("value", "")),
-                                    "page": str(e.get("page", "")), "metric": sh["metric"], "band": sh["band"], "segment": sh.get("segment", ""),
-                                    "report": f"{e.get('source', '')} {e.get('year', '')}".strip(), "trigger": "move", "check_line": line})
+        if verdict == VERDICT_NONE:
+            e = sh["to"]
+            if e.get("figure_key"):
+                figures.append({"report_slug": e.get("report_slug", ""), "figure_key": str(e["figure_key"]), "value": str(e.get("value", "")),
+                                "page": str(e.get("page", "")), "metric": sh["metric"], "band": sh["band"], "segment": sh.get("segment", ""),
+                                "report": f"{e.get('source', '')} {e.get('year', '')}".strip(), "trigger": "move", "check_line": line})
+    flagged = [r for r in recs if r["verdict"] != VERDICT_IN_LINE]
     return {"trigger": "move", "moves": recs, "line": " ".join(dict.fromkeys(out_lines)), "figures": figures, "cite_rows": cite_rows,
-            "verdict": "seen" if all(r["verdict"] == "seen" for r in recs) else recs[0]["verdict"]}
+            "verdict": "seen" if not flagged else flagged[0]["verdict"]}
 
 
 # --- text the model and the page see -------------------------------------------------------------------------------
@@ -627,8 +745,11 @@ def notes_block(rec: dict) -> str:
             lines.append("This gap is NOT seen in other reports (or none prints the split): do not present it as a finding. Give the figure, "
                          "name the report and n, and say it is not seen elsewhere or that no other report prints it.")
     else:
-        lines.append("A computed change is a large move. " + rec["line"] + " "
-                     "Do not present a move that is not seen elsewhere as a finding: give the figures, the periods and the report, and say it is not seen elsewhere.")
+        lines.append("A computed change is a large move. " + rec["line"])
+        held = [m for m in rec.get("moves") or [] if m.get("verdict") in (VERDICT_NONE, VERDICT_BREAKS)]
+        if held:
+            lines.append("Do not present a move that is not seen elsewhere, or that breaks from other reports, as a finding: give the figures, "
+                         "the periods and the report, and say it is not seen elsewhere or that the newer figure breaks from the others.")
     return " ".join(lines)
 
 
@@ -695,7 +816,7 @@ _ALIASES = {
     "Equity-backed": r"equity[- ]backed|investor[- ]backed",
     "Public": r"public(?: companies)?",
     "AI-native": r"ai[- ]native",
-    "Other SaaS": r"other saas|non-ai|other compan(?:y|ies)",
+    "Other SaaS": r"other (?:b2b\s+)?saas|non-ai|other compan(?:y|ies)",
 }
 _UP = re.compile(r"\b(?:faster|higher|above|ahead of|outgrows?|outgrew|beats?|exceeds?|stronger|better|more than|leads?)\b", re.I)
 _DOWN = re.compile(r"\b(?:slower|lower|below|behind|trails?|lags?|weaker|worse|less than)\b", re.I)
@@ -711,6 +832,28 @@ def _alias_rx(name: str):
         return re.compile(r"\bVC and PE pooled\b", re.I)
     pat = _ALIASES.get(name, re.escape(name))
     return re.compile(r"\b(?:" + pat + r")\b", re.I)
+
+
+_UNIVERSAL = re.compile(r"\b(?:in\s+)?(?:every|each|all|always)\b|\bwithout exception\b|\bacross the board\b", re.I)
+
+
+def authoritative_full(rec: dict, a: str, b: str) -> tuple[int, int, int] | None:
+    """(a_above, b_above, ties) from the same counts authoritative_counts reads."""
+    def collect(items):
+        ai = bi = ti = 0
+        found = False
+        for p in items:
+            x, y = p["pair"]
+            if {x, y} != {a, b}:
+                continue
+            found = True
+            ti += p.get("ties", 0)
+            if x == a:
+                ai, bi = ai + p["i_above"], bi + p["j_above"]
+            else:
+                ai, bi = ai + p["j_above"], bi + p["i_above"]
+        return (ai, bi, ti) if found else None
+    return collect(rec.get("sized") or []) or collect(rec.get("pairs") or [])
 
 
 def authoritative_counts(rec: dict, a: str, b: str) -> tuple[int, int] | None:
@@ -770,6 +913,11 @@ def order_problems(text: str, rec: dict | None) -> list[dict]:
                 if c is not None and c[0] <= c[1]:
                     out.append({"phrase": PHRASE_ORDER, "snippet": sent[:200], "pattern": rec.get("line", "")})
                     continue
+                # Round 8, C6: "in every size band", "always", "all" over a count below n of n is not what the counts show.
+                full = authoritative_full(rec, claim[0], claim[1])
+                if full is not None and _UNIVERSAL.search(sent) and (full[1] > 0 or full[2] > 0):
+                    out.append({"phrase": PHRASE_ORDER, "snippet": sent[:200], "pattern": rec.get("line", "")})
+                    continue
         if len(pos) >= 1:
             g = pos[0][1]
             sup, low = bool(_SUPER.search(sent)), bool(_SUPER_LOW.search(sent))
@@ -799,3 +947,123 @@ def finding_problems(text: str, rec: dict | None) -> list[dict]:
                 and not _HEDGE.search(sent):
             out.append({"phrase": PHRASE_FINDING, "snippet": sent[:200], "pattern": rec.get("line", "")})
     return out
+
+
+# --- one-time cleanup of recheck rows the old rules made (round 8, C5) --------------------------------------------------------
+
+CLEANUP_FLAG = "recheck_cleanup_done"
+CLEANUP_LOG = "recheck_cleanup_json"
+
+
+def _figure_row(lib, slug: str, row_no: int, metric: str, band: str) -> dict | None:
+    b = lib.conn.execute("SELECT id FROM benchmark_figures WHERE report_slug = ? AND row_no = ?", (slug, row_no)).fetchone()
+    if not b:
+        return None
+    try:
+        res = fg.find_figures(lib, metric, band=band or None, all_editions=True, limit=800)
+    except Exception:
+        return None
+    return next((r for r in res.get("rows") or [] if str(r.get("figure_key")) == str(b["id"]) or str(r.get("figure_key")) == str(b[0])), None)
+
+
+def _move_reason(lib, rc: dict, turn_text: str) -> str:
+    """Why a "move" recheck row no longer qualifies under C3 and C4, or "" when it still does (or cannot be told)."""
+    f = _figure_row(lib, rc["report_slug"], rc["row_no"], rc["metric"], rc["band"])
+    if f is None:
+        return ""
+    std = f.get("std") or {}
+    sg = str(f.get("segment") or "").strip()
+    if (sg and not fg.segment_is_all(sg) and sg.lower() not in cr._ALL_COMPANY_SEGMENTS and not any(std.get(d_) for d_ in fg.SELECT_DIMS)
+            and not std.get("cohort") and turn_text and not fg._segment_named(f, turn_text)):
+        return "a segment the question did not ask about (it never reached the answer)"
+    synth = {"canonical": f.get("canonical_metric") or (std.get("metric") or ""), "metric": f.get("metric"), "band": f.get("band") or "",
+             "segment": f.get("segment") or "", "stat_std": fg.stat_of(f), "unit": fg.unit_of(f),
+             "pop_std": {d_: std.get(d_, "") for d_ in fg.SELECT_DIMS}, "series": f.get("series") or f.get("source"),
+             "from": {"report_slug": None, "source": f.get("source")}, "to": {"report_slug": f.get("report_slug"), "source": f.get("source"),
+                                                                              "period": f.get("data_period")}}
+    # a newer figure of the same series, band and statistic exists: this row is an older endpoint, never the newer figure
+    try:
+        res = fg.find_figures(lib, synth["canonical"] or synth["metric"], band=(f.get("band") or None), all_editions=True, limit=800)
+    except Exception:
+        return ""
+    mine = fg.period_year(f.get("data_period"))
+    for r in res.get("rows") or []:
+        if (str(r.get("source") or "").lower() == str(f.get("source") or "").lower() and r.get("report_slug") != f.get("report_slug")
+                and fg.stat_of(r) == fg.stat_of(f) and str(r.get("band") or "") == str(f.get("band") or "")
+                and str(r.get("segment") or "") == str(f.get("segment") or "") and fg.period_year(r.get("data_period")) > mine >= 0):
+            return "the older endpoint of its move; only the newer figure is rechecked"
+    try:
+        others = comparable_rows(lib, synth, turn_text)
+    except Exception:
+        return ""
+    v = cr._num(f)
+    if v is None:
+        return ""
+    pct = gap_threshold(lib)
+    if not others:
+        return "no other report prints this band, so there was nothing to check"
+    if any(not fires(v, cr._num(r), fg.unit_of(f), pct) for r in others):
+        return "the newer figure is in line with another report"
+    return ""
+
+
+def _gap_reason(lib, rc: dict, turn_text: str, replan) -> str:
+    """A "gap" row: the turn is planned again under the current rules; the row goes only when that plan ran the same kind of
+    check and no longer lists this figure."""
+    if not turn_text:
+        return ""
+    try:
+        ps = replan(lib, turn_text)
+    except Exception:
+        return ""
+    rec = getattr(ps, "corroboration", None) or {}
+    if rec.get("trigger") not in ("gap", "context") and not rec.get("figures"):
+        return ""
+    if rec.get("trigger") != "gap":
+        return ""
+    b = lib.conn.execute("SELECT id FROM benchmark_figures WHERE report_slug = ? AND row_no = ?", (rc["report_slug"], rc["row_no"])).fetchone()
+    keys = {str(x.get("figure_key")) for x in rec.get("figures") or []}
+    if b and str(b["id"]) not in keys:
+        return "the gap is now seen in other reports" if rec.get("verdict") == "seen" else "the check no longer lists this figure"
+    return ""
+
+
+def _default_replan(lib, question: str):
+    from . import agent, benchmark_prestep as bp
+
+    def _nosplit():
+        raise RuntimeError("no model call during the recheck cleanup")
+    st = agent.EFFORT_SETTINGS["standard"]
+    return bp.plan_turn(lib, question, tier="standard", settings=st, model=st["model"], remaining_usd=None, client_factory=_nosplit)
+
+
+def cleanup_rechecks(lib, replan=None, force: bool = False) -> dict:
+    """Run ONCE (behind the `recheck_cleanup_done` setting): re-evaluate every unchecked "Figures to recheck" row under the
+    round 8 rules (C3: like with like, the newer figure only; C4: only what reaches the answer) and remove the ones that no
+    longer qualify. A checked row is never touched. Each removal is recorded (figure, reason, date) in `recheck_cleanup_json`;
+    nothing changes quietly. A row the code cannot judge (a gap row whose turn cannot be planned again) is kept."""
+    from datetime import datetime, timezone
+    import json
+    if not force and lib.get_setting(CLEANUP_FLAG):
+        return {"ran": False, "removed": [], "kept": 0}
+    replan = replan or _default_replan
+    removed, kept = [], 0
+    for rc in lib.list_figure_rechecks():
+        if rc["checked_at"] or rc["gone"]:
+            continue
+        qs = [lib.conn.execute("SELECT question FROM ask_questions WHERE id = ?", (t,)).fetchone() for t in (rc["turn_ids"] or [])[-1:]]
+        text = (qs[0]["question"] if qs and qs[0] else "") or ""
+        trig = [t for t in str(rc["triggers"] or "").split(",") if t]
+        reasons = []
+        for t in trig:
+            reasons.append(_move_reason(lib, rc, text) if t == "move" else _gap_reason(lib, rc, text, replan) if t == "gap" else "")
+        if trig and all(reasons):
+            if lib.delete_figure_recheck(rc["id"]):
+                removed.append({"id": rc["id"], "report_slug": rc["report_slug"], "row_no": rc["row_no"], "metric": rc["metric"], "band": rc["band"],
+                                "segment": rc["segment"], "value": rc["value"], "triggers": rc["triggers"], "reason": "; ".join(dict.fromkeys(reasons)),
+                                "date": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+        else:
+            kept += 1
+    lib.set_setting(CLEANUP_LOG, json.dumps(removed))
+    lib.set_setting(CLEANUP_FLAG, datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    return {"ran": True, "removed": removed, "kept": kept}
