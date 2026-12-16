@@ -231,9 +231,9 @@ def test_each_subquery_gets_the_tiers_full_library_cap(lib, monkeypatch):
         return [], 0, 0.0
     monkeypatch.setattr(agent, "retrieve", fake_retrieve)
     _ask(lib, MULTI_Q, effort="standard")
-    assert [m for _, m in seen] == [agent.EFFORT_SETTINGS["standard"]["max_library"]] * 3
-    assert [q for q, _ in seen] == ["median net revenue retention at $25M ARR", "burn multiple at $25M ARR",
-                                    "how to structure an FP&A team at that size"]
+    # Round 10 (E2, #853): the rest-of-question part has no metric of its own, so it runs no separate retrieval.
+    assert [m for _, m in seen] == [agent.EFFORT_SETTINGS["standard"]["max_library"]] * 2
+    assert [q for q, _ in seen] == ["median net revenue retention at $25M ARR", "burn multiple at $25M ARR"]
     seen.clear()
     _ask(lib, MULTI_Q, effort="deep")
     assert {m for _, m in seen} == {agent.EFFORT_SETTINGS["deep"]["max_library"]}
@@ -255,9 +255,9 @@ def test_each_subquery_keeps_its_own_character_budget(lib, monkeypatch):
     lib_docs = [d for d in _docs(c.answer_calls()[0]) if not _is_figures(d)]
     total = sum(len(_doc_text(d)) for d in lib_docs)
     per_source = agent.EFFORT_SETTINGS["standard"]["source_chars"]
-    # 3 sub-queries, none sharing one budget. A part that holds stored figure rows sends half the tier's
-    # articles (hit_allowance, PR 759); the rest-of-question part sends all of them.
-    assert total == (4 + 4 + 8) * per_source > budget
+    # Two figure parts, none sharing one budget. A part that holds stored figure rows sends half the tier's articles
+    # (hit_allowance, PR 759); the rest-of-question part searches nothing of its own (round 10, E2).
+    assert total == (4 + 4) * per_source
     assert total <= 3 * budget
 
 
@@ -280,7 +280,7 @@ def test_embeddings_run_per_subquery_and_are_costed(lib, monkeypatch):
     monkeypatch.setattr("linklib.embeddings.embed_text", fake_embed)
     _client(monkeypatch)
     ans = _ask(lib, MULTI_Q)
-    assert len(calls) == 3 and ans.embed_cost_usd == pytest.approx(0.003)
+    assert len(calls) == 2 and ans.embed_cost_usd == pytest.approx(0.002)      # the rest part has no metric: no query embedding (E2)
 
 
 # --- B3.2/B3.3: fallbacks ----------------------------------------------------------

@@ -247,7 +247,7 @@ def test_e6_unasked_industry_segments_are_left_out_of_a_one_population_table(tmp
                               _rev("Maxio", "Maxio Benchmarks 2025", "2025", "2024", "Transportation, Logistics, and Supply Chain", "21")],
                "all-2025": [_rev("Example Survey", "Example Survey 2025", "2025", "2024", "All", "22")]}
     lib = r8.lib_with(tmp_path, reports)
-    res = fg.find_figures(lib, "Revenue Growth", population_text="What's typical revenue growth for bootstrapped SaaS companies?")
+    res = fg.find_figures(lib, "Revenue Growth", population_text="What's typical revenue growth for bootstrapped SaaS companies?", scope_asked_segments=True)
     segs = {r["segment"] for r in res["rows"]}
     assert "Developer and Engineering" not in segs and "Transportation, Logistics, and Supply Chain" not in segs
     assert "Bootstrapped" in segs and "All" in segs                                    # the asked group and the all-company row stay as context
@@ -256,12 +256,21 @@ def test_e6_unasked_industry_segments_are_left_out_of_a_one_population_table(tmp
     assert "left out: 2" in fg.population_clause(left["counts"]) or "left out" in fg.population_clause(left["counts"])
 
 
+def test_e6_the_shift_and_pattern_lookups_keep_every_segment(tmp_path):
+    reports = {"sc-2025": [_rev("SaaS Capital", "SaaS Capital 2025", "2025", "2024", "Bootstrapped", "20")],
+               "maxio-2025": [_rev("Maxio", "Maxio Benchmarks 2025", "2025", "2024", "Developer and Engineering", "18")],
+               "all-2025": [_rev("Example Survey", "Example Survey 2025", "2025", "2024", "All", "22")]}
+    lib = r8.lib_with(tmp_path, reports)
+    res = fg.find_figures(lib, "Revenue Growth", population_text="revenue growth for bootstrapped companies")
+    assert "Developer and Engineering" in {r["segment"] for r in res["rows"]}
+
+
 def test_e6_a_question_that_names_the_segment_or_names_no_population_keeps_them(tmp_path):
     reports = {"sc-2025": [_rev("SaaS Capital", "SaaS Capital 2025", "2025", "2024", "Bootstrapped", "20")],
                "maxio-2025": [_rev("Maxio", "Maxio Benchmarks 2025", "2025", "2024", "Developer and Engineering", "18")],
                "all-2025": [_rev("Example Survey", "Example Survey 2025", "2025", "2024", "All", "22")]}
     lib = r8.lib_with(tmp_path, reports)
-    named = fg.find_figures(lib, "Revenue Growth", population_text="revenue growth for bootstrapped developer and engineering companies")
+    named = fg.find_figures(lib, "Revenue Growth", population_text="revenue growth for bootstrapped developer and engineering companies", scope_asked_segments=True)
     assert "Developer and Engineering" in {r["segment"] for r in named["rows"]}
-    plain = fg.find_figures(lib, "Revenue Growth", population_text="What's typical revenue growth for SaaS companies?")
+    plain = fg.find_figures(lib, "Revenue Growth", population_text="What's typical revenue growth for SaaS companies?", scope_asked_segments=True)
     assert "Developer and Engineering" in {r["segment"] for r in plain["rows"]}         # no population named: the rule never runs

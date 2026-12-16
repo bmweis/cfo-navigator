@@ -106,7 +106,7 @@ def test_b_no_article_is_sent_twice_across_parts(lib, monkeypatch):
     assert len(titles) == len(set(titles))
 
 
-def test_b_a_part_with_figures_sends_half_the_articles_and_the_rest_part_all(lib, monkeypatch):
+def test_b_a_part_with_figures_sends_half_the_articles_and_the_rest_part_none(lib, monkeypatch):
     F.add_articles(lib, n=60)
     ans, lib_docs, _ = run_turn(lib, monkeypatch)
     subs = ans.prestep["subs"]
@@ -114,8 +114,8 @@ def test_b_a_part_with_figures_sends_half_the_articles_and_the_rest_part_all(lib
         if s["intent"] != "other" and s["figure_rows"]:
             assert s["library_hits"] <= F.SETTINGS["max_library"] // 2
     other = [s for s in subs if s["intent"] == "other"][0]
-    assert other["library_hits"] == F.SETTINGS["max_library"]
-    assert len(lib_docs) <= 3 * (F.SETTINGS["max_library"] // 2) + F.SETTINGS["max_library"]
+    assert other["library_hits"] == 0 and other["retrieval_skipped"]            # round 10 (E2): no metric, no separate search
+    assert len(lib_docs) <= 3 * (F.SETTINGS["max_library"] // 2)
     assert any(s["library_hits_left_out"] for s in subs if s["intent"] != "other")
 
 

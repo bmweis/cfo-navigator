@@ -4363,7 +4363,8 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
                  basis_hint: str = "", recent_window: bool = False,
                  from_year: int | None = None, default_window: bool = False,
                  period_window: bool = False, population_text: str | None = None,
-                 include_reference: bool = False, variants: list | None = None) -> dict:
+                 include_reference: bool = False, variants: list | None = None,
+                 scope_asked_segments: bool = False) -> dict:
     """Stored figures for a metric, exact matches first, every gap disclosed.
 
     `population_text` (the question) turns on the default-population rule (apply_population): public, IPO,
@@ -4508,7 +4509,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
         for lab, n in seg["counts"].items():                # one left-out clause carries both (population_clause)
             pop_out["counts"][lab] = pop_out["counts"].get(lab, 0) + n
         pop_out["n"] += len(seg["left_out"])
-        if asked_sel:
+        if asked_sel and scope_asked_segments:        # the table lookup only; shift, pattern and driver lookups keep every segment
             sc = apply_asked_scope(rows, population_text)
             rows = sc["rows"]
             for lab, n in sc["counts"].items():
