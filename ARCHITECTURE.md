@@ -12781,3 +12781,37 @@ filled from another report); a report printing one group goes to "See the number
   (turn 224's "between 11 and 20 months"), a repair trigger; `answer_strip.collapse_dangling_punctuation` removes "—," ",." ",," and
   "— [n]" left behind by a strip, in the same pass. Not verified: WebKit; production rows (fixtures carry the quoted values only); the
   live rerun of 221 to 224; the recheck cleanup count (it runs on the first boot after deploy).
+- **Round 9 (2026-12-16, after ask_questions 226 to 229): eleven fixes (D1 to D11).** Fixtures carry only the values the brief quotes; the
+  few a test needs that it does not quote are named in the test. Reproduced against `main` before fixing: D4 and D7 (the other causes are
+  read from code, since no production row was read). **D1** `corroborate.comparable_rows` compared statistics by token, so High Alpha's
+  p25 (8 months, the good end of a lower-is-better metric) met Mostly Metrics' printed "bottom quartile" (53 months, the bad end).
+  It now compares `corroborate.stat_key`: the row's `std.level` (already direction-aware, `standard_slices.level_for`) for a quartile or
+  decile, the statistic itself for the median and mean. `_move_reason` (the recheck cleanup) passes the same `level`. **D2** a new
+  `figures.level_words(statistic, level, direction)` writes "best quartile" and the like; used by the move line, by the computed shift
+  line (`_shift_stat_text`) and by `chart_render.stat_label(..., level=)`, so no code-built text prints `p25` or `bottom_quartile`. The
+  question still decides which quartile shifts exist (unchanged: quartile shifts are left out unless asked). **D3** `check_moves` caps
+  at `MAX_MOVES` (3), each move is one sentence "[Report]'s [band] [level] [rose/fell] from X to Y ([P1] to [P2]); ..." with its own
+  `cite_rows`, and `answer_shape.assemble_chart_answer` places move lines after the shift chart, or in "See the numbers" when there is none
+  (a gap's pattern line stays under the main chart). **D4** cause: `answer_strip._SENT` and `citation_check._SPLIT` split a sentence at "]"
+  followed by "(" or a capital, so "fell from 20 months[2] (Q2 2025) to 11 months[1] (Q2 2026)" was two sentences and a strip that
+  matched the first half removed it, leaving "(Q2 2025) to 11 months[1]...". Both now join a piece that does not end a sentence to the next
+  (the splitter the repairs already used, round 6), and a flag-only `answer_lint.fragment_problems` ("sentence fragment": a sentence
+  starting with "(", a number and a unit, or a lowercase paragraph start) is a repair trigger. The stored `stripped_json` of turn 229 was
+  not read (no production access in this change), so which strip fired is inferred from the fragment. **D5** `range_end_problems` let
+  an end through when ANY sent row printed that value, including an older edition's row (`older_edition`, `older_fallback`), and did
+  nothing when no shift was computed. Older rows no longer clear an end; the rule runs without shifts; and a lead range whose two ends
+  are figures of different reports needs two markers (`range in the lead needs both ends named and current`, a repair trigger and
+  structural). **D6** the model's companion sentence had no marker because the Citations API hangs it on the next sentence (the
+  admin-written text, from which `fix_difference_markers` takes it), and the figure two reports print (24%) left `check_citations` at
+  "ambiguous". A sentence naming a pinned related measure with no marker now gets the pinned report's marker for the figure its rows carry.
+  **D7** reproduced: the companion pattern dropped SaaS Capital 2025's by-band cells because `cells_from_rows` required the same
+  denominator wording as the lead cell (SaaS Capital 2026 "percent change in revenue", 2025 "percent of prior-year revenue"). A same-size
+  cell is read inside its own report, so only all-sizes cells (which pool reports) need one basis now. **D8** not measurable offline: the
+  split of the $0.148 NDR turn (answer, repair, full retry) is in `prestep_json.retry.cost_usd` and `full_retry`; the structural flags that
+  start a full retry are in `answer_repair.STRUCTURAL` (the new lead-range flag is one). **D9** a 1-to-1 split between two reports prints
+  "Reports disagree: A puts X higher, B puts Y higher" with each basis note in brackets after its report; the basis notes are otherwise
+  last on the line; a gap line says "The other report on file does not show this order." instead of "Not seen". **D10**
+  `cleanup_rechecks(flag=, log=)` runs again once at startup under `recheck_cleanup_r9_done` and `recheck_cleanup_r9_json`; checked rows are
+  never touched; `/admin/reader/figures/recheck` lists both cleanups. **D11** `figures.page_text` prefixes "p. " only when the stored page
+  does not already start with "p."; the recheck page is the one place code prints a page. Not verified: WebKit; production rows; the live
+  rerun of 226 to 229; the D10 removal count (it runs on the first boot after deploy).

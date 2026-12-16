@@ -919,6 +919,8 @@ def _cleanup_figure_rechecks_once():
     try:
         from linklib import corroborate as _co
         _co.cleanup_rechecks(lib)
+        # Round 9 (D10): once more under the like-for-like statistic rule (D1); its own flag and its own log.
+        _co.cleanup_rechecks(lib, flag=_co.CLEANUP9_FLAG, log=_co.CLEANUP9_LOG)
     except Exception:
         logging.getLogger("webapp.startup").exception("figure recheck cleanup failed; the list is unchanged")
     finally:
@@ -2707,6 +2709,7 @@ _ASK_CITE_JS = """(function(){
 })();"""
 
 from linklib import chart_render as _chart_render
+from linklib import figures as _fg
 _ASK_CHART_JS = _chart_render.CHART_JS
 # The one copy of the chart CSS. A second copy here once lacked the rules that hide the inactive layout, so every chart drew
 # twice on a desktop browser (2026-12-11); `_CSS` is only read when a page renders, so appending it here is safe.
@@ -40886,8 +40889,10 @@ def _recheck_page(notice: str = "") -> HTMLResponse:
         try:
             cleaned = json.loads(lib.get_setting("recheck_cleanup_json") or "[]")
             cleaned_on = (lib.get_setting("recheck_cleanup_done") or "")[:10]
+            cleaned9 = json.loads(lib.get_setting("recheck_cleanup_r9_json") or "[]")
+            cleaned9_on = (lib.get_setting("recheck_cleanup_r9_done") or "")[:10]
         except Exception:
-            cleaned, cleaned_on = [], ""
+            cleaned, cleaned_on, cleaned9, cleaned9_on = [], "", [], ""
     finally:
         lib.close()
     rows = []
@@ -40907,7 +40912,7 @@ def _recheck_page(notice: str = "") -> HTMLResponse:
         turns = ", ".join(f"#{t}" for t in d["turn_ids"][-6:]) or "none"
         rows.append(
             f'<tr><td style="padding:8px 12px;font-size:13px;">{_esc(d["report_name"] or d["report_slug"])}</td>'
-            f'<td style="padding:8px 12px;font-size:13px;white-space:nowrap;">p. {_esc(d["page"])}</td>'
+            f'<td style="padding:8px 12px;font-size:13px;white-space:nowrap;">{_esc(_fg.page_text(d["page"]))}</td>'
             f'<td style="padding:8px 12px;font-size:13px;white-space:nowrap;">{_esc(d["value"])}</td>'
             f'<td style="padding:8px 12px;font-size:13px;">{_esc(d["metric"])}{(", " + _esc(d["band"])) if d["band"] else ""}'
             f'{(", " + _esc(d["segment"])) if d["segment"] else ""}</td>'
@@ -40924,12 +40929,14 @@ def _recheck_page(notice: str = "") -> HTMLResponse:
              if rows else '<p style="color:var(--muted);">Nothing to recheck.</p>')
     msg = f'<p style="background:var(--seafoam-wash);padding:10px 14px;border-radius:8px;max-width:900px;">{_esc(notice)}</p>' if notice else ""
     clean_note = ""
-    if cleaned_on:
+    for cl_, on_, lab_ in ((cleaned, cleaned_on, "cleaned once"), (cleaned9, cleaned9_on, "cleaned again after the like-for-like statistic fix")):
+        if not on_:
+            continue
         det = "".join(f"<li>{_esc(x.get('report_slug', ''))}, {_esc(x.get('metric', ''))}{(' ' + _esc(x.get('band', ''))) if x.get('band') else ''}, "
-                      f"{_esc(x.get('value', ''))}: {_esc(x.get('reason', ''))}</li>" for x in cleaned[:60])
-        clean_note = (f'<details style="margin:0 0 14px;max-width:900px;"><summary style="font-size:13.5px;cursor:pointer;">On {_esc(cleaned_on)} the list was cleaned once: '
-                      f'{len(cleaned)} unchecked figure{"s" if len(cleaned) != 1 else ""} no longer met the rules and {"were" if len(cleaned) != 1 else "was"} removed.</summary>'
-                      f'<ul style="font-size:13px;color:var(--muted);">{det or "<li>None.</li>"}</ul></details>')
+                      f"{_esc(x.get('value', ''))}: {_esc(x.get('reason', ''))}</li>" for x in cl_[:60])
+        clean_note += (f'<details style="margin:0 0 14px;max-width:900px;"><summary style="font-size:13.5px;cursor:pointer;">On {_esc(on_)} the list was {lab_}: '
+                       f'{len(cl_)} unchecked figure{"s" if len(cl_) != 1 else ""} no longer met the rules and {"were" if len(cl_) != 1 else "was"} removed.</summary>'
+                       f'<ul style="font-size:13px;color:var(--muted);">{det or "<li>None.</li>"}</ul></details>')
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>Figures to recheck</h1>

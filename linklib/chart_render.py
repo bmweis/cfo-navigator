@@ -1878,11 +1878,13 @@ _QUARTILE_SIDE = {"p25": "bottom", "bottom_quartile": "bottom", "lower_quartile"
 _DECILE_SIDE = {"p10": "bottom", "bottom_decile": "bottom", "p90": "top", "top_decile": "top"}
 
 
-def stat_label(stat, direction: str = "higher") -> str:
+def stat_label(stat, direction: str = "higher", level: str = "") -> str:
     """A statistic as a chart label reads it (round 7, B3): never "p25" or "bottom_quartile". A quartile or decile follows the
     metric's direction: top and bottom when more is better or not better or worse, best and worst when LOWER is better (the
     answer rules ban "top quartile" there, it reads backwards). Any other statistic (median, mean) is its own words."""
     s = str(stat or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if level in ("strong", "weak", "elite", "lagging") and (s in _QUARTILE_SIDE or s in _DECILE_SIDE):
+        return fg.level_words(s, level, direction)       # round 9 (D2): the row's own direction-aware level decides
     for table, noun in ((_QUARTILE_SIDE, "quartile"), (_DECILE_SIDE, "decile")):
         side = table.get(s)
         if side:
@@ -1915,7 +1917,7 @@ def shift_spec(shifts: list[dict], max_rows: int = SHIFT_ROWS_MAX, main: dict | 
         if va is None or vb is None or u is None or not a.get("period") or not b.get("period"):
             continue
         who = str(sh.get("short") or sh.get("source") or b.get("source") or a.get("source") or "").strip()
-        stat = stat_label(sh.get("statistic"), fg.metric_direction(str(sh.get("canonical") or sh.get("metric") or "")))
+        stat = stat_label(sh.get("stat_std") or sh.get("statistic"), fg.metric_direction(str(sh.get("canonical") or sh.get("metric") or "")), sh.get("level") or "")
         name = tr.canonical_display(sh.get("canonical") or sh.get("metric") or "")
         bt = tr.band_display(str(sh.get("band") or "").strip()) if str(sh.get("band") or "").strip() else "all sizes"
         seg = str(sh.get("segment") or "").strip()

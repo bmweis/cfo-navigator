@@ -1600,6 +1600,47 @@ def population_clause(counts: dict) -> str:
     return f"{phrase[:1].upper() + phrase[1:]} figures left out: {n}. Ask for them by name."
 
 
+_QUARTILE_TOKENS = {"p25", "p75", "top_quartile", "bottom_quartile", "upper_quartile", "lower_quartile", "q1", "q3"}
+_DECILE_TOKENS = {"p10", "p90", "top_decile", "bottom_decile"}
+_GOOD_LEVELS = ("strong", "elite")
+_BAD_LEVELS = ("weak", "lagging")
+
+
+def _shift_stat_text(a: dict, b: dict) -> str:
+    """The statistic a computed shift line names: level words for a quartile or decile (round 9, D2), the stored text otherwise."""
+    st = b.get("statistic") or ""
+    if not st:
+        return "statistic not stated"
+    tok = (stat_of(b) or st).strip().lower().replace("-", "_").replace(" ", "_")
+    if tok in _QUARTILE_TOKENS | _DECILE_TOKENS and shift_level(b) in _GOOD_LEVELS + _BAD_LEVELS:
+        return level_words(tok, shift_level(b), metric_direction(b))
+    return st
+
+
+def level_words(statistic, level: str = "", direction: str = "higher") -> str:
+    """Round 9 (D2): a statistic as the answer reads it, never "p25" or "bottom_quartile". `level` is the row's pulse level
+    (`std.level`), which is already direction-aware: a positional p25 on a lower-is-better metric is the good end, a printed
+    "bottom quartile" is the bad end. A quartile or decile reads "best/worst" on a lower-is-better metric (the answer rules ban
+    "top quartile" there) and "top/bottom" otherwise. Median, mean and every other statistic keep their own words."""
+    raw = str(statistic or "").strip()
+    s = raw.lower().replace("-", "_").replace(" ", "_")
+    noun = "quartile" if s in _QUARTILE_TOKENS else "decile" if s in _DECILE_TOKENS else ""
+    if noun and level in _GOOD_LEVELS + _BAD_LEVELS:
+        good = level in _GOOD_LEVELS
+        word = ("best" if good else "worst") if direction == "lower" else ("top" if good else "bottom")
+        return f"{word} {noun}"
+    return raw.replace("_", " ") if noun else raw
+
+
+def page_text(page) -> str:
+    """Round 9 (D11): a stored page as it prints: "p. 11". A stored value that already starts with "p." is not prefixed again,
+    and an empty page prints nothing."""
+    t = str(page or "").strip()
+    if not t:
+        return ""
+    return t if re.match(r"(?i)^p+\.", t) else f"p. {t}"
+
+
 def stat_of(row: dict) -> str:
     """The statistic a row is ranked and shown by: the standard statistic when the standard view has one, else the stored
     text. One helper, so ranking, the statistic intent and the table column cannot read two different statistics."""
@@ -3083,7 +3124,7 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
         sp = span_text(a, b)
         span = f", {sp}" if sp else ""
         seg_txt = f", {b['segment']}" if (b.get("segment") or "").strip() else ""
-        line = (f"{b['metric']} at {b['band'] or 'no band'} ({b['statistic'] or 'statistic not stated'}{seg_txt}): {direction} {_num(size)} "
+        line = (f"{b['metric']} at {b['band'] or 'no band'} ({_shift_stat_text(a, b)}{seg_txt}): {direction} {_num(size)} "
                 f"{unit_txt}, from {v(a)} ({_ends(a)}) to {v(b)} ({_ends(b)}){span}; "
                 + ("different surveys, directional only" if directional else
                    ((f"one series: {a['series'] or a['source']}, {same_report_note(a, b)}" if _same_report_unproven(a, b)
@@ -3097,7 +3138,7 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
         # so a CAC payback that went from 22 to 37 months in a quarter is checked like a growth rate that moved 20 points.
         large = large_pts or (kind == "relative" and size / yrs > SHIFT_LARGE_RELATIVE_PCT_PER_YEAR)
         if large_pts:
-            big_moves.append(f"large move: {b['metric']} at {b['band'] or 'no band'} ({b['statistic'] or 'statistic not stated'}), "
+            big_moves.append(f"large move: {b['metric']} at {b['band'] or 'no band'} ({_shift_stat_text(a, b)}), "
                              f"{_num(size)} points over {yrs} year{'s' if yrs != 1 else ''}, {_ends(a)} to {_ends(b)}; "
                              f"check the two endpoints measure the same thing")
         shifts.append({"metric": b["metric"], "band": b["band"], "segment": b["segment"], "statistic": b["statistic"], "unit": unit, "kind": kind,

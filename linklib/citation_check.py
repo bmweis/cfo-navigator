@@ -18,7 +18,25 @@ import re
 _MARK = re.compile(r"\[(\d{1,3})\]")
 _FIG = re.compile(r"(?<![\w.$\[])(\d+(?:\.\d+)?)\s?(%|percent\b|x\b|[- ]months?\b|\s?mo\b)", re.I)
 # A sentence ends at . ! ? (markers may follow) before a capital, digit, quote or bracket.
-_SPLIT = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z0-9$\"'(])")
+_SPLIT_RX = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z0-9$\"'(])")
+_SENT_END = re.compile(r"""[.!?]["'\u201d\u2019)]*(?:\[\d{1,3}\])*$""")
+
+
+class _SafeSplit:
+    """Round 9 (D4): a piece that does not itself end a sentence is joined to the next, so a marker in the middle of a sentence
+    ("from 20 months[2] (Q2 2025) to 11 months") is never read as a boundary."""
+
+    def split(self, text: str) -> list[str]:
+        out: list[str] = []
+        for seg in _SPLIT_RX.split(text or ""):
+            if out and not _SENT_END.search(out[-1].rstrip()):
+                out[-1] = out[-1] + " " + seg
+            else:
+                out.append(seg)
+        return out
+
+
+_SPLIT = _SafeSplit()
 _FAM = {"%": "%", "percent": "%", "x": "x"}
 
 
@@ -115,6 +133,17 @@ def check_citations(text: str, carriers: dict[int, set], weak: dict[int, set] | 
             if pinned and any(rx.search(clean) and (marks & nums) for rx, nums in pinned):
                 new_sents.append(sent)
                 continue
+            if pinned and not marks:
+                # Round 9 (D6): a related measure's own sentence always ends with its report's marker. The Citations API hangs the
+                # marker on the NEXT sentence (the admin-written "how they differ" text, which fix_difference_markers then takes
+                # off), and a figure two reports print ("24%") was left "citation ambiguous", so the sentence stayed bare (turn 227).
+                # The pinned reports are the only candidates: the one whose rows carry a figure the sentence states is cited.
+                hit = sorted({n for rx, nums in pinned if rx.search(clean) for n in nums
+                              if any(_carries(both.get(n, set()), fig) for fig, _ in spans)})
+                if hit:
+                    changes.append({"from": [], "to": hit, "snippet": clean.strip()[:200], "pinned": True})
+                    new_sents.append(clean.rstrip() + "".join(f"[{n}]" for n in hit))
+                    continue
             per_fig: list[tuple[int, int]] = []          # (end offset, source) for a figure resolved to one source
             keep: set[int] = set()
             amb = False

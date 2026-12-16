@@ -556,31 +556,98 @@ def _vals_of_shift(sh: dict, end: str):
     return _fg.parse_value_num((sh.get(end) or {}).get("value"))
 
 
+PHRASE_FRAGMENT = "sentence fragment"
+_FRAG_PAREN = re.compile(r"^\(")
+_FRAG_LOWER = re.compile(r"^[a-z]")
+_FRAG_NUM_UNIT = re.compile(r"^\d[\d.,]*\s?(?:months?|weeks?|mo|points?|pts)\b", re.I)
+_LIST_LINE = re.compile(r"^\s*(?:[-*\u2022]|\d+[.)])\s+")
+
+
+def fragment_problems(text: str) -> list[dict]:
+    """Round 9 (D4). A prose sentence that begins with "(", a lowercase word at the start of a paragraph, or a number and a unit
+    ("11 months[1] ...") is the back half of a sentence something took the front of (turn 229: "(Q2 2025) to 11 months[1] (Q2 2026)
+    \u2014a move not corroborated..."). A repair trigger: the repair writes the whole sentence from the stored rows, or drops it."""
+    out: list[dict] = []
+    for line in (text or "").split("\n"):
+        body = _LIST_LINE.sub("", line.strip())
+        if not body or body.startswith(("|", "#", ":::", "{{", "```", "**", "*", "_")):
+            continue
+        sents = [x.strip() for x in _SENTENCE.split(body) if x.strip()]
+        for i, sent in enumerate(sents):
+            if _FRAG_PAREN.match(sent) or _FRAG_NUM_UNIT.match(sent) or (i == 0 and _FRAG_LOWER.match(sent)):
+                out.append({"phrase": PHRASE_FRAGMENT, "snippet": sent[:200]})
+    return out
+
+
+PHRASE_LEAD_RANGE = "range in the lead needs both ends named and current"
+
+
 def range_end_problems(text: str, rows: list | None, shifts: list | None) -> list[dict]:
-    if not shifts:
-        return []
-    old, cur = set(), set()
-    for sh in shifts:
+    """Round 8 (C10) and round 9 (D5). A range across reports uses only CURRENT figures at both ends.
+    1. Any sentence: an end that is the older endpoint of a computed shift, or the value of an older-edition row, and is not also a
+       current figure, is flagged. Round 9: a sent row of an OLDER edition (`older_edition`, `older_fallback`) is not a current
+       figure, so it no longer clears the end (turn 229: the lead said "from 11 to 20 months [5]" and 20 was an older edition's
+       figure that happened to be a sent row's value). The check also runs when no shift was computed.
+    2. The lead (first two prose sentences): a "from X to Y" or "between X and Y" range whose two ends are figures of DIFFERENT
+       reports (no one report prints both) needs both ends named and cited: two different markers in the sentence. A range that is a
+       computed shift's own two ends is a change, not a range.
+       Both flags are repair triggers; the second is structural (a repair that keeps the range is refused)."""
+    old, cur, older_rows = set(), set(), set()
+    shift_pairs = set()
+    for sh in shifts or []:
         a, b = _vals_of_shift(sh, "from"), _vals_of_shift(sh, "to")
         if a is not None:
             old.add(round(float(a), 2))
         if b is not None:
             cur.add(round(float(b), 2))
+        if a is not None and b is not None:
+            shift_pairs.add((round(float(a), 2), round(float(b), 2)))
     for r in rows or []:
-        if r.get("value_num") is not None and not r.get("older_fallback"):
-            cur.add(round(float(r["value_num"]), 2))
+        if r.get("value_num") is None:
+            continue
+        v = round(float(r["value_num"]), 2)
+        if r.get("older_fallback") or r.get("older_edition"):
+            older_rows.add(v)
+        else:
+            cur.add(v)
+    old |= older_rows
+    by_val: dict = {}
+    for r in rows or []:
+        if r.get("value_num") is not None and r.get("report_slug") and not (r.get("older_fallback") or r.get("older_edition")):
+            by_val.setdefault(round(float(r["value_num"]), 2), set()).add(r["report_slug"])
     out: list[dict] = []
+    lead_seen = 0
     for line in (text or "").split("\n"):
-        if line.lstrip().startswith(("|", "#", "{{", ":::")):
+        if line.lstrip().startswith(("|", "#", "{{", ":::")) or not line.strip():
             continue
         for sent in _SENTENCE.split(line):
+            in_lead = lead_seen < 2
+            lead_seen += 1
+            flagged = False
             for m in _RANGE_ANY.finditer(sent):
                 nums = [g for g in m.groups() if g is not None]
                 for n in nums:
                     v = round(float(n), 2)
                     if v in old and v not in cur:
                         out.append({"phrase": PHRASE_RANGE_END, "snippet": sent.strip()[:200], "matched": n})
+                        flagged = True
                         break
+                if flagged:
+                    break
+            if flagged or not in_lead or len(set(re.findall(r"\[(\d+)\]", sent))) >= 2:
+                continue
+            for m in _RANGE_ANY.finditer(sent):
+                nums = [g for g in m.groups() if g is not None]
+                if len(nums) != 2:
+                    continue
+                va, vb = round(float(nums[0]), 2), round(float(nums[1]), 2)
+                if (va, vb) in shift_pairs | {(b, a) for a, b in shift_pairs}:
+                    continue
+                sa, sb = by_val.get(va, set()), by_val.get(vb, set())
+                if not sa or not sb or (sa & sb):
+                    continue                    # an end no sent row carries, or one report prints both ends: not a cross-report range
+                out.append({"phrase": PHRASE_LEAD_RANGE, "snippet": sent.strip()[:200], "matched": "-".join(nums)})
+                break
     return out
 
 
@@ -1116,7 +1183,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                          + _prose.unsourced_explanation_problems(text) + _prose.prose_budget_problems(text)
                          + _prose.cross_report_problems(text, report_numbers) + _prose.companion_problems(text, companions)
                          + _corr.order_problems(text, corroboration) + _corr.finding_problems(text, corroboration)
-                         + band_label_problems(text, rows) + causal_claim_problems(text) + range_end_problems(text, rows, shifts))
+                         + band_label_problems(text, rows) + causal_claim_problems(text) + range_end_problems(text, rows, shifts) + fragment_problems(text))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
         if _ROW_MARKER_AFTER_PIPE.match(line):
