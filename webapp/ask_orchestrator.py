@@ -253,8 +253,11 @@ def _run_ask_turn(lib, user_id, question, *, model, effort, use_library, use_fee
             history.append({"role": "user", "content": t["question"]})
             # The 2020-2022 site note is appended by code and is never shown
             # to the model, replayed history included.
+            # Round 10 (E2, #853): the blocks code built (chart JSON, "See the numbers", "About these reports") are not replayed;
+            # the prose and its markers are what a follow-up needs.
+            from linklib.answer_strip import strip_code_blocks
             history.append({"role": "assistant",
-                            "content": _pn.strip_note(t["answer"], lib)})
+                            "content": strip_code_blocks(_pn.strip_note(t["answer"], lib))})
 
     # Dollar-based rate limit — real spend this calendar month vs. the
     # user's effective cap (per-user override, else the global default).

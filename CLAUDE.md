@@ -14053,3 +14053,15 @@ subscription.
   read** (the standing rule), so D4's stripped_json, D5's exact path and D8's cost split are inferred or reported as unmeasured. Buddy page
   copy freshness gate (rule 6): no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
 
+
+- **Answer accuracy, round 10 (2026-12-16, after ask_questions 228 to 233; E1 to E6; closes #853 and #790).** Full write-up in
+  ARCHITECTURE.md "Round 10". E1: the gap-finding flag fires only for a `gap` record whose verdict is "not seen elsewhere" or "nothing to
+  check" (this already held), and is flag-only when other reports' same-size counts back the order; after a full retry the draft with
+  fewer structural flags stays (`retry.kept`, `retry.kept_counts`), the retry's cost is still recorded. E2: replayed history drops the
+  `:::` blocks (`answer_strip.strip_code_blocks`; 4,143 to 200 characters on the fixture) and a metric-less rest part skips its own
+  article retrieval. E3: `history_trim.trim_history` keeps or drops whole turns, newest first, the newest always kept. E4: the marker
+  taken off the admin-written difference text moves to the end of the preceding sentence when that sentence names the companion's report
+  or figure, then the pin re-checks. E5: "by up to 21 points (6 points the other way in <band>)"; the dangling "does not show this order"
+  sentence is gone. E6: unasked industry or business-type segment rows leave the table on a one-population question. No new dependency,
+  schema, route or script. Buddy page copy freshness gate (rule 6): no code-side page copy changed; stored `ai_surfaces` rows not checked
+  against production.

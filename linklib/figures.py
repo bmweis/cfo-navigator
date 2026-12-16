@@ -1589,6 +1589,39 @@ def apply_segment_groups(rows: list[dict], text) -> dict:
     return {"rows": [r for r in rows if id(r) not in gone], "left_out": [r for r in rows if id(r) in gone], "counts": counts}
 
 
+def apply_asked_scope(rows: list[dict], text) -> dict:
+    """Round 10 (E6): on a question that names a population, a row whose printed segment is an industry or business type the
+    question did not name (Maxio "Developer and Engineering", "Transportation, Logistics, and Supply Chain" on a "revenue growth
+    for bootstrapped" question, ask_questions 231) is left out of the table, the same scope the shift chart already has. All-company
+    rows, rows of the asked population, a segment the question names, and rows of another population (apply_population's job)
+    stay. A metric whose every row would go keeps them (a question is never answered with nothing). Returns
+    {"rows", "left_out", "counts" {label: n}}."""
+    groups: dict = {}
+    for r in rows:
+        key = (r.get("std") or {}).get("metric") or r.get("canonical_metric") or _lc(r.get("metric"))
+        groups.setdefault(key, []).append(r)
+    gone: set[int] = set()
+    counts: dict[str, int] = {}
+    for grp in groups.values():
+        drop = []
+        for r in grp:
+            seg = _lc(r.get("segment"))
+            if (r.get("asked_pop") or not seg or segment_is_all(seg) or seg in _PRIVATE_ALL_SEGMENTS
+                    or row_populations(r) or _segment_named(r, text)):
+                continue
+            drop.append(r)
+        if drop and len(drop) < len(grp):
+            for r in drop:
+                gone.add(id(r))
+                label = segment_group_of(r.get("segment"))[0]
+                label = "industry or business-type" if label == SEGMENT_OTHER_LABEL else label
+                counts[label] = counts.get(label, 0) + 1
+    return {"rows": [r for r in rows if id(r) not in gone], "left_out": [r for r in rows if id(r) in gone], "counts": counts}
+
+
+_PRIVATE_ALL_SEGMENTS = frozenset({"private", "private companies", "private saas", "private saas companies"})   # chart_render's all-company names
+
+
 def population_clause(counts: dict) -> str:
     """The one left-out clause: "Public, IPO and top-performer figures left out: 74. Ask for them by name." "" when none."""
     n = sum(counts.values())
@@ -4475,6 +4508,12 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
         for lab, n in seg["counts"].items():                # one left-out clause carries both (population_clause)
             pop_out["counts"][lab] = pop_out["counts"].get(lab, 0) + n
         pop_out["n"] += len(seg["left_out"])
+        if asked_sel:
+            sc = apply_asked_scope(rows, population_text)
+            rows = sc["rows"]
+            for lab, n in sc["counts"].items():
+                pop_out["counts"][lab] = pop_out["counts"].get(lab, 0) + n
+            pop_out["n"] += len(sc["left_out"])
         if pop["fail_open"]:
             notes.append("Only " + ", ".join(pop["fail_open"]) + " figures are stored for this metric, so they are shown "
                          "and must be labelled as that population, not as the typical company.")

@@ -303,6 +303,24 @@ def _order_phrase(ni: str, nj: str, k: dict, noun: str, signed: list | None = No
     return s
 
 
+def _reversal_range(diffs: list[float], cells: list[dict], flipped: bool, unit) -> str:
+    """Round 10 (E5): a gap range whose low end is negative ("by -6 to 21 points") reads oddly. When some bands go the other way the
+    range is "by up to 21 points (6 points the other way in <band>)", naming each band that reverses (largest first, three at most).
+    "" when no band reverses (the plain "by A to B" stays)."""
+    pairs = list(zip(diffs, cells))
+    pos = [d for d in diffs if d > 1e-9]
+    neg = sorted(((d, c) for d, c in pairs if d < -1e-9), key=lambda x: x[0])
+    if not pos or not neg:
+        return ""
+    def amt(x: float) -> str:
+        return cr.fmt(x) + (" points" if is_pct(unit) else (" " + _unit_word(unit) if _unit_word(unit) else ""))
+    parts = []
+    for d, c in neg[:3]:
+        band = str(c.get("band") or "").strip() or "one band"
+        parts.append((amt(abs(d)) + " the other way in " + band) if not parts else (cr.fmt(abs(d)) + f" in {band}"))
+    return f"by up to {amt(max(pos))} ({'; '.join(parts)})"
+
+
 def build_pattern(cells: list[dict], names: list[str], band: str, lead_pair: tuple | None, unit, anchor: int,
                   metric_label: str = "") -> dict:
     """The pattern line and the per-pair counts. Same-size comparisons first, inside each report, then the all-size medians
@@ -330,6 +348,7 @@ def build_pattern(cells: list[dict], names: list[str], band: str, lead_pair: tup
                    f"{diff_text(max(diffs), unit)}") if diffs else ""
             if is_pct(unit) and rng:
                 rng = f"by {cr.fmt(min(diffs))} to {cr.fmt(max(diffs))} points"
+            rng = _reversal_range(diffs, [c for _, c in k["gaps"]], k["j_above"] > k["i_above"], unit) or rng
             yr = fg.period_year(ref["period"])
             who = f"{ref['name']} ({yr} data)" if yr >= 0 else ref["name"]
             if d.get("band_only"):
@@ -560,6 +579,7 @@ def check_groups(lib, chart: dict, table_rows: list[dict], text: str, groups: li
         else:
             disagree += 1
     rec["others"] = others
+    rec["lead_slug"] = lcell.get("slug") or ""
     rec["agree"] = agree
     rec["verdict"] = "nothing_to_check" if others == 0 else ("seen" if agree else "in_none")
     if forced:
@@ -568,8 +588,8 @@ def check_groups(lib, chart: dict, table_rows: list[dict], text: str, groups: li
     elif rec["verdict"] == "nothing_to_check":
         extra = "No other report on file prints this split."
     elif rec["verdict"] == "in_none":
-        extra = ("The other report on file does not show this order." if others == 1
-                 else f"None of the {others} other reports on file shows this order.")
+        # Round 10 (E5): with one other report the line already says "Reports disagree: ..."; no dangling second sentence.
+        extra = ("" if others == 1 else f"None of the {others} other reports on file shows this order.")
     else:
         extra = ""
     rec["line"] = " ".join(x for x in (rec["line"], extra, rec.pop("_notes", "")) if x).strip()
@@ -856,6 +876,7 @@ def record_view(rec: dict) -> dict:
 # --- lints (A3): flag-only here, repair triggers in answer_repair ---------------------------------------------------
 
 PHRASE_FINDING = "gap or move stated as a finding without its pattern line"
+PHRASE_FINDING_BACKED = "gap stated as a finding; the pattern line's counts back it"     # flag only, never a repair trigger
 PHRASE_ORDER = "order claimed that the pairwise counts do not support"
 _ALIASES = {
     "VC": r"vc(?:-backed)?|venture(?:[- ]backed)?",
@@ -987,13 +1008,24 @@ def finding_problems(text: str, rec: dict | None) -> list[dict]:
         return []
     a, b = rec["lead_pair"]
     ra, rb = _alias_rx(a), _alias_rx(b)
+    # Round 10 (E1): the flag is a repair trigger only when nothing else backs the gap. When the code-built pattern line's own counts
+    # show the lead order holding in more than one comparison, that line (printed under the chart) already carries the evidence, so the
+    # sentence is flag-only (a different phrase, not in answer_repair.TRIGGER_PHRASES) and no repair or retry is spent on it.
+    ai = bi = ti = 0
+    for p_ in rec.get("sized") or []:                       # other reports' same-size counts only: the lead report never backs itself
+        if p_.get("slug") == rec.get("lead_slug") or {p_["pair"][0], p_["pair"][1]} != {a, b}:
+            continue
+        x_above, y_above = (p_["i_above"], p_["j_above"]) if p_["pair"][0] == a else (p_["j_above"], p_["i_above"])
+        ai, bi, ti = ai + x_above, bi + y_above, ti + p_.get("ties", 0)
+    backed = ai > bi and (ai + bi + ti) >= 2
+    phrase = PHRASE_FINDING_BACKED if backed else PHRASE_FINDING
     out = []
     for n, sent in enumerate(_prose_sents(text)):
         if n > 2:
             break
         if ra.search(sent) and rb.search(sent) and (_UP.search(sent) or _DOWN.search(sent) or re.search(r"\bgap\b|\bthan\b", sent, re.I)) \
                 and not _HEDGE.search(sent):
-            out.append({"phrase": PHRASE_FINDING, "snippet": sent[:200], "pattern": rec.get("line", "")})
+            out.append({"phrase": phrase, "snippet": sent[:200], "pattern": rec.get("line", "")})
     return out
 
 
