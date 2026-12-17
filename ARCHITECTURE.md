@@ -12861,3 +12861,47 @@ filled from another report); a report printing one group goes to "See the number
   (`find_figures(scope_asked_segments=True)`), passed only by the table lookup in `benchmark_prestep.gather`; the shift, pattern
   (corroboration) and driver lookups keep every segment. Not verified: WebKit; production rows;
   the live rerun; the E2 token figures are character-based.
+
+- **Round 11 (2026-12-17, after ask_questions 235 to 238): every cited figure points at its own report (F1 to F3), `linklib/figure_source.py`.**
+  The Citations API attaches each `[n]` to the span the model quoted, so a sentence could carry another report's marker, or a named
+  report none (turn 236: KeyBanc's 24% under Mostly Metrics; 237: ChartMogul's 84.0% under Emergence; 238: Emergence 2024's 20 months under a
+  High Alpha digest, Benchmarkit's ACV figures under High Alpha, a Mostly Metrics clause with none). `citation_check` only confirms some
+  source carries some figure of the sentence; it never asks whether the marker's report is the report the sentence names.
+  **Order inside `agent._post`**: strips, then **the figure-source check (new)**, then `citation_check.check_citations`, then
+  `fix_difference_markers` (and its re-check), then lint. The new step runs first so the existing check sees markers that already match the
+  named report (R1: it clears the "citation ambiguous" flag). Code-written lines (pattern, shift, n and median-ARR lines) are not in the draft
+  yet (`table_render` inserts them after `_post`), and the admin-written "how they differ" text and any sentence the companion pin covers
+  are skipped.
+  **What it does, per model-written sentence, no model call.** (1) *Figures*: a %, an x or months value; "28-37 months" and "21 to 37
+  months" are two values. Skipped: years, periods (2025A, CY-24, Q2 2026), bands ($1M-$5M), n values, counts ("3 of 5"), and derived
+  differences ("18 points", "within 1 point", "down 45 percent", "9 mo shorter"). A $ amount is NOT checked (see below). (2) *Named
+  reports*: by display name, provider, or provider plus year (a year within 30 characters after the name, or just before it). A year narrows
+  to one edition only when exactly one source matches it by report year or data year; otherwise the name stays ambiguous (R11's "KeyBanc 2024
+  data": report year 2024 is [10], data year 2024 is [12]). Provider first words count only when distinctive ("KeyBanc", "Emergence Capital"
+  to "Emergence"), never an ordinary word ("Mostly"). (3) *Holdings*: a report holds a figure when its stored rows (the rows its document
+  was sent with: picked, table, driver-split and related-measure rows) carry the value, same unit, within 0.05; articles and digests hold
+  nothing. (4) *Owner*: a figure belongs to the nearest preceding name in its clause (clauses split at `;`, an em dash, ", while/where/
+  though/but", " versus "), else the nearest following, else the nearest preceding in the sentence. (5) *Coverage*: an end-of-sentence
+  marker covers the whole sentence; a mid-sentence marker covers its own clause (so R8's last clause, with no marker after it, is not
+  covered by the markers of the clauses before it).
+  **Repair, only when unambiguous.** A marker that is not the named report's and sits beside a figure it does not hold is swapped for the
+  one report that holds the figure (in place, R2/R5/R8); a stray marker is removed only when another marker already covers the figures it
+  stood beside (R7); a named report that resolves to one source and carries no marker gets its marker at the end of its clause (R4), unless it
+  follows "unlike/than/versus"; a figure whose clause has no marker gets the unique holder's marker, after the figure when two different
+  reports are needed (R8: "21 to 37 months[8][2]") or at the clause end when one is. A report that was sent but not yet cited has no Sources
+  number; it gets a provisional one (900 and up) that `_real_numbers` turns into a real entry (`table_cite`) only if a repair uses it. An
+  article or digest marker beside a figure no report is named for (and whose text states it) is left alone. Placement follows
+  `fix_difference_markers` (`growth.[2] Next`). Every change goes to `stripped_json` as `marker corrected` with action, from, to, figure,
+  name and reason.
+  **Flags.** "figure not in its cited report": a named report that does not hold the figure and no cited marker holds it, or a figure no
+  listed report holds under a marker (skipped for sentences that say derived or computed). It is a **repair trigger** (in
+  `answer_repair.TRIGGER_PHRASES` with a rule text), never a full-retry trigger; the check runs again on every `_post`, so it runs after the
+  repair too, and a figure still unresolved stays a flag. Flag-only: "range mixes bands" (F2: a range whose two ends come from two bands of
+  one report, naming both; the 238 "28-37 months" is $5-25M and $25-50M) and "population word not on the row" (F3: equity-backed, VC-backed,
+  PE-backed or bootstrapped on the nearest figure in its clause whose rows carry another ownership or none; a negated mention is skipped).
+  **Limits, stated.** No $ check: a stored row carries no dollar family and its scale varies ($K, $M), so a $ figure could make a false repair.
+  The owner is positional, so "KeyBanc reports 24%-and the other report says 20%" gives the 20 to KeyBanc (the unresolved flag is the cost).
+  A replay of turns 235 to 238 cannot reproduce production's "before" (no production access); the live rerun settles it. No new dependency,
+  schema, route or script. Buddy page copy freshness gate (rule 6): no code-side page copy changed; stored `ai_surfaces` rows not checked
+  against production. Tests: `tests/test_round11.py` (R1 to R11 verbatim, the exact output string and recorded change per case, one end to
+  end through `answer_question` for R8).
