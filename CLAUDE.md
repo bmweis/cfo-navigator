@@ -14066,3 +14066,16 @@ subscription.
   sentence is gone. E6: unasked industry or business-type segment rows leave the table on a one-population question (opt-in `scope_asked_segments`, table lookup only). No new dependency,
   schema, route or script. Buddy page copy freshness gate (rule 6): no code-side page copy changed; stored `ai_surfaces` rows not checked
   against production.
+
+- **Answer accuracy, round 11 (2026-12-17, after ask_questions 235 to 238): every cited figure points at its own report.** New
+  `linklib/figure_source.py`, run in `agent._post` before `check_citations`: per model-written sentence, find the metric values (a range is
+  two), the reports it names (a year narrows an edition only when exactly one source matches by report or data year) and which source holds
+  each figure (stored rows within 0.05, same unit; articles and digests hold nothing), then swap a marker that is not the named report's,
+  add a named report's missing marker (after "21 to 37 months" as "[8][2]" when two reports are needed), or drop a stray marker only when
+  another covers its figures; every change is in `stripped_json` as `marker corrected`. Unresolved: "figure not in its cited report" (a
+  repair trigger, not a full-retry one). Flag-only: "range mixes bands" (F2) and "population word not on the row" (F3). Not checked: $
+  amounts (no dollar family on a stored row). Decisions: coverage is per clause for a mid-sentence marker and sentence-wide for an
+  end-of-sentence one; a report sent but not yet cited gets its real Sources number only when a repair uses it. Fail-first on the pre-change
+  checkout: 12 of 17 tests failed and 5 passed (the R6, R9, R10 and R11 controls and the admin-text and pinned skip test; output in the PR). The live rerun
+  of 235 to 238 settles production; no production data was read. See ARCHITECTURE.md "Round 11" and `tests/test_round11.py`. Buddy page copy
+  freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.

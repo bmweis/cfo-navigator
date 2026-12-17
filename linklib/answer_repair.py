@@ -59,6 +59,7 @@ TRIGGER_PHRASES = frozenset({
     "range end is not a current figure",
     "range in the lead needs both ends named and current",
     "sentence fragment",
+    "figure not in its cited report",
 })
 # A repair cannot fix these by sentence alone: the lead itself is wrong. A failed repair falls back to one full retry.
 # Round 4 (turn 204): a lead whose number matches no sent figure is structural too. Repair alone left "well above 100% of revenue"
@@ -100,6 +101,7 @@ RULE_TEXT = {
     "gap or move stated as a finding without its pattern line": "The check found this gap or move in no other report (or no other report prints it). Do not present it as a finding: give the figure, the report and its n, and say it is not seen elsewhere, or that no other report prints it. Use the PATTERN LINE below only; invent no count.",
     "figure quoted with a band its row does not carry": "Each figure goes with the band its own row prints (the BAND column of the stored rows). Fix the band or drop the clause; never borrow another report's band.",
     "order claimed that the pairwise counts do not support": "The pattern line's counts do not show that order. Say only what the PATTERN LINE below shows: name a group above another only when its count is the larger one, and say 'split' for an even count. Invent no count.",
+    "figure not in its cited report": "A figure must come from the report the sentence cites or names. Use the figure that report's stored row prints (see the rows below), or drop the figure; never borrow another report's number.",
     "lead opens on a report name": "The first sentence is a bottom line with numbers, not a report's details. Name reports after the figures.",
 }
 

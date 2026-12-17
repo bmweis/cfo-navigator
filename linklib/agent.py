@@ -1367,6 +1367,57 @@ def answer_question(
                     out_.append((re.compile(r"\b" + re.escape(name) + r"\b", re.I), nums))
             return out_
 
+        def _figure_sources():
+            """Round 11: (sources, prov) for linklib.figure_source. {Sources number: source}: a figures document holds the stored rows its
+            report was sent with (picked, table, driver and related-measure rows); an article or digest holds nothing here, only the numbers
+            its text states. A report that was SENT but not cited yet has no Sources number: it gets a provisional one (900 and up) that
+            `prov` maps to a row of that report, and _real_numbers() turns into a real entry only if a repair uses it."""
+            from . import figure_source as _fsm
+            from . import citation_check as _cc
+            by_ident: dict = {}
+            for r in lint_rows:
+                by_ident.setdefault(tuple(_bp._row_identity(r)), []).append(r)
+            specs: list = []
+            prov: dict = {}
+            seen_titles: set = set()
+            for c in citations:
+                if c.get("n") is None:
+                    continue
+                seen_titles.add((c.get("title"), c.get("url")))
+                spec = {"n": int(c["n"]), "title": c.get("title") or "", "figure": False, "rows": [], "text_nums": set()}
+                for blk, sd in zip(doc_blocks, sent_docs):
+                    if sd.get("title") != c.get("title") or sd.get("url") != c.get("url"):
+                        continue
+                    if sd.get("figures") and sd.get("identity"):
+                        rows_ = by_ident.get(tuple(sd["identity"]), [])
+                        if rows_:
+                            spec.update(figure=True, rows=rows_, report_year=rows_[0].get("report_year"))
+                    else:
+                        spec["text_nums"] |= _cc.text_carry(str((blk.get("source") or {}).get("data") or ""))
+                specs.append(spec)
+            for sd in sent_docs:
+                if not (sd.get("figures") and sd.get("identity")) or (sd.get("title"), sd.get("url")) in seen_titles:
+                    continue
+                rows_ = by_ident.get(tuple(sd["identity"]), [])
+                if rows_ and len(prov) < 99:
+                    pn = 900 + len(prov)
+                    prov[pn] = rows_[0]
+                    seen_titles.add((sd.get("title"), sd.get("url")))
+                    specs.append({"n": pn, "title": sd.get("title") or "", "figure": True, "rows": rows_, "report_year": rows_[0].get("report_year")})
+            return _fsm.make_sources(specs), prov
+
+        def _real_numbers(txt: str, changes: list, prov: dict):
+            """Replace each provisional marker the figure check used with the report's real Sources number (appended to `citations`)."""
+            if not prov or not re.search(r"\[9\d\d\]", txt):
+                return txt, changes
+            cite = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
+            real = {pn: cite(row) for pn, row in prov.items() if f"[{pn}]" in txt}
+            txt = re.sub(r"\[(9\d\d)\]", lambda m: f"[{real.get(int(m.group(1))) or ''}]" if real.get(int(m.group(1))) else "", txt)
+            for ch_ in changes:
+                ch_["to"] = [real.get(n, n) for n in ch_["to"]]
+                ch_["from"] = [real.get(n, n) for n in ch_["from"]]
+            return txt, changes
+
         def _post(txt: str):
             """(text, stripped, lint, citation changes) for one draft."""
             stripped: list = []
@@ -1414,6 +1465,20 @@ def answer_question(
                     _log.exception("shorthand fix failed; answer left as written")
             cc_changes: list = []
             cc_amb: list = []
+            fs_flags: list = []
+            if figures_turn:
+                # Round 11 (F1 to F3): each figure's marker is checked against the report the sentence names, before the citation check.
+                try:
+                    from .figure_source import check_figure_sources
+                    _skip = [c_.get("difference") for c_ in (getattr(prestep, "companions", None) or []) if c_.get("difference")]
+                    _fsrc, _prov = _figure_sources()
+                    txt, _fsc, fs_flags = check_figure_sources(txt, _fsrc, pinned=_pins(), skip_text=_skip)
+                    txt, _fsc = _real_numbers(txt, _fsc, _prov)
+                    stripped = list(stripped) + [{"pattern": "marker corrected", "sentence": c_["snippet"], "action": c_["action"],
+                                                  "from": c_["from"], "to": c_["to"], "figure": c_["figure"], "name": c_["name"],
+                                                  "reason": c_["reason"]} for c_ in _fsc]
+                except Exception:
+                    _log.exception("figure source check failed; markers left as written")
             if figures_turn:
                 try:
                     from .citation_check import check_citations
@@ -1484,6 +1549,7 @@ def answer_question(
                                    companions=[{"asked": c["asked"], "metric": c["metric"], "values": [r.get("value_num") for r in c["rows"] if r.get("value_num") is not None],
                                                 "asked_values": c.get("asked_values", [])} for c in (getattr(prestep, "companions", None) or [])])
                 lint += cc_amb
+                lint += fs_flags
                 if dropped_markers:
                     lint.append({"phrase": "marker with no source",
                                  "snippet": "Dropped from the answer, no Sources entry: " + ", ".join(dropped_markers)})
