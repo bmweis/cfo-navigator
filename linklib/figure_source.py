@@ -237,7 +237,6 @@ def _check_sentence(sent: str, sources: dict[int, dict], pinned) -> tuple[str, l
     if pinned and any(rx.search(clean) and (mark_nums & nums) for rx, nums in pinned):
         return sent, [], []
     segs = _segments(clean)
-    end_at = len(clean.rstrip())
     tail_ok = lambda p: not re.search(r"[A-Za-z0-9%]", clean[p:])          # noqa: E731  only closing punctuation follows
     figsrc = [s for s in sources.values() if s["figure"]]
     changes: list[dict] = []
@@ -299,8 +298,6 @@ def _check_sentence(sent: str, sources: dict[int, dict], pinned) -> tuple[str, l
             if not in_sc or all(stray(mk) for mk in in_sc):
                 need.append(dict(f, target=next(iter(f["H"]))))
     strays = [mk for mk in cur if stray(mk)]
-    edits_from: list[list] = []
-    edits_to: list[tuple[int, str]] = []
 
     def record(action, frm, to, why, fig=None, name=None):
         changes.append({"action": action, "from": sorted(frm), "to": sorted(to), "figure": fig or "", "name": name or "", "reason": why,
