@@ -14058,8 +14058,8 @@ subscription.
   ARCHITECTURE.md "Round 10". E1: the gap-finding flag fires only for a `gap` record whose verdict is "not seen elsewhere" or "nothing to
   check" (this already held), and is flag-only when other reports' same-size counts back the order; after a full retry the draft with
   fewer structural flags stays (`retry.kept`, `retry.kept_counts`), the retry's cost is still recorded. E2: replayed history drops the
-  `:::` blocks (`answer_strip.strip_code_blocks`; 4,143 to 200 characters on the fixture) and a metric-less rest part with `rest_words` of 3 or fewer
-  (`benchmark_prestep.REST_WORDS_SKIP_MAX`) skips its own article retrieval (a longer rest part still searches). E3: `history_trim.trim_history` keeps or drops whole turns, newest first, the newest always kept. E4: the marker
+  `:::` blocks (`answer_strip.strip_code_blocks`; 4,143 to 200 characters on the fixture; this is the whole #853 saving). The rest part's own article retrieval is kept on purpose
+  (Brian's call: answer quality before per-question cost), as on main. E3: `history_trim.trim_history` keeps or drops whole turns, newest first, the newest always kept. E4: the marker
   taken off the admin-written difference text moves to the end of the preceding sentence when that sentence names the companion's report
   or figure, then the pin re-checks; 231's real shape (the companion sentence has no marker, `[2]` only after the admin text) failed because the
   splitter did not break at `.[1] `, now fixed, and the moved marker attaches after the full stop. E5: "by up to 21 points (6 points the other way in <band>)"; the dangling "does not show this order"

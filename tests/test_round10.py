@@ -123,36 +123,6 @@ def test_e2_a_follow_up_is_sent_the_stripped_history_and_the_numbers(monkeypatch
     assert after < before * 0.2
 
 
-def test_e2_the_rest_part_with_no_metric_does_not_search_when_it_is_only_leftover_words(tmp_path):
-    from linklib import benchmark_prestep as bp
-    assert bp.REST_WORDS_SKIP_MAX == 3
-    lib = F.make_lib(tmp_path / "t.db")
-    F.add_articles(lib)
-
-    def subs():
-        return [bp.Sub(intent="benchmark", text="Total employees at $20-$30M ARR", metrics=["total employees"]),
-                bp.Sub(intent="other", text="organizational structure and spend profile")]
-    # 228 had rest_words 2 and 231 had 1: both skip. 3 is the last value that skips.
-    for rw in (1, 2, 3):
-        ss = subs()
-        hits, _tin, _cost = agent._retrieve_per_sub(lib, ss, 8, rest_words=rw)
-        assert hits[0] and hits[1] == [] and ss[1].retrieval_skipped and not ss[0].retrieval_skipped, rw
-    # 4 leftover words is a question of its own: it retrieves. So does a turn with no rest_words signal.
-    for rw in (4, 16, None):
-        ss = subs()
-        hits, _tin, _cost = agent._retrieve_per_sub(lib, ss, 8, rest_words=rw)
-        assert hits[1] and not ss[1].retrieval_skipped, rw
-    # a lone rest part is the only source there is: it still searches, whatever its word count
-    lone = [bp.Sub(intent="other", text="total employees headcount fte")]
-    h2, _a, _b = agent._retrieve_per_sub(lib, lone, 8, rest_words=1)
-    assert h2[0] and not lone[0].retrieval_skipped
-    # a rest part that names a metric of its own still searches
-    named = [bp.Sub(intent="benchmark", text="Total employees", metrics=["total employees"]),
-             bp.Sub(intent="other", text="operating expenses by function", metrics=["operating expenses"])]
-    h3, _a, _b = agent._retrieve_per_sub(lib, named, 8, rest_words=1)
-    assert h3[1] and not named[1].retrieval_skipped
-
-
 # --- E3: _trim_history keeps a question with its answer (#790) ------------------------------------------------------------------------------
 
 def _hist(*sizes):

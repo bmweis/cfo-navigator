@@ -1117,8 +1117,7 @@ def answer_question(
     if use_library:
         if split_used:
             sub_hits, embed_in, embed_cost = _retrieve_per_sub(
-                lib, prestep.subs, settings["max_library"], exclude_reprints=prestep.active,
-                rest_words=(prestep.signals or {}).get("rest_words"))
+                lib, prestep.subs, settings["max_library"], exclude_reprints=prestep.active)
             seen_ids: set = set()
             for hits in sub_hits:
                 for h in hits:
@@ -1771,22 +1770,13 @@ def trim_to_full_sentence(text: str) -> str:
     return t[:cut].rstrip()
 
 
-def _retrieve_per_sub(lib: Library, subs, max_sources: int, *, exclude_reprints: bool = False,
-                      rest_words: int | None = None) -> tuple[list[list[dict]], int, float]:
+def _retrieve_per_sub(lib: Library, subs, max_sources: int, *, exclude_reprints: bool = False) -> tuple[list[list[dict]], int, float]:
     """Library retrieval for each sub-query, each with the tier's FULL cap
     (nothing is divided across them). The query embeddings, the only network
     part, run in parallel on a small bounded pool; the SQLite searches then run
     in this thread, because a connection can't cross threads. Returns (hits per
     sub-query, embedding tokens, embedding cost)."""
     from concurrent.futures import ThreadPoolExecutor
-    # Round 10 (E2, #853): a rest-of-question part that is only leftover words (the question's own rest_words signal, 3 or fewer:
-    # "typical NRR for AI-native vs other SaaS" leaves 2) searches the archive for nothing the other parts did not, so its separate
-    # retrieval is skipped whenever another part retrieves. A rest part with more words is a question of its own and retrieves as
-    # before; so does a lone part, and a turn with no rest_words signal.
-    from .benchmark_prestep import REST_WORDS_SKIP_MAX
-    skip = {i for i, s_ in enumerate(subs)
-            if s_.intent == "other" and not s_.metrics and len(subs) > 1
-            and rest_words is not None and rest_words <= REST_WORDS_SKIP_MAX}
     texts = [s.text for s in subs]
     embedded: list = [None] * len(texts)
     if lib.vector_search_available():
@@ -1797,16 +1787,12 @@ def _retrieve_per_sub(lib: Library, subs, max_sources: int, *, exclude_reprints:
                 return embed_text(t)
             except Exception:
                 return None
-        with ThreadPoolExecutor(max_workers=max(min(len(texts), 4), 1)) as ex:
-            embedded = list(ex.map(lambda ix_t: None if ix_t[0] in skip else _embed(ix_t[1]), enumerate(texts)))
+        with ThreadPoolExecutor(max_workers=min(len(texts), 4)) as ex:
+            embedded = list(ex.map(_embed, texts))
     out: list[list[dict]] = []
     tin = 0
     tcost = 0.0
-    for ix, (text, emb) in enumerate(zip(texts, embedded)):
-        if ix in skip:
-            out.append([])
-            subs[ix].retrieval_skipped = True
-            continue
+    for text, emb in zip(texts, embedded):
         hits, i, c = retrieve(lib, text, max_sources=max_sources, embedded=emb,
                               exclude_reprints=exclude_reprints)
         out.append(hits)

@@ -45,9 +45,6 @@ from .answer_rules import ANSWER_SHAPE, CHART_NOTE, shape_rules, table_placehold
 
 _log = logging.getLogger(__name__)
 
-# Round 10 (E2): a rest-of-question part with this many leftover words or fewer is not a question of its own; it runs no separate
-# archive search (agent._retrieve_per_sub). Real values: ask_questions 228 had 2 and 231 had 1.
-REST_WORDS_SKIP_MAX = 3
 MAX_SUBQUERIES = 4
 # The fourth retrieval is reserved for the part of the question that is not a benchmark
 # lookup, so benchmark parts stop at three (a 4-of-4 split left the rest unsearched).
@@ -162,7 +159,6 @@ class Sub:
     illustrative_ids: set = field(default_factory=set)
     hits_left_out: int = 0               # library articles the per-part allowance left out (after the cross-part dedupe)
     merged: int = 0                      # parts folded into this one because they were the same lookup
-    retrieval_skipped: bool = False      # the rest-of-question part had no metric: its separate article retrieval did not run (#853)
     segment_dropped: str = ""
     # Over-time lookups: "" = the recent window, "full" = every edition (historically, all editions),
     # a year = editions from that year on ("since 2015").
@@ -264,7 +260,7 @@ class Prestep:
             "requested_subs": self.requested_subs, "notice": self.notice,
             "rest_of_question": self.rest_of_question, "match_mix": mix,
             "subs": [{"intent": s.intent, "text": s.text[:200], "metrics": s.metrics, "band": s.band, "segment": s.segment,
-                      "year": s.year, "merged": s.merged, "library_hits_left_out": s.hits_left_out, "retrieval_skipped": s.retrieval_skipped, "figure_rows": s.rows, "cards": s.cards,
+                      "year": s.year, "merged": s.merged, "library_hits_left_out": s.hits_left_out, "figure_rows": s.rows, "cards": s.cards,
                       "library_hits": s.library_hits, "figure_rows_left_out": s.truncated_rows + s.capped_rows + s.fetch_cut,
                       "rows_capped": s.capped_rows + s.fetch_cut, "history": s.history,
                       "editions_left_out": next((n for n in s.notes if n.startswith(WINDOW_NOTE_PREFIX)), ""),

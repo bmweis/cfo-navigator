@@ -12831,14 +12831,11 @@ filled from another report); a report printing one group goes to "See the number
   "About these reports", any other kind) from a stored answer before it is replayed to the model (`webapp.ask_orchestrator`, after the
   2020 to 2022 note strip); prose and markers stay, an unclosed block stays as text, an answer of only blocks becomes one line. On the
   test fixture (30 chart rows, 40 table rows, 12 report lines) the replayed turn is 4,143 characters before and 200 after (about 1,035
-  and 50 tokens at four characters a token; an estimate, no API count was available). And `agent._retrieve_per_sub` skips the separate
-  article retrieval (and its query embedding) for the "other" part with no metric when another part exists AND the question's own
-  `signals.rest_words` is `benchmark_prestep.REST_WORDS_SKIP_MAX` (3) or fewer (`Sub.retrieval_skipped`, logged per part). `rest_words`
-  counts the words left in the whole question once the detected metric phrases, size bands and benchmark-asking words are removed, so it
-  measures "leftover words", which is what the rule needs (228 had 2, 231 had 1). A rest part with more words is a question of its own and
-  retrieves as before; a lone rest part, one that names a metric, and a turn with no `rest_words` signal also still search. Saving on the
-  fixture (MULTI_Q, rest_words 2, Standard): one query embedding and up to 8 articles x 1,800 characters = 14,400 characters (about 3,600
-  tokens at four characters a token, an estimate) out of the prompt; the character-budget fixture total goes from 28,800 to 14,400. **E3** (#790)
+  and 50 tokens at four characters a token; an estimate, no API count was available). The rest part's own article search is kept on
+  purpose (Brian's call: answer quality before per-question cost): `agent._retrieve_per_sub` retrieves for every part as on main, whatever
+  its length, so a short rest ask such as "how should we structure the FP&A team?" still gets its own archive search. An earlier draft
+  of this PR skipped a rest part with `rest_words` of 3 or fewer; it was removed because the threshold did not separate filler from a
+  real question, and on 228 and 231 (single-part questions, `rest_of_question` empty) it would not have fired anyway. **E3** (#790)
   `linklib/history_trim.trim_history` groups messages into turns (a question and the answer after it) and keeps or drops each whole,
   newest first, within the budget; the newest turn is always kept, even over budget, so a follow-up never loses its thread; an assistant
   message with no question before it is dropped. `agent._trim_history` and `matchmaker._trim_history` both use it. Reproduced: with a
