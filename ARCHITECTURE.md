@@ -12815,3 +12815,49 @@ filled from another report); a report printing one group goes to "See the number
   never touched; `/admin/reader/figures/recheck` lists both cleanups. **D11** `figures.page_text` prefixes "p. " only when the stored page
   does not already start with "p."; the recheck page is the one place code prints a page. Not verified: WebKit; production rows; the live
   rerun of 226 to 229; the D10 removal count (it runs on the first boot after deploy).
+- **Round 10 (2026-12-16, after ask_questions 228 to 233): six fixes (E1 to E6).** Fixtures carry only the values the brief quotes; the few
+  a test needs that it does not quote are named in the test. **E1** (a) `corroborate.finding_problems` already fired only for a
+  `trigger == "gap"` record with verdict `in_none` or `nothing_to_check` (a "seen" verdict never flags), so the brief's first fix held in
+  code before this change; what it adds: when OTHER reports' same-size counts (`rec["sized"]`, never the lead report's own, now stored as
+  `rec["lead_slug"]`) show the lead order holding, the flag is `PHRASE_FINDING_BACKED`, a flag only that is not in
+  `answer_repair.TRIGGER_PHRASES`, so no repair or retry is spent on it. (b) After a full retry the draft with fewer structural flags
+  stays (`answer_repair.structural`, then total flags; a tie keeps the repaired first draft); `prestep_json.retry.kept` is "first" or
+  "retry", `kept_counts` holds the four counts, a discarded retry's text and flags are kept under `full_retry.retry_draft` and
+  `retry_flags`, its cost stays in `cost_usd`, and `citations`, `stripped`, `lint` and `dropped_markers` are restored with the first draft.
+  Query for the share of turns that ran a full retry and its mean cost (run it over `railway ssh`, not run here):
+  `SELECT COUNT(*) AS turns, SUM(json_extract(prestep_json,'$.retry.full_retry') IS NOT NULL) AS retried,
+  AVG(json_extract(prestep_json,'$.retry.full_retry.cost_usd')) AS mean_retry_cost FROM ask_questions WHERE id BETWEEN 200 AND 233
+  AND prestep_json != ''`. **E2** (#853) `answer_strip.strip_code_blocks` removes every `:::` block (the chart JSON, "See the numbers",
+  "About these reports", any other kind) from a stored answer before it is replayed to the model (`webapp.ask_orchestrator`, after the
+  2020 to 2022 note strip); prose and markers stay, an unclosed block stays as text, an answer of only blocks becomes one line. On the
+  test fixture (30 chart rows, 40 table rows, 12 report lines) the replayed turn is 4,143 characters before and 200 after (about 1,035
+  and 50 tokens at four characters a token; an estimate, no API count was available). The rest part's own article search is kept on
+  purpose (Brian's call: answer quality before per-question cost): `agent._retrieve_per_sub` retrieves for every part as on main, whatever
+  its length, so a short rest ask such as "how should we structure the FP&A team?" still gets its own archive search. An earlier draft
+  of this PR skipped a rest part with `rest_words` of 3 or fewer; it was removed because the threshold did not separate filler from a
+  real question, and on 228 and 231 (single-part questions, `rest_of_question` empty) it would not have fired anyway. **E3** (#790)
+  `linklib/history_trim.trim_history` groups messages into turns (a question and the answer after it) and keeps or drops each whole,
+  newest first, within the budget; the newest turn is always kept, even over budget, so a follow-up never loses its thread; an assistant
+  message with no question before it is dropped. `agent._trim_history` and `matchmaker._trim_history` both use it. Reproduced: with a
+  200-character question, a 6,000-character answer, then a 150-character question and 1,700-character answer, the old walk kept the first
+  answer and cut its question (history started with an assistant message). **E4** `answer_strip.fix_difference_markers(text, differences,
+  companions)`: when the preceding sentence names the related measure's report (`source`, `short_name`) or one of its figures and does
+  not end with a marker, the marker taken off the admin text goes to that sentence's end (the same marker mid-sentence, where the API
+  puts it after the span it cited, is taken out so there is one) and the record says "moved to the end of the preceding sentence"; the
+  pin (`citation_check.check_citations(pinned=)`) then runs again over the result. Cause in 231 (read from its stored text and
+  `stripped_json` by Planning Claude; reproduced here): the stored answer has the companion sentence with NO marker and `[2]` only after the
+  admin text, and the removal was logged under "marker on admin-written text", which is this function's own record (so this path, not the
+  other strips). The sentence before it ended "...revenue growth.[1] KeyBanc's ...", and the old split (`(?<=[.!?])\s+`) does not break at
+  `.[1] `, so that `[1]` counted as the KeyBanc sentence's marker, the sentence looked cited, and the `[2]` was removed instead of moved.
+  Fix: the head is split with `_SENT_RX` (breaks after a marker too), and the moved marker attaches straight after the full stop
+  ("revenue growth.[2] ARR growth tracks...", the form the stored text uses; the round 7 test's "rising. [2]" was changed to match). The
+  mid-sentence case above is a second shape, handled by the anchor-based move; its fixture is invented where the brief elides text. **E5** `corroborate._reversal_range`: a gap range with a band that goes the
+  other way reads "by up to 21 points (6 points the other way in More than $20 Million)" (up to three bands, largest first), never
+  "by -6 to 21 points"; the one-other-report "does not show this order" sentence is gone (the "Reports disagree" sentence says it).
+  **E6** `figures.apply_asked_scope`, run in `find_figures` after the segment-group rule when the question names a population: a row whose
+  printed segment is an unasked industry or business type (no tag in any population dimension, not the asked group, not named by the
+  question) leaves the table, counted as "industry or business-type" in the existing left-out clause; all-company and "Private" rows, the
+  asked group's rows and tagged populations stay, and a metric whose every row would go keeps them. It is opt-in
+  (`find_figures(scope_asked_segments=True)`), passed only by the table lookup in `benchmark_prestep.gather`; the shift, pattern
+  (corroboration) and driver lookups keep every segment. Not verified: WebKit; production rows;
+  the live rerun; the E2 token figures are character-based.

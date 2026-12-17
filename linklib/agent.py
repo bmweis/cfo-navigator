@@ -986,28 +986,11 @@ def _assemble_cited_answer(content_blocks, sent_docs: list[dict]
 
 
 def _trim_history(history) -> list[dict]:
-    """Sanitize and bound prior conversation turns carried into the prompt:
-    keep only well-formed user/assistant messages, the most recent ones, and
-    stay under MAX_HISTORY_CHARS total (a cost guard)."""
-    if not history:
-        return []
-    clean: list[dict] = []
-    for m in history:
-        if not isinstance(m, dict):
-            continue
-        role = m.get("role")
-        content = m.get("content")
-        if role in ("user", "assistant") and isinstance(content, str) and content.strip():
-            clean.append({"role": role, "content": content.strip()})
-    # Keep the most recent turns within the char budget, oldest-first order.
-    kept: list[dict] = []
-    total = 0
-    for m in reversed(clean[-2 * (MAX_FOLLOWUPS + 1):]):
-        total += len(m["content"])
-        if total > MAX_HISTORY_CHARS and kept:
-            break
-        kept.append(m)
-    return list(reversed(kept))
+    """Sanitize and bound prior conversation turns carried into the prompt: well-formed user/assistant messages from the most
+    recent turns, within MAX_HISTORY_CHARS total (a cost guard). A turn is kept whole or dropped whole: a question is never cut
+    from its answer (round 10, E3, #790; see linklib.history_trim)."""
+    from .history_trim import trim_history
+    return trim_history(history, MAX_HISTORY_CHARS, MAX_FOLLOWUPS + 1)
 
 
 def _collect_web_sources(content_blocks) -> list[dict]:
@@ -1441,8 +1424,23 @@ def answer_question(
             if figures_turn:
                 try:
                     from .answer_strip import fix_difference_markers
-                    txt, _dm = fix_difference_markers(txt, [c.get("difference") for c in (getattr(prestep, "companions", None) or [])])
+                    _comps = getattr(prestep, "companions", None) or []
+                    _anchors = []
+                    for c_ in _comps:
+                        _names = []
+                        for r_ in c_.get("rows") or []:
+                            _names += [str(r_.get("source") or ""), str(r_.get("short_name") or "")]
+                        _anchors.append({"difference": c_.get("difference"), "names": [n for n in dict.fromkeys(_names) if n],
+                                         "values": [r_.get("value_num") for r_ in c_.get("rows") or [] if r_.get("value_num") is not None]})
+                    txt, _dm = fix_difference_markers(txt, [c.get("difference") for c in _comps], _anchors)
                     stripped = list(stripped) + _dm
+                    if any(str(x.get("action", "")).startswith("moved to the end") for x in _dm):
+                        # Round 10 (E4): the pin checks the sentence the marker moved to (and nothing else is re-pointed past it).
+                        from .citation_check import check_citations
+                        _cs2, _cw2 = _carriers()
+                        txt, _cc2, cc_amb2 = check_citations(txt, _cs2, _cw2, pinned=_pins())
+                        cc_changes = list(cc_changes) + list(_cc2)
+                        cc_amb = list(cc_amb) + list(cc_amb2)
                     from .answer_strip import collapse_dangling_punctuation
                     txt, _dp = collapse_dangling_punctuation(txt)               # round 8, C10
                     stripped = list(stripped) + _dp
@@ -1594,6 +1592,8 @@ def answer_question(
                         else:
                             try:
                                 first_text, first_flags = text, [dict(f) for f in lint]
+                                # Round 10 (E1): the whole first-draft state, so a retry that is no better can be thrown away.
+                                first_state = (text, list(stripped), list(lint), list(citations), list(dropped_markers))
                                 msgs2 = messages + [{"role": "assistant", "content": text},
                                                     {"role": "user", "content": _ar.retry_message(sflags)}]
                                 kw2 = dict(kwargs, messages=msgs2)
@@ -1615,6 +1615,20 @@ def answer_question(
                                     retry_rec["code_fixes"] += [dict(c, kind="citation") for c in cc4]
                                     retry_rec["full_retry"] = {"first_draft": first_text, "first_flags": first_flags,
                                                                "cost_usd": round(c2, 6)}
+                                    # Round 10 (E1): keep the better draft. The retry stays only when it has fewer structural flags;
+                                    # on the same number or more, the draft with fewer flags overall stays (a tie keeps the repaired
+                                    # first draft). The retry's cost is already recorded either way.
+                                    n_first_s, n_retry_s = len(_ar.structural(first_state[2])), len(_ar.structural(lint))
+                                    keep_retry = n_retry_s < n_first_s or (n_retry_s == n_first_s and len(lint) < len(first_state[2]))
+                                    retry_rec["kept"] = "retry" if keep_retry else "first"
+                                    retry_rec["kept_counts"] = {"first_structural": n_first_s, "retry_structural": n_retry_s,
+                                                                "first_flags": len(first_state[2]), "retry_flags": len(lint)}
+                                    if not keep_retry:
+                                        retry_rec["full_retry"]["retry_draft"] = text
+                                        retry_rec["full_retry"]["retry_flags"] = [dict(f) for f in lint]
+                                        text, stripped, lint = first_state[0], first_state[1], first_state[2]
+                                        citations[:] = first_state[3]
+                                        dropped_markers = first_state[4]
                                 else:
                                     retry_rec["full_retry"] = {"error": "empty second draft; first kept", "cost_usd": round(c2, 6)}
                             except Exception as e:  # noqa: BLE001

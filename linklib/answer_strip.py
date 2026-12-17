@@ -559,7 +559,36 @@ def trim_lead(text: str) -> tuple[str, list[dict]]:
 _MARKS = r"(?:\s*\[\d{1,3}\])+"
 
 
-def fix_difference_markers(text: str, differences: list[str]) -> tuple[str, list[dict]]:
+def _names_companion(sentence: str, anchor: dict | None) -> bool:
+    """Round 10 (E4): does this sentence name the related measure's report or one of its figures? `anchor` is
+    {"names": [report or publisher names], "values": [figures]} from the companion's own rows."""
+    if not anchor or not sentence:
+        return False
+    low = sentence.lower()
+    if any(n and n.lower() in low for n in anchor.get("names") or []):
+        return True
+    for v in anchor.get("values") or []:
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            continue
+        txt = ("%g" % f)
+        if re.search(r"(?<![\d.])" + re.escape(txt) + r"(?:\.0+)?\s?(?:%|percent|points?|months?|x)?(?![\d])", sentence, re.I):
+            return True
+    return False
+
+
+def _marker_to_sentence_end(sentence: str, marks: str) -> str:
+    """The sentence with `marks` ("[2]" or "[2] [3]") at its end, after the full stop, and the same numbers taken off mid-sentence."""
+    s = sentence.rstrip()
+    for n in re.findall(r"\[\d{1,3}\]", marks):
+        s = s.replace(n, "")
+    s = re.sub(r"\s+([,.;:!?])", r"\1", s)
+    s = re.sub(r"[ ]{2,}", " ", s)
+    return s + marks.replace(" ", "")
+
+
+def fix_difference_markers(text: str, differences: list[str], companions: list[dict] | None = None) -> tuple[str, list[dict]]:
     """The "how they differ" text of a related measure is written by the admin and cites no report. The model ends a sentence with
     it and the citation step then hangs a marker on the end ("...over the period.[2]", turn 216). A marker straight after that
     text is taken off; when nothing earlier in its sentence carries one, it moves to just before the text, where the figure it
@@ -575,19 +604,29 @@ def fix_difference_markers(text: str, differences: list[str]) -> tuple[str, list
             marks = " ".join(re.findall(r"\[\d{1,3}\]", m.group(1)))
             start = out.rfind("\n", 0, m.start()) + 1
             head = out[start:m.start()]
-            segs = [x for x in re.split(r"(?<=[.!?])\s+", head) if x.strip()]
+            # Round 10 (E4): a marker after the full stop ("...revenue growth.[1] KeyBanc's ...") ends its sentence too; the plain
+            # full-stop split left that [1] on the next sentence and the companion sentence looked cited (turn 231).
+            segs = [x for x in _SENT_RX.split(head) if x.strip()]
             sent_head = segs[-1] if segs else ""
             # Round 8, C8: the admin-written text is always its own sentence after the cited companion sentence, never joined to
             # it by a dash, comma or colon ("...rather than revenue growth— [2] ARR growth tracks..."). A marker the head lacks
             # goes on the head, before its full stop.
             before = re.sub(r"[\s\u2014\u2013,;:\-]+$", "", out[:m.start()])
+            anchor = next((c for c in companions or [] if str(c.get("difference") or "").strip() == d), None)
             if re.search(r"\[\d{1,3}\]", sent_head):
                 head = before
                 act = "removed"
+                # Round 10 (E4): the preceding sentence names the related measure's report or figure but its marker sits mid-sentence
+                # (the API cites the span it quoted) or nowhere at its end: the removed marker goes to the sentence's end, not out.
+                if marks and _names_companion(sent_head, anchor) and not re.search(r"\[\d{1,3}\]\s*$", before):
+                    i0 = before.rfind(sent_head.strip()[:60]) if sent_head.strip() else -1
+                    tail = before[i0:] if i0 >= 0 else sent_head
+                    head = before[:len(before) - len(tail)] + _marker_to_sentence_end(tail, marks)
+                    act = "moved to the end of the preceding sentence"
             else:
                 act = "moved before the text"
                 if before and before[-1] in ".!?":
-                    head = before + (" " + marks if marks else "")           # the head is a whole sentence: the marker follows it
+                    head = before + marks.replace(" ", "")                    # the head is a whole sentence: the marker follows it
                 else:
                     head = before + marks.replace(" ", "")                    # a dash or comma join: the marker, then a full stop
             if head and head[-1] not in ".!?" and not re.search(r"[.!?]\s*\[\d{1,3}\]$", head):
@@ -658,3 +697,33 @@ def collapse_dangling_punctuation(text: str) -> tuple[str, list[dict]]:
             record.append({"sentence": line.strip()[:200], "pattern": "dangling punctuation after a strip", "action": "collapsed"})
         lines.append(new)
     return "\n".join(lines), record
+
+
+# --- round 10, E2: a replayed answer carries its prose, not the blocks code built --------------------------------------------------
+
+_BLOCK_OPEN_LINE = re.compile(r"^:::(?:[A-Za-z][\w-]*|\s+\S.*)$")      # ":::chart", ":::srcline", "::: See the numbers"
+CODE_BLOCKS_PLACEHOLDER = "(The chart and tables for this answer were shown to the user.)"
+
+
+def strip_code_blocks(text: str) -> str:
+    """A stored answer without the blocks code built: ":::chart" (one JSON line), "::: See the numbers" and "::: About these
+    reports" (and any other `:::` block, closed by a line ":::"). Prose and its [n] markers stay. Sent to the model as earlier-turn
+    history, those blocks cost thousands of tokens and carry nothing a follow-up needs that the prose does not (issue #853). A block
+    with no closing line is ordinary text and stays, as the page renders it. An answer that was only blocks becomes one short line, so
+    the question still has an answer beside it."""
+    lines = (text or "").split("\n")
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        t = lines[i].strip()
+        if _BLOCK_OPEN_LINE.match(t):
+            k = i + 1
+            while k < len(lines) and lines[k].strip() != ":::":
+                k += 1
+            if k < len(lines):
+                i = k + 1
+                continue
+        out.append(lines[i])
+        i += 1
+    res = re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+    return res if res else (CODE_BLOCKS_PLACEHOLDER if (text or "").strip() else "")

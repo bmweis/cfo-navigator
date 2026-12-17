@@ -1313,7 +1313,7 @@ def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool
                               all_editions=all_ed, limit=FIGURE_FETCH_LIMIT,
                               include_illustrative=include_illustrative, basis_hint=sub.text,
                               default_window=not all_ed, period_window=not all_ed and not sub.year,
-                              population_text=sub.text, variants=variants,
+                              population_text=sub.text, variants=variants, scope_asked_segments=True,
                               **(_window_args(sub) if all_ed else {}))
         pop = res.get("population_left_out") or {}
         for lab, n in (pop.get("counts") or {}).items():

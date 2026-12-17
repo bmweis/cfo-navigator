@@ -130,7 +130,7 @@ def test_same_size_comparisons_inside_one_report_come_first(tmp_path):
     line = rec["line"]
     assert "SaaS Capital" in line and "(2024 data)" in line
     assert "equity-backed above bootstrapped in 5 of 6 ARR bands" in line
-    assert "by -6 to 21 points" in line
+    assert "by up to 21 points (6 points the other way in More than $20 Million)" in line and "by -" not in line
     # round 8, C2: one report is no pattern, so its all-size "1 of 1" counts are not printed (the same-size counts are)
     assert line.startswith("At the same size") and "all sizes mixed" not in line
 

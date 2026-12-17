@@ -272,27 +272,10 @@ def _get_client():
 
 
 def _trim_history(history) -> list[dict]:
-    """Same shape/purpose as agent._trim_history: bound prior turns carried
-    into the prompt to well-formed user/assistant messages, most recent
-    first, capped at MAX_HISTORY_CHARS total."""
-    if not history:
-        return []
-    clean: list[dict] = []
-    for m in history:
-        if not isinstance(m, dict):
-            continue
-        role = m.get("role")
-        content = m.get("content")
-        if role in ("user", "assistant") and isinstance(content, str) and content.strip():
-            clean.append({"role": role, "content": content.strip()})
-    kept: list[dict] = []
-    total = 0
-    for m in reversed(clean[-2 * (MAX_FOLLOWUPS + 1):]):
-        total += len(m["content"])
-        if total > MAX_HISTORY_CHARS and kept:
-            break
-        kept.append(m)
-    return list(reversed(kept))
+    """Same shape/purpose as agent._trim_history: prior turns carried into the prompt, whole turns only (a question is never cut
+    from its answer), within MAX_HISTORY_CHARS total (round 10, E3)."""
+    from .history_trim import trim_history
+    return trim_history(history, MAX_HISTORY_CHARS, MAX_FOLLOWUPS + 1)
 
 
 def _answer(lib: Library, kind: str, question: str,

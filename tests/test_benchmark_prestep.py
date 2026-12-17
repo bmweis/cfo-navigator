@@ -601,3 +601,18 @@ def test_the_registry_still_wins_and_fts_adds_only_what_it_does_not_cover(lib, m
     fx.load_report(lib, "eb-2099", [fx.frow(metric="Total employees", basis="Revenue", band="$20M-$30M", value="9")])
     sig = bp.detect(lib, "What is median net revenue retention at $25M ARR, and total employees?")
     assert sig["metrics"][0] == "Net revenue retention" and "Total employees" in sig["metrics"]
+
+
+# --- Round 10, E2: the rest part still searches (answer quality before per-question cost) ---------------------------------------------
+
+def test_a_rest_part_still_searches_whatever_its_length(lib, monkeypatch):
+    c = _client(monkeypatch)
+    seen = []
+
+    def fake_retrieve(lib_, question, max_sources=8, *, embedded=agent._UNSET, **_kw):
+        seen.append(question)
+        return [], 0, 0.0
+    monkeypatch.setattr(agent, "retrieve", fake_retrieve)
+    ans = _ask(lib, MULTI_Q)
+    assert ans.prestep["signals"]["rest_words"] == 2
+    assert "how to structure an FP&A team at that size" in seen and len(seen) == 3
