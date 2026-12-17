@@ -11,7 +11,6 @@ sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 import round8_fixtures as r8  # noqa: E402
 from round8_fixtures import g  # noqa: E402
-import org_spend_fixtures as F  # noqa: E402
 from linklib import agent, answer_repair as ar, answer_strip as st, corroborate as co, figures as fg  # noqa: E402
 from linklib.db import Library  # noqa: E402
 from linklib.history_trim import trim_history  # noqa: E402
