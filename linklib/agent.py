@@ -1418,6 +1418,22 @@ def answer_question(
                 ch_["from"] = [real.get(n, n) for n in ch_["from"]]
             return txt, changes
 
+        def _asked_comp():
+            """Round 12: ({asked metric idents}, {companion idents}, {driver and heuristic idents}) for the figure checks."""
+            from .figure_source import ident_for_name, row_ident
+            asked = {ident_for_name(lib, m_) for sb_ in (getattr(prestep, "subs", None) or []) for m_ in (sb_.metrics or [])} - {""}
+            comp = {row_ident(r_) for c_ in (getattr(prestep, "companions", None) or []) for r_ in (c_.get("rows") or [])} - {""} - asked
+            extra: set = set()
+            try:
+                for d_ in (getattr(prestep, "drivers", None) or {}).get("drawn", []) or []:
+                    for _v, r_ in ((d_.get("split") or {}).get("rows") or []):
+                        extra.add(row_ident(r_))
+                from . import figures as _fg2
+                extra |= {row_ident(r_) for r_ in lint_rows if _fg2.is_rule_of_thumb(r_)}
+            except Exception:
+                pass
+            return asked, comp, extra - {""}
+
         def _post(txt: str):
             """(text, stripped, lint, citation changes) for one draft."""
             stripped: list = []
@@ -1436,6 +1452,18 @@ def answer_question(
                 from .answer_strip import strip_causal_denial
                 txt, denial = strip_causal_denial(txt)
                 stripped = list(stripped) + denial
+                from .answer_strip import strip_because_clause, strip_stage_recast, strip_held_back
+                txt, bc = strip_because_clause(txt)                    # round 12, G5b
+                stripped = list(stripped) + bc
+                txt, sr = strip_stage_recast(txt, question)            # round 12, G5a
+                stripped = list(stripped) + sr
+                txt, hb = strip_held_back(txt)                         # round 12, G5d
+                stripped = list(stripped) + hb
+                if figures_turn:
+                    from .figure_source import strip_unasked_metric    # round 12, G5c
+                    _a, _c, _x = _asked_comp()
+                    txt, um = strip_unasked_metric(txt, lint_rows, _a | _c | _x)
+                    stripped = list(stripped) + um
                 from .answer_strip import strip_prose_headings
                 txt, heads = strip_prose_headings(txt)
                 stripped = list(stripped) + heads
@@ -1472,7 +1500,9 @@ def answer_question(
                     from .figure_source import check_figure_sources
                     _skip = [c_.get("difference") for c_ in (getattr(prestep, "companions", None) or []) if c_.get("difference")]
                     _fsrc, _prov = _figure_sources()
-                    txt, _fsc, fs_flags = check_figure_sources(txt, _fsrc, pinned=_pins(), skip_text=_skip)
+                    _asked, _comp, _x2 = _asked_comp()
+                    txt, _fsc, fs_flags = check_figure_sources(txt, _fsrc, pinned=_pins(), skip_text=_skip,
+                                                               asked_ids=_asked or None, comp_ids=_comp or None)
                     txt, _fsc = _real_numbers(txt, _fsc, _prov)
                     stripped = list(stripped) + [{"pattern": "marker corrected", "sentence": c_["snippet"], "action": c_["action"],
                                                   "from": c_["from"], "to": c_["to"], "figure": c_["figure"], "name": c_["name"],
@@ -1541,7 +1571,17 @@ def answer_question(
                                 alts += [r.get("short_name"), r.get("source"), r.get("report")]
                                 break
                         _pair.append([a for a in alts if a])
-                lint = lint_answer(txt, shifts=list(shifts_all), question=question, report_numbers=_rnums, source_numbers=_snums,
+                from .answer_lint import question_with_prior as _qwp
+                _cv = []
+                try:
+                    _cv = [float(r_["mid"]) for r_ in ((getattr(prestep, "chart", None) or {}).get("rows") or [])
+                           if (getattr(prestep, "chart", None) or {}).get("kind") == "range" and (prestep.chart or {}).get("by") == "report" and r_.get("hl") and r_.get("mid") is not None]
+                    if len(_cv) < 2:
+                        _cv = []             # one highlighted row is the default highlight, not an exact-band report
+                except Exception:
+                    _cv = []
+                lint = lint_answer(txt, shifts=list(shifts_all), chart_vals=_cv,
+                                   question=_qwp(question, (prior_context or {}).get("band", "") if trimmed_history else ""), report_numbers=_rnums, source_numbers=_snums,
                                    driver_dims=[d["dim"] for d in (getattr(prestep, "drivers", None) or {}).get("drawn", []) if d.get("spec")],
                                    rows=lint_rows, pair_groups=_pair, pair_dirs=getattr(prestep, "pair_dirs", None),
                                    ranking=getattr(prestep, "ranking", None) or None,

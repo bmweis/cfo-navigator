@@ -60,6 +60,12 @@ TRIGGER_PHRASES = frozenset({
     "range in the lead needs both ends named and current",
     "sentence fragment",
     "figure not in its cited report",
+    "figure differs from the report's row",
+    "companion figure stated as the asked metric",
+    "range mixes size scopes",
+    "lead names a band other than the one asked",
+    "lead range leaves out a chart figure",
+    "range ends are subgroup figures",
 })
 # A repair cannot fix these by sentence alone: the lead itself is wrong. A failed repair falls back to one full retry.
 # Round 4 (turn 204): a lead whose number matches no sent figure is structural too. Repair alone left "well above 100% of revenue"
@@ -102,6 +108,12 @@ RULE_TEXT = {
     "figure quoted with a band its row does not carry": "Each figure goes with the band its own row prints (the BAND column of the stored rows). Fix the band or drop the clause; never borrow another report's band.",
     "order claimed that the pairwise counts do not support": "The pattern line's counts do not show that order. Say only what the PATTERN LINE below shows: name a group above another only when its count is the larger one, and say 'split' for an even count. Invent no count.",
     "figure not in its cited report": "A figure must come from the report the sentence cites or names. Use the figure that report's stored row prints (see the rows below), or drop the figure; never borrow another report's number.",
+    "figure differs from the report's row": "The report's own row for this metric and band prints a different value. Use the stored value given in the hint, or drop the figure; never keep a number the report does not print for that metric.",
+    "companion figure stated as the asked metric": "This figure belongs to a related measure, not the asked metric. Name the related measure beside the figure (in its own sentence), or drop the figure. Never put it in the lead or in a range with the asked metric.",
+    "range mixes size scopes": "A range uses figures for one size scope only. State each figure with its own band, or keep only the figures for the asked band.",
+    "lead names a band other than the one asked": "The lead names the band the user asked about. A different band goes after it, marked as a neighbouring or wider band.",
+    "lead range leaves out a chart figure": "The lead's range must include the typical figure for the asked band that the chart shows. Rewrite the range to cover it, or state the figures one by one.",
+    "range ends are subgroup figures": "A range's ends are all-company figures. A subgroup's figure (a business model, an AI group, a stage) is stated separately with its group name.",
     "lead opens on a report name": "The first sentence is a bottom line with numbers, not a report's details. Name reports after the figures.",
 }
 
@@ -541,9 +553,12 @@ def build_items(text: str, flags: list[dict]) -> list[dict]:
         seg = segs[si]
         if seg in by_snip:
             by_snip[seg]["rules"].append(f["phrase"])
+            if f.get("stored") and not by_snip[seg].get("hint"):          # a second flag on the sentence may be the one that knows the stored value
+                by_snip[seg]["hint"] = f"the report's stored value is {f['stored']}"
             continue
         k = all_segs.index(seg) if seg in all_segs else -1
         it = {"id": len(items) + 1, "kind": "replace", "sentence": seg.strip(), "rules": [f["phrase"]], "snippet": snip, "lead": seg.strip() == lead,
+              "hint": (f"the report's stored value is {f['stored']}" if f.get("stored") else ""),
               "before": all_segs[k - 1].strip() if k > 0 else "", "after": all_segs[k + 1].strip() if 0 <= k < len(all_segs) - 1 else ""}
         by_snip[seg] = it
         items.append(it)
@@ -613,6 +628,7 @@ def build_prompt(items: list[dict], row_lines: list[str], shift_lines: list[str]
         else:
             out.append(f"[{it['id']}] kind: replace. Rule: {rules}"
                        + ("\n  This is the LEAD: keep it a bottom line with figures, and keep every figure and the range it states." if it.get("lead") else "")
+                       + (f"\n  Hint: {it['hint']}" if it.get("hint") else "")
                        + f"\n  Sentence before: {it['before']}\n"
                        f"  FLAGGED: {it['sentence']}\n  Sentence after: {it['after']}")
     out.append("\nSTORED ROWS you may use ([n] is the citation number)")

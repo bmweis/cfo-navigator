@@ -23,14 +23,15 @@ def ctx(r, match="adjacent_band"):
 
 # --- A1: a figures answer with a charted row draws one main chart ---------------------------------------------------
 
-def test_a1_one_report_printing_several_bands_still_draws_a_main_chart():
-    """Turn 198: only one report's rows, none in the asked band (adjacent bands plus an all-sizes row)."""
+def test_a1_one_report_printing_several_bands_draws_no_single_dot_chart():
+    """Turn 198: only one report's rows, none in the asked band (adjacent bands plus an all-sizes row). Round 12 (G6b) reverses the
+    round 3 rule: the one row that survives is a single dot, which is not drawn (the sentence carries the figure)."""
     rows = [ctx(row("kb", "Example Keys", metric="Total opex", value="88", band="All")),
             row("kb", "Example Keys", metric="Total opex", value="94", band="$10-25M", match="adjacent_band"),
             row("kb", "Example Keys", metric="Total opex", value="93", band="$25-50M", match="adjacent_band"),
             row("kb", "Example Keys", metric="Total opex", value="78", band="$50M+", match="adjacent_band")]
     spec = cr.build_chart(rows, "$20M-$50M", ("spend",))
-    assert spec is not None and spec["kind"] == "range"
+    assert spec is None
 
 
 def test_a1_an_all_sizes_report_beside_one_report_in_the_band_draws_two_rows():

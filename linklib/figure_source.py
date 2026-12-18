@@ -31,6 +31,8 @@ import re
 
 from .citation_check import _MARK, _SENT_END, fam_of, row_carry
 
+_ABBREV = re.compile(r"\b(?:vs|e\.g|i\.e|approx|incl|est)\.(?:\[\d{1,3}\])*\s*$", re.I)
+
 _NUM = r"\d+(?:\.\d+)?"
 _UNIT = r"(%|percent\b|x\b|[- ]?months?\b|\s?mo\b)"
 _RANGE = re.compile(rf"(?<![\w.$\[])({_NUM})\s*(?:\u2013|-|\bto\b|\band\b)\s*({_NUM})\s?{_UNIT}", re.I)
@@ -50,6 +52,84 @@ _NEG = re.compile(r"(?:\bnot|n't|\bno|rather than|instead of|isn't|aren't)\s+(?:
 FLAG_FIG = "figure not in its cited report"
 FLAG_RANGE = "range mixes bands"
 FLAG_POP = "population word not on the row"
+FLAG_DIFF = "figure differs from the report's row"                      # round 12, G1d
+FLAG_COMP = "companion figure stated as the asked metric"                  # round 12, G2
+_BAND_RX = re.compile(r"(?:(?:above|over|under|below|more than|less than|greater than)\s+|[<>]\s?)?\$\d[\d.,]*\s?[KMB]?"
+                      r"(?:\s?(?:to|-|\u2013)\s?\$?\d[\d.,]*\s?[KMB]?)?", re.I)
+
+
+def _row_differs(f: dict, S: set, sources: dict, ctx, clean: str) -> str:
+    """The stored value when the named report holds exactly one row of the sentence's metric for the stated band (and period, when the
+    sentence names one) and that row's value is not the figure; else ''. Code never rewrites the number; a repair is given this value."""
+    from . import figures as fg
+    bands = [pb for pb in (fg.parse_band(m.group(0)) for m in _BAND_RX.finditer(clean)) if pb]
+    if not bands or not ctx or not ctx.get("ids"):
+        return ""
+    low = clean.lower()
+    for n in S:
+        s = sources.get(n)
+        if not s or not s["figure"]:
+            continue
+        rows = [r for r in s["rows"] if row_ident(r) in ctx["ids"] and row_carry(r) and row_carry(r)[1] in (f["fam"], "*")]
+        rows = [r for r in rows if (lambda pb: pb and any(pb["lo"] == b["lo"] and pb["hi"] == b["hi"] for b in bands))(fg.parse_band(r.get("band")))]
+        per = [r for r in rows if str(r.get("data_period") or "").strip() and str(r.get("data_period")).lower() in low]
+        rows = per or rows
+        vals = {row_carry(r)[0] for r in rows}
+        if len(rows) >= 1 and len(vals) == 1 and abs(next(iter(vals)) - f["v"]) > 0.05:
+            v = next(iter(vals))
+            return f"{v:g}"
+    return ""
+_ACV = re.compile(r"\bACV\b")
+_LINE_TERMS = {"sm": ("s&m", "sales and marketing", "sales & marketing"), "rd": ("r&d", "research and development"),
+               "ga": ("g&a", "general and administrative"), "cs": ("customer success",), "opex": ("opex", "operating expenses")}
+
+
+# --- round 12, G1a: a figure is held only by a row of the metric the sentence is about ---------------------------------------
+
+def row_ident(r: dict) -> str:
+    """A stable key for the metric a stored row is about: an expense line ("line:sm") or the canonical metric name."""
+    from . import figures as fg
+    try:
+        line = fg.expense_line_of(r.get("metric") or "", r.get("denominator") or "", r.get("unit") or "")
+    except Exception:
+        line = ""
+    if line:
+        return "line:" + line
+    m = (r.get("std") or {}).get("metric") or r.get("metric") or ""
+    return "m:" + " ".join(sorted(fg.name_key(m))) if m else ""
+
+
+def ident_terms(r: dict) -> list[str]:
+    """Words a sentence may use for the row's metric (lowercase): the line labels, the canonical name, its parenthetical
+    alternatives ("NRR / NDR"), the raw stored name."""
+    ident = row_ident(r)
+    if ident.startswith("line:"):
+        return list(_LINE_TERMS.get(ident[5:], ()))
+    out: list[str] = []
+    for nm in ((r.get("std") or {}).get("metric"), r.get("metric")):
+        nm = " ".join(str(nm or "").split())
+        if not nm:
+            continue
+        base = re.sub(r"\s*\(.*?\)", "", nm).strip()
+        out.append(re.sub(r"\s*-\s*total$", "", base, flags=re.I).lower())
+        for par in re.findall(r"\(([^)]*)\)", nm):
+            out += [x.strip().lower() for x in par.split("/")]
+    return [t for t in dict.fromkeys(out) if len(t) >= 3]
+
+
+def ident_for_name(lib, name: str) -> str:
+    """The row_ident an asked metric name resolves to ("" when it does not)."""
+    from . import figures as fg
+    try:
+        line = fg.expense_line_of(name or "", "percent of revenue", "percent")      # a name has no denominator: read it as the percent form
+        if line:
+            return "line:" + line
+        res = fg.resolve_metric(lib, name)
+        if len(res) == 1:
+            return "m:" + " ".join(sorted(fg.name_key(res[0]["canonical"])))
+    except Exception:
+        pass
+    return ""
 
 
 # --- sources ---------------------------------------------------------------------------------------------------------------
@@ -104,8 +184,21 @@ def make_sources(specs: list[dict]) -> dict[int, dict]:
     return out
 
 
-def _holds(src: dict, fig: dict) -> bool:
-    return any((f == fig["fam"] or f == "*") and abs(v - fig["v"]) <= 0.05 + 1e-9 for v, f in src["carry"])
+def _holds(src: dict, fig: dict, ctx: dict | None = None) -> bool:
+    """The source's stored rows carry the figure. With a context (round 12, G1a) only rows of the metric the sentence is about count, and
+    an ACV-banded sentence is held only by an ACV-banded row."""
+    if not ctx:
+        return any((f == fig["fam"] or f == "*") and abs(v - fig["v"]) <= 0.05 + 1e-9 for v, f in src["carry"])
+    for r in src["rows"]:
+        c = row_carry(r)
+        if not c or not ((c[1] == fig["fam"] or c[1] == "*") and abs(c[0] - fig["v"]) <= 0.05 + 1e-9):
+            continue
+        if ctx.get("ids") and row_ident(r) not in ctx["ids"]:
+            continue
+        if ctx.get("acv") and not ("acv" in str(r.get("band_basis") or "").lower() or (r.get("std") or {}).get("deal_size")):
+            continue
+        return True
+    return False
 
 
 def _text_has(src: dict, fig: dict) -> bool:
@@ -227,7 +320,8 @@ def _norm_band(b) -> str:
 
 # --- the check ---------------------------------------------------------------------------------------------------------------
 
-def _check_sentence(sent: str, sources: dict[int, dict], pinned) -> tuple[str, list[dict], list[dict]]:
+def _check_sentence(sent: str, sources: dict[int, dict], pinned, asked_ids: set | None = None, comp_ids: set | None = None
+                    ) -> tuple[str, list[dict], list[dict]]:
     clean, marks = _split_marks(sent)
     figs = _figures(clean)
     ments = _mentions(clean, sources)
@@ -240,13 +334,27 @@ def _check_sentence(sent: str, sources: dict[int, dict], pinned) -> tuple[str, l
     tail_ok = lambda p: not re.search(r"[A-Za-z0-9%]", clean[p:])          # noqa: E731  only closing punctuation follows
     figsrc = [s for s in sources.values() if s["figure"]]
     changes: list[dict] = []
+    # round 12, G1a: the metric the sentence is about decides which rows can hold its figures
+    low_clean = clean.lower()
+    named: set = set()
+    for s_ in figsrc:
+        for r_ in s_["rows"]:
+            idn = row_ident(r_)
+            if idn and idn not in named and any(re.search(r"(?<![\w&])" + re.escape(t) + r"(?![\w&])", low_clean) for t in ident_terms(r_)):
+                named.add(idn)
+    has_acv = any("acv" in str(r_.get("band_basis") or "").lower() or (r_.get("std") or {}).get("deal_size")
+                  for s_ in figsrc for r_ in s_["rows"])               # fail open: no ACV-banded row sent, so the cue cannot be tested
+    ctx = {"ids": named or (set(asked_ids) if asked_ids else None), "acv": bool(_ACV.search(clean)) and has_acv}
+    if not ctx["ids"] and not ctx["acv"]:
+        ctx = None
+    holds = lambda src, fig: _holds(src, fig, ctx)                      # noqa: E731
 
     for f in figs:
         f["owner"] = _owner(f, ments, segs)
         f["seg"] = _seg_of(segs, f["start"])
         f["S"] = f["owner"]["S"] if f["owner"] else None
-        f["holders_all"] = {s["n"] for s in figsrc if _holds(s, f)}
-        f["H"] = ({n for n in f["S"] if n in sources and _holds(sources[n], f)} if f["S"] is not None else set(f["holders_all"]))
+        f["holders_all"] = {s["n"] for s in figsrc if holds(s, f)}
+        f["H"] = ({n for n in f["S"] if n in sources and holds(sources[n], f)} if f["S"] is not None else set(f["holders_all"]))
 
     def scope(mk) -> int | None:
         return None if tail_ok(mk[0]) else _seg_of(segs, max(mk[0] - 1, 0))      # None: an end marker, covers the sentence
@@ -256,7 +364,7 @@ def _check_sentence(sent: str, sources: dict[int, dict], pinned) -> tuple[str, l
         return sc is None or sc == f["seg"]
 
     def covered(f, cur) -> bool:
-        return any(in_scope(mk, f) and mk[1] in sources and _holds(sources[mk[1]], f) and (f["S"] is None or mk[1] in f["S"]) for mk in cur)
+        return any(in_scope(mk, f) and mk[1] in sources and holds(sources[mk[1]], f) and (f["S"] is None or mk[1] in f["S"]) for mk in cur)
 
     def stray(mk) -> bool:
         sc = scope(mk)
@@ -270,7 +378,7 @@ def _check_sentence(sent: str, sources: dict[int, dict], pinned) -> tuple[str, l
             if local:
                 s_ = sources.get(mk[1])
                 if s_ and s_["figure"]:
-                    return not any(_holds(s_, f) and (f["S"] is None or mk[1] in f["S"]) for f in local)
+                    return not any(holds(s_, f) and (f["S"] is None or mk[1] in f["S"]) for f in local)
                 return not any(f["S"] is None and s_ and _text_has(s_, f) for f in local)
         named = set()
         for m in ments:
@@ -279,7 +387,7 @@ def _check_sentence(sent: str, sources: dict[int, dict], pinned) -> tuple[str, l
         if mk[1] in named:
             return False
         s = sources.get(mk[1])
-        if s and s["figure"] and any(_holds(s, f) and (f["S"] is None or mk[1] in f["S"]) for f in scoped_f):
+        if s and s["figure"] and any(holds(s, f) and (f["S"] is None or mk[1] in f["S"]) for f in scoped_f):
             return False
         if s and not s["figure"] and any(f["S"] is None and _text_has(s, f) for f in scoped_f):
             return False                # an article or digest that states a figure no report is named for stays cited
@@ -336,6 +444,8 @@ def _check_sentence(sent: str, sources: dict[int, dict], pinned) -> tuple[str, l
             while b < len(clean) and pos > a and clean[pos - 1].isspace():
                 pos -= 1
             fig = next(i for i in items if i["target"] == remaining[0])
+            if len([g for g in figs if g["seg"] == sg]) > len(items):
+                pos = max(i["end"] for i in items if i["target"] == remaining[0])      # round 12: after the figure it belongs to
             added.append([pos, remaining[0], next_order])
             next_order += 1
             record("added", [], [remaining[0]], "figure's report carried no marker", fig["label"], (fig["owner"] or {}).get("alias"))
@@ -357,7 +467,7 @@ def _check_sentence(sent: str, sources: dict[int, dict], pinned) -> tuple[str, l
         if scoped_f and all(covered(f, rest) for f in scoped_f if f["S"] is not None or f["holders_all"]) \
                 and any(f["holders_all"] or f["S"] is not None for f in scoped_f):
             record("removed", [mk[1]], [], "marker's report is not named and its figures are covered by another marker",
-                   next((f["label"] for f in scoped_f if sources.get(mk[1]) and _holds(sources[mk[1]], f)), ""), "")
+                   next((f["label"] for f in scoped_f if sources.get(mk[1]) and holds(sources[mk[1]], f)), ""), "")
             cur2 = rest
     # a named report that resolves to one source and carries no marker
     for m in ments:
@@ -379,6 +489,18 @@ def _check_sentence(sent: str, sources: dict[int, dict], pinned) -> tuple[str, l
         cur2.append([pos, n, next_order])
         next_order += 1
         record("added", [], [n], "named report carried no marker", "", m["alias"])
+    # round 12, G1e: one marker per report in a sentence (the last one stays)
+    last_of: dict[int, list] = {}
+    for mk in sorted(cur2, key=lambda m: (m[0], m[2])):
+        last_of[mk[1]] = mk
+    if len(last_of) < len(cur2):
+        def _dup_ok(mk, keep):           # same clause, or the earlier one sits in a clause with no figure (a bare name marker)
+            sa, sb = _seg_of(segs, max(mk[0] - 1, 0)), _seg_of(segs, max(keep[0] - 1, 0))
+            return sa == sb or not any(g["seg"] == sa for g in figs)
+        for mk in list(cur2):
+            if last_of[mk[1]] is not mk and _dup_ok(mk, last_of[mk[1]]):
+                record("removed", [mk[1]], [], "the same report is cited again in this sentence", "", "")
+                cur2.remove(mk)
     # flags, on the final markers
     flags: list[dict] = []
     finals = cur2
@@ -391,7 +513,16 @@ def _check_sentence(sent: str, sources: dict[int, dict], pinned) -> tuple[str, l
         if any(sources.get(n) and not sources[n]["figure"] and _text_has(sources[n], f) for n in sc_nums):
             continue
         bad = False
+        if comp_ids and asked_ids and not any(_holds(s_, f, {"ids": set(ctx["ids"]) if ctx and ctx.get("ids") else set(asked_ids), "acv": False})
+                                              for s_ in figsrc) \
+                and any(_holds(s_, f, {"ids": set(comp_ids), "acv": False}) for s_ in figsrc) and not (named & set(comp_ids)):
+            flags.append({"phrase": FLAG_COMP, "snippet": snippet + f" ({f['label']} is a related measure's figure)"})
+            break
         if f["S"] is not None and not f["H"] and not (f["holders_all"] & sc_nums):
+            d = _row_differs(f, f["S"], sources, ctx, clean)
+            if d:
+                flags.append({"phrase": FLAG_DIFF, "snippet": snippet + f" ({f['label']})", "stored": d})
+                break
             bad = True
         elif f["S"] is None and not f["holders_all"] and finals and not derived_sentence:
             bad = True
@@ -459,15 +590,15 @@ def _sentences(line: str) -> list[tuple[str, str]]:
     seps = parts[1::2] + [""]
     out: list[list] = []
     for p, sp in zip(pieces, seps):
-        if out and not _SENT_END.search(out[-1][0].rstrip()):
+        if out and (not _SENT_END.search(out[-1][0].rstrip()) or _ABBREV.search(out[-1][0])):
             out[-1] = [out[-1][0] + out[-1][1] + p, sp]
         else:
             out.append([p, sp])
     return [(a, b) for a, b in out]
 
 
-def check_figure_sources(text: str, sources: dict[int, dict], pinned: list | None = None, skip_text: list[str] | None = None
-                         ) -> tuple[str, list[dict], list[dict]]:
+def check_figure_sources(text: str, sources: dict[int, dict], pinned: list | None = None, skip_text: list[str] | None = None,
+                         asked_ids: set | None = None, comp_ids: set | None = None) -> tuple[str, list[dict], list[dict]]:
     """(text, changes, flags). `sources` is make_sources' dict. `skip_text` lists admin-written sentences to leave alone; `pinned` is
     citation_check's [(regex, {numbers})] companion pin."""
     if not sources or not any(s["figure"] for s in sources.values()):
@@ -486,9 +617,51 @@ def check_figure_sources(text: str, sources: dict[int, dict], pinned: list | Non
             if any(t and t in norm for t in skips):
                 out.append(sent + sep)
                 continue
-            new, ch, fl = _check_sentence(sent, sources, pinned)
+            new, ch, fl = _check_sentence(sent, sources, pinned, asked_ids, comp_ids)
             changes += ch
             flags += fl
             out.append(new + sep)
         lines[li] = "".join(out)
     return "\n".join(lines), changes, flags
+
+
+def strip_unasked_metric(text: str, rows: list[dict] | None, allowed_ids: set | None) -> tuple[str, list[dict]]:
+    """Round 12, G5c: a model sentence whose figures ALL belong to a metric the question did not ask (and that is not a companion,
+    driver or heuristic of it) is removed and recorded as "unasked metric" (turn 245: spend and breakeven figures on a revenue
+    growth question). Only when every figure matches a sent row and every matching row is of an unallowed metric; a figure no row
+    carries leaves the sentence alone (another rule's job). Table, heading and block lines are never touched."""
+    if not text or not rows or not allowed_ids:
+        return text, []
+    by_val: dict[tuple, set] = {}
+    for r in rows:
+        c = row_carry(r)
+        if c:
+            by_val.setdefault((c[0], c[1]), set()).add(row_ident(r))
+    out_lines, record = [], []
+    for line in text.split("\n"):
+        s = line.strip()
+        if not s or s.startswith(("|", "#", "{{", ":::")):
+            out_lines.append(line)
+            continue
+        kept = []
+        for sent, sep in _sentences(line):
+            clean, _m = _split_marks(sent)
+            figs = _figures(clean)
+            ok = bool(figs)
+            for f in figs:
+                ids = set()
+                for (v, fam), idset in by_val.items():
+                    if (fam == f["fam"] or fam == "*") and abs(v - f["v"]) <= 0.05 + 1e-9:
+                        ids |= idset
+                if not ids or "" in ids or (ids & allowed_ids):
+                    ok = False
+                    break
+            if ok:
+                record.append({"sentence": sent.strip(), "pattern": "unasked metric", "action": "removed"})
+            else:
+                kept.append(sent + sep)
+        if kept:
+            out_lines.append("".join(kept).rstrip())
+    if not record:
+        return text, []
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)), record

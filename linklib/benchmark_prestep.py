@@ -224,6 +224,7 @@ class Prestep:
     extra_charts: list = field(default_factory=list, repr=False)  # a formula turn's second input chart (at most two charts in all)
     variant_pair: bool = False           # the question asked new customer against expansion: one pair chart, same report
     see_clauses: list = field(default_factory=list)          # lines "See the numbers" ends with when there is a chart: older data, population, left out
+    only_line: str = ""                                       # round 12: the one expense line the question names ("sm"), else ""
     period_note: dict = field(default_factory=dict)          # the 2020 to 2022 site note: shown or not, the periods that triggered it (admin row)
     tables: dict = field(default_factory=dict)               # what the renderer did: rendered / fallback / selfcheck (admin row)
     digests_left_out: int = 0                                # digest articles left out of retrieval: their report edition is outside the window
@@ -1462,6 +1463,23 @@ def older_fallback_note(rows: list[dict]) -> str:
             "them in the first sentence (the bottom line) and never in a range.")
 
 
+def stage_split_clause(subs: list, rows: list | None) -> str:
+    """Round 12, G5a: the question asked for a company stage ("growth-stage", "Series B", "pre-IPO") and no sent row of the metric carries a
+    stage value. One plain line, written by code, so the answer never recasts the stage ask as something else."""
+    try:
+        asked = fg.asked_populations(" ".join(getattr(s, "text", "") or "" for s in subs))
+    except Exception:
+        return ""
+    if not any(d == "stage" for d, _ in asked):
+        return ""
+    if any((r.get("std") or {}).get("stage") for r in (rows or [])):
+        return ""
+    names = [m for s in subs for m in (getattr(s, "metrics", None) or [])]
+    name = (names[0] if names else "this metric")
+    shown = " ".join(w if (len(w) > 1 and w.isupper()) or "&" in w else w.lower() for w in name.split())
+    return f"No report on file splits {shown} by company stage."
+
+
 def older_data_clause(subs: list[Sub], shown_rows: list[dict] | None = None) -> str:
     """The short clause for rows a plain lookup left out: "Older data (before 2025) left out: 31 figures. Shown from older
     periods: the newest edition of Emergence 2025." (the second sentence only when the grace rule kept an older period of a
@@ -1870,6 +1888,51 @@ def plan_turn(lib, question: str, **kw) -> Prestep:
         fg.reset_approved_phrases(token)
 
 
+def sibling_group_rows(lib, rows: list[dict], group: tuple[str, str]) -> tuple[list[dict], list[tuple[str, str]]]:
+    """Round 12, R14: the question names ONE group ("bootstrapped growth"), the population filter leaves that group's single figure, and
+    a one-dot chart is not drawn. The same report almost always prints the other groups of that dimension for the same metric, period,
+    statistic and band (SaaS Capital 2026: bootstrapped 20, equity-backed 25, overall 22 for 2025). Fetch them from THAT report only and
+    stamp each as its group, so the group comparison chart can be drawn. Returns (the report's rows for every group it prints, the groups
+    in order: the asked one first). Nothing is converted; a report that prints no other group gives ([], [])."""
+    dim = "ownership" if group[0] in ("ownership", "ownership_detail") else group[0]
+    fam = ("ownership_detail", "ownership") if dim == "ownership" else (dim,)
+    seeds = [r for r in rows if r.get("asked_pop") == group and not r.get("pop_context") and r.get("report_slug")]
+    cells, seen = [], set()
+    for r in seeds:
+        key = (r["report_slug"], str(r.get("data_period") or ""), fg.stat_of(r), fg._band_key(r.get("band")))
+        if key not in seen:
+            seen.add(key)
+            cells.append((key, r.get("canonical_metric") or r.get("metric") or ""))
+    out: list[dict] = []
+    groups: list[tuple[str, str]] = [group]
+    slugs: set = set()
+    for key, metric in cells[:3]:
+        if key[0] in slugs or not metric:
+            continue
+        res = fg.find_figures(lib, metric, population_text=None, limit=400)
+        found: list[tuple[tuple[str, str], dict]] = []
+        for x in res.get("rows") or []:
+            if (x.get("report_slug"), str(x.get("data_period") or ""), fg.stat_of(x), fg._band_key(x.get("band"))) != key:
+                continue
+            pops = sorted((p for p in fg.row_populations(x) if p[0] in fam), key=lambda p: p[0] != "ownership_detail")
+            if pops:
+                g = pops[0]
+            elif fg.segment_is_all(x.get("segment")):
+                g = ("cohort", "all")                       # the report's own all-company figure
+            else:
+                continue
+            found.append((g, x))
+        if len({g for g, _ in found}) < 2 or group not in {g for g, _ in found}:
+            continue
+        slugs.add(key[0])
+        for g, x in found:
+            x["asked_pop"] = g
+            out.append(x)
+            if g not in groups and len(groups) < chart_render.POP_GROUPS_MAX:
+                groups.append(g)
+    return out, (groups if len(groups) >= 2 else [])
+
+
 def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                remaining_usd: float | None, split_model: str | None = None,
                client_factory=None, prior_band: str = "", prior_shifts: list[dict] | None = None,
@@ -2079,8 +2142,28 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
             else:
                 _pops = _groups
         ps.pop_groups = list(_pops or [])
+        try:
+            _fk = set(fg._family_tokens(_all_text)[0]) - {"opex"}
+            ps.only_line = next(iter(_fk)) if len(_fk) == 1 and not fg.detect_expense_families(_all_text) == [fg.BY_FUNCTION_LABEL] and "mix" not in ps.table_kinds else ""
+            _ln = [fg.expense_line_of(r.get("metric") or "", r.get("denominator") or "", r.get("unit") or "") for r in ps.table_rows]
+            if ps.only_line and (not _ln or sum(1 for x in _ln if x) * 2 < len(_ln) or ps.only_line not in _ln or ps.variant_pair or ps.asked_groups):
+                ps.only_line = ""              # the question is about something else that happens to name a function
+        except Exception:
+            ps.only_line = ""
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "",
-                                            tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()), pops=_pops)
+                                            tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()), pops=_pops,
+                                            only_line=ps.only_line)
+        if ps.chart is None and len(_groups) == 1 and _groups[0][0] in fg.SELECT_DIMS and not ps.variant_pair and not ps.only_line:
+            # Round 12, R14: one asked group left one figure and no chart; fetch the same report's other groups and draw the comparison.
+            try:
+                _sib, _sg = sibling_group_rows(lib, ps.table_rows, _groups[0])
+                _spec = chart_render.population_pair_spec(_sib, _sg[0][0], _sg, next(iter(_bands)) if len(_bands) == 1 else "") if _sg else None
+                if _spec:
+                    ps.chart, ps.pop_groups = _spec, list(_sg)
+                    _have = {r.get("figure_key") for r in ps.table_rows}
+                    ps.table_rows = list(ps.table_rows) + [r for r in _sib if r.get("figure_key") not in _have]
+            except Exception:
+                _log.exception("sibling group lookup failed; no chart is drawn")
     if (ps.chart or {}).get("kind") == "pop":
         try:
             from . import pop_notes as _pn
@@ -2147,6 +2230,9 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                     lab = fg._pop_label(dim, val)
                     shown_by_driver[lab] = shown_by_driver.get(lab, 0) + 1
     pop_clause = population_left_out_clause(todo, shown_by_driver)
+    stage_clause = stage_split_clause(todo, ps.table_rows)
+    if stage_clause:
+        pop_clause = (stage_clause + " " + pop_clause).strip()
     if ps.chart or ps.table_rows:
         # Code puts these lines at the end of "See the numbers" (the shape runs whenever rows were sent, chart or not); the
         # model is not asked to copy them, so the clause never lands in the prose.
@@ -2408,6 +2494,8 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
         allowed = chart_render._chart_bands(ps.chart, band)
         ranked_ids = {id(x) for x in (ps.ranking or {}).get("shifts", [])}
         given = [sh for sh in ps.shifts if id(sh) in ranked_ids or chart_render.shift_in_scope(sh, ps.chart, band, allowed, ps.asked_groups)]
+        if ps.only_line:
+            given = [sh for sh in given if sh.get("line_item") == ps.only_line]                # round 12, G6a
         ps.shifts_given = given
         if len(given) < len(ps.shifts):
             why = ("not about the groups the chart compares" if (ps.chart or {}).get("kind") == "pop"

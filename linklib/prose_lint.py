@@ -221,6 +221,7 @@ def unsourced_explanation_problems(text: str) -> list[dict]:
 
 
 PROSE_BUDGET_WORDS = 150
+BOTTOM_LINE_WORDS = 60            # round 12: the bottom-line paragraph alone, flag-only
 BOTTOM_LINE_SENTENCES = 2
 
 
@@ -243,6 +244,9 @@ def prose_budget_problems(text: str) -> list[dict]:
                 continue
             if not l.strip().startswith("#"):
                 first_par.append(l)
+        bl_words = len(re.sub(r"\[\d+\]", "", " ".join(first_par)).split())
+        if bl_words > BOTTOM_LINE_WORDS:
+            out.append({"phrase": "bottom line over the word budget", "snippet": f"{bl_words} words in the bottom-line paragraph"})
         n = len(list(_prose_sentences("\n".join(first_par))))
         if n > BOTTOM_LINE_SENTENCES:
             out.append({"phrase": "bottom line over two sentences", "snippet": " ".join(first_par)[:200]})

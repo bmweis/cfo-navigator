@@ -155,6 +155,8 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     tinfo.pop("_cited_rows", None)
     about = tinfo.pop("about", "")
     shown_shifts = list(shifts or [])[:max_shift_lines]
+    if getattr(ps, "only_line", ""):
+        shown_shifts = [sh for sh in shown_shifts if sh.get("line_item") == ps.only_line]          # round 12, G6a: only the asked line
     rank_shifts_ = list((getattr(ps, "ranking", None) or {}).get("shifts") or [])
     if rank_shifts_:
         # A which-line-moves-most question: one row per line, the ranked order, none filtered by the main chart's band.
@@ -220,7 +222,10 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     see, pinfo = pn.apply_note(see, note, trig)
     ps.period_note = pinfo
     title = see_title(len(cited_slugs), bool(tinfo.get("plans_line")), bool(ps.see_clauses))
-    parts = [prose]
+    # Round 12 (2026-12-18, Brian's pick): the main chart sits right after the bottom-line paragraph; the "who says what" paragraphs
+    # follow it. Driver charts, the extra charts and the change-between-editions chart stay where they were.
+    lead, _sep, rest = prose.partition("\n\n") if chart else (prose, "", "")
+    parts = [lead]
     if chart:
         parts.append(chart_render.block(chart))
         if getattr(ps, "pop_notes", None):
@@ -237,6 +242,8 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
             if cl:
                 parts.append(cl)
                 tinfo["corroboration"] = {"trigger": corr.get("trigger"), "verdict": corr.get("verdict")}
+    if rest.strip():
+        parts.append(rest.strip())
     for espec in extra_specs:
         parts.append(chart_render.block(espec))
     for dspec in driver_specs:

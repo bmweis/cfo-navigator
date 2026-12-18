@@ -12905,3 +12905,47 @@ filled from another report); a report printing one group goes to "See the number
   schema, route or script. Buddy page copy freshness gate (rule 6): no code-side page copy changed; stored `ai_surfaces` rows not checked
   against production. Tests: `tests/test_round11.py` (R1 to R11 verbatim, the exact output string and recorded change per case, one end to
   end through `answer_question` for R8).
+
+- **Round 12 (2026-12-18, after ask_questions 239 to 250): holdings by metric, lead and chart checks, nothing false, the chart where it is read (G1 to G6, layout).**
+  - **G1a holdings follow the metric** (`linklib/figure_source.py`). A figure is held by a source only if a row of the metric the sentence is about carries
+    it: `row_ident(row)` is the expense line (`line:sm`) or the canonical name; a sentence names a metric by its labels ("S&M", "sales and marketing", the
+    canonical name, the parenthetical alternatives); a sentence that names none uses the ASKED metric (`ident_for_name` of each sub-question metric,
+    passed from `agent._asked_comp`). An ACV-banded sentence ("at ACV below $5K") is held only by an ACV-banded row, and only when some sent row is ACV-banded
+    (fail open). **G1b** a provider name that matches several sources narrows to the one that holds the figures (existing `H` set; digests and articles
+    never had aliases). **G1c** `vs.`, `e.g.`, `i.e.`, `approx.`, `incl.`, `est.` do not end a sentence in the figure check or the strips. **G1e** one marker
+    per report in a clause (the last stays; a bare name marker in a clause with no figure also goes); a clause that cites the same report again keeps both.
+    A single needed marker goes right after its figure when other figures of the clause are covered by another marker (R2). **G1d** a figure that matches no
+    row of its metric in the named report, where that report holds one row of the metric for the stated band (and period), raises "figure differs from the
+    report's row" with `stored`; the repair prompt carries "the report's stored value is N". Code never rewrites a number. **G1f** answer rule: a point from
+    an article cites the article.
+  - **G2** a figure held only by companion rows (`comp_ids`) and not by the asked metric raises "companion figure stated as the asked metric" unless the sentence
+    names the related measure. **G3/G4** (`answer_lint.py`): "lead names a band other than the one asked", "lead range leaves out a chart figure" (needs two
+    navy rows of a one-metric-across-reports range chart, `spec["by"] == "report"`), "range ends are subgroup figures"; "range mixes size scopes" is now a
+    trigger too. A follow-up's question carries the earlier turn's band (`question_with_prior`), so "opens on a size band the question did not name" does not
+    fire on it. All five are repair triggers (`answer_repair.TRIGGER_PHRASES`). The bottom-line paragraph alone has a 60-word flag-only budget.
+  - **G5** `answer_strip.py`: `strip_because_clause` (a "because" clause on a cited figure), `strip_stage_recast` (a stage ask recast as "growth rate"),
+    `strip_held_back` ("were held back ... available on request" becomes "A, B and C also print GRR; ask for them by name."), and
+    `figure_source.strip_unasked_metric` (a sentence whose figures all belong to an unasked metric that is not a companion, driver or heuristic). `Series A`
+    to `E` set an asked stage (A, B early; C to E growth). `benchmark_prestep.stage_split_clause` writes "No report on file splits {metric} by company stage."
+    when a stage was asked and no sent row carries one.
+  - **G6** `chart_render.build_chart(only_line=)`: a question naming one expense line (`ps.only_line`) charts that line across reports, and the shift chart and
+    the shift lines given to the model keep only that line. A main chart that is one dot (one range row, no low or high end) is not drawn
+    (`build_chart` wraps `_build_chart`); this reverses the round 3 A1 and round 8 C7 rule that "any answer with a charted row gets its one main chart" (two tests
+    were rewritten). The sibling-group `pop` chart for a single asked group was NOT built: the population filter removes the other groups' rows before the chart
+    is chosen, so it needs a second lookup (reopen trigger).
+  - **Layout** `answer_shape.assemble_chart_answer`: the main chart, its group notes and pattern line follow the first paragraph (the bottom line); the rest of the
+    prose follows them. Driver, extra and change-between-editions charts stay where they were.
+  Tests: `tests/test_round12.py`.
+
+#### Round 12, review follow-up (2026-12-18)
+
+- **R14, the sibling-group lookup** (`benchmark_prestep.sibling_group_rows`). When the question names ONE group of a selectable dimension (ownership, motion,
+  pricing, stage, business type, deal size) and the population filter leaves a single figure (no chart: round 12 G6b), the lookup fetches the SAME report's
+  other groups for that metric, period, statistic and band (`find_figures(population_text=None)`, matched on report slug, period, statistic and band key) and
+  draws the group comparison (`population_pair_spec`). The report's own all-company row joins as the group "all companies". Groups are capped at
+  `POP_GROUPS_MAX`; the added rows go to "See the numbers"; nothing is converted or taken from another report. A report that prints no other group leaves no
+  chart, as before. Stored today: SaaS Capital Growth Benchmarks 2026, 2025 revenue growth by funding source: Bootstrapped median 20 (figure 48603),
+  Equity-backed 25 (48605), Overall 22 (48601); 2024 prints Bootstrapped 23, Equity-backed 25, Overall 25 (48604, 48606, 48602).
+- **Repair hint merge** (`answer_repair.build_items`): when a sentence carries two flags, the stored-value hint of the second is no longer dropped.
+  Found by the real-row R6 end-to-end test (the repair prompt had the rule text but not "the report's stored value is 34").
+- `fg.GROUP_WORDS["all"]` reads "all companies".

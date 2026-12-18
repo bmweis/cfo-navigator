@@ -1164,10 +1164,90 @@ def prose_figure_problems(text: str, rows: list | None, shifts: list | None = No
     return out
 
 
+# --- round 12, G3: the lead matches the question and the chart ------------------------------------------------------------
+_BAND_QUALIFIER = re.compile(r"adjacent|neighbou?r|wider|nearest|closest|older|broader|includes? smaller|surrounding", re.I)
+_SUBGROUP_STD = ("ai_role", "motion", "ownership", "ownership_detail", "business_type", "stage", "pricing", "employees", "deal_size")
+_ALLISH_SEG = re.compile(r"^\s*(?:all(?:\s+\w+)?|private|overall|total|n/?a|-)?\s*$", re.I)
+
+
+def question_with_prior(question: str | None, prior_band: str | None) -> str | None:
+    """A follow-up's question for the band opener checks: the band an earlier turn of the conversation named counts as named (G4)."""
+    if question is None:
+        return None
+    return (question + " " + prior_band) if prior_band else question
+
+
+def lead_band_problems(text: str, question: str | None) -> list[dict]:
+    """Flag-only phrase, repair trigger: the lead names a size band that is not the one the question asked and does not say it is a
+    neighbouring or wider band (turn 240: asked $20M-$50M, lead "for $20M-$100M ARR SaaS companies")."""
+    if not question:
+        return []
+    from . import figures as fg
+    asked = [pb for pb in (fg.parse_band(m.group(0)) for m in _BAND_TEXT.finditer(question)) if pb]
+    if not asked:
+        return []
+    lead = _first_paragraph(text)
+    for sent in _SENTENCE.split(lead):
+        plain = re.sub(r"\[\d+\]", "", sent)
+        for m in _BAND_TEXT.finditer(plain):
+            pb = fg.parse_band(m.group(0))
+            if not pb or any(pb["lo"] == a["lo"] and pb["hi"] == a["hi"] for a in asked):
+                continue
+            if _BAND_QUALIFIER.search(plain[max(0, m.start() - 70):m.end() + 70]):
+                continue
+            return [{"phrase": "lead names a band other than the one asked", "snippet": sent.strip()[:200]}]
+    return []
+
+
+def lead_chart_range_problems(text: str, chart_vals: list | None) -> list[dict]:
+    """Repair trigger: the lead gives a range of typical figures and the main chart shows a typical figure for the asked band (a
+    navy row) that falls outside it (turn 242: "22%-26%" beside a navy 40)."""
+    if not chart_vals:
+        return []
+    lead = _first_paragraph(text)
+    for sent in _SENTENCE.split(lead):
+        for m in _RANGE_ENDS.finditer(sent):
+            lo, hi = sorted((float(m.group(1)), float(m.group(2))))
+            out = [v for v in chart_vals if v < lo - 0.05 or v > hi + 0.05]
+            if out:
+                return [{"phrase": "lead range leaves out a chart figure", "snippet": sent.strip()[:200]}]
+    return []
+
+
+def lead_subgroup_range_problems(text: str, rows: list | None, question: str | None) -> list[dict]:
+    """Repair trigger: an end of a lead range comes only from subgroup rows (an AI group, a motion, a stage) when the question named no
+    group (turn 243: 3.2x is the product-led group, 3.9x the AI-fully-embedded group)."""
+    if not rows:
+        return []
+    from . import figures as fg
+    try:
+        if fg.asked_populations(question or ""):
+            return []
+    except Exception:
+        pass
+    q = (question or "").lower()
+
+    def sub(r):
+        std = r.get("std") or {}
+        tag = next((str(std[k]) for k in _SUBGROUP_STD if std.get(k)), "")
+        seg = str(r.get("segment") or "")
+        return bool(tag or (seg and not _ALLISH_SEG.match(seg))) and not any(x and x.lower() in q for x in (tag, seg))
+    lead = _first_paragraph(text)
+    for sent in _SENTENCE.split(lead):
+        for m in _RANGE_ENDS.finditer(sent):
+            for g in (m.group(1), m.group(2)):
+                v = round(float(g), 2)
+                hits = [r for r in rows if r.get("value_num") is not None and round(float(r["value_num"]), 2) == v]
+                if hits and all(sub(r) for r in hits):
+                    return [{"phrase": "range ends are subgroup figures", "snippet": sent.strip()[:200]}]
+    return []
+
+
 def lint_answer(text: str, shifts: list | None = None, rows: list | None = None, question: str | None = None,
                 report_numbers: set | None = None, driver_dims: list | None = None, source_numbers: set | None = None,
                 pair_groups: list | None = None, pair_dirs: list | None = None, ranking: dict | None = None,
-                companions: list | None = None, corroboration: dict | None = None) -> list[dict]:
+                companions: list | None = None, corroboration: dict | None = None,
+                chart_vals: list | None = None) -> list[dict]:
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
@@ -1183,6 +1263,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
                          + _prose.unsourced_explanation_problems(text) + _prose.prose_budget_problems(text)
                          + _prose.cross_report_problems(text, report_numbers) + _prose.companion_problems(text, companions)
                          + _corr.order_problems(text, corroboration) + _corr.finding_problems(text, corroboration)
+                         + lead_band_problems(text, question) + lead_chart_range_problems(text, chart_vals) + lead_subgroup_range_problems(text, rows, question)
                          + band_label_problems(text, rows) + causal_claim_problems(text) + range_end_problems(text, rows, shifts) + fragment_problems(text))
     # A citation marker after a table row's closing pipe breaks the row in a renderer that does not repair it.
     for line in (text or "").split("\n"):
