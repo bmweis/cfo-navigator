@@ -31,7 +31,7 @@ import re
 
 from .citation_check import _MARK, _SENT_END, fam_of, row_carry
 
-_ABBREV = re.compile(r"\b(?:vs|e\.g|i\.e|approx|incl|est)\.(?:\[\d{1,3}\])*\s*$", re.I)
+from .sentences import ABBREV as _ABBREV  # noqa: E402  (one definition, round 13 B1)
 
 _NUM = r"\d+(?:\.\d+)?"
 _UNIT = r"(%|percent\b|x\b|[- ]?months?\b|\s?mo\b)"

@@ -14093,3 +14093,11 @@ subscription.
 
 - **Round 12 review follow-up (2026-12-18).** R6 and R7 now run end to end through `answer_question` on real stored rows (kbcm-2026 figures 48422 and 48426; SaaS Capital 48565 to 48567; Mostly Metrics 34650). The R6 run exposed a real bug: a sentence flagged twice lost the stored-value hint of the second flag in the repair prompt; fixed. R14 is built: one asked group plus a one-dot chart now fetches the same report's other groups and draws the comparison (`sibling_group_rows`). **R1 and R3 on real stored rows still pass on the pre-change checkout** (`f765491`): the old stray-marker rule already drops the coincidental marker when the cited report holds every figure, so the production failure depends on the per-source sent rows of turns 239 and 240, which `ask_questions` stores only as counts. Reported to Brian; those two tests are controls until the sent rows are known. Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
 
+
+- **Answer accuracy, round 13 (2026-12-18, after ask_questions 253, 256, 260; B1 to B4).** Full write-up in ARCHITECTURE.md "Round 13". B1: one abbreviation list
+  (`sentences.ABBREV`) in every splitter (turn 253's lead was cut after "vs.[2]" and its back half moved below the chart), and `fix_abbrev_markers` takes a
+  marker off "vs." and puts it at the clause end. B2: a one-expense-line question gives the model that line's rows only (the other lines stay in "See the numbers");
+  the guard that cleared the line when most rows were not expense lines is removed. **Turn 260's missing chart was not reproduced from invented rows**, so that
+  change is a hypothesis, not a shown cause. B3: "in the archive" reads "on file". B4 (report only, nothing changed): concurrent `ask_fpa_buddy` calls are an
+  `async def` MCP tool calling the blocking `run_ask` on the event loop, with one uvicorn worker; see the PR. Buddy page copy freshness gate: no code-side page copy
+  changed; stored `ai_surfaces` rows not checked against production.

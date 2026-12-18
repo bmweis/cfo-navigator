@@ -1606,7 +1606,25 @@ def pick(lib, sub: Sub, tier: str, row_cap: int) -> None:
             sub.notes.append("No workbook definition card is stored for this metric.")
 
 
-def merge_figure_docs(subs: list[Sub], tier: str, reports: dict) -> list[dict]:
+def _other_line(r: dict, line: str) -> bool:
+    """True for a row that is a DIFFERENT expense line from `line` (a row that is no expense line at all is not)."""
+    got = fg.expense_line_of(r.get("metric") or "", r.get("denominator") or "", r.get("unit") or "")
+    return bool(got) and got != line
+
+
+def one_line_asked(question: str, todo: list, variant_pair: bool, asked_groups: list) -> str:
+    """The one expense line the question names ("sm"), or "". From the words of the question and its parts only."""
+    try:
+        text = " ".join([question or ""] + [getattr(x, "text", "") or "" for x in todo])
+        fk = set(fg._family_tokens(text)[0]) - {"opex"}
+        if len(fk) != 1 or fg.detect_expense_families(text) == [fg.BY_FUNCTION_LABEL] or variant_pair or asked_groups:
+            return ""
+        return next(iter(fk))
+    except Exception:
+        return ""
+
+
+def merge_figure_docs(subs: list[Sub], tier: str, reports: dict, only_line: str = "", held_out: set | None = None) -> list[dict]:
     """One figures document per report for the whole turn. The rows every part picked are merged by
     (report, figure), a row keeping the numbers of the parts that asked for it, then built once, so a report
     is one document and one entry in Sources however many parts used it. Each part keeps its own character
@@ -1619,6 +1637,12 @@ def merge_figure_docs(subs: list[Sub], tier: str, reports: dict) -> list[dict]:
     for n, s in active:
         for r in s.picked:
             key = (r["report_slug"], r["figure_key"])
+            if only_line and _other_line(r, only_line):
+                # Round 13, B2: a question about one expense line gives the model that line's rows only; the other lines stay in
+                # "See the numbers" (the caller keeps them in the tables through `held_out`). Turn 260 wrote two R&D medians as S&M.
+                if held_out is not None:
+                    held_out.add(key)
+                continue
             if key in index:
                 index[key]["asked_by"].append(n)
             else:
@@ -1638,13 +1662,16 @@ def merge_figure_docs(subs: list[Sub], tier: str, reports: dict) -> list[dict]:
     for n, s in active:
         mine: dict[str, int] = {}
         for r in s.picked:
+            if (r["report_slug"], r["figure_key"]) in (held_out or ()):
+                included.add((r["report_slug"], r["figure_key"]))          # shown in the tables, not left out
             if (r["report_slug"], r["figure_key"]) in included:
                 t = _doc_title(r)
                 mine[t] = mine.get(t, 0) + 1
         s.documents = [{"title": t, "rows": c} for t, c in mine.items()]
         s.truncated_rows = sum(1 for r in s.picked if (r["report_slug"], r["figure_key"]) not in included)
-        s.notes += status_notes(s.candidates, s.also_stored, included)
-        s.left_out_by_report = left_out_by_report(s.candidates, s.also_stored, included)
+        keep_ = (lambda rs: [r for r in rs if not (only_line and _other_line(r, only_line))])      # round 13, B2: the other lines are not the model's
+        s.notes += status_notes(keep_(s.candidates), keep_(s.also_stored), included)
+        s.left_out_by_report = left_out_by_report(keep_(s.candidates), keep_(s.also_stored), included)
         if s.truncated_rows:
             s.notes.append(f"{s.truncated_rows} matching figures were left out for length; ask a narrower question for them.")
     return docs
@@ -2080,12 +2107,26 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     except Exception:
         _log.exception("related-measure lookup failed; the answer is built without it")
         ps.companions, csubs = [], []
-    fdocs = merge_figure_docs(todo + ([dsub] if dsub is not None else []) + csubs, tier, reports)
+    # Round 13, B2: a question about ONE expense line (S&M) hands the model that line's rows only; the other lines stay in the tables.
+    held_out: set = set()
+    early_line = ""
+    try:
+        _et = " ".join([question or ""] + [getattr(x, "text", "") or "" for x in todo])
+        if not re.search(r"headcount|employees|\bfte|people|\bmix\b|distribution|\bshare\b", _et, re.I):
+            _evp = {"new_customer", "expansion"} <= set(fg.detect_variants(_et))
+            _eag = fg.asked_order(_et, fg.asked_selection(fg.asked_populations(_et)))
+            early_line = one_line_asked(question, todo, _evp, _eag)
+            if early_line and not any(not _other_line(r, early_line) and fg.expense_line_of(r.get("metric") or "", r.get("denominator") or "", r.get("unit") or "") == early_line
+                                      for s_ in todo for r in s_.picked):
+                early_line = ""
+    except Exception:
+        early_line = ""
+    fdocs = merge_figure_docs(todo + ([dsub] if dsub is not None else []) + csubs, tier, reports, only_line=early_line, held_out=held_out)
     ps.figure_documents = [{"title": d["title"], "rows": d.get("rows", 0), "parts": d.get("parts", [])} for d in fdocs]
     holder = next((s for s in todo if s.picked), None)
     if holder is not None:
         holder.docs += fdocs
-    sent_keys = {k for d in fdocs for k in d.get("keys", [])}
+    sent_keys = {k for d in fdocs for k in d.get("keys", [])} | held_out
     uniq_rows: dict = {}
     for s in todo:
         for r in s.picked:
@@ -2146,7 +2187,9 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
             _fk = set(fg._family_tokens(_all_text)[0]) - {"opex"}
             ps.only_line = next(iter(_fk)) if len(_fk) == 1 and not fg.detect_expense_families(_all_text) == [fg.BY_FUNCTION_LABEL] and "mix" not in ps.table_kinds else ""
             _ln = [fg.expense_line_of(r.get("metric") or "", r.get("denominator") or "", r.get("unit") or "") for r in ps.table_rows]
-            if ps.only_line and (not _ln or sum(1 for x in _ln if x) * 2 < len(_ln) or ps.only_line not in _ln or ps.variant_pair or ps.asked_groups):
+            # Round 13, B2: the asked line's rows decide; a table that also holds other lines or non-line rows still charts the line
+            # (turn 260 drew no chart: the majority test below cleared the line and several metrics left nothing to plot).
+            if ps.only_line and (not _ln or ps.only_line not in _ln or ps.variant_pair or ps.asked_groups):
                 ps.only_line = ""              # the question is about something else that happens to name a function
         except Exception:
             ps.only_line = ""

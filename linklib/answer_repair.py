@@ -159,6 +159,7 @@ def structural(flags: list[dict]) -> list[dict]:
 
 _SPLIT_RX = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z0-9$\"'(])")
 _SENTENCE_END = re.compile(r"""[.!?]["'\u201d\u2019)]*(?:\[\d{1,3}\])*$""")
+from .sentences import ABBREV as _ABBREV  # noqa: E402  (round 13, B1)
 
 
 class _SafeSplit:
@@ -169,7 +170,7 @@ class _SafeSplit:
     def split(self, text: str) -> list[str]:
         out: list[str] = []
         for seg in _SPLIT_RX.split(text or ""):
-            if out and not _SENTENCE_END.search(out[-1].rstrip()):
+            if out and (not _SENTENCE_END.search(out[-1].rstrip()) or _ABBREV.search(out[-1])):
                 out[-1] = out[-1] + " " + seg
             else:
                 out.append(seg)

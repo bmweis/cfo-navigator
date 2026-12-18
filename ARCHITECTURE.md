@@ -12949,3 +12949,21 @@ filled from another report); a report printing one group goes to "See the number
 - **Repair hint merge** (`answer_repair.build_items`): when a sentence carries two flags, the stored-value hint of the second is no longer dropped.
   Found by the real-row R6 end-to-end test (the repair prompt had the rule text but not "the report's stored value is 34").
 - `fg.GROUP_WORDS["all"]` reads "all companies".
+
+#### Round 13 (2026-12-18, after ask_questions 253, 256 and 260): abbreviations, one-line spend rows, "on file" (B1 to B3)
+- **B1, one abbreviation list in every sentence splitter.** `linklib/sentences.ABBREV` (vs, e.g, i.e, approx, incl, est, with or without markers after
+  the period) is the one definition. `sentences.SPLITTER` (the lints, `lead_stats`, `trim_lead`), `citation_check._SafeSplit`, `answer_repair._SafeSplit`,
+  `answer_strip._SafeSent` and `figure_source._sentences` all join a piece that ends at it. Before, only the last two did; turn 253's lead
+  ("... (84.0% vs.[1] 53.7% for 2025)[1], ... (132% vs.[2] 108% for CY-24)[2].") read as two sentences, `trim_lead` moved "108% for CY-24)." to its own
+  paragraph and the chart landed after the first half. Chart placement itself splits on the blank line (`prose.partition("\n\n")`), not on sentences, so
+  it was never the splitter. `answer_strip.fix_abbrev_markers` runs first in `agent._post`: a marker straight after an abbreviation is taken off, and
+  moves to the end of the clause (its closing bracket, or the sentence) only when the clause lacks that number. Recorded as "marker after an abbreviation".
+  `answer_strip.fix_difference_markers` still uses the bare `_SENT_RX` on a sentence head; an abbreviation inside that head is not handled (not seen live).
+- **B2, one expense line.** (a) `merge_figure_docs(only_line=, held_out=)`: when the question names exactly one line (`one_line_asked`, from the words of the
+  question and parts; not for headcount, mix or share asks, a variant pair or an asked group) the documents, the line-item status notes and the left-out
+  line hold that line's rows only. Rows of other expense lines are put in `held_out`, so they still reach `ps.table_rows` and "See the numbers". Before, turn 260's model
+  was handed R&D medians (KeyBanc 23, Emergence 39) and wrote them as S&M. (b) The guard that cleared `ps.only_line` when most table rows were not expense lines is
+  removed (the line must still be among the rows). **Not confirmed:** no invented fixture reproduced turn 260's missing chart (the chart draws, with Benchmarkit
+  "(older edition)", with or without noise rows), so the cause of the missing chart is not shown; (b) is the one text-independent clause that could have cleared the line.
+- **B3**: `strip_pipeline_phrases` rewrites "in the archive/library/database" to "on file" (recorded as pipeline vocabulary); a following absence rule still
+  removes a sentence that says no report is on file.
