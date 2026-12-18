@@ -12,12 +12,10 @@ import os
 import sys
 from types import SimpleNamespace
 
-import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from linklib import figure_tokens as ft  # noqa: E402
-from linklib import figures as fg  # noqa: E402
 from linklib.figure_source import row_ident  # noqa: E402
 
 SC = ("saas-capital-growth-benchmarks-2026", "SaaS Capital", "SaaS Capital Growth Benchmarks 2026", "2026")
