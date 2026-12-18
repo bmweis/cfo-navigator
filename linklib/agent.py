@@ -180,7 +180,7 @@ VOICE_FPA_BUDDY_DEFAULT = """You are FP&A Buddy: a trusted senior FP&A / strateg
 
 
 def _build_system(use_library: bool, use_feed: bool, use_web: bool, lib: Library,
-                  benchmark_rules: bool = False, effort: str = "standard") -> str:
+                  benchmark_rules: bool = False, effort: str = "standard", figure_tokens: bool = False) -> str:
     """Build the advisor system prompt, describing only the active source types.
 
     Voice: appends the DB-backed voice_core + voice_fpa_buddy settings.
@@ -244,11 +244,12 @@ def _build_system(use_library: bool, use_feed: bool, use_web: bool, lib: Library
         + HARD_RULES + length_rule(effort)  # every turn; first, so they win over what follows
         + ANSWER_RULES                      # every turn, with or without a benchmark lookup
         + (_PRESTEP_RULES if benchmark_rules else "")
+        + (TOKEN_RULES if (benchmark_rules and figure_tokens) else "")
     )
 
 
 from .benchmark_prestep import PRESTEP_RULES as _PRESTEP_RULES  # noqa: E402
-from .answer_rules import ANSWER_RULES, HARD_RULES, length_rule  # noqa: E402
+from .answer_rules import ANSWER_RULES, HARD_RULES, TOKEN_RULES, length_rule  # noqa: E402
 from .citation_label import make_label  # noqa: E402
 from .db import DIGEST_TAG  # noqa: E402
 
@@ -1022,6 +1023,7 @@ def answer_question(
     history: list[dict] | None = None,
     budget_usd: float | None = None,
     prior_context: dict | None = None,
+    figure_tokens: bool = False,
 ) -> Answer:
     """Answer a question from the configured sources.
 
@@ -1064,6 +1066,8 @@ def answer_question(
     """
     settings = EFFORT_SETTINGS.get(effort, EFFORT_SETTINGS["standard"])
     model = MODEL_ALIASES.get(model, model) or settings.get("model") or DEFAULT_MODEL
+    from . import figure_tokens as _ftk
+    _ftk.begin(figure_tokens)            # this turn's token mode; set on every call so it never carries over
 
     # Follow-up turns only: resolve pronouns/ellipsis into a standalone
     # question so FTS5 and feed matching see the conversation's subject, not
@@ -1208,7 +1212,8 @@ def answer_question(
 
     try:
         system = _build_system(use_library, use_feed, use_web, lib,
-                               benchmark_rules=bool(prestep.active and prestep.system_rules), effort=effort)
+                               benchmark_rules=bool(prestep.active and prestep.system_rules), effort=effort,
+                               figure_tokens=bool(figure_tokens and _ftk.shown()))
     except VoicePromptMissing as e:
         return Answer(text="", failed=True, error=f"Voice prompt not configured: {e}", **common)
 
@@ -1232,6 +1237,22 @@ def answer_question(
             plan_text = "\n".join(x for x in plan_text.split("\n") if not x.startswith("COMPUTED SHIFTS: none")).strip()
             plan_text = (plan_text + "\n" if plan_text else "") + _bp.shifts_block(shifts_all)
     carried = [x for x in shifts_all if x.get("carried")]
+    tok_state: dict = {"on": False, "rec": None, "raw": None, "lead": set()}
+    if figure_tokens and prestep.active and _ftk.shown():
+        # Figure tokens: tell the model which keys the bottom line may use (computed from the rows it was shown).
+        try:
+            from .figure_source import ident_for_name as _ifn, row_ident as _rid
+            _rows = [r for sb in (getattr(prestep, "subs", []) or []) for r in (getattr(sb, "picked", []) or [])]
+            _rows += list(getattr(prestep, "table_rows", None) or [])
+            _comp_rows = [r for c in (getattr(prestep, "companions", None) or []) for r in (c.get("rows") or [])]
+            _asked = {_ifn(lib, m_) for sb_ in (getattr(prestep, "subs", None) or []) for m_ in (sb_.metrics or [])} - {""}
+            _comp = {_rid(r) for r in _comp_rows} - {""} - _asked
+            _pop = bool(getattr(prestep, "asked_groups", None) or getattr(prestep, "pop_groups", None))
+            tok_state["lead"] = _ftk.lead_eligible(_rows, _asked, _comp, set(), _rid, _pop)
+            tok_state["on"] = True
+            plan_text = (plan_text + "\n" if plan_text else "") + _ftk.eligible_note(tok_state["lead"])
+        except Exception:
+            _log.exception("figure token lead rows failed; tokens off for this turn")
     if plan_text:
         user_content = user_content + [{"type": "text", "text": plan_text}]
     user_content = user_content + [{"type": "text", "text": f"QUESTION: {question}"}]
@@ -1434,9 +1455,41 @@ def answer_question(
                 pass
             return asked, comp, extra - {""}
 
-        def _post(txt: str):
-            """(text, stripped, lint, citation changes) for one draft."""
+        def _tok_render(txt: str):
+            """Figure tokens: the model's draft with every token rendered from its stored row (linklib.figure_tokens.render)."""
+            from .figure_source import row_ident as _rid
+            by_key: dict = {}
+            _shown = _ftk.shown()
+            for r_ in lint_rows + render_rows:
+                k_ = r_.get("figure_key")
+                if k_ is not None and int(k_) in _shown and int(k_) not in by_key:
+                    by_key[int(k_)] = r_
+            _asked_i, _comp_i, _x_i = _asked_comp()
+            _cite = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
+            art_ns = {c_.get("n") for c_ in citations if not c_.get("figures")}
+            from .answer_lint import numbers_in as _nin
+            art_nums: set = set()
+            for _b, _sd in zip(doc_blocks, sent_docs):
+                if not _sd.get("figures"):
+                    art_nums |= _nin(str((_b.get("source") or {}).get("data") or ""))
+            visual = bool(getattr(prestep, "chart", None) or getattr(prestep, "table_kinds", None) or "{{table:" in txt)
+            return _ftk.render(txt, by_key, question=question, eligible=tok_state["lead"], asked_idents=_asked_i, ident_of=_rid,
+                               cite=_cite, article_ns=art_ns, article_nums=art_nums, visual_follows=visual,
+                               chart_follows=bool(getattr(prestep, "chart", None)))
+
+        def _post(txt: str, draft: bool = False):
+            """(text, stripped, lint, citation changes) for one draft. `draft` is True only for what the model wrote (the first draft
+            and a full retry's), the only text figure tokens are rendered in."""
             stripped: list = []
+            if draft and tok_state["on"] and figures_turn:
+                try:
+                    tok_state["raw"] = (tok_state["raw"] or []) + [txt]
+                    txt, _tdrop, _tcnt = _tok_render(txt)
+                    stripped = list(_tdrop)
+                    tok_state["rec"] = (tok_state["rec"] or {"mode": "on", "drafts": []})
+                    tok_state["rec"]["drafts"].append({"counts": _tcnt, "dropped": [dict(d_) for d_ in _tdrop]})
+                except Exception:
+                    _log.exception("figure token render failed; draft left as written")
             try:
                 from .answer_strip import fix_abbrev_markers
                 txt, abm = fix_abbrev_markers(txt)                     # round 13, B1: no marker straight after "vs."
@@ -1603,7 +1656,7 @@ def answer_question(
                 lint = []
             return txt, stripped, lint, cc_changes
 
-        text, stripped, lint, cc_changes = _post(text)
+        text, stripped, lint, cc_changes = _post(text, draft=True)
         first_structural: list = []
         retry_rec: dict | None = None
         if figures_turn:
@@ -1638,6 +1691,9 @@ def answer_question(
                         why = "retry off"
                     elif elapsed_first > _ar.TIME_LIMIT_S:
                         why = "skipped: time"
+                    elif tok_state["on"]:
+                        # A repair writes plain numbers, which the token draft rules would then drop; the flags stay recorded.
+                        why = "figure tokens: sentence repair off"
                     if not why:
                         # Step 2: one sentence-repair call.
                         items = _ar.build_items(text, trig)
@@ -1703,7 +1759,7 @@ def answer_question(
                                 first_text, first_flags = text, [dict(f) for f in lint]
                                 # Round 10 (E1): the whole first-draft state, so a retry that is no better can be thrown away.
                                 first_state = (text, list(stripped), list(lint), list(citations), list(dropped_markers))
-                                msgs2 = messages + [{"role": "assistant", "content": text},
+                                msgs2 = messages + [{"role": "assistant", "content": (tok_state["raw"] or [text])[0] if tok_state["on"] else text},
                                                     {"role": "user", "content": _ar.retry_message(sflags)}]
                                 kw2 = dict(kwargs, messages=msgs2)
                                 resp2 = _get_client().messages.create(**kw2)
@@ -1720,7 +1776,7 @@ def answer_question(
                                         _tag_trusted(citations, opml_path)
                                     if stop_reason_of(resp2) == "max_tokens":
                                         text2 = trim_to_full_sentence(text2)
-                                    text, stripped, lint, cc4 = _post(text2)
+                                    text, stripped, lint, cc4 = _post(text2, draft=True)
                                     retry_rec["code_fixes"] += [dict(c, kind="citation") for c in cc4]
                                     retry_rec["full_retry"] = {"first_draft": first_text, "first_flags": first_flags,
                                                                "cost_usd": round(c2, 6)}
@@ -1750,6 +1806,17 @@ def answer_question(
                     done["prestep"] = dict(done["prestep"], retry=retry_rec)
             except Exception:
                 _log.exception("answer repair failed; answer left as written")
+        if isinstance(done.get("prestep"), dict) and figures_turn:
+            if tok_state["on"]:
+                rec_ = dict(tok_state["rec"] or {"mode": "on", "drafts": []})
+                raws = tok_state["raw"] or []
+                rec_["raw"] = raws[0] if raws else None       # the first draft, as the model wrote it (tokens unrendered)
+                if len(raws) > 1:
+                    rec_["retry_raw"] = raws[1]
+                rec_["lead_rows"] = sorted(tok_state["lead"])
+                done["prestep"] = dict(done["prestep"], tokens=rec_)
+            else:
+                done["prestep"] = dict(done["prestep"], tokens={"mode": "off"})
         # The spend and margins tables are built last, from the rows that were really sent, so the strip and the
         # lint above only ever see what the model wrote. A failure leaves the text as written.
         if prestep.active and prestep.table_kinds:

@@ -344,3 +344,26 @@ def shape_rules(kinds: list[str]) -> str:
     repl = ("  (b) Spend and margins. Write " + " and ".join(parts) + ", each on a line of its own. Add one or two sentences "
             "on what the tables cannot show; do not list their rows.\n")
     return base[:start] + repl + base[end:]
+
+
+# Figure tokens (2026-12-18): appended to the system prompt only when the admin setting `buddy_figure_tokens` is on for this turn.
+TOKEN_RULES = (
+    "\n\nFigure tokens (this turn). Every stored figure starts with a key, like [F48422]. You never type a benchmark number, and "
+    "you never type a band, period, statistic, metric or report name that a token can give. Write a token and the site fills in "
+    "the stored value:\n"
+    "- {{f:KEY}} the figure with its unit. {{m:KEY}} the metric name. {{band:KEY}} the band. {{per:KEY}} the data period. "
+    "{{stat:KEY}} the statistic. {{rep:KEY}} the report's name. {{n:KEY}} the sample size.\n"
+    "- Name the metric with {{m:KEY}} from the same row as the figure. A figure of a related measure (another metric than the "
+    "one asked) must come with its own {{m:KEY}} in the same sentence.\n"
+    "- Take the value, band, period and statistic of one claim from the same key. Never pair one row's figure with another "
+    "row's period or band.\n"
+    "- A range is two figures of the same metric, statistic and basis from different rows: {{f:A}} to {{f:B}}. Never a range "
+    "across bands, metrics or statistics, and never a number you work out yourself.\n"
+    "- The first paragraph (the bottom line) may use only the keys listed on the LEAD ROWS line. Put any other figure in a "
+    "later sentence.\n"
+    "- Numbers you may type: years, quarter and period labels, and a figure an article or feed passage you cite itself states, "
+    "in a sentence that cites it. Never count reports or sources (\"three of five reports\").\n"
+    "- A figure with no key is not in the data: say the stored figures do not cover it. Never write the number.\n"
+    "Good: \"Median {{m:48422}} was {{f:48422}} at {{band:48422}} in {{rep:48422}} ({{per:48422}}).\" "
+    "Bad: \"Median S&M was 34% above $50M.\" (typed numbers) and \"{{f:48426}} S&M\" (an R&D key under an S&M word).\n"
+)

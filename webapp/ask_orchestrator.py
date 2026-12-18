@@ -147,6 +147,13 @@ class AskTurnFailed(Exception):
         self.usage = usage
 
 
+def _figure_tokens_mode(lib, user_id) -> bool:
+    """Figure tokens (linklib.figure_tokens): the admin setting is on and the caller is an admin. The web route and the MCP
+    `ask_fpa_buddy` tool both come through here, so they behave the same."""
+    from linklib import figure_tokens as ft
+    return ft.mode_for(lib, user_id)
+
+
 def run_ask(
     lib: Library,
     user_id: int | None,
@@ -292,6 +299,7 @@ def _run_ask_turn(lib, user_id, question, *, model, effort, use_library, use_fee
         history=history,
         budget_usd=budget_left,
         **({"prior_context": prior_context} if prior_context else {}),
+        **({"figure_tokens": True} if _figure_tokens_mode(lib, user_id) else {}),
     )
     duration_ms = int((time.monotonic() - _t0) * 1000)
     if duration_ms >= SLOW_TURN_MS:
