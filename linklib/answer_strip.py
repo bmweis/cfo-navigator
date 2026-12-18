@@ -40,7 +40,7 @@ _SENT_RX = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z\"'(\[$0-9])")
 _SENT_END = re.compile(r"""[.!?]["'\u201d\u2019)]*(?:\[\d{1,3}\])*$""")
 
 
-_ABBREV = re.compile(r"\b(?:vs|e\.g|i\.e|approx|incl|est)\.(?:\[\d{1,3}\])*\s*$", re.I)      # round 12: not a sentence end
+from .sentences import ABBREV as _ABBREV  # noqa: E402  (one definition, round 13 B1)
 
 
 class _SafeSent:
@@ -331,6 +331,9 @@ _PIPE_PHRASES = (
                 r"(?:['\u2019]s)?(?:\s+computed)?(?:\s+" + _NOUN + r")?", re.I), ""),
     (re.compile(r"\s*[,;]?\s*(?:per|according to)\s+the\s+computed\s+" + _NOUN, re.I), ""),
     (re.compile(r"\b(the|our)\s+(?:system|pipeline)['\u2019]s\s+(?:computed\s+)?", re.I), r"\1 "),
+    # Round 13, B3 (turn 256): "holds in all five reports in the archive where both groups appear". The store's own name is
+    # pipeline vocabulary; "on file" says the same to a reader.
+    (re.compile(r"\bin\s+(?:the|our)\s+(?:archive|library|database)\b(?!\s+(?:feed|article))", re.I), "on file"),
 )
 
 
@@ -555,6 +558,50 @@ def trim_lead(text: str) -> tuple[str, list[dict]]:
             record.append({"sentence": e, "pattern": LEAD_MOVED, "action": "moved"})
     new = lines[:a] + [" ".join(keep)] + ([""] + [" ".join(moved)] if moved else []) + lines[b:]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(new)).strip(), record
+
+
+# --- round 13, B1: a marker is never left directly after an abbreviation ----------------------------------------------------------
+
+_ABBREV_MARK = re.compile(r"\b(vs|e\.g|i\.e|approx|incl|est)\.((?:\s?\[\d{1,3}\])+)", re.I)
+
+
+def fix_abbrev_markers(text: str) -> tuple[str, list[dict]]:
+    """The API attaches a marker to the span it quoted, and a span can end at "vs." ("84.0% vs.[1] 53.7% for 2025)[1]", turn 253). A marker
+    straight after vs., e.g., i.e., approx., incl. or est. is taken off it. When the rest of the clause (up to its closing bracket, comma,
+    semicolon or the sentence end) already carries the same number, that is all; otherwise it moves to the end of that clause. Recorded."""
+    rec: list[dict] = []
+    out_lines = []
+    for line in (text or "").split("\n"):
+        if line.strip().startswith(("|", ":::", "{{", "#")):
+            out_lines.append(line)
+            continue
+        while True:
+            m = _ABBREV_MARK.search(line)
+            if not m:
+                break
+            marks = re.findall(r"\[\d{1,3}\]", m.group(2))
+            head, tail = line[:m.start()] + m.group(1) + ".", line[m.end():]
+            end = re.search(r"\)|,\s|;|\.(?:\s|$)", tail)
+            cut = end.end() if end else len(tail)
+            if end and end.group(0) == ")":
+                nxt = re.match(r"(?:\[\d{1,3}\])*", tail[cut:])
+                cut += nxt.end()
+            elif end and end.group(0).startswith("."):
+                cut = end.start() + 1
+                cut += re.match(r"(?:\[\d{1,3}\])*", tail[cut:]).end()
+            clause = tail[:cut]
+            have = set(re.findall(r"\[\d{1,3}\]", clause))
+            add = "".join(k for k in marks if k not in have)
+            if add:
+                if end and end.group(0) == ")":
+                    close = tail.index(")") + 1
+                    clause = tail[:close] + add + tail[close:cut]
+                else:
+                    clause = tail[:cut] + add
+            line = head + clause + tail[cut:]
+            rec.append({"sentence": (m.group(0))[:60], "pattern": "marker after an abbreviation", "action": "moved" if add else "removed"})
+        out_lines.append(line)
+    return ("\n".join(out_lines) if rec else (text or "")), rec
 
 
 # --- round 7, B4: no citation marker on the admin-written "how they differ" text ----------------------------------------------

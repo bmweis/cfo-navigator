@@ -1490,8 +1490,11 @@ def answer_question(
                 except Exception:
                     _log.exception("figure token render failed; draft left as written")
             try:
+                from .answer_strip import fix_abbrev_markers
+                txt, abm = fix_abbrev_markers(txt)                     # round 13, B1: no marker straight after "vs."
                 from .answer_strip import strip_answer
                 txt, stripped = strip_answer(txt)
+                stripped = list(stripped) + abm
                 from .answer_strip import drop_left_out_without_table
                 txt, no_table = drop_left_out_without_table(txt)
                 stripped = list(stripped) + no_table

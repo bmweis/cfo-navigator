@@ -12,6 +12,9 @@ import re
 
 _RAW = re.compile(r"((?<=[.!?\]])\s+|\n+)")
 _END = re.compile(r"""[.!?]["'”’)]*(?:\[\d{1,3}\])*$""")
+# Round 13 (B1): a period after one of these is not a sentence end, with or without a marker after it ("vs.[1] 53.7%").
+# The one definition; every splitter in the answer path uses it.
+ABBREV = re.compile(r"\b(?:vs|e\.g|i\.e|approx|incl|est)\.(?:\[\d{1,3}\])*\s*$", re.I)
 
 
 class _Splitter:
@@ -21,7 +24,7 @@ class _Splitter:
         cur = parts[0] if parts else ""
         for i in range(1, len(parts), 2):
             sep, nxt = parts[i], parts[i + 1] if i + 1 < len(parts) else ""
-            if "\n" not in sep and cur and not _END.search(cur.rstrip()):
+            if "\n" not in sep and cur and (not _END.search(cur.rstrip()) or ABBREV.search(cur)):
                 cur = cur + sep + nxt           # a "]" that was not the end of a sentence ("Q2 [1] and ...")
                 continue
             out.append(cur)
