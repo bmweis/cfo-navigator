@@ -14097,7 +14097,7 @@ subscription.
 - **Answer accuracy, round 13 (2026-12-18, after ask_questions 253, 256, 260; B1 to B4).** Full write-up in ARCHITECTURE.md "Round 13". B1: one abbreviation list
   (`sentences.ABBREV`) in every splitter (turn 253's lead was cut after "vs.[2]" and its back half moved below the chart), and `fix_abbrev_markers` takes a
   marker off "vs." and puts it at the clause end. B2: a one-expense-line question gives the model that line's rows only (the other lines stay in "See the numbers");
-  the guard that cleared the line when most rows were not expense lines is removed. **Turn 260's missing chart was not reproduced from invented rows**, so that
-  change is a hypothesis, not a shown cause. B3: "in the archive" reads "on file". B4 (report only, nothing changed): concurrent `ask_fpa_buddy` calls are an
-  `async def` MCP tool calling the blocking `run_ask` on the event loop, with one uvicorn worker; see the PR. Buddy page copy freshness gate: no code-side page copy
+  the cause of turn 260's missing chart (read from production `prestep_json`) was double detection: the registry's family parent plus the named S&M line counted two metrics
+  and took the several-metrics path; `_detect` now keeps the one named line and drops the family parent (`_names_one_expense_line`). B3: "in the archive" reads "on file". B4: `ask_fpa_buddy` and `ask_matchmaker` ran the blocking `run_ask`/`run_matchmaker` on the event loop of the one uvicorn process (502s under concurrent calls); both now run in
+  `run_in_threadpool` (`tests/test_mcp_ask_event_loop.py`). Buddy page copy freshness gate: no code-side page copy
   changed; stored `ai_surfaces` rows not checked against production.

@@ -111,7 +111,7 @@ def _spend_lib(tmp_path):
     return lib
 
 
-def _inject_rd(monkeypatch, noise=False):
+def _inject_rd(monkeypatch):
     """Turn 260's prose carried R&D medians, so its lookup handed the model R&D rows for an S&M question. Invented rows cannot show why;
     this makes the lookup return the R&D rows beside the S&M ones, as production did."""
     from linklib import benchmark_prestep as bp
@@ -123,11 +123,6 @@ def _inject_rd(monkeypatch, noise=False):
             rd = real(lib, "research & development expense", *a, **kw)
             have = {(r["report_slug"], r["figure_key"]) for r in res["rows"]}
             res["rows"] = list(res["rows"]) + [r for r in rd["rows"] if (r["report_slug"], r["figure_key"]) not in have]
-            if noise:
-                # rows of other metrics the S&M lookup also returned (no expense line: a ratio, not a percent of revenue)
-                for i, r in enumerate(list(res["rows"])[:3]):
-                    res["rows"].append(dict(r, figure_key=f"noise{i}", metric=f"S&M payback {i}", denominator="new customer gross profit", unit="months",
-                                            value=f"{10 + i}", value_num=10.0 + i))
         return res
     monkeypatch.setattr(bp.fg, "find_figures", wrapped)
 
@@ -164,15 +159,46 @@ def test_b2_the_other_lines_stay_in_see_the_numbers(monkeypatch, tmp_path):
     assert "R&D" in see and "S&M" in see
 
 
-def test_b2_rows_of_other_metrics_do_not_switch_the_one_line_chart_off(monkeypatch, tmp_path):
-    """The old guard cleared the asked line when most of the table's rows were not expense lines; several metrics then left nothing to plot
-    and turn 260 drew no chart."""
-    from linklib import agent
+
+
+# --- B2, the real cause of turn 260's missing chart ---------------------------------------------------------------------------------
+REG_260 = ("canonical_metric\tcard_url\tcontains\n"
+           "Expenses as a % of Revenue\thttps://cards.example.test/exp\tContains: spend as a percent of revenue, expense as a percent of revenue\n")
+
+
+def _registry_lib(tmp_path):
+    from linklib import figures as fg
     lib = _spend_lib(tmp_path)
-    _inject_rd(monkeypatch, noise=True)
+    rows, errs = fg.parse_registry_tsv(REG_260)
+    assert not errs
+    lib.seed_metric_registry(rows)
+    return lib
+
+
+def test_b2_one_named_expense_line_is_one_metric_through_real_detection(tmp_path):
+    """Production recorded detected = ['Expenses as a % of Revenue', 'Sales and marketing expense'] for turn 260: the family parent matched
+    on 'spend as a percent of revenue' beside the named line, so the turn took the several-metrics path and drew no chart."""
+    from linklib import benchmark_prestep as bp, figures as fg
+    lib = _registry_lib(tmp_path)
+    d = bp._detect(lib, Q260, fg._load_metric_index(lib))
+    assert d["terms"] == ["Sales and marketing expense"] and d["n_metrics"] == 1
+
+
+def test_b2_family_parent_is_kept_when_no_single_line_is_named(tmp_path):
+    from linklib import benchmark_prestep as bp, figures as fg
+    lib = _registry_lib(tmp_path)
+    d = bp._detect(lib, "What's typical spend as a percent of revenue for a $50M-$100M company?", fg._load_metric_index(lib))
+    assert "Expenses as a % of Revenue" in d["metrics"]
+
+
+def test_b2_turn_260_question_draws_the_sm_range_chart_end_to_end(monkeypatch, tmp_path):
+    from linklib import agent
+    lib = _registry_lib(tmp_path)
+    _inject_rd(monkeypatch)
     _scripted(monkeypatch, "Median S&M spend runs about 34% to 41% of revenue.[1]\n\n{{table:spend}}", None)
     ans = agent.answer_question(lib, Q260, effort="standard", use_library=True, use_feed=False, use_web=False)
     assert not ans.failed, ans.error
     assert ":::chart" in ans.text, (ans.prestep.get("tables") or {}).get("chart_reason")
     chart = ans.text.split(":::chart\n", 1)[1].split("\n:::", 1)[0]
-    assert "payback" not in chart.lower() and "(older edition)" in chart
+    assert "Benchmarkit" in chart and "(older edition)" in chart and "R&D" not in chart
+    assert (ans.prestep.get("detected") or [])[:2] != ["Expenses as a % of Revenue", "Sales and marketing expense"]

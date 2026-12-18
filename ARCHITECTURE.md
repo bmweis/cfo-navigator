@@ -12962,8 +12962,15 @@ filled from another report); a report printing one group goes to "See the number
 - **B2, one expense line.** (a) `merge_figure_docs(only_line=, held_out=)`: when the question names exactly one line (`one_line_asked`, from the words of the
   question and parts; not for headcount, mix or share asks, a variant pair or an asked group) the documents, the line-item status notes and the left-out
   line hold that line's rows only. Rows of other expense lines are put in `held_out`, so they still reach `ps.table_rows` and "See the numbers". Before, turn 260's model
-  was handed R&D medians (KeyBanc 23, Emergence 39) and wrote them as S&M. (b) The guard that cleared `ps.only_line` when most table rows were not expense lines is
-  removed (the line must still be among the rows). **Not confirmed:** no invented fixture reproduced turn 260's missing chart (the chart draws, with Benchmarkit
-  "(older edition)", with or without noise rows), so the cause of the missing chart is not shown; (b) is the one text-independent clause that could have cleared the line.
+  was handed R&D medians (KeyBanc 23, Emergence 39) and wrote them as S&M. (b) **The cause of turn 260's missing chart** (read from its stored `prestep_json`: `detected` = ["Expenses as a % of Revenue", "Sales and marketing expense"],
+  `tables.chart_reason` = "several metrics, and no one report prints two of them for the band"): the registry's family parent matched on the question's
+  "spend as a percent of revenue" beside the named S&M line, so the turn counted two metrics and took the several-metrics path. `benchmark_prestep._detect` now
+  drops a found entry whose request is the whole generic expense family when the question names exactly one expense line (`_names_one_expense_line`; not for
+  "by function" asks), so the turn is one metric. The alias that matched in production is inferred ("spend as a percent of revenue"); the fix does not depend on it.
+  The majority guard on `ps.only_line` was loosened in the first push and is restored: it was not needed (the real-detection test passes with it in place).
 - **B3**: `strip_pipeline_phrases` rewrites "in the archive/library/database" to "on file" (recorded as pipeline vocabulary); a following absence rule still
   removes a sentence that says no report is on file.
+- **B4 (done in this PR).** `ask_fpa_buddy` and `ask_matchmaker` (`webapp/mcp_qa.py`) are `async def` tools that called the blocking `run_ask`/`run_matchmaker`
+  on the event loop of the one uvicorn process; one 30 to 90 second benchmark turn held every other request, `/health` included, so Railway answered 502.
+  Both now do their whole body (own connection, call, close) in `starlette.concurrency.run_in_threadpool`. `/ask` and `/ask/similar` already did (#738).
+  Why four parallel calls worked on 2026-12-17 is not proven (short turns, or the proxy's own timing). Test: `tests/test_mcp_ask_event_loop.py`.

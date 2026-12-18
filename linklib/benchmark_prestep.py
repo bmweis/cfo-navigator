@@ -445,11 +445,25 @@ def _cue_patterns() -> list:
             *(rx for _l, rx in fg._LEVEL_CUES)]
 
 
+def _names_one_expense_line(text: str) -> bool:
+    """True when the text names exactly one spend line (S&M, R&D, G&A, ...) and is not an "operating expenses by function" ask."""
+    try:
+        fk = set(fg._family_tokens(text)[0]) - {"opex"}
+        return len(fk) == 1 and fg.detect_expense_families(text) != [fg.BY_FUNCTION_LABEL]
+    except Exception:
+        return False
+
+
 def _detect(lib, question: str, idx: dict) -> dict:
     found = fg.detect_metrics(lib, question, _index=idx)
     ctx = _context_spans(question or "")
     if ctx:
         found = [d for d in found if not _only_in_context(question, d["term"], ctx)]
+    # Round 13, B2 (turn 260): a question that names exactly one expense line ("S&M spend as a percent of revenue") also matched the
+    # registry's family parent ("Expenses as a % of Revenue") through its spend and percent words, so it counted two metrics and
+    # took the several-metrics path (no chart, R&D rows sent). The one named line decides; the family parent is dropped.
+    if found and _names_one_expense_line(question or ""):
+        found = [d for d in found if set(fg.expense_family_request(d["term"])) != set(fg.GENERIC_EXPENSE_KEYS)]
     # Only the size phrase is masked for the stored-name search: a stored name may itself
     # contain a denominator ("Expense as a percent of revenue").
     masked = _mask_spans(question or "", _size_spans(question or ""))
@@ -2187,9 +2201,7 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
             _fk = set(fg._family_tokens(_all_text)[0]) - {"opex"}
             ps.only_line = next(iter(_fk)) if len(_fk) == 1 and not fg.detect_expense_families(_all_text) == [fg.BY_FUNCTION_LABEL] and "mix" not in ps.table_kinds else ""
             _ln = [fg.expense_line_of(r.get("metric") or "", r.get("denominator") or "", r.get("unit") or "") for r in ps.table_rows]
-            # Round 13, B2: the asked line's rows decide; a table that also holds other lines or non-line rows still charts the line
-            # (turn 260 drew no chart: the majority test below cleared the line and several metrics left nothing to plot).
-            if ps.only_line and (not _ln or ps.only_line not in _ln or ps.variant_pair or ps.asked_groups):
+            if ps.only_line and (not _ln or sum(1 for x in _ln if x) * 2 < len(_ln) or ps.only_line not in _ln or ps.variant_pair or ps.asked_groups):
                 ps.only_line = ""              # the question is about something else that happens to name a function
         except Exception:
             ps.only_line = ""
