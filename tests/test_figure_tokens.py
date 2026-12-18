@@ -106,7 +106,7 @@ def test_turn_260_an_r_and_d_key_cannot_be_written_as_s_and_m():
     asked = {row_ident(ROWS[48422])}
     good = "{{stat:48422}} {{m:48422}} was {{f:48422}} at {{band:48422}} in {{rep:48422}}, and {{f:47815}} at {{band:47815}} in {{rep:47815}}."
     out, dropped, _ = go(good, asked=asked)
-    assert out == ("Median sales & marketing expense was 34% at above $50M in KeyBanc AI x Software Benchmark 2026, and 41% at $20M\u2013$100M in "
+    assert out == ("Median S&M expense was 34% above $50M in KeyBanc AI x Software Benchmark 2026, and 41% at $20M\u2013$100M in "
                    "Emergence Beyond Benchmarks 2026.[2][4]") and not dropped
     # run 2: "23%" (R&D, 48426) as the KeyBanc S&M median, and "39%" (R&D, 47827) as Emergence's S&M median
     for sent in ("KeyBanc puts median S&M at {{f:48426}} above $50M.", "Emergence puts the S&M median at {{f:47827}}."):
@@ -114,7 +114,7 @@ def test_turn_260_an_r_and_d_key_cannot_be_written_as_s_and_m():
         assert reasons(dropped)[0] in ("expense-line word beside another line's figure", "related measure's figure without its metric name") and not out.strip().startswith("KeyBanc puts")
     # the R&D row under its own metric name is fine
     out, dropped, _ = go("Median {{m:48426}} was {{f:48426}}.", asked=asked)
-    assert out == "Median research & development expense was 23%.[2]".replace("research & development", "research & development") and not dropped
+    assert out == "Median R&D expense was 23%.[2]" and not dropped
 
 
 # --- the rules, one example each -----------------------------------------------------------------------------------------------------------------
@@ -123,7 +123,7 @@ def test_dropped_range_mismatched_statistics_and_bands():
     assert reasons(dropped)[0] == "range of mismatched figures" and "23" not in out
     out, dropped, _ = go("Median {{m:48422}} ran {{f:48422}} to {{f:47815}}.")          # two bands, one metric and statistic: split by label
     assert reasons(dropped) == ["range split by label"] and out == (
-        "Median sales & marketing expense ran 34% (above $50M, 2025A) and 41% ($20M\u2013$100M, Q4 2025).[2][4]")
+        "Median S&M expense ran 34% (above $50M, 2025A) and 41% ($20M\u2013$100M, Q4 2025).[2][4]")
     out, dropped, _ = go("Median {{m:47827}} ran {{f:47827}} to {{f:48566}}.")          # another metric: still dropped
     assert reasons(dropped)[0] == "range of mismatched figures"
     out, dropped, _ = go("Overall {{m:48601}} ran {{f:48602}} to {{f:48601}}.")          # one band, two periods: split with the periods
@@ -269,13 +269,50 @@ def test_end_to_end_turn_260_tokens_render_and_the_record_is_stored(monkeypatch,
     assert not ans.failed, ans.error
     p = _prompt_text(calls[0])
     assert "[F48422]" in p and "[F47815]" in p and "LEAD ROWS" in p and "Figure tokens (this turn)" in str(calls[0]["system"])
-    assert ans.text.startswith("Median sales & marketing expense was 34% at above $50M in KeyBanc")      # ">$50M" reads as prose, not as typed
+    assert ans.text.startswith("Median S&M expense was 34% above $50M in KeyBanc")      # ">$50M" reads as prose, not as typed; no "at" before it
     assert "99%" not in ans.text and "Emergence puts median S&M" not in ans.text           # untokened number, and R&D key under an S&M word
     rec = ans.prestep["tokens"]
     assert rec["mode"] == "on" and rec["raw"] == draft and 48422 in rec["lead_rows"]
     dropped = [d["pattern"] for dr in rec["drafts"] for d in dr["dropped"]]
     assert "untokened number" in dropped and "unknown figure key" in dropped     # F47827 (R&D) was never shown in an S&M turn
     assert "figure tokens: sentence repair off" in json.dumps(ans.prestep.get("retry") or {}) or not (ans.prestep.get("retry") or {}).get("repairs")
+
+
+# --- review fixes: "at above", the ampersand, the fallback wording ------------------------------------------------------------------------------------
+def test_a_band_that_reads_above_or_under_drops_the_preceding_at_or_in():
+    out, _, _ = go("{{m:48422}} was {{f:48422}} at {{band:48422}}.")
+    assert "at above" not in out and out == "S&M expense was 34% above $50M.[2]"
+    out, _, _ = go("{{m:48422}} was {{f:48422}} in {{band:48422}}.")
+    assert out == "S&M expense was 34% above $50M.[2]"
+    # a range band keeps its "at"
+    out, _, _ = go("{{m:47815}} was {{f:47815}} at {{band:47815}}.")
+    assert out == "S&M expense was 41% at $20M\u2013$100M.[4]"
+    assert ft.band_prose("<$5M") == "under $5M" and "at" not in ft._AT_BAND.sub("", "at under $5M").split()
+
+
+def test_the_metric_name_never_carries_a_bare_ampersand():
+    from linklib import voice_review as vr
+    # one form for every expense line: the abbreviation, all three on the voice allowlist
+    for k, want in ((48422, "S&M expense"), (48426, "R&D expense"), (47815, "S&M expense")):
+        got = ft.metric_prose(ROWS[k])
+        assert got == want and got.split()[0] in vr.AMPERSAND_ACRONYMS
+    assert ft.metric_prose({"metric": "General & Administrative expense"}) == "G&A expense" and "G&A" in vr.AMPERSAND_ACRONYMS
+    assert ft.metric_prose({"metric": "Sales &amp; Marketing expense"}) == "S&M expense"
+    assert ft.metric_prose({"metric": "Customer success & support"}) == "Customer success and support"
+    out, _, _ = go("Median {{m:48422}} was {{f:48422}}.")
+    assert "sales & marketing" not in out.lower()
+    assert not vr.typography_findings_plain(out) if hasattr(vr, "typography_findings_plain") else True
+
+
+def test_the_fallback_sentence_says_chart_or_table_and_drops_stored():
+    assert ft.FALLBACK_CHART == "The figures that answer this are in the chart below."
+    assert ft.FALLBACK_VISUAL == "The figures that answer this are in the table below."
+    out, _, _ = ft.render("Wait, 99% stated.", ROWS, question="", eligible=set(), asked_idents=set(), ident_of=row_ident, cite=cite,
+                          article_ns=set(), article_nums=set(), visual_follows=True, chart_follows=True)
+    assert out.startswith(ft.FALLBACK_CHART)
+    out, d, _ = ft.render("Wait, 99% stated.", ROWS, question="", eligible=set(), asked_idents=set(), ident_of=row_ident, cite=cite,
+                          article_ns=set(), article_nums=set(), visual_follows=True)
+    assert out.startswith(ft.FALLBACK_VISUAL) and "table below" in d[-1]["action"]
 
 
 def test_end_to_end_tokens_off_is_unchanged(monkeypatch, tmp_path):
@@ -292,7 +329,8 @@ def test_end_to_end_an_emptied_bottom_line_gets_the_fallback_when_a_table_follow
     _client(monkeypatch, "Median S&M was 34% above $50M.\n\n{{table:spend}}")
     ans = _ask(lib, "What's typical S&M spend as a percent of revenue for a company above $50M ARR?")
     assert not ans.failed, ans.error
-    assert ans.text.startswith(ft.FALLBACK_VISUAL)
+    assert ans.text.startswith((ft.FALLBACK_VISUAL, ft.FALLBACK_CHART))    # a chart is drawn here, so the chart wording
+    assert ans.text.startswith(ft.FALLBACK_CHART)
 
 
 # --- the setting and the MCP path -----------------------------------------------------------------------------------------------------------------

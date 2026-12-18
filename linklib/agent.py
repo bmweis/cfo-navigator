@@ -1474,7 +1474,8 @@ def answer_question(
                     art_nums |= _nin(str((_b.get("source") or {}).get("data") or ""))
             visual = bool(getattr(prestep, "chart", None) or getattr(prestep, "table_kinds", None) or "{{table:" in txt)
             return _ftk.render(txt, by_key, question=question, eligible=tok_state["lead"], asked_idents=_asked_i, ident_of=_rid,
-                               cite=_cite, article_ns=art_ns, article_nums=art_nums, visual_follows=visual)
+                               cite=_cite, article_ns=art_ns, article_nums=art_nums, visual_follows=visual,
+                               chart_follows=bool(getattr(prestep, "chart", None)))
 
         def _post(txt: str, draft: bool = False):
             """(text, stripped, lint, citation changes) for one draft. `draft` is True only for what the model wrote (the first draft

@@ -134,9 +134,24 @@ def stat_prose(row: dict) -> str:
     return tr.statistic_display(stat) or "statistic not printed"
 
 
+# One written form for every expense line, checked against voice_review.AMPERSAND_ACRONYMS (S&M, R&D, G&A are all on it).
+_LINE_ABBR = [(re.compile(r"\bsales\s*(?:&|&amp;|and)\s*marketing\b", re.I), "S&M"),
+              (re.compile(r"\bresearch\s*(?:&|&amp;|and)\s*development\b", re.I), "R&D"),
+              (re.compile(r"\bgeneral\s*(?:&|&amp;|and)\s*administrative\b", re.I), "G&A")]
+
+
 def metric_prose(row: dict) -> str:
+    """The metric's name for prose. An expense line reads as its abbreviation (S&M, R&D, G&A, which the voice rules allow); any other
+    bare ampersand reads "and"."""
     std = row.get("std") or {}
-    return str(std.get("metric") or row.get("canonical_metric") or row.get("metric") or "").strip()
+    name = str(std.get("metric") or row.get("canonical_metric") or row.get("metric") or "").strip()
+    for rx, abbr in _LINE_ABBR:
+        name = rx.sub(abbr, name)
+    return re.sub(r"\s&(?:amp;)?\s", " and ", name)
+
+
+# "34% at above $50M" reads "34% above $50M": a band that renders as above or under takes no preceding at or in.
+_AT_BAND = re.compile(r"\b(?:at|in)\s+(?=(?:above|under)\s+\$)", re.I)
 
 
 def render_token(kind: str, row: dict) -> str | None:
@@ -241,7 +256,8 @@ _COUNT_WORDS = re.compile(
     r"(?:reports?|sources?|surveys?|publishers?|studies)\b", re.I)
 _RANGE = re.compile(r"\{\{\s*f\s*:\s*(\d+)\s*\}\}\s*(?:to|through|[\u2013\u2014-])\s*\{\{\s*f\s*:\s*(\d+)\s*\}\}")
 
-FALLBACK_VISUAL = "The stored figures that answer this are below."
+FALLBACK_CHART = "The figures that answer this are in the chart below."
+FALLBACK_VISUAL = "The figures that answer this are in the table below."
 FALLBACK_NONE = "The stored figures do not cover this question."
 
 
@@ -278,7 +294,7 @@ def _lines_named(sentence: str) -> set:
 
 
 def render(text: str, rows_by_key: dict, *, question: str, eligible: set, asked_idents: set, ident_of, cite,
-           article_ns: set, article_nums: set, visual_follows: bool) -> tuple[str, list[dict], dict]:
+           article_ns: set, article_nums: set, visual_follows: bool, chart_follows: bool = False) -> tuple[str, list[dict], dict]:
     """(rendered text, dropped sentences, counts). `rows_by_key`: {figure_key: row} for rows shown this turn. `cite(row)` gives the
     Sources number of the row's report. `article_ns`: Sources numbers that are articles or feed items; `article_nums`: numbers
     those passages carry (rounded to one decimal). Block lines (tables, chart blocks, placeholders) pass through untouched."""
@@ -381,6 +397,7 @@ def render(text: str, rows_by_key: dict, *, question: str, eligible: set, asked_
                     t = t[0].lower() + t[1:]        # "Revenue growth" mid-sentence; "ARR growth" and "S&M expense" keep their capitals
             return t
         out = TOKEN_RE.sub(sub, out)
+        out = _AT_BAND.sub("", out)
         if failed:
             drop(sent, "token the row cannot supply")
             return None
@@ -421,8 +438,8 @@ def render(text: str, rows_by_key: dict, *, question: str, eligible: set, asked_
         out_parts.append(body)
     out = "".join(out_parts)
     if lead_emptied or (lead_idx is None and not out.strip()):
-        fb = FALLBACK_VISUAL if visual_follows else FALLBACK_NONE
+        fb = (FALLBACK_CHART if chart_follows else FALLBACK_VISUAL) if visual_follows else FALLBACK_NONE
         out = fb + ("\n\n" + out.lstrip() if out.strip() else "")
-        dropped.append({"pattern": "bottom line emptied", "sentence": "", "action": "fallback sentence: " + ("figures below" if visual_follows else "not covered")})
+        dropped.append({"pattern": "bottom line emptied", "sentence": "", "action": "fallback sentence: " + (("chart below" if chart_follows else "table below") if visual_follows else "not covered")})
     out = re.sub(r"\n{3,}", "\n\n", out).strip("\n")
     return out, dropped, counts

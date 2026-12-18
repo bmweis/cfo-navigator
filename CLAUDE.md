@@ -14103,3 +14103,5 @@ subscription.
   and took the several-metrics path; `_detect` now keeps the one named line and drops the family parent (`_names_one_expense_line`). B3: "in the archive" reads "on file". B4: `ask_fpa_buddy` and `ask_matchmaker` ran the blocking `run_ask`/`run_matchmaker` on the event loop of the one uvicorn process (502s under concurrent calls); both now run in
   `run_in_threadpool` (`tests/test_mcp_ask_event_loop.py`). Buddy page copy freshness gate: no code-side page copy
   changed; stored `ai_surfaces` rows not checked against production.
+
+- **Figure tokens, rendering review fixes (2026-12-18, PR 865).** "34% at above $50M" now reads "34% above $50M". `{{m}}` renders expense lines as S&M, R&D, G&A (the abbreviation form, all on the voice-review ampersand allowlist) and any other bare ampersand as "and". The empty-bottom-line fallback is "The figures that answer this are in the chart below." (or "...table below."); the no-visual fallback still says "The stored figures do not cover this question." (left as is: "stored" carries the meaning there). Chart titles are built elsewhere and are not touched by this.
