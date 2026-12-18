@@ -102,6 +102,8 @@ from typing import Callable
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 
+from starlette.concurrency import run_in_threadpool
+
 from linklib.db import Library
 
 from webapp.ask_orchestrator import (
@@ -199,29 +201,35 @@ def register_qa_tools(mcp: FastMCP, lib_factory: Callable[[], Library], opml_pat
         if bad:
             raise ToolError(f"invalid sources {bad!r}: expected a subset of {_VALID_SOURCES}")
 
-        lib = lib_factory()
-        try:
+        # Round 13, B4: run_ask blocks for 30 to 90 seconds on a benchmark turn (retrieval, Exa, the Claude call, SQLite). Called
+        # straight from this async tool it held the event loop of the one uvicorn process, so every other request (/health
+        # included) waited behind it. It runs in the threadpool, with its own connection (a SQLite connection is per thread).
+        def _work():
+            lib = lib_factory()
             try:
-                return run_ask(
-                    lib, user_id, question,
-                    effort=effort,
-                    use_library="library" in src,
-                    # "feed" and "web" both mean Current feed (RSS plus the
-                    # trusted-domain search); only open_web=True is unrestricted.
-                    use_feed=("feed" in src) or ("web" in src),
-                    use_web=bool(open_web),
-                    conversation_id=(conversation_id or "").strip(),
-                    opml_path=opml_path,
-                )
-            except _AskUnknownConversationError:
-                raise ToolError(f"unknown conversation_id: {conversation_id!r}")
-            except _AskForbiddenConversationError:
-                raise ToolError("that conversation belongs to a different user")
-            except _AskTurnFailed as e:
-                # A failed turn is an error to the client, never an answer.
-                raise ToolError(e.message)
-        finally:
-            lib.close()
+                try:
+                    return run_ask(
+                        lib, user_id, question,
+                        effort=effort,
+                        use_library="library" in src,
+                        # "feed" and "web" both mean Current feed (RSS plus the
+                        # trusted-domain search); only open_web=True is unrestricted.
+                        use_feed=("feed" in src) or ("web" in src),
+                        use_web=bool(open_web),
+                        conversation_id=(conversation_id or "").strip(),
+                        opml_path=opml_path,
+                    )
+                except _AskUnknownConversationError:
+                    raise ToolError(f"unknown conversation_id: {conversation_id!r}")
+                except _AskForbiddenConversationError:
+                    raise ToolError("that conversation belongs to a different user")
+                except _AskTurnFailed as e:
+                    # A failed turn is an error to the client, never an answer.
+                    raise ToolError(e.message)
+            finally:
+                lib.close()
+
+        return await run_in_threadpool(_work)
 
     @mcp.tool()
     async def ask_matchmaker(ctx: Context, kind: str, question: str,
@@ -269,18 +277,21 @@ def register_qa_tools(mcp: FastMCP, lib_factory: Callable[[], Library], opml_pat
         # with a web-started conversation).
         session_id = f"mcp:user:{user_id}"
 
-        lib = lib_factory()
-        try:
+        def _work():
+            lib = lib_factory()
             try:
-                return run_matchmaker(
-                    lib, _MATCHMAKER_KINDS[kind], user_id, session_id, question,
-                    conversation_id=(conversation_id or "").strip(),
-                )
-            except _MatchmakerUnknownConversationError:
-                raise ToolError(f"unknown conversation_id: {conversation_id!r}")
-            except _MatchmakerForbiddenConversationError:
-                raise ToolError("that conversation belongs to a different user or session")
-            except _MatchmakerTurnFailed as e:
-                raise ToolError(e.message)
-        finally:
-            lib.close()
+                try:
+                    return run_matchmaker(
+                        lib, _MATCHMAKER_KINDS[kind], user_id, session_id, question,
+                        conversation_id=(conversation_id or "").strip(),
+                    )
+                except _MatchmakerUnknownConversationError:
+                    raise ToolError(f"unknown conversation_id: {conversation_id!r}")
+                except _MatchmakerForbiddenConversationError:
+                    raise ToolError("that conversation belongs to a different user or session")
+                except _MatchmakerTurnFailed as e:
+                    raise ToolError(e.message)
+            finally:
+                lib.close()
+
+        return await run_in_threadpool(_work)
