@@ -5,7 +5,9 @@ ask_fpa_buddy and ask_matchmaker are `async def` MCP tools that called the block
 (Railway answered 502 on 2026-12-18). Same shape as tests/test_ask_event_loop.py, against a real running server and a real
 streamable-HTTP MCP client.
 
-Three requests while one slow MCP ask runs: /health, a second MCP ask, and the first ask itself still finishing with its result."""
+Three things while one MCP ask is held inside its slow part: /health answers, a second MCP ask also gets into the slow part (two are
+inside at once), and both asks finish with their results. The slow part waits on a threading.Event rather than sleeping a fixed time, so
+the test measures concurrency, not how fast a CI runner is: with the loop blocked, nothing else can be reached until the hold times out."""
 import asyncio
 import json
 import os
@@ -19,7 +21,7 @@ import pytest
 
 from linklib.db import Library
 
-SLOW_SECONDS = 2.0
+HOLD_SECONDS = 20.0          # the longest a held ask waits for its release; a blocked loop would sit out the whole of it
 
 
 def _free_port() -> int:
@@ -39,12 +41,16 @@ def live(monkeypatch):
     importlib.reload(appmod)
     import webapp.mcp_qa as qa
 
+    gate = {"entered": threading.Semaphore(0), "release": threading.Event()}
+
     def slow_ask(lib, user_id, question, **kw):
-        time.sleep(SLOW_SECONDS)
+        gate["entered"].release()
+        gate["release"].wait(HOLD_SECONDS)
         return {"answer": f"ok {question}", "capped": False}
 
     def slow_match(lib, kind, user_id, session_id, question, **kw):
-        time.sleep(SLOW_SECONDS)
+        gate["entered"].release()
+        gate["release"].wait(HOLD_SECONDS)
         return {"answer": f"ok {question}", "capped": False}
 
     monkeypatch.setattr(qa, "run_ask", slow_ask)
@@ -68,8 +74,9 @@ def live(monkeypatch):
     else:
         pytest.fail("server did not start in time")
     try:
-        yield f"http://127.0.0.1:{port}", token
+        yield f"http://127.0.0.1:{port}", token, gate
     finally:
+        gate["release"].set()
         server.should_exit = True
         thread.join(timeout=5)
         for ext in ("", "-shm", "-wal"):
@@ -90,10 +97,8 @@ def _call(base, token, tool, args):
 
 
 def _health(base):
-    t0 = time.monotonic()
-    with urllib.request.urlopen(f"{base}/health", timeout=10) as r:
-        code = r.status
-    return code, time.monotonic() - t0
+    with urllib.request.urlopen(f"{base}/health", timeout=8) as r:
+        return r.status
 
 
 @pytest.mark.parametrize("tool,args", [
@@ -101,24 +106,22 @@ def _health(base):
     ("ask_matchmaker", {"kind": "tools", "question": "slow one"}),
 ])
 def test_slow_mcp_ask_does_not_stall_health_or_a_second_ask(live, tool, args):
-    base, token = live
-    first = {}
+    base, token, gate = live
+    out = {}
 
-    def run_first():
-        first["r"] = _call(base, token, tool, args)
+    def run(name, a):
+        out[name] = _call(base, token, tool, a)
 
-    t = threading.Thread(target=run_first)
-    t.start()
-    time.sleep(0.6)                          # the first ask is inside its slow part
-    code, health_s = _health(base)
-    t2 = time.monotonic()
-    second = _call(base, token, tool, dict(args, question="second"))
-    second_s = time.monotonic() - t2
-    t.join(timeout=15)
-
-    assert code == 200
-    # Blocked, /health would wait out the rest of the slow turn (about 1.4s) and the second ask would queue behind the first.
-    assert health_s < 0.8, f"/health waited {health_s:.2f}s behind a slow MCP ask"
-    assert second_s < SLOW_SECONDS + 1.0, f"a second MCP ask took {second_s:.2f}s: it queued behind the first"
-    assert not second.isError and json.loads(second.content[0].text)["answer"] == "ok second"
-    assert not first["r"].isError and json.loads(first["r"].content[0].text)["answer"] == "ok slow one"
+    t1 = threading.Thread(target=run, args=("first", args))
+    t1.start()
+    assert gate["entered"].acquire(timeout=15), "the first ask never reached its slow part"
+    # The first ask is held inside its slow part. With the loop blocked, neither of these could be reached before the hold timed out.
+    assert _health(base) == 200
+    t2 = threading.Thread(target=run, args=("second", dict(args, question="second")))
+    t2.start()
+    assert gate["entered"].acquire(timeout=8), "a second MCP ask could not start while the first was running: it queued behind it"
+    gate["release"].set()
+    t1.join(timeout=15)
+    t2.join(timeout=15)
+    assert not out["second"].isError and json.loads(out["second"].content[0].text)["answer"] == "ok second"
+    assert not out["first"].isError and json.loads(out["first"].content[0].text)["answer"] == "ok slow one"
