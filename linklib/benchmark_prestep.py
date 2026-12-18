@@ -741,7 +741,8 @@ def _row_line(r: dict) -> str:
         parts.insert(0, "basis group: " + fg.BASIS_LABELS[r["basis_group"]] + (" (OTHER BASIS)" if r.get("other_basis") else ""))
     if r["gaps"]:
         tag += " (" + "; ".join(r["gaps"]) + ")"
-    return " | ".join(parts) + " | " + tag
+    from . import figure_tokens as _ft
+    return _ft.prefix(r) + " | ".join(parts) + " | " + tag
 
 
 def _row_identity(r: dict) -> tuple:

@@ -29385,6 +29385,30 @@ async function saveRetry() {{
 </script>"""
 
 
+def _ai_tokens_config_html(enabled: bool) -> str:
+    """The "Figure tokens" card: with it on, an admin's FP&A Buddy turn (web or MCP) shows the model each stored figure's key and the model
+    writes tokens instead of numbers; code fills in the stored value and the citation. Off by default."""
+    return f"""<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px 24px;">
+<p style="color:var(--ink-soft);margin:0 0 14px;font-size:13.5px;line-height:1.6;">When this is on, the model never types a benchmark number. It writes a token for each figure and the site fills in the stored value, unit, band, period and citation. A sentence with a made-up key, a number typed outside a token, or a mismatched range is dropped and recorded on the admin report. It applies only to turns asked by an admin, including MCP turns made with an admin token. Sentence repair is off for those turns; the one full retry still runs.</p>
+<label style="display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer;">
+<input type="checkbox" id="tokens-enabled" {"checked" if enabled else ""} onchange="saveTokens()" style="width:18px;height:18px;">
+Figure tokens for admin turns
+</label>
+<span id="tokens-status" style="font-size:13px;color:var(--muted);display:inline-block;margin-top:8px;"></span>
+</div>
+<script>
+async function saveTokens() {{
+  var st = document.getElementById('tokens-status'); st.textContent = 'Saving\u2026';
+  try {{
+    var r = await fetch('/admin/system/ai/tokens/save', {{method:'POST', headers:{{'Content-Type':'application/json'}},
+      body: JSON.stringify({{enabled: document.getElementById('tokens-enabled').checked}})}});
+    var d = await r.json();
+    st.textContent = d.ok ? 'Saved.' : (d.error || 'Could not save.');
+  }} catch(e) {{ st.textContent = 'Could not save.'; }}
+}}
+</script>"""
+
+
 def _ai_exa_config_html(exa_enabled: bool, has_key: bool) -> str:
     """The Exa web-search editable card — the second of the two
     Configuration cards on the merged /admin/system/ai page. Unchanged
@@ -29520,6 +29544,8 @@ def admin_system_ai(request: Request):
         prestep_blocks = {m["id"]: lib.role_problems("prestep", m["id"]) for m in _REG}
         from linklib import answer_repair as _arp
         retry_enabled = _arp.enabled(lib)
+        from linklib import figure_tokens as _ftok
+        tokens_enabled = str(lib.get_setting(_ftok.SETTING_KEY) or "0").strip().lower() in ("1", "on", "true", "yes")
         retry_chosen = (lib.get_setting(_arp.MODEL_KEY) or "").strip()
         retry_answer_model = lib.get_role_model("buddy_standard")
         retry_options = [(m["id"], m.get("label") or m["id"]) for m in _REG if not lib.model_enable_problems(m["id"])]
@@ -29628,6 +29654,7 @@ def admin_system_ai(request: Request):
 {_card("Model pricing", _model_pricing_card_html(pricing_rows, model_status, role_info))}
 {_allowed_roles_card_html(roles_editor, roles_log)}
 {_card("Answer repair", _ai_retry_config_html(retry_enabled, retry_chosen, retry_answer_model, retry_options, retry_cheapest))}
+{_card("Figure tokens", _ai_tokens_config_html(tokens_enabled))}
 {_card("Exa web search", _ai_exa_config_html(exa_enabled, has_exa_key))}
 {_card("2020 to 2022 data note", _period_note_card_html(period_note_text, period_note_stored))}
 
@@ -29706,6 +29733,21 @@ async def admin_system_ai_retry_save(request: Request):
                 return JSONResponse({"ok": False, "error": f"That model cannot be used: {'; '.join(problems)}."}, status_code=400)
         lib.set_setting(_arp.ENABLED_KEY, "1" if payload.get("enabled") else "0", source="admin-edit")
         lib.set_setting(_arp.MODEL_KEY, model, source="admin-edit")
+    finally:
+        lib.close()
+    return JSONResponse({"ok": True})
+
+
+@app.post("/admin/system/ai/tokens/save")
+async def admin_system_ai_tokens_save(request: Request):
+    """The "Figure tokens" switch (off by default). Admin session only."""
+    if not _is_authed(request):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    payload = await request.json()
+    from linklib import figure_tokens as _ftok
+    lib = _lib()
+    try:
+        lib.set_setting(_ftok.SETTING_KEY, "1" if payload.get("enabled") else "0", source="admin-edit")
     finally:
         lib.close()
     return JSONResponse({"ok": True})
