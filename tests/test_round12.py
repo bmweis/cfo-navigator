@@ -1,7 +1,7 @@
 """FP&A Buddy round 12 (2026-12-18): fixes from test run 1 (turns 239 to 250). R1 to R16 are the brief's appendix sentences, verbatim.
 
-Figure holdings the brief lists are used as listed. Anything the brief does not list (bands, periods, a row's metric name) is marked
-INVENTED in a comment; no row here is a production row."""
+R1, R3, R6 and R7 use REAL production rows (read through the read-only MCP on 2026-12-17/18: figures 46529, 47000, 47009, 47021, 47025,
+48422, 48426, 48566, 48567, 34650). A value or band not in a stored row is marked INVENTED in a comment."""
 import os
 import re
 import sys
@@ -13,9 +13,11 @@ from linklib import answer_lint as al  # noqa: E402
 from linklib import answer_strip as ast_  # noqa: E402
 
 
-def mrow(v, metric, unit="percent", band="", period="", basis="", std=None):
-    return {"value": f"{v}%" if unit == "percent" else str(v), "value_num": float(v), "unit": unit, "band": band, "data_period": period,
-            "metric": metric, "band_basis": basis, "std": dict({"metric": metric}, **(std or {}))}
+def mrow(v, metric, unit="percent", band="", period="", basis="", std=None, **extra):
+    r = {"value": f"{v}%" if unit == "percent" else str(v), "value_num": float(v), "unit": unit, "band": band, "data_period": period,
+         "metric": metric, "band_basis": basis, "std": dict({"metric": metric}, **(std or {}))}
+    r.update(extra)
+    return r
 
 
 def src(n, source, title, year, rows):
@@ -44,9 +46,12 @@ ASKED_CAC = {_ident(mrow(1, CAC))}
 
 
 # --- R1, R2, R3 (G1a, G1b, G1e) ---------------------------------------------------------------------------------------------------------
-HA26 = src(1, "High Alpha", "High Alpha SaaS Benchmarks 2026", 2026, [mrow(11, CAC, "months", "$20-50M", "Q2 2026")])
+# REAL: high-alpha-2026 figure 46529, ARR "$20-50M", median 11 months, Q2 2026 (not an ACV row)
+HA26 = src(1, "High Alpha", "High Alpha SaaS Benchmarks 2026", 2026,
+           [mrow(11, CAC, "months", "$20-50M", "Q2 2026", "ARR", figure_key=46529, denominator="months of subscription gross margin")])
+# REAL values: Benchmarkit 2026 ACV rows, 11 at "<$5K ACV" and 22 at "$50K-$100K ACV" (figure keys not read: the MCP could not list them cheaply)
 BK26 = src(4, "Benchmarkit", "Benchmarkit SaaS Performance Benchmarks 2026", 2026,
-           [mrow(11, CAC, "months", "<$5K", "CY-25", "acv"), mrow(22, CAC, "months", "$50K-$100K", "CY-25", "acv")])
+           [mrow(11, CAC, "months", "<$5K ACV", "CY-25", "ACV"), mrow(22, CAC, "months", "$50K-$100K ACV", "CY-25", "ACV")])
 BKMKT = src(6, "Benchmarkit", "Benchmarkit B2B Marketing Benchmarks 2025", 2025, [mrow(40, "Pipeline coverage", "x")])        # INVENTED row
 HA25 = src(7, "High Alpha", "High Alpha SaaS Benchmarks 2025", 2025, [mrow(20, CAC, "months", "$20-50M", "Q2 2025")])
 MM26 = src(2, "Mostly Metrics", "Mostly Metrics Benchmarking Club, May 2026", 2026,
@@ -71,10 +76,15 @@ def test_r2_each_figure_gets_its_own_report_and_one_marker_per_report_in_a_claus
 
 
 GM = "Gross Margin"
+# MM [2]: the sentence's own figures. INVENTED holdings (the production Mostly Metrics gross margin rows were not read): 75/77/82 by band, 76/62 by business type.
 MM_GM = src(2, "Mostly Metrics", "Mostly Metrics Benchmarking Club, May 2026", 2026,
             [mrow(75, GM, band="$5M-$25M"), mrow(77, GM, band="$25M-$50M"), mrow(82, GM, band="$50M+"),
              mrow(76, GM, std={"business_type": "horizontal"}), mrow(62, GM, std={"business_type": "marketplace"})])
-BK_GM = src(7, "Benchmarkit", "Benchmarkit SaaS Performance Benchmarks 2026", 2026, [mrow(77, "Sales and marketing expense", band="$50-100M")])   # INVENTED: 77 is another metric's row
+# REAL: benchmarkit-saas-performance-2026 "Total gross margin", figures 47000 (total population, median 76), 47009 (total population, median 77),
+# 47021 ("Usage-based only", median 62), 47025 ("growth <10%", p75 82)
+BK_GM = src(7, "Benchmarkit", "Benchmarkit SaaS Performance Benchmarks 2026", 2026,
+            [mrow(76, "Total gross margin", period="CY-25", figure_key=47000), mrow(77, "Total gross margin", period="CY-25", figure_key=47009),
+             mrow(62, "Total gross margin", period="CY-25", figure_key=47021), mrow(82, "Total gross margin", period="CY-25", figure_key=47025)])
 DIGEST = art(5, "Mostly Metrics Benchmarking Club May 2026 edition (digest: spend as percent of revenue)")
 
 
@@ -104,9 +114,11 @@ def test_r5_held_back_wording_is_replaced_by_a_plain_line():
 
 
 # --- R6 (G1a, G1d) ---------------------------------------------------------------------------------------------------------------------
-SM = "Sales and marketing expense"
+# REAL: kbcm-2026 figure 48422 (">$50M", "sales & marketing expense", median 34%, n=14, 2025A) and 48426 ("research & development expense", median 23%)
 KB26 = src(2, "KeyBanc", "KeyBanc AI x Software Benchmark 2026", 2026,
-           [mrow(34, SM, band=">$50M", period="2025A"), mrow(23, "R&D expense", band=">$50M", period="2025A"), mrow(17, "G&A expense", band=">$50M", period="2025A")])
+           [mrow(34, "sales & marketing expense", band=">$50M", period="2025A", basis="ARR", n="14", denominator="percent of revenue", figure_key=48422),
+            mrow(23, "research & development expense", band=">$50M", period="2025A", basis="ARR", n="14", denominator="percent of revenue", figure_key=48426)])
+SM = "Sales and marketing expense"
 
 
 def test_r6_a_figure_that_is_another_lines_row_flags_and_gives_the_stored_value():
@@ -253,34 +265,121 @@ def test_controls_turn_244_and_239_leads_raise_no_new_flag():
         assert not ast_.strip_because_clause(lead)[1] and not ast_.strip_held_back(lead)[1] and not ast_.strip_stage_recast(lead, qq)[1]
 
 
-# --- end to end through the answer path (R6): the S&M question, the model quotes the R&D row under the S&M report ------------------------
-def test_r6_end_to_end_the_flag_reaches_the_repair_prompt_with_the_stored_value(monkeypatch, tmp_path):
+# --- end to end through the answer path -----------------------------------------------------------------------------------------------
+def _scripted(monkeypatch, first, part=None):
     import json
     from types import SimpleNamespace
-    import org_spend_fixtures as F
     from linklib import agent, benchmark_prestep as bp
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
-    lib = F.make_lib(tmp_path / "t.db")
     calls = []
-    first = ("Median sales and marketing spend runs 37% to 38% of revenue at $20M\u2013$30M ARR.\n\n"
-             "Example Benchmarks 2025 reports 30% for companies at $20M\u2013$30M ARR (CY-2024, percent of revenue).[1]\n\n{{table:spend}}")
 
     def create(**kw):
         calls.append(kw)
         usage = SimpleNamespace(input_tokens=1000, output_tokens=300, cache_creation_input_tokens=0, cache_read_input_tokens=0)
         if kw.get("max_tokens") == bp.SPLIT_MAX_TOKENS:
-            part = F._part("benchmark", "Sales and marketing expense", "Sales and marketing spend as a percent of revenue at $20-$30M ARR")
-            return SimpleNamespace(content=[SimpleNamespace(type="text", text=json.dumps({"subqueries": [part], "rest_of_question": ""}))],
+            return SimpleNamespace(content=[SimpleNamespace(type="text", text=json.dumps({"subqueries": [part] if part else [], "rest_of_question": ""}))],
                                    usage=SimpleNamespace(input_tokens=300, output_tokens=200))
         if str(kw.get("system", "")).startswith("You repair"):
             return SimpleNamespace(content=[SimpleNamespace(type="text", text='{"repairs":[]}')], usage=usage)
         return SimpleNamespace(content=[SimpleNamespace(type="text", text=first, citations=None)], usage=usage, stop_reason="end_turn")
-    client = SimpleNamespace(messages=SimpleNamespace(create=create))
-    monkeypatch.setattr(agent, "_get_client", lambda: client)
-    ans = agent.answer_question(lib, "What's typical sales and marketing spend as a percent of revenue for a $20M-$30M ARR company?",
+    monkeypatch.setattr(agent, "_get_client", lambda: SimpleNamespace(messages=SimpleNamespace(create=create)))
+    return calls
+
+
+def _real_row(slug, source, report, year, per, band, basis, seg, metric, den, stat, v, n="", unit="percent"):
+    import figures_fixtures as fx
+    return fx.frow(source=source, report=report, year=year, data_period=per, basis=basis, band=band, segment=seg, metric=metric,
+                   denominator=den, value=v, unit=unit, statistic=stat, n=n)
+
+
+def test_r6_end_to_end_the_flag_reaches_the_repair_prompt_with_the_stored_value(monkeypatch, tmp_path):
+    import figures_fixtures as fx
+    from linklib import agent
+    from linklib.db import Library
+    lib = Library(str(tmp_path / "t.db"))
+    lib.seed_voice_prompts()
+    kb = lambda metric, v: _real_row("kbcm-2026", "KeyBanc Capital Markets", "KeyBanc AI x Software Benchmark 2026", "2026", "2025A", ">$50M", "ARR",
+                                     "", metric, "percent of revenue", "median", v, "14")
+    fx.load_report(lib, "kbcm-2026", [kb("sales & marketing expense", "34"), kb("research & development expense", "23")])     # figures 48422, 48426
+    first = ("Median sales and marketing spend runs 34% of revenue above $50M ARR.\n\n"
+             "KeyBanc AI x Software Benchmark reports 23% for companies above $50M ARR (2025A, percent of revenue, n=14).[1]\n\n{{table:spend}}")
+    calls = _scripted(monkeypatch, first, {"intent": "benchmark", "metric": "Sales and marketing expense", "band": ">$50M ARR", "segment": "", "year": "all",
+                                           "text": "Sales and marketing spend as a percent of revenue above $50M ARR"})
+    ans = agent.answer_question(lib, "What's typical sales and marketing spend as a percent of revenue for a company above $50M ARR?",
                                 effort="standard", use_library=True, use_feed=False, use_web=False)
     assert not ans.failed, ans.error
     phrases = [f["phrase"] for f in ans.lint_flags] + [f["phrase"] for f in (ans.prestep.get("retry") or {}).get("first_flags", [])]
     prompts = [c["messages"][0]["content"] for c in calls if str(c.get("system", "")).startswith("You repair")]
     assert "figure differs from the report's row" in phrases
-    assert prompts and "the report's stored value is 38" in prompts[0]
+    assert prompts and "the report's stored value is 34" in prompts[0]
+
+
+def test_r7_end_to_end_the_companion_flag_triggers_a_repair(monkeypatch, tmp_path):
+    """Real rows: SaaS Capital 2026 revenue growth, $10 - $20 Million, 2025 (figure 48566 median 22, 48565 p25 13, 48567 p75 39) and Mostly Metrics
+    May 2026 LTM Revenue Growth, $5M-$25M, private (34650, median 37). The asked metric (ARR growth) rows: Benchmarkit 2026 at $5-20M, median 26
+    (INVENTED row; the brief's main-chart list was not in this thread)."""
+    import figures_fixtures as fx
+    from test_round6_companions import build, Q_ARR
+    from linklib import agent
+    lib = build(tmp_path, sc=False)
+    sc = lambda stat, v: _real_row("sc", "SaaS Capital", "SaaS Capital Growth Benchmarks 2026", "2026", "2025", "$10 - $20 Million", "ARR", "",
+                                   "revenue growth", "year-over-year revenue growth", stat, v)
+    fx.load_report(lib, "saas-capital-growth-benchmarks-2026", [sc("p25", "13"), sc("median", "22"), sc("p75", "39")])
+    fx.load_report(lib, "mm-benchmarking-1q26", [_real_row("mm", "Mostly Metrics", "Mostly Metrics Benchmarking Club May 2026 edition", "2026",
+                   "LTM through May 2026", "$5M-$25M", "ARR", "private", "LTM Revenue Growth", "year over year", "median", "37")])
+    fx.load_report(lib, "benchmarkit-saas-performance-2026", [_real_row("bk", "Benchmarkit", "Benchmarkit SaaS Performance Benchmarks 2026", "2026", "CY-25",
+                   "$5-20M", "ARR", "", "ARR growth", "percent year over year", "median", "26")])
+    first = ("Median ARR growth at $10M\u2013$20M ARR ran 22%\u201326% across the most recent surveys, with the top quartile reaching 39%.\n\n"
+             "Mostly Metrics puts private companies at $5M\u2013$25M ARR at 37%.")
+    calls = _scripted(monkeypatch, first, {"intent": "benchmark", "metric": "ARR growth", "band": "$10-$20M ARR", "segment": "", "year": "all",
+                                           "text": "ARR growth at $10M-$20M ARR"})
+    ans = agent.answer_question(lib, "What's typical ARR growth at $10M-$20M ARR?", effort="standard", use_library=True, use_feed=False, use_web=False)
+    assert not ans.failed, ans.error
+    rt = ans.prestep.get("retry") or {}
+    phrases = [f["phrase"] for f in ans.lint_flags] + [f["phrase"] for f in rt.get("first_flags", [])]
+    prompts = [c["messages"][0]["content"] for c in calls if str(c.get("system", "")).startswith("You repair")]
+    assert "companion figure stated as the asked metric" in phrases
+    assert prompts and "related measure, not the asked metric" in prompts[0]
+
+
+# --- R14: the question names one group; the same report's other groups are fetched and the comparison is drawn ------------------------------
+def _sc_lib(tmp_path, with_siblings=True):
+    """REAL: saas-capital-growth-benchmarks-2026, 2025 revenue growth by funding source: Bootstrapped median 20 (48603), Equity-backed 25 (48605),
+    Overall 22 (48601). Production stores no other group for that period (read 2026-12-18; 2024 prints Overall 25, Bootstrapped 23, Equity-backed 25)."""
+    import figures_fixtures as fx
+    from linklib import figures as fg, standard_slices as ss
+    from linklib.db import Library
+    lib = Library(str(tmp_path / "t.db"))
+    lib.seed_voice_prompts()
+    reg, _ = fg.parse_registry_tsv("canonical_metric\tcard_url\tcontains\nRevenue growth\thttps://c.test/r\tContains: revenue growth\n")
+    lib.seed_metric_registry(reg)
+    r, _e = ss.parse_slice_tsv("dimension\traw_name\tstd_value\tstatus\nownership\tBootstrapped\tbootstrapped\tsafe\nownership\tEquity-backed\tequity_backed\tsafe\n")
+    lib.apply_slice_map(ss.plan_slice_map(lib, r)["writes"])
+    mk = lambda seg, v: _real_row("sc", "SaaS Capital", "SaaS Capital Growth Benchmarks 2026", "2026", "2025", "", "none", seg, "revenue growth",
+                                  "year-over-year revenue growth", "median", v)
+    rows = [mk("Bootstrapped", "20")] + ([mk("Equity-backed", "25"), mk("Overall", "22")] if with_siblings else [])
+    fx.load_report(lib, "saas-capital-growth-benchmarks-2026", rows)
+    return lib
+
+
+def _plan(lib, q):
+    from linklib import benchmark_prestep as bp
+    S = {"max_library": 8, "source_chars": 1800, "global_chars": 16000, "max_feed": 5, "max_web": 4}
+    def nosplit():
+        raise RuntimeError("no splitter in tests")
+    return bp.plan_turn(lib, q, tier="standard", settings=S, model="claude-sonnet-4-6", remaining_usd=None, client_factory=nosplit)
+
+
+def test_r14_one_asked_group_draws_the_same_reports_group_comparison(tmp_path):
+    ps = _plan(_sc_lib(tmp_path), "What is typical revenue growth for bootstrapped SaaS companies?")
+    assert ps.chart and ps.chart["kind"] == "pop", ps.chart
+    names = {d["base"] for r in ps.chart["rows"] for d in r["dots"]}
+    assert {"Bootstrapped", "Equity-backed"} <= {n.title() if n.islower() else n for n in names} | names
+    vals = {d["base"]: d["v"] for r in ps.chart["rows"] for d in r["dots"]}
+    assert 20.0 in vals.values() and 25.0 in vals.values() and 22.0 in vals.values()
+    assert ps.chart["slugs"] == ["saas-capital-growth-benchmarks-2026"]
+
+
+def test_r14_a_report_that_prints_no_other_group_draws_no_chart(tmp_path):
+    ps = _plan(_sc_lib(tmp_path, with_siblings=False), "What is typical revenue growth for bootstrapped SaaS companies?")
+    assert ps.chart is None

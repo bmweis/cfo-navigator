@@ -1494,7 +1494,7 @@ def mark_asked_population(rows: list[dict], text) -> set[tuple[str, str]]:
 
 
 GROUP_WORDS = {"slg": "sales-led", "plg": "product-led", "hybrid": "hybrid", "vc": "VC-backed", "pe": "PE-backed",
-               "bootstrapped": "bootstrapped", "equity_backed": "equity-backed", "public": "public"}
+               "bootstrapped": "bootstrapped", "equity_backed": "equity-backed", "public": "public", "all": "all companies"}
 
 
 def group_word(dim: str, value: str) -> str:

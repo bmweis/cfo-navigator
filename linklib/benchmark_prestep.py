@@ -1888,6 +1888,51 @@ def plan_turn(lib, question: str, **kw) -> Prestep:
         fg.reset_approved_phrases(token)
 
 
+def sibling_group_rows(lib, rows: list[dict], group: tuple[str, str]) -> tuple[list[dict], list[tuple[str, str]]]:
+    """Round 12, R14: the question names ONE group ("bootstrapped growth"), the population filter leaves that group's single figure, and
+    a one-dot chart is not drawn. The same report almost always prints the other groups of that dimension for the same metric, period,
+    statistic and band (SaaS Capital 2026: bootstrapped 20, equity-backed 25, overall 22 for 2025). Fetch them from THAT report only and
+    stamp each as its group, so the group comparison chart can be drawn. Returns (the report's rows for every group it prints, the groups
+    in order: the asked one first). Nothing is converted; a report that prints no other group gives ([], [])."""
+    dim = "ownership" if group[0] in ("ownership", "ownership_detail") else group[0]
+    fam = ("ownership_detail", "ownership") if dim == "ownership" else (dim,)
+    seeds = [r for r in rows if r.get("asked_pop") == group and not r.get("pop_context") and r.get("report_slug")]
+    cells, seen = [], set()
+    for r in seeds:
+        key = (r["report_slug"], str(r.get("data_period") or ""), fg.stat_of(r), fg._band_key(r.get("band")))
+        if key not in seen:
+            seen.add(key)
+            cells.append((key, r.get("canonical_metric") or r.get("metric") or ""))
+    out: list[dict] = []
+    groups: list[tuple[str, str]] = [group]
+    slugs: set = set()
+    for key, metric in cells[:3]:
+        if key[0] in slugs or not metric:
+            continue
+        res = fg.find_figures(lib, metric, population_text=None, limit=400)
+        found: list[tuple[tuple[str, str], dict]] = []
+        for x in res.get("rows") or []:
+            if (x.get("report_slug"), str(x.get("data_period") or ""), fg.stat_of(x), fg._band_key(x.get("band"))) != key:
+                continue
+            pops = sorted((p for p in fg.row_populations(x) if p[0] in fam), key=lambda p: p[0] != "ownership_detail")
+            if pops:
+                g = pops[0]
+            elif fg.segment_is_all(x.get("segment")):
+                g = ("cohort", "all")                       # the report's own all-company figure
+            else:
+                continue
+            found.append((g, x))
+        if len({g for g, _ in found}) < 2 or group not in {g for g, _ in found}:
+            continue
+        slugs.add(key[0])
+        for g, x in found:
+            x["asked_pop"] = g
+            out.append(x)
+            if g not in groups and len(groups) < chart_render.POP_GROUPS_MAX:
+                groups.append(g)
+    return out, (groups if len(groups) >= 2 else [])
+
+
 def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                remaining_usd: float | None, split_model: str | None = None,
                client_factory=None, prior_band: str = "", prior_shifts: list[dict] | None = None,
@@ -2108,6 +2153,17 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "",
                                             tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()), pops=_pops,
                                             only_line=ps.only_line)
+        if ps.chart is None and len(_groups) == 1 and _groups[0][0] in fg.SELECT_DIMS and not ps.variant_pair and not ps.only_line:
+            # Round 12, R14: one asked group left one figure and no chart; fetch the same report's other groups and draw the comparison.
+            try:
+                _sib, _sg = sibling_group_rows(lib, ps.table_rows, _groups[0])
+                _spec = chart_render.population_pair_spec(_sib, _sg[0][0], _sg, next(iter(_bands)) if len(_bands) == 1 else "") if _sg else None
+                if _spec:
+                    ps.chart, ps.pop_groups = _spec, list(_sg)
+                    _have = {r.get("figure_key") for r in ps.table_rows}
+                    ps.table_rows = list(ps.table_rows) + [r for r in _sib if r.get("figure_key") not in _have]
+            except Exception:
+                _log.exception("sibling group lookup failed; no chart is drawn")
     if (ps.chart or {}).get("kind") == "pop":
         try:
             from . import pop_notes as _pn

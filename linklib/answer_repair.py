@@ -553,6 +553,8 @@ def build_items(text: str, flags: list[dict]) -> list[dict]:
         seg = segs[si]
         if seg in by_snip:
             by_snip[seg]["rules"].append(f["phrase"])
+            if f.get("stored") and not by_snip[seg].get("hint"):          # a second flag on the sentence may be the one that knows the stored value
+                by_snip[seg]["hint"] = f"the report's stored value is {f['stored']}"
             continue
         k = all_segs.index(seg) if seg in all_segs else -1
         it = {"id": len(items) + 1, "kind": "replace", "sentence": seg.strip(), "rules": [f["phrase"]], "snippet": snip, "lead": seg.strip() == lead,

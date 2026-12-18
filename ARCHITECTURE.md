@@ -12936,3 +12936,16 @@ filled from another report); a report printing one group goes to "See the number
   - **Layout** `answer_shape.assemble_chart_answer`: the main chart, its group notes and pattern line follow the first paragraph (the bottom line); the rest of the
     prose follows them. Driver, extra and change-between-editions charts stay where they were.
   Tests: `tests/test_round12.py`.
+
+#### Round 12, review follow-up (2026-12-18)
+
+- **R14, the sibling-group lookup** (`benchmark_prestep.sibling_group_rows`). When the question names ONE group of a selectable dimension (ownership, motion,
+  pricing, stage, business type, deal size) and the population filter leaves a single figure (no chart: round 12 G6b), the lookup fetches the SAME report's
+  other groups for that metric, period, statistic and band (`find_figures(population_text=None)`, matched on report slug, period, statistic and band key) and
+  draws the group comparison (`population_pair_spec`). The report's own all-company row joins as the group "all companies". Groups are capped at
+  `POP_GROUPS_MAX`; the added rows go to "See the numbers"; nothing is converted or taken from another report. A report that prints no other group leaves no
+  chart, as before. Stored today: SaaS Capital Growth Benchmarks 2026, 2025 revenue growth by funding source: Bootstrapped median 20 (figure 48603),
+  Equity-backed 25 (48605), Overall 22 (48601); 2024 prints Bootstrapped 23, Equity-backed 25, Overall 25 (48604, 48606, 48602).
+- **Repair hint merge** (`answer_repair.build_items`): when a sentence carries two flags, the stored-value hint of the second is no longer dropped.
+  Found by the real-row R6 end-to-end test (the repair prompt had the rule text but not "the report's stored value is 34").
+- `fg.GROUP_WORDS["all"]` reads "all companies".
