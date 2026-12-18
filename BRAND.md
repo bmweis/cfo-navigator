@@ -650,6 +650,8 @@ triangle, hand-drawn chevron, indicator size or turn. To resize every indicator,
 
 ### Charts in Buddy answers
 
+**Placement (round 12, 2026-12-18).** The main chart sits right after the bottom-line paragraph, before the "who says what" paragraphs. A chart of a single figure (one dot, no range) is not drawn. Driver charts and the change-between-editions chart stay below.
+
 **Pattern line under a comparison chart (round 7, 2026-12-14).** When a gap between groups or a large move is checked against other reports,
 one plain line sits right under the chart, body text size, cited, built by code. Same-size comparisons come first ("At the same size,
 SaaS Capital 2025 (2024 data): equity-backed above bootstrapped in 5 of 6 ARR bands, by up to 21 points (6 points the other way in More than $20 Million)."), then "Across 4 reports, all

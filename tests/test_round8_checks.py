@@ -257,11 +257,11 @@ def test_c6_a_name_that_carries_capitals_keeps_them():
 
 # --- C7: one population, one report: the main chart is still drawn ----------------------------------------------------------------
 
-def test_c7_222_draws_the_one_main_chart_from_the_one_report_that_splits_the_metric(tmp_path):
+def test_c7_222_one_report_one_figure_draws_no_single_dot_chart(tmp_path):
+    """Round 12 (G6b) reverses round 8 C7: SaaS Capital's one bootstrapped figure was drawn as one grey dot (turn 245). A chart of a
+    single figure is not drawn; the sentence carries it."""
     ps = r8.plan(r8.lib_with(tmp_path, r8.rows_222()), r8.Q222)
-    assert ps.chart and ps.chart["kind"] == "range"
-    assert ps.chart["slugs"] == ["sc-2026"]
-    assert "chart_reason" not in (ps.tables or {})
+    assert ps.chart is None
 
 
 # --- C8: companion citation and the dash join ----------------------------------------------------------------------------------------

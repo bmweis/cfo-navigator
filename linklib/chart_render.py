@@ -1204,7 +1204,7 @@ def range_spec(rows: list[dict], band: str = "", allow_context: bool = False, al
         key += " Not charted, another form of the metric: " + ", ".join(v_dropped) + " (see the numbers)."
     return layout({"kind": "range", "title": f"{metric}{' at ' + bt if bt else ''}{asked_title_suffix(rows)}", "unit": unit, "dir": direction,
                    "subtitle": "Each report's typical figure, with its weak and good ends where it prints them",
-                   "key": key, "rows": flat, "slugs": slugs, "bands": sorted({b for b in drawn_bands if b})})
+                   "key": key, "rows": flat, "slugs": slugs, "bands": sorted({b for b in drawn_bands if b}), "by": "report"})
 
 
 def metrics_spec(rows: list[dict], band: str = "") -> dict | None:
@@ -2226,7 +2226,17 @@ def rule_of_thumb_spec(rows: list[dict]) -> dict | None:
                    "rows": [{"label": seg, "v": _num(r)} for seg, r in ordered], "slugs": [head.get("report_slug")]})
 
 
-def build_chart(rows: list[dict], band: str = "", kinds: tuple = (), pops: list | None = None) -> dict | None:
+def build_chart(rows: list[dict], band: str = "", kinds: tuple = (), pops: list | None = None, only_line: str = "") -> dict | None:
+    """The one main chart (see _build_chart). Round 12, G6b: a range chart that is one dot (one row, no low or high end) says nothing a
+    sentence does not, so it is not drawn; the sentence carries the figure."""
+    spec = _build_chart(rows, band, kinds, pops, only_line)
+    if spec and spec.get("kind") == "range" and len(spec.get("rows") or []) == 1 \
+            and all((spec["rows"][0].get(k) is None) for k in ("lo", "hi")):
+        return None
+    return spec
+
+
+def _build_chart(rows: list[dict], band: str = "", kinds: tuple = (), pops: list | None = None, only_line: str = "") -> dict | None:
     """The one main chart for a turn, or None (the answer still gets the shape). The AI spread gets the paired-dot chart; a
     headcount mix gets the stacked bar; several metrics get the metric-rows range chart from the newest report that prints
     two; one metric gets the range chart. Never more than one."""
@@ -2234,6 +2244,9 @@ def build_chart(rows: list[dict], band: str = "", kinds: tuple = (), pops: list 
     # metric from an older edition once tipped a cross-report range chart into a one-report metrics chart).
     # Round 3, A9: older-data fallback rows show in "See the numbers" only; never in a chart, a range or a shift.
     rows = [r for r in rows if not r.get("older_fallback")]
+    if only_line:
+        # Round 12, G6a: a question about one expense line charts that line across reports, never one report's cost structure.
+        rows = [r for r in rows if fg.expense_line_of(r.get("metric") or "", r.get("denominator") or "", r.get("unit") or "") == only_line]
     if not rows:
         return None
     base_metrics = {tr._metric_id(r) for r in rows if not r.get("older_edition")}

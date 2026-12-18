@@ -1218,6 +1218,8 @@ _ASK_POPULATION = (
     (re.compile(r"\bequity[\s-]backed\b|\binvestor[\s-]backed\b|\bfunded compan", re.I), (("ownership", "equity_backed"), ("ownership_detail", "*"))),
     (re.compile(r"\bbootstrapped\b|\bself[\s-]funded\b|\bfounder[\s-]funded\b|\bindependent(?:ly[\s-](?:owned|funded))?(?=\s+(?:compan|business|saas|software|startup|vendor))|\bindependently[\s-](?:owned|funded)\b", re.I),
      (("ownership", "bootstrapped"),)),
+    (re.compile(r"\bseries\s+[ab]\b", re.I), (("stage", "early"),)),
+    (re.compile(r"\bseries\s+[c-e]\b", re.I), (("stage", "growth"),)),
     (re.compile(r"\bearly[\s-]stage\b", re.I), (("stage", "early"),)),
     (re.compile(r"\bgrowth[\s-]stage\b", re.I), (("stage", "growth"),)),
     (re.compile(r"\blate[\s-]stage\b|\bpre[\s-]ipo\b", re.I), (("stage", "late"),)),

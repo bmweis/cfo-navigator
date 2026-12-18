@@ -14079,3 +14079,14 @@ subscription.
   checkout: 12 of 17 tests failed and 5 passed (the R6, R9, R10 and R11 controls and the admin-text and pinned skip test; output in the PR). The live rerun
   of 235 to 238 settles production; no production data was read. See ARCHITECTURE.md "Round 11" and `tests/test_round11.py`. Buddy page copy
   freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
+
+- **Answer accuracy, round 12 (2026-12-18, after ask_questions 239 to 250; G1 to G6 and the chart placement).** Full write-up in ARCHITECTURE.md "Round 12".
+  Brian's calls this round: the main chart moves up, right after the bottom-line paragraph (I read "Much better. Please proceed with the mocks and plan." as
+  approval of the "after" mock); a one-dot chart is not drawn. G1 holdings follow the metric (a sentence's named metric, else the asked one; an ACV sentence
+  needs an ACV row), a figure the report's own row for that metric and band contradicts is flagged with the stored value for the repair, abbreviations do not
+  end a sentence, one marker per report per clause, an article point cites the article. G2 a companion's figure stated as the asked metric is a trigger.
+  G3 four lead checks (band not asked, range leaves out a chart figure, subgroup range ends, mixed scopes) are repair triggers; G4 a follow-up inherits the
+  earlier band. G5 stage asks, "because" clauses, unasked-metric sentences and the "held back" wording. G6 one expense line charts across reports. Two older
+  tests were rewritten (the one-dot reversal). Disclosed: R1 and R3 passed on the pre-change checkout with invented fixtures, so the holdings change is
+  shown by R2, R4 to R16 and the end-to-end R6 test, not by those two; the sibling-group `pop` chart for a single asked group is not built. Buddy page copy
+  freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.

@@ -40,6 +40,9 @@ _SENT_RX = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z\"'(\[$0-9])")
 _SENT_END = re.compile(r"""[.!?]["'\u201d\u2019)]*(?:\[\d{1,3}\])*$""")
 
 
+_ABBREV = re.compile(r"\b(?:vs|e\.g|i\.e|approx|incl|est)\.(?:\[\d{1,3}\])*\s*$", re.I)      # round 12: not a sentence end
+
+
 class _SafeSent:
     """Round 9 (D4): the strips' sentence splitter. The bare regex ends a sentence at "]" plus "(" or a capital, so a marker in the
     MIDDLE of a sentence ("fell from 20 months[2] (Q2 2025) to 11 months[1] (Q2 2026)") read as a boundary, a strip removed the
@@ -49,7 +52,7 @@ class _SafeSent:
     def split(self, text: str) -> list[str]:
         out: list[str] = []
         for seg in _SENT_RX.split(text or ""):
-            if out and not _SENT_END.search(out[-1].rstrip()):
+            if out and (not _SENT_END.search(out[-1].rstrip()) or _ABBREV.search(out[-1])):
                 out[-1] = out[-1] + " " + seg
             else:
                 out.append(seg)
@@ -727,3 +730,97 @@ def strip_code_blocks(text: str) -> str:
         i += 1
     res = re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
     return res if res else (CODE_BLOCKS_PLACEHOLDER if (text or "").strip() else "")
+
+
+# --- round 12 (2026-12-18), G5 ---------------------------------------------------------------------------------------------------------
+
+_BECAUSE = re.compile(r",?\s+\bbecause\b(?!\s+of\b)[^.\n]*?(?=(?:\[\d{1,3}\])*[.!?]?\s*$)", re.I)
+
+
+def strip_because_clause(text: str) -> tuple[str, list[dict]]:
+    """G5b: a "because ..." clause hung on a cited figure is the model's own cause ("roughly 125% vs. 115%, because retention grows with
+    data and usage"). The clause goes, the figure and the sentence's closing markers stay. Only a sentence with a figure before the
+    word is cut. Recorded as "causal clause on a cited figure"."""
+    out_lines, record = [], []
+    for line in (text or "").split("\n"):
+        s = line.strip()
+        if not s or s.startswith(("|", "#", ":::", "{{")):
+            out_lines.append(line)
+            continue
+        new_sents = []
+        for sent in _SENT.split(line):
+            m = re.search(r",?\s+\bbecause\b(?!\s+of\b)", sent, re.I)
+            if m and re.search(r"\d", sent[:m.start()]):
+                tail = re.search(r"((?:\[\d{1,3}\])+)\s*$", sent) or re.search(r"[.!?]((?:\[\d{1,3}\])+)\s*$", sent)
+                marks = tail.group(1) if tail else ""
+                kept = sent[:m.start()].rstrip()
+                new_sents.append(kept + ("." if kept[-1:] not in ".!?" else "") + marks)
+                record.append({"sentence": sent.strip(), "pattern": "causal clause on a cited figure", "action": "clause_removed", "kept": new_sents[-1]})
+            else:
+                new_sents.append(sent)
+        out_lines.append(" ".join(x.strip() for x in new_sents) if new_sents else line)
+    return "\n".join(out_lines), record
+
+
+_STAGE_ASKED = re.compile(r"\b(?:growth|early|late)[\s-]stage\b|\bseries\s+[a-e]\b|\bpre[\s-]ipo\b", re.I)
+_STAGE_RECAST = re.compile(r"\b(?:no|not|none|neither)\b[^.\n]*\b(?:segment\w*|split|broken (?:out|down)|cut)\b[^.\n]*\bby\s+(?:company\s+)?growth(?:\s+rate)?\b", re.I)
+
+
+def strip_stage_recast(text: str, question: str | None) -> tuple[str, list[dict]]:
+    """G5a: the question asked for a company stage and the model recasts it as "growth rate" ("no report prints burn multiple segmented
+    by growth rate"). That sentence goes (recorded); the code line about stage replaces it."""
+    if not question or not _STAGE_ASKED.search(question):
+        return text, []
+    out_lines, record = [], []
+    for line in (text or "").split("\n"):
+        if not line.strip() or line.strip().startswith(("|", "#", ":::", "{{")):
+            out_lines.append(line)
+            continue
+        kept = []
+        for sent in _SENT.split(line):
+            if _STAGE_RECAST.search(sent):
+                record.append({"sentence": sent.strip(), "pattern": "stage ask recast as growth rate", "action": "removed"})
+            else:
+                kept.append(sent)
+        if kept:
+            out_lines.append(" ".join(k.strip() for k in kept))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)), record
+
+
+_HELD_BACK = re.compile(r"\b(?:were|are)\s+held back\b|\bavailable on request\b|\bheld back from this lookup\b", re.I)
+_REPORT_WORD = re.compile(r"\b(?:Benchmarking|Benchmarks?|Report|Survey|SaaS|State|Index|Retention|Performance|Beyond|AI x)\b")
+
+
+def strip_held_back(text: str) -> tuple[str, list[dict]]:
+    """G5d: "GRR figures for A, B and C were held back from this lookup and are available on request" is pipeline talk. The sentence is
+    replaced, in place, by one plain line: "A, B and C also print GRR; ask for them by name." Names come from the sentence itself."""
+    out_lines, record = [], []
+    for line in (text or "").split("\n"):
+        if not line.strip() or line.strip().startswith(("|", "#", ":::", "{{")) or not _HELD_BACK.search(line):
+            out_lines.append(line)
+            continue
+        kept = []
+        for sent in _SENT.split(line):
+            if not _HELD_BACK.search(sent):
+                kept.append(sent)
+                continue
+            m = re.match(r"\s*(?:The\s+)?(.+?)\s+(?:figures?|numbers?|data)\s+for\s+(.+?)\s+(?:were|are)\s+held back", re.sub(r"\[\d{1,3}\]", "", sent), re.I)
+            repl = ""
+            if m:
+                names = []
+                for part in re.split(r",\s*(?:and\s+)?|\s+and\s+", re.sub(r"\([^)]*\)", "", m.group(2))):
+                    part = part.strip()
+                    cut = _REPORT_WORD.search(part)
+                    nm = (part[:cut.start()] if cut and cut.start() > 0 else part).strip(" ,")
+                    if nm and nm not in names:
+                        names.append(nm)
+                if names:
+                    joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+                    repl = f"{joined} also {'prints' if len(names) == 1 else 'print'} {m.group(1).strip()}; ask for {'it' if len(names) == 1 else 'them'} by name."
+            record.append({"sentence": sent.strip(), "pattern": "pipeline wording: held back", "action": "replaced" if repl else "removed",
+                           **({"kept": repl} if repl else {})})
+            if repl:
+                kept.append(repl)
+        if kept:
+            out_lines.append(" ".join(k.strip() for k in kept))
+    return "\n".join(out_lines), record
