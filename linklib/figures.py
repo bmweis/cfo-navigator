@@ -3162,7 +3162,6 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
         v = lambda x: _num(x["value_num"]) + ("%" if _is_percent(x["unit"]) else (f" {x['unit']}" if x["unit"] else ""))
         sp = span_text(a, b)
         span = f", {sp}" if sp else ""
-        seg_txt = f", {b['segment']}" if (b.get("segment") or "").strip() else ""
         _par = ", ".join(x for x in (_shift_stat_text(a, b), (b.get("segment") or "").strip()) if x)
         line = (f"{b['metric']} at {b['band'] or 'no band'}" + (f" ({_par})" if _par else "") + f": {direction} {_num(size)} "
                 f"{unit_txt}, from {v(a)} ({_ends(a)}) to {v(b)} ({_ends(b)}){span}; "
