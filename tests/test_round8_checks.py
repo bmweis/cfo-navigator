@@ -327,5 +327,5 @@ def test_c5_the_recheck_page_says_what_the_cleanup_removed(adm):
         lib.set_setting(co.CLEANUP_FLAG, "2026-12-16T00:00:00+00:00")
     finally:
         lib.close()
-    page = c.get("/admin/reader/figures/recheck").text
+    page = c.get("/admin/fpa-buddy/figures/recheck").text
     assert "the list was cleaned once: 1 unchecked figure no longer met the rules" in page and "older endpoint of its move" in page

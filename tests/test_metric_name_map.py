@@ -191,13 +191,13 @@ def _rows(appmod):
 def test_routes_preview_writes_nothing_then_load_writes_once(env):
     tsv = HEADER + "odd label\tnet revenue retention\tsafe\nkeep me\t\tkeep_separate\n"
     c = _client(env)
-    r = c.post("/admin/reader/figures/name-map-preview", files={"tsv": ("m.tsv", tsv.encode(), "text/plain")})
+    r = c.post("/admin/fpa-buddy/figures/name-map-preview", files={"tsv": ("m.tsv", tsv.encode(), "text/plain")})
     assert r.status_code == 200 and "2 new, 0 changed, 0 unchanged" in r.text and "Load 2 mappings" in r.text
     assert _rows(env) == []
-    r = c.post("/admin/reader/figures/name-map-load", data={"tsv_text": tsv})
+    r = c.post("/admin/fpa-buddy/figures/name-map-load", data={"tsv_text": tsv})
     assert r.status_code == 200 and "2 new" in r.text
     assert _rows(env) == [("keep me", None, "keep_separate"), ("odd label", "Net revenue retention", "safe")]
-    r = c.post("/admin/reader/figures/name-map-preview", files={"tsv": ("m.tsv", tsv.encode(), "text/plain")})
+    r = c.post("/admin/fpa-buddy/figures/name-map-preview", files={"tsv": ("m.tsv", tsv.encode(), "text/plain")})
     assert "0 new, 0 changed, 2 unchanged" in r.text and "Nothing would change" in r.text
     lb = env._lib()
     try:
@@ -210,9 +210,9 @@ def test_routes_preview_writes_nothing_then_load_writes_once(env):
 def test_routes_refuse_bad_rows_and_write_nothing(env):
     c = _client(env)
     tsv = HEADER + "ok\tNet revenue retention\tsafe\nbad\tNRR\tsafe\n"
-    r = c.post("/admin/reader/figures/name-map-preview", files={"tsv": ("m.tsv", tsv.encode(), "text/plain")})
+    r = c.post("/admin/fpa-buddy/figures/name-map-preview", files={"tsv": ("m.tsv", tsv.encode(), "text/plain")})
     assert r.status_code == 400 and "not a canonical metric" in r.text and "Load " not in r.text
-    r = c.post("/admin/reader/figures/name-map-load", data={"tsv_text": tsv})
+    r = c.post("/admin/fpa-buddy/figures/name-map-load", data={"tsv_text": tsv})
     assert r.status_code == 400 and "Nothing was written" in r.text
     assert _rows(env) == []
 
@@ -220,8 +220,8 @@ def test_routes_refuse_bad_rows_and_write_nothing(env):
 def test_routes_are_admin_session_only(env):
     tsv = (HEADER + "a\t\tdecision\n").encode()
     anon = _client(env, login=False)
-    for path, kw in (("/admin/reader/figures/name-map-preview", {"files": {"tsv": ("m.tsv", tsv, "text/plain")}}),
-                     ("/admin/reader/figures/name-map-load", {"data": {"tsv_text": tsv.decode()}})):
+    for path, kw in (("/admin/fpa-buddy/figures/name-map-preview", {"files": {"tsv": ("m.tsv", tsv, "text/plain")}}),
+                     ("/admin/fpa-buddy/figures/name-map-load", {"data": {"tsv_text": tsv.decode()}})):
         assert anon.post(path, **kw).status_code == 401
         assert anon.post(path, headers={"X-Save-Token": "savetok"}, **kw).status_code == 401
     assert _rows(env) == []

@@ -337,7 +337,7 @@ def original_content_mirror_problems() -> list[str]:
 # no figure belongs to a report with no record. benchmark_reports is written
 # in the same transaction as its figures, so a mismatch means something else
 # changed the table: most often a restore that swapped in an older database.
-# The fix is the same either way: load the zip again at /admin/reader/figures.
+# The fix is the same either way: load the zip again at /admin/fpa-buddy/figures.
 def figures_manifest_problems() -> list[str]:
     from webapp.app import _lib
     lib = _lib()
@@ -346,7 +346,7 @@ def figures_manifest_problems() -> list[str]:
     finally:
         lib.close()
     if problems:
-        problems.append("Fix: load the figures zip again at /admin/reader/figures")
+        problems.append("Fix: load the figures zip again at /admin/fpa-buddy/figures")
     return problems
 
 

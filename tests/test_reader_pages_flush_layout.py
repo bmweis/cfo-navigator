@@ -18,7 +18,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 REPO_OPML = str(pathlib.Path(__file__).resolve().parents[1] / "preferred_sites.opml")
-PAGES = ["/admin/reader/figures", "/admin/reader/digests", "/admin/reader/bulk-delete"]
+PAGES = ["/admin/fpa-buddy/figures", "/admin/fpa-buddy/digests", "/admin/reader/bulk-delete"]
 CENTERED = re.compile(r"max-width:\s*\d+px;\s*margin:\s*0 auto")
 
 
@@ -73,10 +73,10 @@ def test_hub_group_is_named_manage_archive_and_holds_both_loaders(env):
 
     manage, add = body("Manage archive"), body("Add content")
     order = ["/admin/reader/backfill-content", "/admin/reader/dedupe", "/admin/reader/bulk-delete",
-             "/admin/reader/digests", "/admin/reader/figures"]
+             "/admin/fpa-buddy/digests", "/admin/fpa-buddy/figures"]
     positions = [manage.index(f'href="{h}"') for h in order]
     assert positions == sorted(positions)
-    for h in ("/admin/reader/digests", "/admin/reader/figures"):
+    for h in ("/admin/fpa-buddy/digests", "/admin/fpa-buddy/figures"):
         assert f'href="{h}"' not in add
     assert "Saving to the archive" in add
     for label in ("Manage archive", "Add content"):

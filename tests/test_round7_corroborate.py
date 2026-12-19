@@ -232,7 +232,7 @@ def test_recheck_rows_dedupe_by_figure_and_count_once(adm):
         assert r["turn_ids"] == [11, 12] and r["triggers"] == "gap,move" and r["state"] == "unchecked"
         assert lib.count_unchecked_figure_rechecks() == 1
         from webapp import tasks
-        assert tasks.open_task_counts(lib)["/admin/reader/figures/recheck"] == 1
+        assert tasks.open_task_counts(lib)["/admin/fpa-buddy/figures/recheck"] == 1
     finally:
         lib.close()
 
@@ -245,9 +245,9 @@ def test_mark_checked_clears_the_badge_and_a_changed_figure_comes_back(adm):
         rid = lib.list_figure_rechecks()[0]["id"]
     finally:
         lib.close()
-    page = c.get("/admin/reader/figures/recheck")
+    page = c.get("/admin/fpa-buddy/figures/recheck")
     assert page.status_code == 200 and "Mark checked: matches the report" in page.text and "No other report on file prints this split." in page.text
-    c.post(f"/admin/reader/figures/recheck/{rid}/check", data={"checked": "1"}, follow_redirects=False)
+    c.post(f"/admin/fpa-buddy/figures/recheck/{rid}/check", data={"checked": "1"}, follow_redirects=False)
     lib = appmod._lib()
     try:
         r = lib.list_figure_rechecks()[0]
@@ -263,21 +263,21 @@ def test_the_page_needs_an_admin_and_the_hub_lists_it(adm):
     appmod, c, ids = adm
     from fastapi.testclient import TestClient
     anon = TestClient(appmod.app)
-    assert anon.get("/admin/reader/figures/recheck", follow_redirects=False).status_code in (302, 303, 401, 403)
+    assert anon.get("/admin/fpa-buddy/figures/recheck", follow_redirects=False).status_code in (302, 303, 401, 403)
     assert appmod.hub_nav_orphans() == []
-    assert "/admin/reader/figures/recheck" in c.get("/admin").text
+    assert "/admin/fpa-buddy/figures/recheck" in c.get("/admin").text
 
 
 def test_the_threshold_form_saves_and_refuses_a_bad_value(adm):
     appmod, c, ids = adm
-    assert "Gap that triggers a check" in c.get("/admin/reader/figures").text
-    assert c.post("/admin/reader/figures/corroborate-threshold", data={"gap_pct": "35"}).status_code == 200
+    assert "Gap that triggers a check" in c.get("/admin/fpa-buddy/figures").text
+    assert c.post("/admin/fpa-buddy/figures/corroborate-threshold", data={"gap_pct": "35"}).status_code == 200
     lib = appmod._lib()
     try:
         assert co.gap_threshold(lib) == 35.0
     finally:
         lib.close()
-    assert c.post("/admin/reader/figures/corroborate-threshold", data={"gap_pct": "-3"}).status_code == 400
+    assert c.post("/admin/fpa-buddy/figures/corroborate-threshold", data={"gap_pct": "-3"}).status_code == 400
 
 
 # --- big moves (220 shape): a computed shift that is a large move is checked against other reports -------------------------

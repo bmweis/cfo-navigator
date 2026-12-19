@@ -7,7 +7,7 @@ one, the answer leads with it and adds one line saying the other exists. Buddy a
 question; the answer ends with a line suggesting the user ask about one definition.
 
 The words come only from the approved rows of `metric_definition_notes` (written and approved by hand at
-/admin/reader/figures/definitions). A draft never renders. The model never writes them.
+/admin/fpa-buddy/figures/definitions). A draft never renders. The model never writes them.
 
 Pure functions over rows `find_figures` returns (each carries `std`) and the notes; no database access here.
 """

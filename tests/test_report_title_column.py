@@ -1,5 +1,5 @@
 """Brian prefers sideways scrolling to wrapped titles: the Title column on the digests preview uses one named
-width and never wraps. The reports table on /admin/reader/figures pins its Report column instead (sticky, like the
+width and never wraps. The reports table on /admin/fpa-buddy/figures pins its Report column instead (sticky, like the
 vendors table), so a title wraps inside it. Invented titles only."""
 import importlib
 import re
@@ -46,7 +46,7 @@ def test_figures_report_title_wraps_inside_its_sticky_column(client):
     instead of pushing the page sideways. Deliberate exception to "report titles never wrap" (PR 738), which still
     holds for the digests preview below."""
     c, appmod = client
-    html = c.get("/admin/reader/figures").text
+    html = c.get("/admin/fpa-buddy/figures").text
     td = re.search(r'<td class="admin-sticky-col" data-label="Report"[^>]*>', html).group(0)
     assert "white-space:nowrap" not in td
     assert f"width:{appmod._COL_WIDTH_REPORT_STICKY}px" in html and T90 in html
@@ -54,7 +54,7 @@ def test_figures_report_title_wraps_inside_its_sticky_column(client):
 
 def test_the_other_figures_columns_do_not_wrap_either(client):
     c, _ = client
-    html = c.get("/admin/reader/figures").text
+    html = c.get("/admin/fpa-buddy/figures").text
     row = re.search(r'<tbody id="figures-approved-tbody"><tr[^>]*>(.*?)</tr>', html, re.S).group(1)
     cells = re.findall(r'<td([^>]*)>', row)
     # Nine cells: the title (sticky, wraps), the source, series and republished-from cells (a publisher name or a
@@ -68,7 +68,7 @@ def test_digests_preview_title_cell_does_not_wrap(client):
     c, appmod = client
     bundle = (f"TITLE: {T90}\nURL: https://reports.example.test/x?digest=x\nSOURCE: Example Benchmarks\n"
               "PUBLISHED: 2026\nSUMMARY: s\nCONTENT:\n" + "body text. " * 40 + "\n")
-    html = c.post("/admin/reader/digests/preview", data={"bundle": bundle}).text
+    html = c.post("/admin/fpa-buddy/digests/preview", data={"bundle": bundle}).text
     th = re.search(r"<th[^>]*>Title</th>", html).group(0)
     assert f"min-width:{appmod._COL_WIDTH_REPORT_TITLE}px" in th
     td = re.search(r"<td[^>]*>(?=<strong>)", html).group(0)

@@ -2,7 +2,7 @@
 
 A bundle is plain text, several digests separated by a line holding only
 `=====`. This module is HTML-free and writes nothing; `pipeline.ingest_text`
-does the writing, and `/admin/reader/digests` renders the preview from the
+does the writing, and `/admin/fpa-buddy/digests` renders the preview from the
 rows this returns. See ARCHITECTURE.md ("Benchmark digests") for the flow.
 
 Format, per digest (header lines first, then CONTENT runs to the next

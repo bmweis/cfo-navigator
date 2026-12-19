@@ -1,5 +1,5 @@
 """Benchmark digests: the bundle parser, `pipeline.ingest_text`, the explicit
-overwrite method, and the admin page at /admin/reader/digests.
+overwrite method, and the admin page at /admin/fpa-buddy/digests.
 
 Everything here uses an invented publisher ("Example Benchmarks 2099") and
 invented figures. No real third-party report text belongs in this repo.
@@ -389,21 +389,21 @@ def _count(appmod):
 
 def test_signed_out_get_redirects_and_the_save_token_gets_401(env):
     with _client(env, login=False) as c:
-        r = c.get("/admin/reader/digests", follow_redirects=False)
+        r = c.get("/admin/fpa-buddy/digests", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"].startswith("/login")
-        assert c.get("/admin/reader/digests", headers={"X-Save-Token": "savetok"},
+        assert c.get("/admin/fpa-buddy/digests", headers={"X-Save-Token": "savetok"},
                      follow_redirects=False).status_code == 401
         for path in ("preview", "load"):
-            assert c.post(f"/admin/reader/digests/{path}", data={"bundle": digest_text()},
+            assert c.post(f"/admin/fpa-buddy/digests/{path}", data={"bundle": digest_text()},
                           follow_redirects=False).status_code == 401
-            assert c.post(f"/admin/reader/digests/{path}", data={"bundle": digest_text()},
+            assert c.post(f"/admin/fpa-buddy/digests/{path}", data={"bundle": digest_text()},
                           headers={"X-Save-Token": "savetok"}, follow_redirects=False).status_code == 401
     assert _count(env) == 0
 
 
 def test_form_page_has_the_format_reference_below_the_form_and_uses_the_standard_width(env):
     with _client(env) as c:
-        r = c.get("/admin/reader/digests")
+        r = c.get("/admin/fpa-buddy/digests")
     assert r.status_code == 200
     html = r.text
     assert 'class="page page-standard"' in html
@@ -430,7 +430,7 @@ def test_preview_writes_nothing_and_shows_new_overwrite_error_and_amber_rows(env
         digest_text("bad", title="Example Benchmarks 2099: Bad", published="soon"),         # parse error
     )
     with _client(env) as c:
-        r = c.post("/admin/reader/digests/preview", data={"bundle": text})
+        r = c.post("/admin/fpa-buddy/digests/preview", data={"bundle": text})
     assert r.status_code == 200
     html = r.text
     assert _count(env) == before
@@ -440,29 +440,29 @@ def test_preview_writes_nothing_and_shows_new_overwrite_error_and_amber_rows(env
     assert "no 4-digit year" in html and "Aim for 700." in html
     for col in ("Title", "URL", "Published", "Summary chars", "Content chars", "Status"):
         assert f">{col}</th>" in html
-    assert "Load 4 digests" not in html and "/admin/reader/digests/load" not in html   # errors: no load button
+    assert "Load 4 digests" not in html and "/admin/fpa-buddy/digests/load" not in html   # errors: no load button
     assert "Nothing loads until every row is clean" in html
 
 
 def test_preview_of_a_clean_bundle_offers_the_load_button_with_the_count(env):
     text = bundle(digest_text("growth"), digest_text("retention", title="Example Benchmarks 2099: Retention"))
     with _client(env) as c:
-        r = c.post("/admin/reader/digests/preview", data={"bundle": text})
+        r = c.post("/admin/fpa-buddy/digests/preview", data={"bundle": text})
     assert "Load 2 digests" in r.text
-    assert 'action="/admin/reader/digests/load"' in r.text
+    assert 'action="/admin/fpa-buddy/digests/load"' in r.text
     assert _count(env) == 0
 
 
 def test_preview_accepts_a_file_and_refuses_file_plus_text(env):
     text = bundle(digest_text("growth"))
     with _client(env) as c:
-        r = c.post("/admin/reader/digests/preview",
+        r = c.post("/admin/fpa-buddy/digests/preview",
                    files={"file": ("digests.md", text.encode("utf-8"), "text/markdown")})
         assert r.status_code == 200 and "Load 1 digest" in r.text
-        r = c.post("/admin/reader/digests/preview", data={"bundle": text},
+        r = c.post("/admin/fpa-buddy/digests/preview", data={"bundle": text},
                    files={"file": ("digests.md", text.encode("utf-8"), "text/markdown")})
         assert r.status_code == 400 and "not both" in r.text
-        r = c.post("/admin/reader/digests/preview", data={"bundle": ""})
+        r = c.post("/admin/fpa-buddy/digests/preview", data={"bundle": ""})
         assert r.status_code == 400 and "empty" in r.text
     assert _count(env) == 0
 
@@ -470,11 +470,11 @@ def test_preview_accepts_a_file_and_refuses_file_plus_text(env):
 def test_load_saves_every_digest_audits_it_and_overwrites_on_a_second_load(env):
     text = bundle(digest_text("growth"), digest_text("retention", title="Example Benchmarks 2099: Retention"))
     with _client(env) as c:
-        r = c.post("/admin/reader/digests/load", data={"bundle": text})
+        r = c.post("/admin/fpa-buddy/digests/load", data={"bundle": text})
         assert r.status_code == 200
         assert r.text.count(">Loaded") == 2 and "2 of 2 digests saved" in r.text
         assert _count(env) == 2
-        r2 = c.post("/admin/reader/digests/load", data={"bundle": text})
+        r2 = c.post("/admin/fpa-buddy/digests/load", data={"bundle": text})
         assert r2.text.count("Overwrote #") == 2 and _count(env) == 2
     lib = env._lib()
     try:
@@ -493,7 +493,7 @@ def test_load_saves_every_digest_audits_it_and_overwrites_on_a_second_load(env):
 def test_load_refuses_the_whole_bundle_when_any_row_has_an_error(env):
     text = bundle(digest_text("growth"), digest_text("bad", title="Example Benchmarks 2099: Bad", published="soon"))
     with _client(env) as c:
-        r = c.post("/admin/reader/digests/load", data={"bundle": text})
+        r = c.post("/admin/fpa-buddy/digests/load", data={"bundle": text})
     assert r.status_code == 400
     assert "Nothing was loaded" in r.text
     assert _count(env) == 0
@@ -507,7 +507,7 @@ def test_load_refuses_the_whole_bundle_when_any_row_has_an_error(env):
 def test_load_reports_saved_not_embedded_and_still_saves(env, monkeypatch):
     monkeypatch.setattr(embed_mod, "embed_texts", lambda texts, model=embed_mod.DEFAULT_MODEL: None)
     with _client(env) as c:
-        r = c.post("/admin/reader/digests/load", data={"bundle": bundle(digest_text("growth"))})
+        r = c.post("/admin/fpa-buddy/digests/load", data={"bundle": bundle(digest_text("growth"))})
     assert r.status_code == 200
     assert "Saved, not embedded" in r.text and "scripts.embed_backfill --db /data/library.db" in r.text
     assert _count(env) == 1
@@ -527,17 +527,17 @@ def test_a_failure_mid_load_stops_and_says_so(env, monkeypatch):
     text = bundle(digest_text("a", title="Example Benchmarks 2099: A"), digest_text("b", title="Example Benchmarks 2099: B"),
                   digest_text("c", title="Example Benchmarks 2099: C"))
     with _client(env) as c:
-        r = c.post("/admin/reader/digests/load", data={"bundle": text})
+        r = c.post("/admin/fpa-buddy/digests/load", data={"bundle": text})
     assert "Failed" in r.text and "disk full" in r.text and "Not loaded" in r.text
     assert "1 of 3 digests saved" in r.text and len(seen) == 2
 
 
 def test_the_hub_card_is_in_the_reader_group_and_the_menu_loads_collapsed(env):
-    assert "/admin/reader/digests" in {h for h, _, _ in env._LIBRARY_TOOLS}
+    assert "/admin/fpa-buddy/digests" in {h for h, _, _ in env._FPA_BUDDY_REPORT_TOOLS}
     assert env.hub_nav_orphans() == []
     with _client(env) as c:
         html = c.get("/admin").text
-    assert 'href="/admin/reader/digests"' in html
+    assert 'href="/admin/fpa-buddy/digests"' in html
     assert "<details open" not in html
 
 

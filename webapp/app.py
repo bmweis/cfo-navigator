@@ -961,7 +961,7 @@ def _seed_voice_prompts():
 @app.on_event("startup")
 def _migrate_ownership_from_stage():
     """One time, idempotent: stage values that were ownership (bootstrapped, pe_backed, public) move to the ownership
-    dimensions in slice_map, in place. Never deletes a row; the record is shown on /admin/reader/figures. A failure only
+    dimensions in slice_map, in place. Never deletes a row; the record is shown on /admin/fpa-buddy/figures. A failure only
     means the rows are not moved this boot (the standard view reads the old values as ownership meanwhile)."""
     lib = _lib()
     try:
@@ -27227,10 +27227,6 @@ _LIBRARY_TOOLS = [
     # admin_tag_management()'s own docstring for the two-section structure.
     ("/admin/reader/tag-management", "Tag cleanup and style", "Merge, rename, or remove existing tags, and edit the guide that steers how new ones get chosen."),
     ("/admin/reader/enrich",       "Enrich archive",      "Uses Claude to draft a summary and tags for each saved article. This is where new tags get created."),
-    ("/admin/reader/digests",      "Benchmark digests",   "Load digests of third-party benchmark reports into the Archive from a text bundle, so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs; each digest is stored as written and skipped by every automatic rewrite."),
-    ("/admin/reader/figures",      "Benchmark figures",   "Load the figures extracted from benchmark reports (a zip of CSVs with a manifest), stored exactly as written, plus the metric registry. Checked against the manifest. Each report has an edit page for its name, year, landing URL and republished-from source."),
-    ("/admin/reader/figures/recheck", "Figures to recheck", "Stored figures that FP&amp;A Buddy could not confirm in another report: a big gap between groups, or a large move between editions, seen nowhere else. Mark one checked once you have opened the report at the page shown."),
-    ("/admin/reader/figures/definitions", "Metric definitions", "The &ldquo;How these differ&rdquo; notes shown when a metric is stored under more than one definition (gross and net magic number, Rule of 40 on free cash flow or EBITDA). Draft until you approve; only approved text is shown in an answer."),
     ("/admin/reader/bulk-delete",   "Bulk delete articles", "Permanently remove a specific list of articles you've already decided aren't needed&mdash;paste their URLs into the CSV template, mark <code>confirm_delete</code>, and re-upload. For a known list, not a scan&mdash;different from the &lt;60-word Purge tool under Reader content backfill. A single article can also be removed straight from its Reader toolbar."),
 ]
 
@@ -27292,6 +27288,37 @@ _FPA_BUDDY_TOOLS = [
     ("/admin/fpa-buddy/vocabulary", "Question vocabulary", "Phrases in questions the detectors did not use—approve each as a variant, population, cue or metric, or reject it."),
 ]
 
+# FP&A Buddy is its own top-level hub group (PR 1 of the Admin Buddy regroup, 2026-12), no longer a sub-group of CFO
+# Toolbox, and it now holds the benchmark work that used to sit in Reader's Manage archive. Four children:
+#   Answers            = _FPA_BUDDY_TOOLS above (the questions asked, their ratings, the vocabulary)
+#   Benchmark reports  = _FPA_BUDDY_REPORT_TOOLS
+#   Metrics and mapping = _FPA_BUDDY_METRIC_TOOLS
+#   Settings           = _FPA_BUDDY_SETTINGS_TOOLS (one card: the AI-config guard keeps every Buddy setting on /admin/system/ai)
+# A card for one section of the figures page links to that section's anchor (`#related-measures` and so on); the page
+# itself is one page. `_hub_nav_all_hrefs()` strips the fragment, so the orphans check still sees the route.
+_FPA_FIG = "/admin/fpa-buddy/figures"
+_FPA_BUDDY_REPORT_TOOLS = [
+    ("/admin/fpa-buddy/figures",      "Benchmark figures",   "The reports table and the loader: load the figures extracted from benchmark reports (a zip of CSVs with a manifest), stored exactly as written and checked against the manifest. Each report has an edit page and a delete."),
+    (_FPA_FIG + "#report-names", "Report names", "Display names, short names, years and series for every loaded report, as a TSV you export, edit and load again."),
+    ("/admin/fpa-buddy/digests",      "Benchmark digests",   "Load digests of third-party benchmark reports into the Archive from a text bundle, so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs; each digest is stored as written and skipped by every automatic rewrite."),
+    ("/admin/fpa-buddy/figures/recheck", "Figures to recheck", "Stored figures that FP&amp;A Buddy could not confirm in another report: a big gap between groups, or a large move between editions, seen nowhere else. Mark one checked once you have opened the report at the page shown."),
+]
+_FPA_BUDDY_METRIC_TOOLS = [
+    (_FPA_FIG + "#metric-registry", "Metric registry", "The canonical metrics and their aliases, loaded from a TSV. Every lookup resolves a name through it."),
+    (_FPA_FIG + "#related-measures", "Related measures", "Pairs of measures that look alike but differ, such as ARR growth and revenue growth, shown together in an answer with your note on how they differ."),
+    (_FPA_FIG + "#shift-thresholds", "Shift thresholds", "How big a move between two editions has to be before an answer prints it, per metric."),
+    ("/admin/fpa-buddy/figures/definitions", "Metric definitions", "The &ldquo;How these differ&rdquo; notes shown when a metric is stored under more than one definition (gross and net magic number, Rule of 40 on free cash flow or EBITDA). Draft until you approve; only approved text is shown in an answer."),
+    (_FPA_FIG + "#name-map", "Metric name map", "Which stored metric name means which registry metric, with its variant and form."),
+    (_FPA_FIG + "#slice-map", "Slice map", "Which stored segment or band label means which population, such as bootstrapped, public or product-led."),
+    (_FPA_FIG + "#metric-folds", "Metric folds", "Metrics that fold into one another for a lookup, each with a form or variant."),
+    (_FPA_FIG + "#metric-drivers", "Metric drivers", "Which splits an answer may draw as &ldquo;what moves it&rdquo; for each metric."),
+    (_FPA_FIG + "#gap-check", "Gap check", "How large a gap between groups must be before an answer checks it against other reports."),
+    (_FPA_FIG + "#landing-urls", "Landing URLs", "The page each report is cited at, loaded as a TSV."),
+]
+_FPA_BUDDY_SETTINGS_TOOLS = [
+    ("/admin/system/ai#buddy-settings", "Buddy settings", "Depth tiers and their models, the question splitter, answer repair, figure tokens and the 2020 to 2022 data note. They stay on AI configuration and usage."),
+]
+
 # Content-page admin, nested as its own sub-group inside "Brand, voice, and
 # content" — the four cards that edit a specific public page's own copy
 # (Homepage/About/How this is built) or the explainer collection that last
@@ -27343,6 +27370,9 @@ _ADMIN_GROUPS = [
         ("/admin/thought-leadership/game-settings", "Sail, don't row settings", "Tune pace, wind, obstacle density, and the collision rule for each difficulty rank."),
     ]),
     ("CFO Toolbox", "Everything behind the public /tools directory.", _TOOLBOX_TOOLS),
+    # FP&A Buddy: a top-level group of its own (Admin Buddy regroup, PR 1). Its children are four sub-groups assembled in
+    # admin_page() from _FPA_BUDDY_TOOLS and the three lists after it, so the static items list here stays empty.
+    ("FP&A Buddy", "The answers Buddy gave, the benchmark reports behind them, and how metrics are mapped.", []),
     # /admin/copy split into three pages, one per public page it edits
     # (Site copy split, 2026-09) — a single "Site copy" card mixing
     # Homepage/About/How-this-is-built fields gave no way to tell, from the
@@ -27392,7 +27422,8 @@ _ADMIN_GROUPS = [
 # tools are folded into CFO Toolbox on the live page (see admin_page()), not
 # in this static list, so they're added explicitly here to keep this view
 # genuinely complete.
-_ADMIN_SECTIONS = _LIBRARY_TOOLS + _FPA_BUDDY_TOOLS + [s for _, _, items in _ADMIN_GROUPS for s in items]
+_ADMIN_SECTIONS = (_LIBRARY_TOOLS + _FPA_BUDDY_TOOLS + _FPA_BUDDY_REPORT_TOOLS + _FPA_BUDDY_METRIC_TOOLS
+                   + _FPA_BUDDY_SETTINGS_TOOLS + [s for _, _, items in _ADMIN_GROUPS for s in items])
 
 
 # Open-source the site is built on — celebrated on /admin/open-source.
@@ -27576,7 +27607,7 @@ _SCRIPT_REGISTRY = [
      "much of the depth's character cap is left for feed and web. Uses the real retrieval pieces, "
      "opens the database with mode=ro (never the Library class), makes one OpenAI embedding call "
      "(skipped with a message when there is no key) and no Claude or Exa call.",
-     "After loading a bundle at /admin/reader/digests, and whenever a benchmark question looks wrong.",
+     "After loading a bundle at /admin/fpa-buddy/digests, and whenever a benchmark question looks wrong.",
      ["OPENAI_API_KEY (optional; without it only the full-text half prints)"],
      ["python -m scripts.probe_digest_rank --db /data/library.db --question \"...\" --watch 4801,4802",
       "python -m scripts.probe_digest_rank --db /data/library.db --question \"...\" --watch-text \"High Alpha\""]),
@@ -27656,7 +27687,7 @@ _SCRIPT_REGISTRY = [
       "python -m scripts.fix_chrome_titles --db /data/library.db --titles /data/chrome-title-fixes-v1.tsv --apply"]),
     ("report_figure_landings.py", "scripts.report_figure_landings", "Reusable diagnostic",
      "Read-only report of how many loaded benchmark reports resolve to a landing URL, by which "
-     "rule (set on /admin/reader/figures, stored, linked digest, or digest slug), and which do "
+     "rule (set on /admin/fpa-buddy/figures, stored, linked digest, or digest slug), and which do "
      "not. Opens the database with mode=ro; no network, no model call.",
      "After loading a figures zip, and before relying on figure links in FP&amp;A Buddy answers.",
      ["None beyond the database path"],
@@ -28648,6 +28679,9 @@ def _hub_nav_all_hrefs() -> set[str]:
     hrefs.add("/admin/compare-summary-feedback")
     hrefs |= {href for href, _, _ in _COMMUNITIES_TOOLS}
     hrefs |= {href for href, _, _ in _FPA_BUDDY_TOOLS if href.startswith("/admin")}
+    # The three new FP&A Buddy lists carry #fragment links to sections of one page; the route is what counts.
+    for _lst in (_FPA_BUDDY_REPORT_TOOLS, _FPA_BUDDY_METRIC_TOOLS, _FPA_BUDDY_SETTINGS_TOOLS):
+        hrefs |= {href.split("#", 1)[0] for href, _, _ in _lst if href.startswith("/admin")}
     hrefs |= {href for href, _, _ in _SOFTWARE_TOOLS}
     hrefs |= {href for href, _, _ in _CONTENT_TOOLS}
     for _gname, _gdesc, items in _ADMIN_GROUPS:
@@ -29650,6 +29684,7 @@ def admin_system_ai(request: Request):
 <p style="color:var(--ink-soft);margin:-2px 0 14px;font-size:13.5px;line-height:1.6;">Changes take effect immediately. No redeploy.</p>
 {_card("Enrichment model", _ai_model_config_html(enrich_model))}
 {_card("Matchmaker model", _matchmaker_model_html(matchmaker_model, matchmaker_blocks))}
+<div id="buddy-settings" style="scroll-margin-top:16px;"></div>
 {_card("FP&A Buddy tiers", _buddy_tiers_html(buddy_models, buddy_blocks))}
 {_card("Question splitter", _prestep_model_html(prestep_model, prestep_blocks))}
 {_card("Model pricing", _model_pricing_card_html(pricing_rows, model_status, role_info))}
@@ -32135,14 +32170,27 @@ def admin_page(request: Request):
         _badge_for_href("/admin/compare-summary-feedback", task_counts.get("/admin/compare-summary-feedback", 0)),
     )
 
-    # FP&A Buddy moves from its own standalone top-level group into a nested
-    # sub-group inside CFO Toolbox — the same group, same 4 items, same
-    # description, just reparented.
-    fpa_hrefs = [href for href, _, _ in _FPA_BUDDY_TOOLS]
-    fpa_subgroup_html = _group_html(
-        "FP&A Buddy", "The Q&amp;A tool's own explainer, usage report, and feedback triage.",
-        _FPA_BUDDY_TOOLS, nested=True,
-    )
+    # FP&A Buddy is a top-level group of its own with four children (Admin Buddy regroup, PR 1): Answers, Benchmark reports,
+    # Metrics and mapping (three nested sub-groups) and one Settings card. A card whose href carries a #fragment links to a
+    # section of the figures page; its task count is read from the route without the fragment.
+    def _base(href: str) -> str:
+        return href.split("#", 1)[0]
+
+    fpa_answers_hrefs = [_base(h) for h, _, _ in _FPA_BUDDY_TOOLS]
+    fpa_reports_hrefs = [_base(h) for h, _, _ in _FPA_BUDDY_REPORT_TOOLS]
+    fpa_metrics_hrefs = [_base(h) for h, _, _ in _FPA_BUDDY_METRIC_TOOLS]
+    fpa_hrefs = list(dict.fromkeys(fpa_answers_hrefs + fpa_reports_hrefs + fpa_metrics_hrefs
+                                   + [_base(h) for h, _, _ in _FPA_BUDDY_SETTINGS_TOOLS]))
+    fpa_answers_html = _group_html(
+        "Answers", "What Buddy was asked, how it was rated, and the words it did not recognise.",
+        _FPA_BUDDY_TOOLS, badge_hrefs=fpa_answers_hrefs, nested=True)
+    fpa_reports_html = _group_html(
+        "Benchmark reports", "Loading reports and digests, naming them, and the figures waiting for a recheck.",
+        _FPA_BUDDY_REPORT_TOOLS, badge_hrefs=fpa_reports_hrefs, nested=True)
+    fpa_metrics_html = _group_html(
+        "Metrics and mapping", "How metrics, populations and definitions are mapped, and when an answer prints a move.",
+        _FPA_BUDDY_METRIC_TOOLS, badge_hrefs=fpa_metrics_hrefs, nested=True)
+    fpa_settings_cards = [_card(h, t, d, "") for h, t, d in _FPA_BUDDY_SETTINGS_TOOLS]
 
     # Software nests the same way (Phase 1c) — the four software-directory
     # cards, formerly flat siblings in CFO Toolbox, now read as one cluster.
@@ -32186,17 +32234,21 @@ def admin_page(request: Request):
     # single-column order — unchanged from before this split, and still
     # correct after the reorder since _ADMIN_GROUPS' own iteration order
     # already puts these six in the desired top-to-bottom sequence.
-    _LEFT_GROUPS = {"Inbox", "Thought leadership", "CFO Toolbox"}
+    _LEFT_GROUPS = {"Inbox", "Thought leadership", "CFO Toolbox", "FP&A Buddy"}
     left_html = ""
     right_html = ""
     for gname, gdesc, items in _ADMIN_GROUPS:
         if gname == "CFO Toolbox":
             toolbox_hrefs = ([href for href, _, _ in items] + software_hrefs + communities_hrefs
-                              + fpa_hrefs + reader_hrefs + ["/admin/compare-summary-feedback"])
+                              + reader_hrefs + ["/admin/compare-summary-feedback"])
             html = _group_html(gname, gdesc,
                                [software_subgroup_html, communities_subgroup_html] + list(items)
-                               + [fpa_subgroup_html, reader_subgroup_html, compare_summary_feedback_card],
+                               + [reader_subgroup_html, compare_summary_feedback_card],
                                badge_hrefs=toolbox_hrefs)
+        elif gname == "FP&A Buddy":
+            html = _group_html(gname, gdesc,
+                               [fpa_answers_html, fpa_reports_html, fpa_metrics_html] + fpa_settings_cards,
+                               badge_hrefs=fpa_hrefs, count_label=f'{len(_FPA_BUDDY_TOOLS) + len(_FPA_BUDDY_REPORT_TOOLS) + len(_FPA_BUDDY_METRIC_TOOLS) + len(_FPA_BUDDY_SETTINGS_TOOLS)} tools')
         elif gname == "Brand, voice, and content":
             brand_hrefs = [href for href, _, _ in items] + content_hrefs
             html = _group_html(gname, gdesc, [content_subgroup_html] + list(items),
@@ -32433,10 +32485,8 @@ def _reader_admin_quadrants(task_counts: dict) -> list[str]:
 
     existing_mgmt_html = _lib_section(
         "Manage archive",
-        ["/admin/reader/backfill-content", "/admin/reader/dedupe",
-         "/admin/reader/bulk-delete", "/admin/reader/digests",
-         "/admin/reader/figures", "/admin/reader/figures/recheck", "/admin/reader/figures/definitions"],
-        "Working with what's already saved, including the benchmark digests and figures loaders.")
+        ["/admin/reader/backfill-content", "/admin/reader/dedupe", "/admin/reader/bulk-delete"],
+        "Working with what's already saved: re-fetching, de-duping and removing articles.")
 
     tag_mgmt_html = _lib_section(
         "Tag management",
@@ -39079,7 +39129,7 @@ def _digests_form_page(*, bundle: str = "", error: str = "", status: int = 200) 
 <h1>Benchmark digests</h1>
 <p style="color:var(--muted);margin:0 0 18px;max-width:70ch;">Loads digests of third-party benchmark reports into the Archive so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs: each digest is stored exactly as written in the bundle.</p>
 {notice}
-<form method="post" action="/admin/reader/digests/preview" enctype="multipart/form-data"
+<form method="post" action="/admin/fpa-buddy/digests/preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
   <label for="digest-file" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Bundle file</label>
   <input type="file" id="digest-file" name="file" accept=".md,.txt,text/markdown,text/plain" style="max-width:100%;margin:0 0 14px;">
@@ -39165,7 +39215,7 @@ initAdminScrollHint();
                   'so there are no partial loads. Fix the bundle and preview again.</p>')
     else:
         n = len(plan)
-        action = f"""<form method="post" action="/admin/reader/digests/load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        action = f"""<form method="post" action="/admin/fpa-buddy/digests/load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
   <textarea name="bundle" hidden>{_esc(bundle)}</textarea>
   <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Load {n} digest{"s" if n != 1 else ""}</button>
   <span style="font-size:12.5px;color:var(--muted);">Warnings in amber do not block the load.</span>
@@ -39173,11 +39223,11 @@ initAdminScrollHint();
     summary = (f'{len(plan)} digest{"s" if len(plan) != 1 else ""}: {n_new} new, {n_over} to overwrite, {n_err} with errors. '
                'Nothing has been written.')
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/reader/digests" style="font-size:13px;color:var(--muted);">&larr; Benchmark digests</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/digests" style="font-size:13px;color:var(--muted);">&larr; Benchmark digests</a></p>
 <h1>Preview</h1>
 <p style="color:var(--muted);margin:0 0 16px;">{_esc(summary)}</p>
 {errs}{table}{action}
-<p style="margin:18px 0 0;"><a href="/admin/reader/digests" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;">Back to the bundle</a></p>
+<p style="margin:18px 0 0;"><a href="/admin/fpa-buddy/digests" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;">Back to the bundle</a></p>
 </div>"""
     return HTMLResponse(_page("Preview digests—Admin", "Admin", body, authed=True),
                         status_code=400 if refused else 200)
@@ -39202,7 +39252,7 @@ async def _digest_bundle_from_request(request: Request) -> tuple[str, str]:
     return pasted, ""
 
 
-@app.get("/admin/reader/digests", response_class=HTMLResponse)
+@app.get("/admin/fpa-buddy/digests", response_class=HTMLResponse)
 def admin_digests(request: Request):
     gate = _digest_gate(request, post=False)
     if gate is not None:
@@ -39210,7 +39260,7 @@ def admin_digests(request: Request):
     return _digests_form_page()
 
 
-@app.post("/admin/reader/digests/preview", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/digests/preview", response_class=HTMLResponse)
 async def admin_digests_preview(request: Request):
     """Parses the bundle and shows what loading it would do. Writes nothing."""
     _digest_gate(request, post=True)
@@ -39229,7 +39279,7 @@ async def admin_digests_preview(request: Request):
     return _digests_preview_page(text, rows, plan, bundle_errors)
 
 
-@app.post("/admin/reader/digests/load", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/digests/load", response_class=HTMLResponse)
 async def admin_digests_load(request: Request):
     """Loads the bundle. Re-parses and re-plans it here (never trusts the
     preview), refuses the whole bundle if any row has an error, then writes
@@ -39310,7 +39360,7 @@ async def admin_digests_load(request: Request):
         notes += _digest_notice("The load stopped at the first failure. Digests above it are saved; "
                                 "load the bundle again to retry (a digest already saved is overwritten with the same text).")
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/reader/digests" style="font-size:13px;color:var(--muted);">&larr; Benchmark digests</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/digests" style="font-size:13px;color:var(--muted);">&larr; Benchmark digests</a></p>
 <h1>Load result</h1>
 <p style="color:var(--muted);margin:0 0 16px;">{n_ok} of {len(results)} digest{"s" if len(results) != 1 else ""} saved.</p>
 {notes}
@@ -39324,7 +39374,7 @@ async def admin_digests_load(request: Request):
 <tbody>{body_rows}</tbody>
 </table>
 </div>
-<p style="margin:18px 0 0;"><a href="/admin/reader/digests" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;">Load another bundle</a></p>
+<p style="margin:18px 0 0;"><a href="/admin/fpa-buddy/digests" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;">Load another bundle</a></p>
 </div>"""
     return HTMLResponse(_page("Digests loaded—Admin", "Admin", body, authed=True))
 
@@ -39394,7 +39444,7 @@ __STICKY__
 </style>""".replace("__STICKY__", _admin_sticky_col_css(_COL_WIDTH_REPORT_STICKY, ".fg-reports"))
 
 # Inline edit and bulk edit on the reports table. Plain JS, no forms (so no form is ever nested), posts JSON to
-# /admin/reader/figures/<slug>/inline and /admin/reader/figures/bulk-edit. The server sends back each changed
+# /admin/fpa-buddy/figures/<slug>/inline and /admin/fpa-buddy/figures/bulk-edit. The server sends back each changed
 # row already rendered, so the table updates in place and the search, filter and sort stay as they were.
 _FIGURES_ADMIN_JS = """
 function fgEsc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -39451,7 +39501,7 @@ async function fgSave(btn) {
   btn.disabled = true; btn.textContent = 'Saving\\u2026';
   fgErr(row, '');
   try {
-    var r = await fetch('/admin/reader/figures/' + encodeURIComponent(slug) + '/inline', {
+    var r = await fetch('/admin/fpa-buddy/figures/' + encodeURIComponent(slug) + '/inline', {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     var d = null;
     try { d = await r.json(); } catch (e2) {}
@@ -39610,7 +39660,7 @@ def _figures_row_html(r: dict, ctx: dict) -> str:
         f'<td data-label="Actions" style="{td}white-space:nowrap;">'
         f'<div class="fg-row-actions"><span class="fg-view-btns fg-row-actions">'
         f'<button type="button" class="btn btn-ghost" onclick="fgEdit(this)" style="font-size:12px;padding:5px 10px;">Edit</button>'
-        f'<a href="/admin/reader/figures/{_esc(slug)}/edit">Full page</a></span>'
+        f'<a href="/admin/fpa-buddy/figures/{_esc(slug)}/edit">Full page</a></span>'
         f'<span class="fg-edit-btns"><button type="button" class="btn" onclick="fgSave(this)" style="font-size:12px;padding:5px 10px;">Save</button>'
         f'<button type="button" class="btn btn-ghost" onclick="fgCancel(this)" style="font-size:12px;padding:5px 10px;">Cancel</button></span></div></td></tr>')
 
@@ -39719,7 +39769,7 @@ def _figures_page(*, error: str = "", notice: str = "", status: int = 200) -> HT
     [("order", "Source, then newest year"), ("title", "Title"), ("source", "Source"), ("yearnew", "Year, newest first"),
      ("figures", "Figures, most first"), ("loadednew", "Loaded, newest first")],
     [{"key": "source", "label": "Source", "options": sources}], search_placeholder="Search title, slug or source…")}
-{_admin_bulk_panel_html("figures", "/admin/reader/figures/bulk-edit", bulk_fields, submit_fn="submitFiguresBulk")}
+{_admin_bulk_panel_html("figures", "/admin/fpa-buddy/figures/bulk-edit", bulk_fields, submit_fn="submitFiguresBulk")}
 <p style="font-size:12.5px;color:var(--muted);margin:-6px 0 10px;">The checkbox in the Report header selects only the reports showing now, after search and filter.</p>
 {_ADMIN_SCROLL_HINT_HTML}
 <div class="table-frame" style="overflow-x:auto;overflow-y:hidden;" id="cmp-scroll-wrap">
@@ -39760,7 +39810,7 @@ applySortFilter('figures');
             f'<td class="admin-sticky-col" style="padding:8px 12px;font-size:13px;">{_esc(c)}</td>'
             f'<td style="padding:8px 12px;font-size:13px;white-space:nowrap;">{ov["figures"]:,}</td>'
             f'<td style="padding:8px 12px;font-size:13px;min-width:260px;">{_esc(ov["in_effect"])}</td>'
-            f'<td style="padding:8px 12px;"><form method="post" action="/admin/reader/figures/shift-threshold" '
+            f'<td style="padding:8px 12px;"><form method="post" action="/admin/fpa-buddy/figures/shift-threshold" '
             f'style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">'
             f'<input type="hidden" name="canonical_metric" value="{_esc(c)}">'
             f'<input type="number" step="any" min="0" name="threshold" value="{"" if m["shift_threshold"] is None else _esc(m["shift_threshold"])}" '
@@ -39794,7 +39844,7 @@ applySortFilter('figures');
         _fid = f"rel-main-{_i}"
         _rrows.append(
             f'<tr><td class="admin-sticky-col" style="padding:8px 12px;font-size:13px;">{_esc(c)}</td>'
-            f'<td style="padding:8px 12px;"><form id="{_fid}" method="post" action="/admin/reader/figures/related-measures" '
+            f'<td style="padding:8px 12px;"><form id="{_fid}" method="post" action="/admin/fpa-buddy/figures/related-measures" '
             f'style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;">'
             f'<input type="hidden" name="canonical_metric" value="{_esc(c)}">'
             f'<input type="text" name="related" value="{_esc((m["companion_metrics"] or "").replace("|", " | "))}" '
@@ -39804,7 +39854,7 @@ applySortFilter('figures');
             f'aria-label="How {_esc(c)} differs from its related measures" '
             f'style="flex:2 1 280px;min-width:0;font-size:13px;padding:6px 8px;">{_esc(m["companion_difference"] or "")}</textarea></form>'
             + "".join(
-                f'<form id="{_fid}-{_j}" method="post" action="/admin/reader/figures/related-measures" style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin-top:8px;">'
+                f'<form id="{_fid}-{_j}" method="post" action="/admin/fpa-buddy/figures/related-measures" style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin-top:8px;">'
                 f'<input type="hidden" name="canonical_metric" value="{_esc(c)}"><input type="hidden" name="pair" value="{_esc(cp["metric"])}">'
                 f'<span style="flex:0 0 100%;font-size:12.5px;color:var(--muted);">Pair: {_esc(c)} and {_esc(cp["metric"])}</span>'
                 f'<select name="mode" aria-label="When to show {_esc(cp["metric"])} beside {_esc(c)}" style="font-size:13px;padding:6px 8px;">'
@@ -39844,11 +39894,11 @@ applySortFilter('figures');
         'this share (the larger over the smaller), FP&amp;A Buddy checks whether other reports order the groups the same way before it '
         'calls the gap a finding. A percent figure under 5 also needs a 3-point gap, so 2% against 3% never counts. Default '
         f'{_corr.DEFAULT_GAP_PCT:g}.</p>'
-        '<form method="post" action="/admin/reader/figures/corroborate-threshold" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">'
+        '<form method="post" action="/admin/fpa-buddy/figures/corroborate-threshold" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">'
         f'<label for="corr-gap" style="font-size:13px;font-weight:600;">Gap that triggers a check (percent)</label>'
         f'<input type="number" id="corr-gap" name="gap_pct" min="1" step="any" value="{_gap_now:g}" style="width:100px;font-size:13px;padding:6px 8px;">'
         '<button type="submit" class="btn btn-ghost" style="font-size:12px;padding:5px 10px;">Save</button></form>'
-        f'<p style="font-size:13.5px;margin:0;"><a href="/admin/reader/figures/recheck">Figures to recheck</a>'
+        f'<p style="font-size:13.5px;margin:0;"><a href="/admin/fpa-buddy/figures/recheck">Figures to recheck</a>'
         f'{f" ({_n_recheck} unchecked)" if _n_recheck else ""}</p>')
     body = f"""<script>{_ADMIN_BULK_EDIT_JS}{_ADMIN_SORT_FILTER_JS}{_FIGURES_ADMIN_JS}</script>
 <div class="page page-standard">
@@ -39856,7 +39906,7 @@ applySortFilter('figures');
 <h1>Benchmark figures</h1>
 <p style="color:var(--muted);margin:0 0 18px;max-width:70ch;">Stores every figure extracted from a benchmark report, exactly as written, so FP&amp;A Buddy can later look a number up instead of reading it out of digest text. FP&amp;A Buddy looks benchmark numbers up here and cites the report.</p>
 {msg}
-<form method="post" action="/admin/reader/figures/preview" enctype="multipart/form-data"
+<form method="post" action="/admin/fpa-buddy/figures/preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
   <label for="figures-zip" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Figures zip</label>
   <input type="file" id="figures-zip" name="zip" accept=".zip,application/zip" style="max-width:100%;margin:0 0 14px;">
@@ -39866,31 +39916,31 @@ applySortFilter('figures');
   </div>
 </form>
 
-<h2 style="font-size:16px;margin:28px 0 10px;">What is loaded</h2>
+<h2 id="loaded" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">What is loaded</h2>
 <p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;max-width:900px;">{summary["reports"]:,} reports, {summary["figures"]:,} figures, {summary["metrics"]:,} distinct metric names. {summary["null_value_num"]:,} {"figure has" if summary["null_value_num"] == 1 else "figures have"} a value that is not a plain number. Metric registry: {summary["registry"]:,} metrics, {summary["aliases"]:,} aliases. Metric name map: {"empty" if not summary["name_map"] else format(summary["name_map"], ",") + " rows"} (only <code>safe</code> rows resolve a name).</p>
 {reports_table}
 
-<h2 style="font-size:16px;margin:28px 0 10px;">Report names</h2>
-<form method="post" action="/admin/reader/figures/report-meta-preview" enctype="multipart/form-data"
+<h2 id="report-names" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Report names</h2>
+<form method="post" action="/admin/fpa-buddy/figures/report-meta-preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
   <label for="report-meta-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Report names (TSV)</label>
   <input type="file" id="report-meta-tsv" name="tsv" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="max-width:100%;margin:0 0 14px;">
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
     <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Preview</button>
-    <a class="btn btn-ghost" href="/admin/reader/figures/report-meta-export" style="font-size:14px;padding:9px 20px;">Export report names as TSV</a>
+    <a class="btn btn-ghost" href="/admin/fpa-buddy/figures/report-meta-export" style="font-size:14px;padding:9px 20px;">Export report names as TSV</a>
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
 <p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>report_slug</code>, <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, tab-separated (optional: <code>reprint_urls</code>, <code>short_name</code>, the name chart rows use); other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Buddy cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
 
-<h2 style="font-size:16px;margin:28px 0 10px;">Shift thresholds</h2>
+<h2 id="shift-thresholds" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Shift thresholds</h2>
 {shift_section}
-<h2 style="font-size:16px;margin:28px 0 10px;">Gap check against other reports</h2>
+<h2 id="gap-check" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Gap check against other reports</h2>
 {corroborate_section}
-<h2 style="font-size:16px;margin:28px 0 10px;">Related measures</h2>
+<h2 id="related-measures" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Related measures</h2>
 {related_section}
-<h2 style="font-size:16px;margin:28px 0 10px;">Landing URLs</h2>
-<form method="post" action="/admin/reader/figures/landing-preview" enctype="multipart/form-data"
+<h2 id="landing-urls" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Landing URLs</h2>
+<form method="post" action="/admin/fpa-buddy/figures/landing-preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
   <label for="landing-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Landing URLs (TSV)</label>
   <input type="file" id="landing-tsv" name="tsv" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="max-width:100%;margin:0 0 12px;">
@@ -39904,8 +39954,8 @@ applySortFilter('figures');
 </form>
 <p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Two tab-separated columns, <code>report_slug</code> and <code>landing_url</code> (a header line is optional). The URL goes in the same place as the Landing URL field on a report&rsquo;s edit page. A value already set, which may have been typed by hand, is kept unless you tick &ldquo;Replace existing values&rdquo;. A short link (for example bit.ly) is allowed but flagged.</p>
 
-<h2 style="font-size:16px;margin:28px 0 10px;">Metric registry</h2>
-<form method="post" action="/admin/reader/figures/registry" enctype="multipart/form-data"
+<h2 id="metric-registry" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Metric registry</h2>
+<form method="post" action="/admin/fpa-buddy/figures/registry" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
   <label for="registry-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Registry seed (TSV)</label>
   <input type="file" id="registry-tsv" name="tsv" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="max-width:100%;margin:0 0 14px;">
@@ -39915,27 +39965,27 @@ applySortFilter('figures');
   </div>
 </form>
 
-<h2 style="font-size:16px;margin:28px 0 10px;">Metric name map</h2>
-<form method="post" action="/admin/reader/figures/name-map-preview" enctype="multipart/form-data"
+<h2 id="name-map" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Metric name map</h2>
+<form method="post" action="/admin/fpa-buddy/figures/name-map-preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
   <label for="name-map-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Name map (TSV)</label>
   <input type="file" id="name-map-tsv" name="tsv" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="max-width:100%;margin:0 0 14px;">
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
     <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Preview</button>
-    <a class="btn btn-ghost" href="/admin/reader/figures/name-map-export" style="font-size:14px;padding:9px 20px;">Export map as TSV</a>
+    <a class="btn btn-ghost" href="/admin/fpa-buddy/figures/name-map-export" style="font-size:14px;padding:9px 20px;">Export map as TSV</a>
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
 <p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>raw_name</code>, <code>canonical_metric</code>, <code>status</code>, tab-separated. Status is <code>safe</code> (needs a canonical metric from the registry), <code>keep_separate</code> or <code>decision</code> (canonical left empty). Only <code>safe</code> rows change how a name resolves; the other two are kept for review. A change takes effect on the next lookup. Optional columns after those three, in any order: <code>variant</code> (short text, 40 characters at most), <code>form</code> (<code>retention</code> or <code>churn</code>), <code>statistic_std</code> (<code>median</code>, <code>mean</code>, <code>top_quartile</code>, <code>bottom_quartile</code>, <code>p90</code>, <code>p10</code>, <code>other_percentile</code>, <code>target</code>) and <code>cohort</code> (<code>all</code>, <code>s1_ipo</code>, <code>public</code>, <code>performance_tier</code>); only on <code>safe</code> rows. One more optional column, <code>report_slug</code>, scopes a row to one loaded report: it applies to that report's rows only, beats the global row for the same name there, and may map a generic name (such as &ldquo;growth rate&rdquo;) that another report uses differently. A file without these columns leaves the stored values alone. The map lives in the database, so a restore to an older backup drops newer rows. Export before restoring an older backup; load it again after.</p>
 
-<h2 style="font-size:16px;margin:28px 0 10px;">Slice map</h2>
-<form method="post" action="/admin/reader/figures/slice-map-preview" enctype="multipart/form-data"
+<h2 id="slice-map" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Slice map</h2>
+<form method="post" action="/admin/fpa-buddy/figures/slice-map-preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
   <label for="slice-map-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Slice map (TSV)</label>
   <input type="file" id="slice-map-tsv" name="tsv" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="max-width:100%;margin:0 0 14px;">
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
     <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Preview</button>
-    <a class="btn btn-ghost" href="/admin/reader/figures/slice-map-export" style="font-size:14px;padding:9px 20px;">Export slice map as TSV</a>
+    <a class="btn btn-ghost" href="/admin/fpa-buddy/figures/slice-map-export" style="font-size:14px;padding:9px 20px;">Export slice map as TSV</a>
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
     <span style="font-size:12.5px;color:var(--muted);">Rows still on the deprecated cohort single_company value: <strong>{alias_n}</strong>.</span>
   </div>
@@ -39943,33 +39993,33 @@ applySortFilter('figures');
 {_ownership_migration_html(_own_mig)}
 <p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>dimension</code>, <code>raw_name</code>, <code>std_value</code>, <code>status</code>, tab-separated, then optionally <code>report_slug</code> (empty means global; a report's own row beats the global one for that report only). Dimensions and values: <code>market</code> (b2b_saas, b2c, non_saas, infrastructure), <code>pricing</code> (subscription, per_seat, usage, hybrid, outcome), <code>employees</code> (1-50, 51-200, 201-500, 501-1000, 1000+), <code>stage</code> (early, growth, late: lifecycle only), <code>ownership</code> (bootstrapped, equity_backed, public; &ldquo;independent&rdquo; is bootstrapped), <code>ownership_detail</code> (vc, pe; tagging a detail also stamps ownership equity_backed, and a pooled &ldquo;Equity-backed&rdquo; or &ldquo;Minority / Growth&rdquo; row takes <code>ownership</code> equity_backed with no detail), <code>cohort</code> (all, s1_ipo, public, performance_tier), <code>rate_period</code> (monthly, quarterly, annual), <code>deal_size</code> (&lt;$10k, $10-50k, $50-100k, $100k+), <code>ai_role</code> (core, supporting, none = non-AI) and <code>entity</code> (single_company, illustrative), <code>motion</code> (slg, plg, hybrid; &ldquo;both&rdquo; in a report means hybrid), <code>business_type</code> (horizontal, vertical, security, data_dev_tools, gtm, fintech, cloud_infra, marketplace_consumer; read from the stored segment) and <code>denominator</code> (pct_prior_arr, pct_prior_mrr, pct_prior_revenue, pct_revenue, pct_arr, pct_headcount, months, ratio, dollars, dollars_per_fte, count, points; and the variants that never pair with their plain form: months_gm_adjusted = CAC payback adjusted for gross margin, pct_subscription_revenue = a share of subscription revenue only, pct_prior_revenue_forward = forward (NTM) revenue growth, revenue_per_fte = revenue per employee where dollars_per_fte is ARR per employee, points_fcf, points_ebitda and points_fcf_or_ebitda = a sum such as Rule of 40 by the margin term the report prints, points when it does not say). <code>cohort</code> single_company is deprecated: it still works, but a new load must use <code>entity</code>. An illustrative company is never shown. Every pricing value, infrastructure, an AI role and a single company are left out of a plain answer unless the question names them. A raw name is a stored segment (all but rate_period and deal_size), a non-size band (employees, deal_size) or a denominator (rate_period and denominator). A <code>denominator</code> row says what a printed denominator divides by, and only decides which rows may pair into a shift: two rows pair when both carry the same value, a row without one pairs as before, and no figure is ever converted. <strong>Report profile:</strong> a row whose <code>raw_name</code> is <code>@report</code>, with a <code>report_slug</code>, tags every row of that report on that dimension (any dimension except rate_period and denominator, status safe). It is where a whole-report population goes: the Nasdaq Emerging Cloud Index is all public companies, so <code>cohort, @report, public, safe, bvp-nasdaq-emerging-cloud</code>. A row&rsquo;s own tag always wins over its report&rsquo;s profile. A profile on cohort, entity, market or ai_role leaves the report out of a plain answer like a row tag does, and a question that names the population brings it back; a profile on ownership or ownership_detail does the same; a profile on motion, pricing, employees, stage or deal_size only describes the sample and never leaves it out. Status is <code>safe</code>, <code>keep_separate</code> or <code>decision</code> (value left empty); only <code>safe</code> rows are read. Nothing stored is rewritten and a change takes effect on the next lookup. The map lives in the database, so export it before restoring an older backup and load it again after.</p>
 
-<h2 style="font-size:16px;margin:28px 0 10px;">Metric folds</h2>
-<form method="post" action="/admin/reader/figures/folds-preview" enctype="multipart/form-data"
+<h2 id="metric-folds" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Metric folds</h2>
+<form method="post" action="/admin/fpa-buddy/figures/folds-preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
   <label for="folds-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Metric folds (TSV)</label>
   <input type="file" id="folds-tsv" name="tsv" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="max-width:100%;margin:0 0 14px;">
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
     <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Preview</button>
-    <a class="btn btn-ghost" href="/admin/reader/figures/folds-export" style="font-size:14px;padding:9px 20px;">Export folds as TSV</a>
+    <a class="btn btn-ghost" href="/admin/fpa-buddy/figures/folds-export" style="font-size:14px;padding:9px 20px;">Export folds as TSV</a>
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
 <p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>from_metric</code>, <code>to_metric</code>, <code>form</code>, <code>variant</code>, tab-separated. Both names are registry canonical metrics. A fold says one canonical is a form (retention or churn) or a variant (short text) of another standard metric; it needs one of the two, never changes the registry entry, and does not chain. No value is converted.</p>
 
-<h2 style="font-size:16px;margin:28px 0 10px;">Metric drivers</h2>
-<form method="post" action="/admin/reader/figures/drivers-preview" enctype="multipart/form-data"
+<h2 id="metric-drivers" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Metric drivers</h2>
+<form method="post" action="/admin/fpa-buddy/figures/drivers-preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
   <label for="drivers-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Metric drivers (TSV)</label>
   <input type="file" id="drivers-tsv" name="tsv" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="max-width:100%;margin:0 0 14px;">
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
     <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Preview</button>
-    <a class="btn btn-ghost" href="/admin/reader/figures/drivers-export" style="font-size:14px;padding:9px 20px;">Export drivers as TSV</a>
+    <a class="btn btn-ghost" href="/admin/fpa-buddy/figures/drivers-export" style="font-size:14px;padding:9px 20px;">Export drivers as TSV</a>
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
 <p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>metric</code>, <code>dimension</code>, <code>rank</code>, tab-separated. The metric is a registry canonical. The dimension is one of <code>business_type</code>, <code>size</code> (the printed company-size band), <code>deal_size</code>, <code>motion</code>, <code>pricing</code>, <code>ai_role</code>, <code>stage</code>, <code>market</code> or <code>employees</code>. Rank 1 is looked at first. An answer draws &ldquo;What moves it&rdquo; only from a split one report prints for the metric on that dimension, never from a number the code works out; a dimension with no stored split draws nothing. The map is started once from a built-in list and then lives in the database, so a restore to an older backup drops newer edits: export before restoring, load again after.</p>
 
-<h2 style="font-size:16px;margin:32px 0 10px;">Zip format</h2>
+<h2 id="zip-format" style="font-size:16px;margin:32px 0 10px;scroll-margin-top:16px;">Zip format</h2>
 <ul style="max-width:900px;font-size:13.5px;color:var(--ink-soft);line-height:1.65;padding-left:20px;margin:0 0 14px;">
   <li><strong>MANIFEST.tsv</strong> at the top of the zip, tab-separated, header exactly <code>report_slug</code>, <code>file</code>, <code>rows</code>, <code>bytes</code>, <code>sha256</code>. One line per CSV. <code>report_slug</code> is the file name without <code>.csv</code>.</li>
   <li><strong>Each CSV</strong> is UTF-8 with this header, in this order: {cols}. Every row has exactly 16 fields.</li>
@@ -40033,7 +40083,7 @@ initAdminScrollHint();
     n_err = sum(1 for f in z.files if not f.ok)
     if good:
         skip = (f' The {n_err} file{"s" if n_err != 1 else ""} marked Error will be skipped.' if n_err else "")
-        action = f"""<form method="post" action="/admin/reader/figures/load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        action = f"""<form method="post" action="/admin/fpa-buddy/figures/load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
   <input type="hidden" name="zip_b64" value="{_esc(zip_b64)}">
   <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Load {len(good)} report{"s" if len(good) != 1 else ""}</button>
   <span style="font-size:12.5px;color:var(--muted);">Each report loads on its own; a failure leaves that report's old rows in place.{skip}</span>
@@ -40043,7 +40093,7 @@ initAdminScrollHint();
     summary = (f'{len(z.files)} file{"s" if len(z.files) != 1 else ""}: {len(good)} ready, {n_err} with errors. '
                'Nothing has been written.')
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>Preview</h1>
 <p style="color:var(--muted);margin:0 0 16px;">{_esc(summary)}</p>
 {notices}{table}{action}
@@ -40052,7 +40102,7 @@ initAdminScrollHint();
                         status_code=200 if (good or not z.errors) else 400)
 
 
-@app.get("/admin/reader/figures", response_class=HTMLResponse)
+@app.get("/admin/fpa-buddy/figures", response_class=HTMLResponse)
 def admin_figures(request: Request):
     gate = _digest_gate(request, post=False)
     if gate is not None:
@@ -40077,7 +40127,7 @@ def _definitions_page(error: str = "", notice: str = "", status: int = 200) -> H
         hid = (f'<input type="hidden" name="metric" value="{_esc(n["metric"])}">'
                f'<input type="hidden" name="key" value="{_esc(n["definition_key"])}">')
         inp = "width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;"
-        rows.append(f"""<form method="post" action="/admin/reader/figures/definitions/save"
+        rows.append(f"""<form method="post" action="/admin/fpa-buddy/figures/definitions/save"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:0 0 12px;max-width:900px;">
   {hid}
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">
@@ -40102,7 +40152,7 @@ def _definitions_page(error: str = "", notice: str = "", status: int = 200) -> H
     elif notice:
         msg = f'<p style="background:var(--seafoam-wash);padding:10px 14px;border-radius:8px;max-width:900px;">{_esc(notice)}</p>'
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>Metric definitions</h1>
 <p style="color:var(--muted);max-width:760px;">When a metric is stored under more than one definition, an answer shows each apart and adds a
 &ldquo;How these differ&rdquo; note built from the approved text below. A draft never shows. Any edit puts a note back to draft, so
@@ -40112,7 +40162,7 @@ approval always refers to the words you see. Limits: label {_DEF_LABEL_MAX}, cal
     return HTMLResponse(_page("Metric definitions—Admin", "Admin", body, authed=True), status_code=status)
 
 
-@app.get("/admin/reader/figures/definitions", response_class=HTMLResponse)
+@app.get("/admin/fpa-buddy/figures/definitions", response_class=HTMLResponse)
 def admin_definitions(request: Request, saved: str = ""):
     gate = _digest_gate(request, post=False)
     if gate is not None:
@@ -40120,7 +40170,7 @@ def admin_definitions(request: Request, saved: str = ""):
     return _definitions_page(notice="Saved." if saved == "1" else "")
 
 
-@app.post("/admin/reader/figures/definitions/save", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/definitions/save", response_class=HTMLResponse)
 async def admin_definitions_save(request: Request):
     _digest_gate(request, post=True)
     form = await request.form()
@@ -40140,11 +40190,11 @@ async def admin_definitions_save(request: Request):
             return _definitions_page(error="A note needs a label, a calculation and a use before it can be approved. It was saved as a draft.", status=400)
     finally:
         lib.close()
-    return RedirectResponse("/admin/reader/figures/definitions?saved=1", status_code=303)
+    return RedirectResponse("/admin/fpa-buddy/figures/definitions?saved=1", status_code=303)
 
 
 
-@app.post("/admin/reader/figures/preview", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/preview", response_class=HTMLResponse)
 async def admin_figures_preview(request: Request):
     """Parses the zip and shows what loading it would do. Writes nothing."""
     _digest_gate(request, post=True)
@@ -40167,7 +40217,7 @@ async def admin_figures_preview(request: Request):
     return _figures_preview_page(z, existing, base64.b64encode(data).decode("ascii"))
 
 
-@app.post("/admin/reader/figures/load", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/load", response_class=HTMLResponse)
 async def admin_figures_load(request: Request):
     """Loads the zip. Re-parses it here (never trusts the preview) and loads
     each clean report in its own transaction; files with errors are skipped.
@@ -40237,7 +40287,7 @@ async def admin_figures_load(request: Request):
         for r in results)
     notices = "".join(_digest_notice(_esc(e)) for e in z.errors)
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>Load result</h1>
 <p style="color:var(--muted);margin:0 0 16px;">{n_ok} of {len(results)} report{"s" if len(results) != 1 else ""} loaded.</p>
 {notices}
@@ -40250,7 +40300,7 @@ async def admin_figures_load(request: Request):
 <tbody>{body_rows}</tbody>
 </table>
 </div>
-<p style="margin:18px 0 0;"><a href="/admin/reader/figures" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;">Back to Benchmark figures</a></p>
+<p style="margin:18px 0 0;"><a href="/admin/fpa-buddy/figures" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;">Back to Benchmark figures</a></p>
 </div>"""
     return HTMLResponse(_page("Figures loaded—Admin", "Admin", body, authed=True))
 
@@ -40289,7 +40339,7 @@ initAdminScrollHint();
 </script>"""
     plural = "s" if n_write != 1 else ""
     if n_write:
-        action = f"""<form method="post" action="/admin/reader/figures/landing-load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        action = f"""<form method="post" action="/admin/fpa-buddy/figures/landing-load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
   <textarea name="tsv_text" hidden>{_esc(tsv_text)}</textarea>
   <input type="hidden" name="replace_existing" value="{1 if replace_existing else 0}">
   <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Set {n_write} landing URL{plural}</button>
@@ -40302,7 +40352,7 @@ initAdminScrollHint();
         summary += f", {unknown} unknown report{'s' if unknown != 1 else ''}"
     summary += ". Nothing has been written."
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>Preview landing URLs</h1>
 <p style="color:var(--muted);margin:0 0 16px;">{_esc(summary)}</p>
 {table}{action}
@@ -40310,7 +40360,7 @@ initAdminScrollHint();
     return HTMLResponse(_page("Preview landing URLs—Admin", "Admin", body, authed=True))
 
 
-@app.post("/admin/reader/figures/landing-preview", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/landing-preview", response_class=HTMLResponse)
 async def admin_figures_landing_preview(request: Request):
     """Parses a landing-URL TSV and shows what importing it would do. Writes nothing."""
     _digest_gate(request, post=True)
@@ -40338,7 +40388,7 @@ async def admin_figures_landing_preview(request: Request):
     return _landing_import_page(plan, text, replace)
 
 
-@app.post("/admin/reader/figures/landing-load", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/landing-load", response_class=HTMLResponse)
 async def admin_figures_landing_load(request: Request):
     """Applies the landing-URL import. Re-parses the posted text and re-plans
     against the current database (never trusts the preview), in one transaction.
@@ -40380,7 +40430,7 @@ async def admin_figures_landing_load(request: Request):
 
 def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = "", notice: str = "",
                        status: int = 200) -> HTMLResponse:
-    """The per-report edit page (/admin/reader/figures/<slug>/edit). `values` re-fills the form after a
+    """The per-report edit page (/admin/fpa-buddy/figures/<slug>/edit). `values` re-fills the form after a
     refused save; otherwise the stored, effective values are shown."""
     from linklib import figures as _fg
     lib = _lib()
@@ -40392,7 +40442,7 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
         lib.close()
     if rep is None:
         return HTMLResponse(_page("Report not found\u2014Admin", "Admin",
-                                  '<div class="page page-standard"><p><a href="/admin/reader/figures">&larr; Benchmark figures</a></p>'
+                                  '<div class="page page-standard"><p><a href="/admin/fpa-buddy/figures">&larr; Benchmark figures</a></p>'
                                   '<h1>Report not found</h1><p>That report is not loaded.</p></div>', authed=True), status_code=404)
     v = values or {"source": rep["source"], "report": rep["report"], "report_year": rep["report_year"],
                    "landing_url": rep["landing_url_manual"], "cited_source": rep["cited_source"],
@@ -40433,11 +40483,11 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
         fam_line += " No other report is in this series."
     fam_opts = "".join(f'<option value="{_esc(n)}">' for n in _fg.family_name_options(all_reports))
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>{_esc(rep["report"])}</h1>
 <div style="max-width:900px;margin:0 auto;">
 {msg}
-<form method="post" action="/admin/reader/figures/{_esc(slug)}/edit" style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px 20px 22px;">
+<form method="post" action="/admin/fpa-buddy/figures/{_esc(slug)}/edit" style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px 20px 22px;">
   <label for="rf-source" style="{lab}">Source</label>
   <input type="text" id="rf-source" name="source" value="{_esc(v["source"])}" maxlength="200" style="{inp}">
   <p style="{hp}">The publisher, as Buddy names it in an answer.{_loaded("source", "Source")}</p>
@@ -40486,8 +40536,8 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
   <p style="{hp}">Can&rsquo;t be edited. The stored figures, the digest link and the next zip load all find this report by its slug.</p>
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:22px;">
     <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Save</button>
-    <a href="/admin/reader/figures" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;">Cancel</a>
-    <a href="/admin/reader/figures/{_esc(slug)}/delete" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;margin-left:auto;">Delete this report&hellip;</a>
+    <a href="/admin/fpa-buddy/figures" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;">Cancel</a>
+    <a href="/admin/fpa-buddy/figures/{_esc(slug)}/delete" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;margin-left:auto;">Delete this report&hellip;</a>
   </div>
 </form>
 <p style="font-size:12.5px;color:var(--muted);margin:14px 0 0;">Source, title and year edits are kept when the figures zip is loaded again; the stored figures are never rewritten.</p>
@@ -40505,7 +40555,7 @@ def _figures_delete_page(slug: str, *, error: str = "", status: int = 200) -> HT
         lib.close()
     if radius is None:
         return HTMLResponse(_page("Report not found\u2014Admin", "Admin",
-                                  '<div class="page page-standard"><p><a href="/admin/reader/figures">&larr; Benchmark figures</a></p>'
+                                  '<div class="page page-standard"><p><a href="/admin/fpa-buddy/figures">&larr; Benchmark figures</a></p>'
                                   '<h1>Report not found</h1><p>That report is not loaded, so there is nothing to delete.</p></div>',
                                   authed=True), status_code=404)
     rep = radius["report"]
@@ -40523,7 +40573,7 @@ def _figures_delete_page(slug: str, *, error: str = "", status: int = 200) -> HT
     stays.append("Global slice map and name map rows (no report slug) are never touched.")
     msg = _digest_notice(_esc(error)) if error else ""
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/reader/figures/{_esc(slug)}/edit" style="font-size:13px;color:var(--muted);">&larr; {_esc(rep["report"])}</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures/{_esc(slug)}/edit" style="font-size:13px;color:var(--muted);">&larr; {_esc(rep["report"])}</a></p>
 <h1>Delete this report?</h1>
 <div style="max-width:900px;margin:0 auto;">
 {msg}
@@ -40538,13 +40588,13 @@ def _figures_delete_page(slug: str, *, error: str = "", status: int = 200) -> HT
   <p style="margin:14px 0 4px;font-size:13px;font-weight:600;">What stays</p>
   <ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.6;">{"".join(f"<li>{t}</li>" for t in stays)}</ul>
   <p style="margin:16px 0 0;font-size:14px;"><strong>This can&rsquo;t be undone except by restoring a backup or reloading the zip.</strong> One record of the delete is kept at the bottom of the Benchmark figures page.</p>
-  <form method="post" action="/admin/reader/figures/{_esc(slug)}/delete" style="margin-top:16px;">
+  <form method="post" action="/admin/fpa-buddy/figures/{_esc(slug)}/delete" style="margin-top:16px;">
     <label for="del-slug" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Type the slug <code>{_esc(slug)}</code> to confirm</label>
     <input type="text" id="del-slug" name="typed_slug" autocomplete="off" autocapitalize="off" spellcheck="false" required
            style="width:100%;box-sizing:border-box;min-width:0;font-size:15px;padding:9px 10px;">
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px;">
       <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Delete report</button>
-      <a href="/admin/reader/figures/{_esc(slug)}/edit" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;">Cancel</a>
+      <a href="/admin/fpa-buddy/figures/{_esc(slug)}/edit" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;text-decoration:none;">Cancel</a>
     </div>
   </form>
 </div>
@@ -40553,7 +40603,7 @@ def _figures_delete_page(slug: str, *, error: str = "", status: int = 200) -> HT
     return HTMLResponse(_page("Delete report\u2014Admin", "Admin", body, authed=True), status_code=status)
 
 
-@app.get("/admin/reader/figures/{report_slug}/delete", response_class=HTMLResponse)
+@app.get("/admin/fpa-buddy/figures/{report_slug}/delete", response_class=HTMLResponse)
 async def admin_figures_delete_confirm(request: Request, report_slug: str):
     gate = _digest_gate(request, post=False)
     if gate is not None:
@@ -40561,7 +40611,7 @@ async def admin_figures_delete_confirm(request: Request, report_slug: str):
     return await run_in_threadpool(lambda: _figures_delete_page(report_slug))
 
 
-@app.post("/admin/reader/figures/{report_slug}/delete", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/{report_slug}/delete", response_class=HTMLResponse)
 async def admin_figures_delete(request: Request, report_slug: str):
     """Deletes one report after the admin types its slug. Admin session only (the save token is refused), one
     report at a time, never a bulk action. One transaction, one benchmark_report_deletes row, one figures-audit line."""
@@ -40612,7 +40662,7 @@ def _meta_preview_page(plan: dict, tsv_text: str) -> HTMLResponse:
         action = _digest_notice("<strong>Nothing can be loaded until these are fixed:</strong><ul style=\"margin:8px 0 0;padding-left:20px;\">"
                                 + "".join(f"<li>{_esc(e)}</li>" for e in plan["errors"]) + "</ul>")
     elif plan["new"]:
-        action = f"""<form method="post" action="/admin/reader/figures/report-meta-load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        action = f"""<form method="post" action="/admin/fpa-buddy/figures/report-meta-load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
   <textarea name="tsv_text" hidden>{_esc(tsv_text)}</textarea>
   <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Load {plan["new"]} change{"s" if plan["new"] != 1 else ""}</button>
   <span style="font-size:12.5px;color:var(--muted);">All or none are written in one step. A series warning does not block the load.</span>
@@ -40622,7 +40672,7 @@ def _meta_preview_page(plan: dict, tsv_text: str) -> HTMLResponse:
     summary = (f"{len(plan['rows'])} row{'s' if len(plan['rows']) != 1 else ''}: {plan['new']} changed, "
                f"{plan['unchanged']} unchanged, {plan['bad']} with errors. Nothing has been written.")
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>Preview report names</h1>
 <p style="color:var(--muted);margin:0 0 16px;">{_esc(summary)}</p>
 {warns}
@@ -40642,7 +40692,7 @@ initAdminScrollHint();
                         status_code=400 if plan["errors"] else 200)
 
 
-@app.get("/admin/reader/figures/report-meta-export")
+@app.get("/admin/fpa-buddy/figures/report-meta-export")
 async def admin_figures_meta_export(request: Request):
     gate = _digest_gate(request, post=False)
     if gate is not None:
@@ -40661,7 +40711,7 @@ async def admin_figures_meta_export(request: Request):
                     headers={"Content-Disposition": f'attachment; filename="report-names-{day}.tsv"'})
 
 
-@app.post("/admin/reader/figures/report-meta-preview", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/report-meta-preview", response_class=HTMLResponse)
 async def admin_figures_meta_preview(request: Request):
     _digest_gate(request, post=True)
     from linklib import report_meta as _rm
@@ -40687,7 +40737,7 @@ async def admin_figures_meta_preview(request: Request):
     return _meta_preview_page(plan, text)
 
 
-@app.post("/admin/reader/figures/report-meta-load", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/report-meta-load", response_class=HTMLResponse)
 async def admin_figures_meta_load(request: Request):
     """Re-parses and re-plans against the current database (never trusts the preview) and writes all or none."""
     _digest_gate(request, post=True)
@@ -40720,7 +40770,7 @@ async def admin_figures_meta_load(request: Request):
     return _figures_page(notice=_esc(f"Report names loaded: {plan['new']} changed, {plan['unchanged']} unchanged."))
 
 
-@app.get("/admin/reader/figures/{report_slug}/edit", response_class=HTMLResponse)
+@app.get("/admin/fpa-buddy/figures/{report_slug}/edit", response_class=HTMLResponse)
 async def admin_figures_edit(request: Request, report_slug: str):
     gate = _digest_gate(request, post=False)
     if gate is not None:
@@ -40728,7 +40778,7 @@ async def admin_figures_edit(request: Request, report_slug: str):
     return await run_in_threadpool(lambda: _figures_edit_page(report_slug))
 
 
-@app.post("/admin/reader/figures/{report_slug}/edit", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/{report_slug}/edit", response_class=HTMLResponse)
 async def admin_figures_edit_save(request: Request, report_slug: str):
     """Saves one report's source, title, year, landing URL and republished-from fields in one go.
     Name fields are stored as overrides the zip loader never touches (Library.save_benchmark_report_edit)."""
@@ -40815,7 +40865,7 @@ def _figures_json_result(lib, slugs: list[str]) -> dict:
             "series_options": ctx["options"]}
 
 
-@app.post("/admin/reader/figures/{report_slug}/inline")
+@app.post("/admin/fpa-buddy/figures/{report_slug}/inline")
 async def admin_figures_inline_save(request: Request, report_slug: str):
     """The reports table's inline editor. Same write path as the edit page (Library.save_benchmark_report_edit).
     Only the seven fields the edit page edits are accepted; anything else (the slug, row counts, load date, sha256,
@@ -40857,7 +40907,7 @@ async def admin_figures_inline_save(request: Request, report_slug: str):
     return await run_in_threadpool(_work)
 
 
-@app.post("/admin/reader/figures/bulk-edit")
+@app.post("/admin/fpa-buddy/figures/bulk-edit")
 async def admin_figures_bulk_edit(request: Request):
     """Bulk edit on the reports table: ONE field set to one value on the selected reports, in one transaction
     through the same validation as the edit page. Nothing else is touched; a refusal on any report writes nothing.
@@ -40891,7 +40941,7 @@ async def admin_figures_bulk_edit(request: Request):
     return await run_in_threadpool(_work)
 
 
-@app.post("/admin/reader/figures/related-measures", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/related-measures", response_class=HTMLResponse)
 async def admin_figures_related_measures(request: Request):
     """Sets or clears (blank) one registry metric's related measures and the pair's "how they differ" text, both directions."""
     _digest_gate(request, post=True)
@@ -40937,7 +40987,7 @@ async def admin_figures_related_measures(request: Request):
     return _figures_page(notice=_esc(f"Related measures {'saved' if related else 'cleared'} for {metric}."))
 
 
-@app.post("/admin/reader/figures/corroborate-threshold", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/corroborate-threshold", response_class=HTMLResponse)
 async def admin_figures_corroborate_threshold(request: Request):
     """Sets the gap (percent, larger over smaller) that makes FP&A Buddy check a group gap against other reports."""
     _digest_gate(request, post=True)
@@ -40983,10 +41033,10 @@ def _recheck_page(notice: str = "") -> HTMLResponse:
         btn = ""
         if not d["gone"]:
             if d["state"] == "checked":
-                btn = (f'<form method="post" action="/admin/reader/figures/recheck/{d["id"]}/check" style="margin:0;">'
+                btn = (f'<form method="post" action="/admin/fpa-buddy/figures/recheck/{d["id"]}/check" style="margin:0;">'
                        '<input type="hidden" name="checked" value="0"><button type="submit" class="btn btn-ghost" style="font-size:12px;padding:5px 10px;">Undo</button></form>')
             else:
-                btn = (f'<form method="post" action="/admin/reader/figures/recheck/{d["id"]}/check" style="margin:0;">'
+                btn = (f'<form method="post" action="/admin/fpa-buddy/figures/recheck/{d["id"]}/check" style="margin:0;">'
                        '<input type="hidden" name="checked" value="1"><button type="submit" class="btn btn-ghost" style="font-size:12px;padding:5px 10px;">Mark checked: matches the report</button></form>')
         turns = ", ".join(f"#{t}" for t in d["turn_ids"][-6:]) or "none"
         rows.append(
@@ -41017,7 +41067,7 @@ def _recheck_page(notice: str = "") -> HTMLResponse:
                        f'{len(cl_)} unchecked figure{"s" if len(cl_) != 1 else ""} no longer met the rules and {"were" if len(cl_) != 1 else "was"} removed.</summary>'
                        f'<ul style="font-size:13px;color:var(--muted);">{det or "<li>None.</li>"}</ul></details>')
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>Figures to recheck</h1>
 <p style="color:var(--muted);max-width:760px;">A stored figure lands here when a big gap between groups, or a large move between editions, was
 not seen in any other report (or no other report prints it). Open the report at the page shown and mark the figure checked when it
@@ -41027,7 +41077,7 @@ matches. A checked figure stays checked until its stored value or page changes. 
     return HTMLResponse(_page("Figures to recheck—Admin", "Admin", body, authed=True))
 
 
-@app.get("/admin/reader/figures/recheck", response_class=HTMLResponse)
+@app.get("/admin/fpa-buddy/figures/recheck", response_class=HTMLResponse)
 def admin_figures_recheck(request: Request, saved: str = ""):
     gate = _digest_gate(request, post=False)
     if gate is not None:
@@ -41035,7 +41085,7 @@ def admin_figures_recheck(request: Request, saved: str = ""):
     return _recheck_page(notice="Saved." if saved == "1" else "")
 
 
-@app.post("/admin/reader/figures/recheck/{recheck_id}/check", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/recheck/{recheck_id}/check", response_class=HTMLResponse)
 async def admin_figures_recheck_check(request: Request, recheck_id: int):
     _digest_gate(request, post=True)
     form = await request.form()
@@ -41051,10 +41101,10 @@ async def admin_figures_recheck_check(request: Request, recheck_id: int):
             lib.close()
     if not await run_in_threadpool(_work):
         return _recheck_page(notice="That row no longer exists.")
-    return RedirectResponse("/admin/reader/figures/recheck?saved=1", status_code=303)
+    return RedirectResponse("/admin/fpa-buddy/figures/recheck?saved=1", status_code=303)
 
 
-@app.post("/admin/reader/figures/shift-threshold", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/shift-threshold", response_class=HTMLResponse)
 async def admin_figures_shift_threshold(request: Request):
     """Sets or clears (blank) one registry metric's shift threshold."""
     _digest_gate(request, post=True)
@@ -41082,7 +41132,7 @@ async def admin_figures_shift_threshold(request: Request):
     return _figures_page(notice=_esc(f"Shift threshold {'saved' if raw else 'cleared'} for {metric}."))
 
 
-@app.post("/admin/reader/figures/registry", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/registry", response_class=HTMLResponse)
 async def admin_figures_registry(request: Request):
     """Seeds metric_registry and metric_aliases from a TSV. Any bad line
     refuses the whole file; otherwise idempotent (see seed_metric_registry)."""
@@ -41126,7 +41176,7 @@ def _name_map_preview_page(plan: dict, rows: list[dict], tsv_text: str) -> HTMLR
         action = (f'<div style="background:var(--coral-wash);border:1px solid var(--coral);border-radius:10px;padding:12px 16px;max-width:900px;">'
                   f'<strong>Nothing can be loaded until these are fixed:</strong><ul style="margin:8px 0 0;padding-left:20px;">{errs}</ul></div>')
     elif n_write:
-        action = f"""<form method="post" action="/admin/reader/figures/name-map-load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        action = f"""<form method="post" action="/admin/fpa-buddy/figures/name-map-load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
   <textarea name="tsv_text" hidden>{_esc(tsv_text)}</textarea>
   <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Load {n_write} mapping{"s" if n_write != 1 else ""}</button>
   <span style="font-size:12.5px;color:var(--muted);">All or none are written in one step.</span>
@@ -41136,7 +41186,7 @@ def _name_map_preview_page(plan: dict, rows: list[dict], tsv_text: str) -> HTMLR
     summary = (f"{len(rows)} row{'s' if len(rows) != 1 else ''}: {plan['new']} new, {plan['changed']} changed, "
                f"{plan['unchanged']} unchanged. Nothing has been written.")
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>Preview metric name map</h1>
 <p style="color:var(--muted);margin:0 0 16px;">{_esc(summary)}</p>
 {action}
@@ -41145,7 +41195,7 @@ def _name_map_preview_page(plan: dict, rows: list[dict], tsv_text: str) -> HTMLR
                         status_code=400 if plan["errors"] else 200)
 
 
-@app.get("/admin/reader/figures/name-map-export")
+@app.get("/admin/fpa-buddy/figures/name-map-export")
 def admin_figures_name_map_export(request: Request):
     """Downloads every metric_name_map row, all columns, in the upload format (loads back unchanged).
     Admin session only: the save token gets 401, a signed-out visitor goes to login."""
@@ -41163,7 +41213,7 @@ def admin_figures_name_map_export(request: Request):
                     headers={"Content-Disposition": f'attachment; filename="metric-name-map-{day}.tsv"'})
 
 
-@app.post("/admin/reader/figures/name-map-preview", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/name-map-preview", response_class=HTMLResponse)
 async def admin_figures_name_map_preview(request: Request):
     """Parses a metric-name map TSV and shows what loading it would do. Writes nothing."""
     _digest_gate(request, post=True)
@@ -41190,7 +41240,7 @@ async def admin_figures_name_map_preview(request: Request):
     return _name_map_preview_page(plan, rows, text)
 
 
-@app.post("/admin/reader/figures/name-map-load", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/name-map-load", response_class=HTMLResponse)
 async def admin_figures_name_map_load(request: Request):
     """Loads the name map. Re-parses and re-plans against the current database (never
     trusts the preview), one transaction, one archive_audit_log row and one figures-audit line."""
@@ -41252,7 +41302,7 @@ def _sv_preview_page(kind: str, plan: dict, rows: list[dict], tsv_text: str) -> 
         action = (f'<div style="background:var(--coral-wash);border:1px solid var(--coral);border-radius:10px;padding:12px 16px;max-width:900px;">'
                   f'<strong>Nothing can be loaded until these are fixed:</strong><ul style="margin:8px 0 0;padding-left:20px;">{errs}</ul></div>')
     elif n_write:
-        action = f"""<form method="post" action="/admin/reader/figures/{kind}-load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        action = f"""<form method="post" action="/admin/fpa-buddy/figures/{kind}-load" style="margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
   <textarea name="tsv_text" hidden>{_esc(tsv_text)}</textarea>
   <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Load {n_write} {meta["noun"]}{"s" if n_write != 1 else ""}</button>
   <span style="font-size:12.5px;color:var(--muted);">All or none are written in one step.</span>
@@ -41262,7 +41312,7 @@ def _sv_preview_page(kind: str, plan: dict, rows: list[dict], tsv_text: str) -> 
     summary = (f"{len(rows)} row{'s' if len(rows) != 1 else ''}: {plan['new']} new, {plan['changed']} changed, "
                f"{plan['unchanged']} unchanged. Nothing has been written.")
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/reader/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>Preview {meta["title"]}</h1>
 <p style="color:var(--muted);margin:0 0 16px;">{_esc(summary)}</p>
 {action}
@@ -41343,55 +41393,55 @@ async def _sv_load(request: Request, kind: str):
                                      f"{plan['changed']} changed, {plan['unchanged']} unchanged."))
 
 
-@app.get("/admin/reader/figures/slice-map-export")
+@app.get("/admin/fpa-buddy/figures/slice-map-export")
 def admin_figures_slice_map_export(request: Request):
     """Downloads every slice_map row in the upload format (loads back unchanged). Admin session only."""
     return _sv_export(request, "slice-map")
 
 
-@app.post("/admin/reader/figures/slice-map-preview", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/slice-map-preview", response_class=HTMLResponse)
 async def admin_figures_slice_map_preview(request: Request):
     """Parses a slice-map TSV and shows what loading it would do. Writes nothing."""
     return await _sv_preview(request, "slice-map")
 
 
-@app.post("/admin/reader/figures/slice-map-load", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/slice-map-load", response_class=HTMLResponse)
 async def admin_figures_slice_map_load(request: Request):
     """Loads the slice map: re-parses and re-plans, one transaction, audited."""
     return await _sv_load(request, "slice-map")
 
 
-@app.get("/admin/reader/figures/drivers-export")
+@app.get("/admin/fpa-buddy/figures/drivers-export")
 def admin_figures_drivers_export(request: Request):
     """Downloads every metric_drivers row in the upload format (loads back unchanged). Admin session only."""
     return _sv_export(request, "drivers")
 
 
-@app.post("/admin/reader/figures/drivers-preview", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/drivers-preview", response_class=HTMLResponse)
 async def admin_figures_drivers_preview(request: Request):
     """Parses a metric-drivers TSV and shows what loading it would do. Writes nothing."""
     return await _sv_preview(request, "drivers")
 
 
-@app.post("/admin/reader/figures/drivers-load", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/drivers-load", response_class=HTMLResponse)
 async def admin_figures_drivers_load(request: Request):
     """Loads the metric drivers: re-parses and re-plans, one transaction, audited."""
     return await _sv_load(request, "drivers")
 
 
-@app.get("/admin/reader/figures/folds-export")
+@app.get("/admin/fpa-buddy/figures/folds-export")
 def admin_figures_folds_export(request: Request):
     """Downloads every metric_fold row in the upload format (loads back unchanged). Admin session only."""
     return _sv_export(request, "folds")
 
 
-@app.post("/admin/reader/figures/folds-preview", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/folds-preview", response_class=HTMLResponse)
 async def admin_figures_folds_preview(request: Request):
     """Parses a metric-folds TSV and shows what loading it would do. Writes nothing."""
     return await _sv_preview(request, "folds")
 
 
-@app.post("/admin/reader/figures/folds-load", response_class=HTMLResponse)
+@app.post("/admin/fpa-buddy/figures/folds-load", response_class=HTMLResponse)
 async def admin_figures_folds_load(request: Request):
     """Loads the metric folds: re-parses and re-plans, one transaction, audited."""
     return await _sv_load(request, "folds")
