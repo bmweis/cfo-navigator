@@ -1897,6 +1897,17 @@ def answer_question(
                     done["prestep"] = dict(done["prestep"], period_note=pinfo)
             except Exception:
                 _log.exception("period note failed; answer left as written")
+        if tok_state["on"] and figures_turn:
+            # Figure tokens: nothing shaped like a token may be stored or returned, whatever got past the render step.
+            try:
+                text, _gdrop = _ftk.guard_unrendered(text, visual_follows=bool(getattr(prestep, "chart", None) or getattr(prestep, "table_kinds", None)),
+                                                     chart_follows=bool(getattr(prestep, "chart", None)))
+                if _gdrop:
+                    stripped = list(stripped) + _gdrop
+                    if isinstance(done.get("prestep"), dict) and isinstance(done["prestep"].get("tokens"), dict):
+                        done["prestep"]["tokens"]["guard"] = [dict(d_) for d_ in _gdrop]
+            except Exception:
+                _log.exception("figure token guard failed; answer left as written")
         return Answer(text=text, citations=citations, stripped=stripped,
                      input_tokens=in_tok, output_tokens=out_tok,
                      cache_creation_tokens=cache_w, cache_read_tokens=cache_r,

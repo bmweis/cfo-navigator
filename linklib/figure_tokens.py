@@ -27,7 +27,10 @@ import contextvars
 import re
 
 SETTING_KEY = "buddy_figure_tokens"
-TOKEN_RE = re.compile(r"\{\{\s*(f|m|band|per|stat|rep|n)\s*:\s*(\d+)\s*\}\}")
+# The key is the number, with or without the "F" the prompt shows (turn 266: the model wrote {{f:F46529}} and nothing parsed).
+TOKEN_RE = re.compile(r"\{\{\s*(f|m|band|per|stat|rep|n)\s*:\s*[Ff]?(\d+)\s*\}\}")
+_ANY_TOKEN = re.compile(r"\{\{[^{}]*\}\}")                  # anything shaped like a token, parsed or not
+_STRAY = re.compile(r"\{\{|\}\}")
 _PLACEHOLDER = re.compile(r"^\s*\{\{\s*(?:table\s*:\s*\w+|shifts)\s*\}\}\s*$")
 _MARKER = re.compile(r"\[\d{1,3}\]")
 
@@ -251,10 +254,14 @@ _ALLOWED_NUM = (
     re.compile(r"\bn\s*=\s*\d[\d,]*", re.I),
     re.compile(r"\btop\s+\d+\b", re.I),
 )
+# A count of reports used as a figure: "three of five reports", "in 4 of 5", "2 reports". Plain prose such as "the two reports point in
+# opposite directions" is not a figure and stays.
+_NUMWORD = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})"
 _COUNT_WORDS = re.compile(
-    r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\b\s+(?:of\s+(?:the\s+)?(?:\w+\s+){0,2})?"
-    r"(?:reports?|sources?|surveys?|publishers?|studies)\b", re.I)
-_RANGE = re.compile(r"\{\{\s*f\s*:\s*(\d+)\s*\}\}\s*(?:to|through|[\u2013\u2014-])\s*\{\{\s*f\s*:\s*(\d+)\s*\}\}")
+    rf"\b{_NUMWORD}\s+of\s+(?:the\s+)?(?:{_NUMWORD}\b|(?:\w+\s+){{0,2}}(?:reports?|sources?|surveys?|publishers?|studies|companies)\b)"
+    r"|\b\d{1,2}\s+(?:reports?|sources?|surveys?|publishers?|studies)\b", re.I)
+_SHIFT_TYPED = re.compile(r"\b(?:from|fell|rose|dropped|climbed|up|down)\b[^.;]*?\d", re.I)
+_RANGE = re.compile(r"\{\{\s*f\s*:\s*[Ff]?(\d+)\s*\}\}\s*(?:to|through|[\u2013\u2014-])\s*\{\{\s*f\s*:\s*[Ff]?(\d+)\s*\}\}")
 
 FALLBACK_CHART = "The figures that answer this are in the chart below."
 FALLBACK_VISUAL = "The figures that answer this are in the table below."
@@ -270,7 +277,7 @@ def _num_value(s: str) -> float | None:
 
 def _untokened(sentence: str, qnums: set, article_ok: set | None) -> list[str]:
     """Numbers typed outside a token that nothing allows."""
-    s = TOKEN_RE.sub(" ", sentence)
+    s = _ANY_TOKEN.sub(" ", sentence)
     s = _MARKER.sub(" ", s)
     for rx in _ALLOWED_NUM:
         s = rx.sub(" ", s)
@@ -289,7 +296,7 @@ def _untokened(sentence: str, qnums: set, article_ok: set | None) -> list[str]:
 
 
 def _lines_named(sentence: str) -> set:
-    s = TOKEN_RE.sub(" ", sentence)
+    s = _ANY_TOKEN.sub(" ", sentence)
     return {k for k, rx in _LINE_WORDS if rx.search(s)}
 
 
@@ -308,6 +315,10 @@ def render(text: str, rows_by_key: dict, *, question: str, eligible: set, asked_
         dropped.append({"pattern": reason, "sentence": sent.strip()[:300], "action": "removed", **({"detail": detail} if detail else {})})
 
     def one(sent: str, lead: bool) -> str | None:
+        left = _STRAY.search(TOKEN_RE.sub(" ", sent))
+        if left:
+            drop(sent, "unparsed token", _ANY_TOKEN.search(TOKEN_RE.sub(" ", sent)).group(0)[:40] if _ANY_TOKEN.search(TOKEN_RE.sub(" ", sent)) else "stray braces")
+            return None
         toks = TOKEN_RE.findall(sent)
         keys = []
         for kind, k in toks:
@@ -317,12 +328,15 @@ def render(text: str, rows_by_key: dict, *, question: str, eligible: set, asked_
                 drop(sent, "unknown figure key", f"F{k}")
                 return None
         article_cited = {int(n) for n in re.findall(r"\[(\d{1,3})\]", sent)} & article_ns
-        if _COUNT_WORDS.search(TOKEN_RE.sub(" ", sent)):
+        if _COUNT_WORDS.search(_ANY_TOKEN.sub(" ", sent)):
             drop(sent, "untokened count")
             return None
         bad = _untokened(sent, qnums, article_nums if article_cited else None)
         if bad:
-            drop(sent, "untokened number", ", ".join(bad[:4]))
+            # a token sentence that retypes a computed shift's old value ("fell from 20 months (Q2 2025) to {{f:...}}"): the shift line already
+            # says it
+            typed = keys and _SHIFT_TYPED.search(_ANY_TOKEN.sub(" ", sent))
+            drop(sent, "shift value typed" if typed else "untokened number", ", ".join(bad[:4]))
             return None
         if not keys:
             counts["sentences_kept_plain"] += 1
@@ -443,3 +457,59 @@ def render(text: str, rows_by_key: dict, *, question: str, eligible: set, asked_
         dropped.append({"pattern": "bottom line emptied", "sentence": "", "action": "fallback sentence: " + (("chart below" if chart_follows else "table below") if visual_follows else "not covered")})
     out = re.sub(r"\n{3,}", "\n\n", out).strip("\n")
     return out, dropped, counts
+
+
+def guard_unrendered(text: str, *, visual_follows: bool, chart_follows: bool = False) -> tuple[str, list[dict]]:
+    """The last check before an answer is stored or returned: nothing shaped like a token may reach the reader. Every sentence still
+    holding "{{" or "}}" outside a ::: block is dropped and recorded as "unparsed token"; a bottom line that empties gets the fallback
+    sentence."""
+    from .sentences import SPLITTER
+    dropped: list[dict] = []
+    if not text or "{{" not in text and "}}" not in text:
+        return text, dropped
+    paras = re.split(r"(\n\s*\n)", text)
+    out_parts: list[str] = []
+    fenced = False
+    lead_seen = False
+    lead_emptied = False
+    for i, p in enumerate(paras):
+        if i % 2 == 1:
+            out_parts.append(p)
+            continue
+        lines_out = []
+        is_lead = False
+        any_input = False
+        for line in p.split("\n"):
+            st = line.lstrip()
+            if st.startswith(":::"):
+                fenced = not fenced if st.rstrip() == ":::" else True
+                lines_out.append(line)
+                continue
+            if fenced or not st or st.startswith(("|", "#")):
+                lines_out.append(line)
+                continue
+            if not lead_seen:
+                lead_seen, is_lead = True, True
+            any_input = True
+            if not _STRAY.search(line):
+                lines_out.append(line)
+                continue
+            kept = []
+            for sent in (x for x in SPLITTER.split(line) if x.strip()):
+                if _STRAY.search(sent):
+                    dropped.append({"pattern": "unparsed token", "sentence": sent.strip()[:300], "action": "removed",
+                                    "detail": (_ANY_TOKEN.search(sent).group(0)[:40] if _ANY_TOKEN.search(sent) else "stray braces")})
+                else:
+                    kept.append(sent)
+            if kept:
+                lines_out.append(" ".join(kept))
+        body = "\n".join(lines_out)
+        if is_lead and any_input and not body.strip():
+            lead_emptied = True
+        out_parts.append(body)
+    out = "".join(out_parts)
+    if lead_emptied:
+        fb = (FALLBACK_CHART if chart_follows else FALLBACK_VISUAL) if visual_follows else FALLBACK_NONE
+        out = fb + ("\n\n" + out.lstrip() if out.strip() else "")
+        dropped.append({"pattern": "bottom line emptied", "sentence": "", "action": "fallback sentence: " + (("chart below" if chart_follows else "table below") if visual_follows else "not covered")})
+    return re.sub(r"\n{3,}", "\n\n", out).strip("\n"), dropped
