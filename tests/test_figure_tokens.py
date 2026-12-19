@@ -174,9 +174,10 @@ def test_lead_row_not_eligible_only_in_the_bottom_line():
 def test_lead_eligibility_from_the_rows():
     rows = [ROWS[k] for k in (48603, 48604, 48601, 48602, 4782, 48422, 47815, 46472)]
     # bootstrapped asked: only the asked group's newest period; the 2024 figure and the all-company rows are out
-    assert ft.lead_eligible(rows, {row_ident(ROWS[48603])}, set(), set(), row_ident, True) == {48603}
+    # K6 (round 14): an earlier period of the same eligible series (48604, 2024) is eligible too; the all-company rows are still out
+    assert ft.lead_eligible(rows, {row_ident(ROWS[48603])}, set(), set(), row_ident, True) == {48603, 48604}
     # no population asked: all-company rows only, newest data period of the report
-    assert ft.lead_eligible(rows, {row_ident(ROWS[48603])}, set(), set(), row_ident, False) == {48601}
+    assert ft.lead_eligible(rows, {row_ident(ROWS[48603])}, set(), set(), row_ident, False) == {48601, 48602}
     # a companion, a size-context row and an estimate never lead
     est = dict(ROWS[48422], figure_key=1, data_period="2026E", statistic="median")
     ctx = dict(ROWS[48422], figure_key=2, band_context=True, match="adjacent_band")
@@ -298,7 +299,7 @@ def test_the_metric_name_never_carries_a_bare_ampersand():
         assert got == want and got.split()[0] in vr.AMPERSAND_ACRONYMS
     assert ft.metric_prose({"metric": "General & Administrative expense"}) == "G&A expense" and "G&A" in vr.AMPERSAND_ACRONYMS
     assert ft.metric_prose({"metric": "Sales &amp; Marketing expense"}) == "S&M expense"
-    assert ft.metric_prose({"metric": "Customer success & support"}) == "Customer success and support"
+    assert ft.metric_prose({"metric": "Customer success & support"}) == "customer success and support"   # K11: prose case; a sentence start capitalises it
     out, _, _ = go("Median {{m:48422}} was {{f:48422}}.")
     assert "sales & marketing" not in out.lower()
     assert not vr.typography_findings_plain(out) if hasattr(vr, "typography_findings_plain") else True

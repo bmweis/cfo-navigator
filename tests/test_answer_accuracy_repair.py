@@ -293,8 +293,8 @@ def test_d_heuristic_rows_get_their_own_planning_heuristics_table_and_never_say_
     md, info = tr.render_tables("{{table:spend}}", rows, lambda r: {"ic": 1, "mm": 2}[r["report_slug"]])
     assert "Planning heuristics" in md and "rule of thumb" not in md.lower()
     head, _, tail = md.partition("**Planning heuristics**")
-    assert "Mid-market" in tail and "2.5 x" in tail and "2.5 x" not in head and "SMB" not in head
-    assert "3.2 x" in head
+    assert "Mid-market" in tail and "2.5x" in tail and "2.5x" not in head and "SMB" not in head
+    assert "3.2x" in head
 
 
 def test_d_a_stored_rule_of_thumb_period_reads_planning_heuristic_in_a_cell():

@@ -1027,7 +1027,9 @@ def detect_metrics(lib, text: str, _index: dict | None = None) -> list[dict]:
         if not m:
             continue
         s, e = m.span()
-        if any(s >= ts and e <= te for ts, te in taken):
+        # a phrase inside a longer one found already is dropped; so is one that overlaps it (K9, turn 277: "LTV to CAC ratio" found the
+        # LTV/CAC alias "ltv to cac" first, and "cac ratio" then overlapped its tail and was read as a second metric)
+        if any(s < te and e > ts for ts, te in taken):
             continue
         taken.append((s, e))
         found.append((s, e, term))
@@ -4635,7 +4637,8 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
             for r, b in placed:
                 if b is None or b["kind"] != pb["kind"]:
                     if population_text is not None and not (segment and str(segment).strip()) \
-                            and not segment_is_all(r.get("segment")) and not _segment_named(r, population_text):
+                            and not segment_is_all(r.get("segment")) and not _segment_named(r, population_text) \
+                            and not (row_populations(r) and _covered(row_populations(r), asked_populations(population_text))):
                         # A context row only frames the asked band, so it is an all-company row. A segment row (a
                         # financing, region or solution-type split) the question did not name is left out and counted.
                         lab = segment_group_of(r.get("segment"))[0]

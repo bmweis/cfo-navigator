@@ -52,6 +52,8 @@ def _unit(r: dict) -> str:
         return "%"
     if u.lower() in _COUNT_UNITS:
         return ""
+    if u.lower() in ("x", "\u00d7"):
+        return "x"                    # a ratio reads "1.46x", never "1.46 x"
     return " " + u if u else ""
 
 
@@ -196,7 +198,12 @@ def canonical_display(name) -> str:
     """A canonical metric name in sentence case: first letter capital, other words lower case, acronyms (ARR, NDR)
     and words with digits or symbols as written. "Net Dollar Retention" gives "Net dollar retention"."""
     out = []
-    for i, w in enumerate(_cell(name).split()):
+    text = _cell(name)
+    # K12: an expense line reads as its abbreviation everywhere (chart titles, table headings): "S&M expense", never "Sales & marketing expense"
+    for rx, abbr in ((r"\bsales\s*(?:&|&amp;|and)\s*marketing\b", "S&M"), (r"\bresearch\s*(?:&|&amp;|and)\s*development\b", "R&D"),
+                     (r"\bgeneral\s*(?:&|&amp;|and)\s*administrative\b", "G&A")):
+        text = re.sub(rx, abbr, text, flags=re.I)
+    for i, w in enumerate(text.split()):
         keep = (w.isupper() and len(w) > 1) or any(c.isdigit() or c in "&/" for c in w)
         out.append(w if keep else (w[:1].upper() + w[1:].lower() if i == 0 else w.lower()))
     return " ".join(out)

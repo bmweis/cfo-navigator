@@ -143,6 +143,38 @@ _LINE_ABBR = [(re.compile(r"\bsales\s*(?:&|&amp;|and)\s*marketing\b", re.I), "S&
               (re.compile(r"\bgeneral\s*(?:&|&amp;|and)\s*administrative\b", re.I), "G&A")]
 
 
+# K11: the registry's canonical names in prose case. A name not listed here is lower-cased after its first word unless it carries a
+# capital past the first letter (an acronym) or a digit.
+PROSE_NAMES = {
+    "gross dollar retention": "gross dollar retention (GRR)",
+    "gross dollar retention (grr / gdr)": "gross dollar retention (GRR)",
+    "net dollar retention": "net dollar retention (NRR)",
+    "net dollar retention (nrr / ndr)": "net dollar retention (NRR)",
+    "cac ratio": "CAC ratio",
+    "cac payback": "CAC payback",
+    "ltv/cac ratio": "LTV to CAC",
+    "ltv to cac": "LTV to CAC",
+    "arr growth": "ARR growth",
+    "revenue growth": "revenue growth",
+    "magic number": "magic number",
+    "rule of 40": "Rule of 40",
+}
+
+
+def prose_name(name: str) -> str:
+    """One prose-case spelling for a registry canonical name ("gross Dollar Retention (GRR / GDR)" and "CAC Ratio" read as the map's
+    forms; a name the map lacks keeps acronyms and lower-cases the rest)."""
+    t = re.sub(r"\s+", " ", str(name or "")).strip()
+    hit = PROSE_NAMES.get(t.lower())
+    if hit:
+        return hit
+    out = []
+    for w in t.split(" "):
+        keep = any(c.isupper() for c in w[1:]) or any(c.isdigit() for c in w)
+        out.append(w if keep else w.lower())
+    return " ".join(out)
+
+
 def metric_prose(row: dict) -> str:
     """The metric's name for prose. An expense line reads as its abbreviation (S&M, R&D, G&A, which the voice rules allow); any other
     bare ampersand reads "and"."""
@@ -150,7 +182,8 @@ def metric_prose(row: dict) -> str:
     name = str(std.get("metric") or row.get("canonical_metric") or row.get("metric") or "").strip()
     for rx, abbr in _LINE_ABBR:
         name = rx.sub(abbr, name)
-    return re.sub(r"\s&(?:amp;)?\s", " and ", name)
+    name = re.sub(r"\s&(?:amp;)?\s", " and ", name)
+    return prose_name(name)
 
 
 # "34% at above $50M" reads "34% above $50M": a band that renders as above or under takes no preceding at or in.
@@ -176,7 +209,8 @@ def render_token(kind: str, row: dict) -> str | None:
         return fg.report_cite_name(row) or None
     if kind == "n":
         n = str(row.get("n") or "").strip()
-        return n if re.fullmatch(r"\d[\d,]*", n) else None
+        # K4: a printed n is "157", "20-28", "7-9" or "97 to 8": shown as printed
+        return n if re.fullmatch(r"\d[\d,]*(?:\s*(?:-|\u2013|to)\s*\d[\d,]*)?", n) else None
     return None
 
 
@@ -226,8 +260,15 @@ def lead_eligible(rows: list[dict], asked_idents: set, comp_idents: set, extra_i
     newest_ed: dict = {}
     for r in out_rows:
         newest_ed[r.get("family_key")] = max(newest_ed.get(r.get("family_key"), 0), _year(r.get("report_year")))
-    return {int(r["figure_key"]) for r in out_rows
-            if r.get("older_edition") or _year(r.get("report_year")) == newest_ed[r.get("family_key")]}
+    ok = {int(r["figure_key"]) for r in out_rows
+          if r.get("older_edition") or _year(r.get("report_year")) == newest_ed[r.get("family_key")]}
+    # K6: an earlier period of an eligible series (the same report, metric, band, population and statistic) is eligible too; the
+    # bottom line may say "20% in 2025 and 23% in 2024".
+    series_ok = {(r.get("report_slug"), ident_of(r), r.get("band"), r.get("segment"), fg.stat_of(r)) for r in out_rows if int(r["figure_key"]) in ok}
+    for r in cands:
+        if (r.get("report_slug"), ident_of(r), r.get("band"), r.get("segment"), fg.stat_of(r)) in series_ok:
+            ok.add(int(r["figure_key"]))
+    return ok
 
 
 def eligible_note(keys: set) -> str:
@@ -260,12 +301,14 @@ _NUMWORD = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\
 _COUNT_WORDS = re.compile(
     rf"\b{_NUMWORD}\s+of\s+(?:the\s+)?(?:{_NUMWORD}\b|(?:\w+\s+){{0,2}}(?:reports?|sources?|surveys?|publishers?|studies|companies)\b)"
     r"|\b\d{1,2}\s+(?:reports?|sources?|surveys?|publishers?|studies)\b", re.I)
+_MALFORMED = re.compile(r"\{\{\s*(f|m|band|per|stat|rep|n)\s*:\s*((?:[Ff]?\d+\s*:\s*)+[Ff]?\d+)\s*\}\}")
+_QUART_PAIR = re.compile(r"\b(top|bottom|upper|lower)\s+quartile\s*(?:\w+\s+){0,2}\{\{\s*f\s*:\s*[Ff]?(\d+)\s*\}\}", re.I)
 _SHIFT_TYPED = re.compile(r"\b(?:from|fell|rose|dropped|climbed|up|down)\b[^.;]*?\d", re.I)
 _RANGE = re.compile(r"\{\{\s*f\s*:\s*[Ff]?(\d+)\s*\}\}\s*(?:to|through|[\u2013\u2014-])\s*\{\{\s*f\s*:\s*[Ff]?(\d+)\s*\}\}")
 
 FALLBACK_CHART = "The figures that answer this are in the chart below."
 FALLBACK_VISUAL = "The figures that answer this are in the table below."
-FALLBACK_NONE = "The stored figures do not cover this question."
+FALLBACK_NONE = "The reports on file don't cover this question."
 
 
 def _num_value(s: str) -> float | None:
@@ -300,16 +343,211 @@ def _lines_named(sentence: str) -> set:
     return {k for k, rx in _LINE_WORDS if rx.search(s)}
 
 
+# --- K1: a typed number is verified, never dropped on sight ------------------------------------------------------------------------------
+
+_BAND_EXPR = re.compile(
+    r"(?:(?:under|below|less than|over|above|greater than|more than)[-\s]*|[<>]\s*)\$\d[\d.,]*\s*[MBK]?\+?"
+    r"|\$\d[\d.,]*\s*[MBK]?\s*(?:[\u2013\u2014-]|to)\s*\$?\d[\d.,]*\s*[MBK]?\+?"
+    r"|\$\d[\d.,]*\s*[MBK]\+", re.I)
+_PERIOD_TOK = re.compile(r"\b(?:CY|FY)-?\d{2,4}\b|\b[QH][1-4]?\s*\d{4}\b|\b(?:19|20)\d{2}[AE]?\b|\bLTM\b", re.I)
+_SUFFIX = re.compile(r"\s*(%|x\b|\u00d7|months?\b|days?\b|weeks?\b)", re.I)
+_POP_WORDS = (("bootstrapped", "bootstrapped"), ("vc-backed", "vc"), ("pe-backed", "pe"), ("public companies", "public"))
+
+
+def _unit_class(text: str) -> str:
+    t = (text or "").strip().lower().replace(" ", "")
+    if t.endswith("%"):
+        return "%"
+    if t.endswith(("x", "\u00d7")):
+        return "x"
+    for w, c in (("month", "months"), ("day", "days"), ("week", "weeks")):
+        if t.endswith(w) or t.endswith(w + "s"):
+            return c
+    return ""
+
+
+def _stat_classes(sentence_lower: str) -> set:
+    out = set()
+    if "median" in sentence_lower:
+        out.add("median")
+    if "mean" in sentence_lower or "average" in sentence_lower:
+        out.add("mean")
+    if re.search(r"bottom quartile|lower quartile|25th percentile|first quartile|\bp25\b", sentence_lower):
+        out.add("bq")
+    if re.search(r"top quartile|upper quartile|75th percentile|third quartile|\bp75\b", sentence_lower):
+        out.add("tq")
+    return out
+
+
+def _row_stat_class(row: dict) -> str:
+    """The statistic as a sentence must word it. A quartile follows the metric's direction through the row's standard level (K10): on a
+    lower-is-better metric the p25 is the good end and reads "top quartile", the p75 reads "bottom quartile"."""
+    from . import figures as fg
+    s = str(fg.stat_of(row) or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if s in ("p25", "bottom_quartile", "lower_quartile", "p75", "top_quartile", "upper_quartile"):
+        return "tq" if stat_prose(row).startswith("top") else "bq"
+    if s == "median":
+        return "median"
+    if s in ("mean", "average"):
+        return "mean"
+    return s or ""
+
+
+def _band_key(text: str):
+    from . import figures as fg
+    p = fg.parse_band(str(text or "").replace("\u2013", "-").replace("\u2014", "-"))
+    if not p:
+        return None
+    hi = p["hi"]
+    return (p.get("kind"), round(float(p["lo"]), 3), hi if hi == float("inf") else round(float(hi), 3))
+
+
+def _report_in_sentence(row: dict, sent_lower: str, markers: set, cite, sentence: str = "") -> bool:
+    """The sentence names the row's report (its name with or without the year, or the publisher's brand word as written) or cites it."""
+    from . import figures as fg
+    src = str(row.get("source") or "").strip().lower()
+    rep = str(row.get("report") or "").strip().lower()
+    names = {src, rep, re.sub(r"[\s,(]*(?:19|20)\d{2}\)?$", "", rep), fg.report_cite_name(row).strip().lower()} - {""}
+    if any(n in sent_lower for n in names):
+        return True
+    first = str(row.get("source") or "").split(" ")[0]
+    if len(first) >= 6 and sentence and re.search(r"\b" + re.escape(first) + r"\b", sentence):
+        return True
+    n = cite(row)
+    return bool(n and n in markers)
+
+
+def _verify_typed(sent: str, bad: list, rows_by_key: dict, *, question_nums: set, asked_idents: set, ident_of, cite, lead: bool,
+                  eligible: set) -> tuple[list, str]:
+    """K1. (rows, why): the stored rows every typed figure of `sent` matched, or ([], reason) when anything cannot be verified.
+    A figure is kept only when exactly one stored row of this turn has its value and unit, the metric the sentence names (or the
+    asked one), the report the sentence names or cites, and the band, period, statistic and population words the sentence gives.
+    Code never changes a number: the answer is keep or drop."""
+    from . import figures as fg
+    from . import table_render as tr
+    s0 = _ANY_TOKEN.sub(" ", sent)
+    markers = {int(n) for n in re.findall(r"\[(\d{1,3})\]", s0)}
+    sl = s0.lower()
+    rows = list(rows_by_key.values())
+    claims = []
+    s1 = s0
+    for m in _BAND_EXPR.finditer(s0):
+        k = _band_key(m.group(0))
+        nums = re.findall(r"\d+(?:\.\d+)?", m.group(0))
+        exempt = all(n in question_nums for n in nums)
+        claims.append((k, exempt, m.group(0)))
+        s1 = s1.replace(m.group(0), " ")
+    claim_keys = [k for k, _e, _t in claims if k]
+    s2 = s1
+    for r in rows:
+        for nm in {str(r.get("source") or "").strip(), str(r.get("report") or "").strip(), fg.report_cite_name(r).strip()}:
+            if nm:
+                s2 = re.sub(re.escape(nm) + r"(?:\s+(?:19|20)\d{2})?", " ", s2, flags=re.I)
+    periods = [m.group(0).lower().replace(" ", "") for m in _PERIOD_TOK.finditer(s2)]
+    stat_cls = _stat_classes(sl)
+    named_lines = _lines_named(sent)
+    verified: list = []
+    for raw in bad:
+        v = _num_value(raw)
+        mm = re.search(r"(?<![\w.])" + re.escape(raw) + r"(?![\w.])", s1)
+        if mm is None:
+            continue                      # the number sits inside a band the sentence gives; the band claim below covers it
+        suf = _SUFFIX.match(s1[mm.end():])
+        uc = _unit_class(suf.group(1)) if suf else ""
+        if not uc:
+            return [], f"{raw}: no unit beside the number"
+        cands = []
+        for r in rows:
+            try:
+                if round(float(r.get("value_num")), 1) != v:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            if _unit_class(tr.value_text(r)) != uc:
+                continue
+            if named_lines:
+                line = fg.expense_line_of(r.get("metric") or "", r.get("denominator") or "", r.get("unit") or "")
+                if line not in named_lines:
+                    continue
+            elif asked_idents and ident_of(r) not in asked_idents:
+                continue
+            if not _report_in_sentence(r, sl, markers, cite, s0):
+                continue
+            if claim_keys and _band_key(r.get("band")) not in claim_keys:
+                continue
+            if periods:
+                dp = str(r.get("data_period") or "").lower().replace(" ", "")
+                if not dp or not any(p in dp or dp in p for p in periods):
+                    continue
+            if stat_cls and _row_stat_class(r) not in stat_cls:
+                continue
+            bad_pop = False
+            for w, tag in _POP_WORDS:
+                if w in sl:
+                    blob = " ".join(str(x).lower() for x in ((r.get("segment") or ""), *(r.get("std") or {}).values()))
+                    if tag not in blob:
+                        bad_pop = True
+            if bad_pop:
+                continue
+            cands.append(r)
+        uniq = {(c.get("report_slug"), ident_of(c), c.get("band"), c.get("data_period"), _row_stat_class(c), c.get("value_num")): c for c in cands}
+        if len(uniq) != 1:
+            return [], f"{raw}: " + ("no stored row matches" if not uniq else "more than one stored row matches")
+        row = next(iter(uniq.values()))
+        if lead and int(row["figure_key"]) not in eligible:
+            return [], f"{raw}: lead row not eligible (F{int(row['figure_key'])})"
+        if row not in verified:
+            verified.append(row)
+    vb = {_band_key(r.get("band")) for r in verified}
+    for k, exempt, txt in claims:
+        if k and not exempt and k not in vb:
+            return [], f"band {txt.strip()}: no verified figure carries it"
+    return verified, ""
+
+
+_DEBRIS = re.compile(r"^[\s.,;:\u2014\u2013-]*(?:\[\d{1,3}\][\s.,;:]*)+")
+
+
+def clean_debris(text: str) -> str:
+    """K8: a paragraph never opens on a bare marker or punctuation ("[3]. ARR growth tracks..." reads "ARR growth tracks...")."""
+    out = []
+    for p in re.split(r"(\n\s*\n)", text or ""):
+        st = p.lstrip()
+        if not p.strip() or st.startswith((":::", "|", "#")):
+            out.append(p)
+            continue
+        q = _DEBRIS.sub("", p, count=1)
+        q = re.sub(r"^[\s.,;:\u2014\u2013-]+(?=\S)", "", q)
+        if q != p and q[:1].islower():
+            q = q[0].upper() + q[1:]
+        out.append(q)
+    return "".join(out)
+
+
 def render(text: str, rows_by_key: dict, *, question: str, eligible: set, asked_idents: set, ident_of, cite,
-           article_ns: set, article_nums: set, visual_follows: bool, chart_follows: bool = False) -> tuple[str, list[dict], dict]:
+           article_ns: set, article_nums: set, visual_follows: bool, chart_follows: bool = False, history_text: str = "",
+           companion_texts: list | None = None) -> tuple[str, list[dict], dict]:
     """(rendered text, dropped sentences, counts). `rows_by_key`: {figure_key: row} for rows shown this turn. `cite(row)` gives the
     Sources number of the row's report. `article_ns`: Sources numbers that are articles or feed items; `article_nums`: numbers
     those passages carry (rounded to one decimal). Block lines (tables, chart blocks, placeholders) pass through untouched."""
     from . import figures as fg
     from .sentences import SPLITTER
-    qnums = set(re.findall(r"\d+(?:[.,]\d+)?", question or ""))
+    # K7: numbers the user gave anywhere in the conversation (a follow-up's band was asked in an earlier turn) are not typed figures
+    qnums = set(re.findall(r"\d+(?:[.,]\d+)?", (question or "") + " " + (history_text or "")))
     dropped: list[dict] = []
-    counts = {"tokens": 0, "sentences_rendered": 0, "sentences_kept_plain": 0}
+    counts = {"tokens": 0, "sentences_rendered": 0, "sentences_kept_plain": 0, "sentences_verified": 0, "lead_figures": 0}
+    comp_norm = [re.sub(r"\W+", " ", str(t)).strip().lower() for t in (companion_texts or []) if str(t or "").strip()]
+    prev_dropped = {"v": False}
+
+    # K5: {{rep:F6:F47290}} (two keys in one token) renders with the one key that is a row of this turn; otherwise it stays unparsed.
+    def _fix_malformed(m):
+        ks = [int(x) for x in re.findall(r"\d+", m.group(2))]
+        good = [k for k in ks if k in rows_by_key]
+        if len(good) == 1:
+            dropped.append({"pattern": "malformed token repaired", "sentence": m.group(0), "action": f"rendered with F{good[0]}"})
+            return "{{" + m.group(1) + ":" + str(good[0]) + "}}"
+        return m.group(0)
+    text = _MALFORMED.sub(_fix_malformed, text or "")
 
     def drop(sent: str, reason: str, detail: str = "") -> None:
         dropped.append({"pattern": reason, "sentence": sent.strip()[:300], "action": "removed", **({"detail": detail} if detail else {})})
@@ -332,13 +570,28 @@ def render(text: str, rows_by_key: dict, *, question: str, eligible: set, asked_
             drop(sent, "untokened count")
             return None
         bad = _untokened(sent, qnums, article_nums if article_cited else None)
+        verified_rows: list = []
         if bad:
             # a token sentence that retypes a computed shift's old value ("fell from 20 months (Q2 2025) to {{f:...}}"): the shift line already
             # says it
             typed = keys and _SHIFT_TYPED.search(_ANY_TOKEN.sub(" ", sent))
-            drop(sent, "shift value typed" if typed else "untokened number", ", ".join(bad[:4]))
+            if typed:
+                drop(sent, "shift value typed", ", ".join(bad[:4]))
+                return None
+            # K1: a typed number that is exactly one stored row (value, unit, metric, report, band, period, statistic) is kept
+            verified_rows, why = _verify_typed(sent, bad, rows_by_key, question_nums=qnums, asked_idents=asked_idents, ident_of=ident_of,
+                                               cite=cite, lead=lead, eligible=eligible)
+            if not verified_rows:
+                drop(sent, "untokened number", (", ".join(bad[:4]) + (" | " + why if why else "")))
+                return None
+            dropped.append({"pattern": "typed number verified", "sentence": sent.strip()[:300], "action": "kept",
+                            "detail": ", ".join(f"F{int(r['figure_key'])}" for r in verified_rows)})
+            counts["sentences_verified"] += 1
+        # K8: the admin-written "how they differ" text follows its companion sentence only: when that sentence was dropped, it goes too
+        if comp_norm and prev_dropped["v"] and re.sub(r"\W+", " ", _MARKER.sub("", sent)).strip().lower() in comp_norm:
+            drop(sent, "companion text without its companion sentence")
             return None
-        if not keys:
+        if not keys and not verified_rows:
             counts["sentences_kept_plain"] += 1
             return sent
         frows = [(k, rows_by_key[k]) for kind, k in keys if kind == "f"]
@@ -368,6 +621,14 @@ def render(text: str, rows_by_key: dict, *, question: str, eligible: set, asked_
         keys = [(kind, int(k)) for kind, k in TOKEN_RE.findall(sent)]
         frows = [(k, rows_by_key[k]) for kind, k in keys if kind == "f"]
         mrows = [rows_by_key[k] for kind, k in keys if kind == "m"]
+        # K10: "the top quartile at {{f:K}}" names the good end; a quartile word in front of a figure of the other end is dropped
+        for qm in _QUART_PAIR.finditer(sent):
+            qk = int(qm.group(2))
+            if qk in rows_by_key and _row_stat_class(rows_by_key[qk]) in ("tq", "bq"):
+                typed_w = "tq" if qm.group(1).lower() in ("top", "upper") else "bq"
+                if typed_w != _row_stat_class(rows_by_key[qk]):
+                    drop(sent, "quartile word on the wrong end", f"F{qk} is the {stat_prose(rows_by_key[qk])}")
+                    return None
         # the metric: the sentence's {{m}} tokens name it; a figure of another metric, or a related measure's figure without
         # its own metric name, is dropped
         if frows:
@@ -421,10 +682,16 @@ def render(text: str, rows_by_key: dict, *, question: str, eligible: set, asked_
             n = cite(rows_by_key[k])
             if n and n not in nums:
                 nums.append(n)
+        for r_ in verified_rows:
+            n = cite(r_)
+            if n and n not in nums:
+                nums.append(n)
         out = _MARKER.sub("", out)
         out = re.sub(r"\s+([.,;:!?])", r"\1", out).rstrip()
         out = out + "".join(f"[{n}]" for n in nums)
         counts["sentences_rendered"] += 1
+        if lead and (verified_rows or any(kind == "f" for kind, _k in keys)):
+            counts["lead_figures"] += 1
         return out
 
     paras = re.split(r"(\n\s*\n)", text or "")
@@ -443,7 +710,12 @@ def render(text: str, rows_by_key: dict, *, question: str, eligible: set, asked_
                 lines_out.append(line)
                 continue
             any_input = True
-            kept = [s2 for s2 in (one(s, i == lead_idx) for s in SPLITTER.split(line) if s.strip()) if s2]
+            kept = []
+            for s_ in (x for x in SPLITTER.split(line) if x.strip()):
+                r_ = one(s_, i == lead_idx)
+                prev_dropped["v"] = r_ is None and not re.fullmatch(r"\s*(?:\[\d{1,3}\]\s*)*", s_)
+                if r_:
+                    kept.append(r_)
             if kept:
                 lines_out.append(" ".join(kept))
         body = "\n".join(lines_out)
@@ -455,7 +727,7 @@ def render(text: str, rows_by_key: dict, *, question: str, eligible: set, asked_
         fb = (FALLBACK_CHART if chart_follows else FALLBACK_VISUAL) if visual_follows else FALLBACK_NONE
         out = fb + ("\n\n" + out.lstrip() if out.strip() else "")
         dropped.append({"pattern": "bottom line emptied", "sentence": "", "action": "fallback sentence: " + (("chart below" if chart_follows else "table below") if visual_follows else "not covered")})
-    out = re.sub(r"\n{3,}", "\n\n", out).strip("\n")
+    out = clean_debris(re.sub(r"\n{3,}", "\n\n", out).strip("\n"))
     return out, dropped, counts
 
 

@@ -1029,6 +1029,7 @@ def _seed_companion_metrics():
     lib = _lib()
     try:
         lib.seed_companion_metrics()
+        lib.seed_thin_companions()
     except Exception:
         pass
     finally:
@@ -39787,11 +39788,13 @@ applySortFilter('figures');
            "<script>applySortFilter('shifts');</script>"
            if _reg else '<p style="color:var(--muted);font-size:13.5px;margin:0;">No metrics in the registry yet.</p>'))
     _rrows = []
-    for m in _reg:
+    _rel_lib = _lib()
+    for _i, m in enumerate(_reg):
         c = m["canonical_metric"]
+        _fid = f"rel-main-{_i}"
         _rrows.append(
             f'<tr><td class="admin-sticky-col" style="padding:8px 12px;font-size:13px;">{_esc(c)}</td>'
-            f'<td colspan="2" style="padding:8px 12px;"><form method="post" action="/admin/reader/figures/related-measures" '
+            f'<td style="padding:8px 12px;"><form id="{_fid}" method="post" action="/admin/reader/figures/related-measures" '
             f'style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;">'
             f'<input type="hidden" name="canonical_metric" value="{_esc(c)}">'
             f'<input type="text" name="related" value="{_esc((m["companion_metrics"] or "").replace("|", " | "))}" '
@@ -39799,19 +39802,34 @@ applySortFilter('figures');
             f'style="flex:1 1 200px;min-width:0;font-size:13px;padding:6px 8px;">'
             f'<textarea name="difference" rows="2" maxlength="{Library.COMPANION_DIFFERENCE_MAX}" placeholder="How they differ (optional)" '
             f'aria-label="How {_esc(c)} differs from its related measures" '
-            f'style="flex:2 1 280px;min-width:0;font-size:13px;padding:6px 8px;">{_esc(m["companion_difference"] or "")}</textarea>'
-            f'<button type="submit" class="btn btn-ghost" style="font-size:12px;padding:5px 10px;">Save</button></form></td></tr>')
+            f'style="flex:2 1 280px;min-width:0;font-size:13px;padding:6px 8px;">{_esc(m["companion_difference"] or "")}</textarea></form>'
+            + "".join(
+                f'<form id="{_fid}-{_j}" method="post" action="/admin/reader/figures/related-measures" style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin-top:8px;">'
+                f'<input type="hidden" name="canonical_metric" value="{_esc(c)}"><input type="hidden" name="pair" value="{_esc(cp["metric"])}">'
+                f'<span style="flex:0 0 100%;font-size:12.5px;color:var(--muted);">Pair: {_esc(c)} and {_esc(cp["metric"])}</span>'
+                f'<select name="mode" aria-label="When to show {_esc(cp["metric"])} beside {_esc(c)}" style="font-size:13px;padding:6px 8px;">'
+                f'<option value="always"{" selected" if cp["mode"] == "always" else ""}>Always show</option>'
+                f'<option value="thin"{" selected" if cp["mode"] == "thin" else ""}>Show when data is thin</option></select>'
+                f'<textarea name="difference" rows="2" maxlength="{Library.COMPANION_DIFFERENCE_MAX}" placeholder="How this pair differs" '
+                f'aria-label="How {_esc(c)} differs from {_esc(cp["metric"])}" style="flex:1 1 280px;min-width:0;font-size:13px;padding:6px 8px;">{_esc(cp["difference"])}</textarea>'
+                f'<button type="submit" class="btn btn-ghost">Save pair</button></form>'
+                for _j, cp in enumerate(_rel_lib.get_companions(c)))
+            + f'</td><td style="padding:8px 12px;white-space:nowrap;vertical-align:top;"><button type="submit" form="{_fid}" class="btn btn-ghost">Save</button></td></tr>')
+    _rel_lib.close()
     related_section = (
         '<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;max-width:900px;">A related measure is shown beside the '
         'metric as a labelled, separate block, never merged with it (ARR growth and revenue growth are related, not the same). '
         'Separate several with a vertical bar. Saving writes both directions: each related measure lists this metric back with the '
         'same text, and removing one removes it from both. The &ldquo;How they differ&rdquo; text is used word for word in the '
         'answer; the model never writes it. With more than one related measure the one text applies to each, so write it to be true '
-        'of all of them. Names must be in the registry.</p>'
+        'of all of them. Names must be in the registry. Each pair also has its own setting: &ldquo;Always show&rdquo; puts the related '
+        'measure under every answer about the metric; &ldquo;Show when data is thin&rdquo; shows it only when no lead-eligible row exists '
+        'for the asked metric, band and population, or only one report has one. A pair&rsquo;s own text, when saved, is used for that '
+        'pair instead of the metric&rsquo;s text.</p>'
         + '<datalist id="fg-metric-names">' + "".join(f'<option value="{_esc(m["canonical_metric"])}">' for m in _reg) + '</datalist>'
         + (f'<div class="table-frame" style="overflow-x:auto;overflow-y:hidden;"><table style="width:100%;min-width:{_TABLE_FLOOR_MEDIUM}px;">'
            f'<thead><tr style="background:var(--accent-light);"><th class="admin-sticky-col" style="{_FIGURES_TH}">Metric</th>'
-           f'<th colspan="2" style="{_FIGURES_TH}">Related measures and how they differ</th></tr></thead>'
+           f'<th style="{_FIGURES_TH}">Related measures, when each shows, and how they differ</th>{_actions_th(_FIGURES_TH)}</tr></thead>'
            f'<tbody>{"".join(_rrows)}</tbody></table></div>' if _reg else
            '<p style="color:var(--muted);font-size:13.5px;margin:0;">No metrics in the registry yet.</p>'))
     from linklib import corroborate as _corr
@@ -40881,6 +40899,25 @@ async def admin_figures_related_measures(request: Request):
     metric = str(form.get("canonical_metric") or "").strip()
     related = [x.strip() for x in str(form.get("related") or "").split("|") if x.strip()]
     difference = str(form.get("difference") or "")
+    pair = str(form.get("pair") or "").strip()
+    mode = str(form.get("mode") or "always").strip()
+
+    if pair:
+        def _pair_work():
+            lib = _lib()
+            try:
+                try:
+                    lib.set_companion_pair(metric, pair, mode, difference)
+                except ValueError as e:
+                    return str(e), False
+                _log_archive_audit(lib, request, "edit", None, detail=f"related pair {metric} and {pair}: {mode}")
+                return "", True
+            finally:
+                lib.close()
+        msg, ok = await run_in_threadpool(_pair_work)
+        if not ok:
+            return _figures_page(error=_esc(msg), status=400)
+        return _figures_page(notice=_esc(f"Pair saved: {metric} and {pair}, {'when thin' if mode == 'thin' else 'always'}."))
 
     def _work():
         lib = _lib()

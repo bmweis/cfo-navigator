@@ -363,7 +363,9 @@ TOKEN_RULES = (
     "later sentence.\n"
     "- Numbers you may type: years, quarter and period labels, and a figure an article or feed passage you cite itself states, "
     "in a sentence that cites it. Never count reports or sources (\"three of five reports\").\n"
-    "- A figure with no key is not in the data: say the stored figures do not cover it. Never write the number.\n"
+    "- For a quartile or decile, write {{stat:KEY}} from the same row, never \"top quartile\" or \"bottom quartile\" yourself: it names the good "
+    "end correctly for a metric where lower is better.\n"
+    "- A figure with no key is not in the data: say the reports on file do not cover it. Never write the number.\n"
     "Good: \"Median {{m:48422}} was {{f:48422}} at {{band:48422}} in {{rep:48422}} ({{per:48422}}).\" "
     "Bad: \"Median S&M was 34% above $50M.\" (typed numbers) and \"{{f:48426}} S&M\" (an R&D key under an S&M word).\n"
 )

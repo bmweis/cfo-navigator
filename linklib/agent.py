@@ -1473,9 +1473,13 @@ def answer_question(
                 if not _sd.get("figures"):
                     art_nums |= _nin(str((_b.get("source") or {}).get("data") or ""))
             visual = bool(getattr(prestep, "chart", None) or getattr(prestep, "table_kinds", None) or "{{table:" in txt)
+            # K7: what the user said earlier in the conversation (a follow-up's band was asked in an earlier turn)
+            _hist = " ".join(m_["content"] for m_ in (trimmed_history or [])
+                             if m_.get("role") == "user" and isinstance(m_.get("content"), str))
+            _comp_t = [c_.get("difference") for c_ in (getattr(prestep, "companions", None) or []) if c_.get("difference")]
             return _ftk.render(txt, by_key, question=question, eligible=tok_state["lead"], asked_idents=_asked_i, ident_of=_rid,
                                cite=_cite, article_ns=art_ns, article_nums=art_nums, visual_follows=visual,
-                               chart_follows=bool(getattr(prestep, "chart", None)))
+                               chart_follows=bool(getattr(prestep, "chart", None)), history_text=_hist, companion_texts=_comp_t)
 
         def _post(txt: str, draft: bool = False):
             """(text, stripped, lint, citation changes) for one draft. `draft` is True only for what the model wrote (the first draft
@@ -1786,6 +1790,19 @@ def answer_question(
                                     # first draft). The retry's cost is already recorded either way.
                                     n_first_s, n_retry_s = len(_ar.structural(first_state[2])), len(_ar.structural(lint))
                                     keep_retry = n_retry_s < n_first_s or (n_retry_s == n_first_s and len(lint) < len(first_state[2]))
+                                    # Round 14, K2 (token mode): a draft whose bottom line kept a rendered or verified figure beats one
+                                    # whose bottom line emptied; then the draft that dropped fewer sentences; then the order above.
+                                    _drafts = ((tok_state.get("rec") or {}).get("drafts") or []) if tok_state["on"] else []
+                                    if len(_drafts) >= 2:
+                                        _d0, _d1 = _drafts[0], _drafts[1]
+                                        _lf0, _lf1 = (_d0["counts"].get("lead_figures", 0) > 0), (_d1["counts"].get("lead_figures", 0) > 0)
+                                        _rm0 = sum(1 for x_ in _d0["dropped"] if x_.get("action") == "removed")
+                                        _rm1 = sum(1 for x_ in _d1["dropped"] if x_.get("action") == "removed")
+                                        if _lf0 != _lf1:
+                                            keep_retry = _lf1
+                                        elif _rm0 != _rm1:
+                                            keep_retry = _rm1 < _rm0
+                                        retry_rec["kept_by"] = ("lead figure" if _lf0 != _lf1 else "fewer dropped sentences" if _rm0 != _rm1 else "flags")
                                     retry_rec["kept"] = "retry" if keep_retry else "first"
                                     retry_rec["kept_counts"] = {"first_structural": n_first_s, "retry_structural": n_retry_s,
                                                                 "first_flags": len(first_state[2]), "retry_flags": len(lint)}
@@ -1807,6 +1824,49 @@ def answer_question(
                     done["prestep"] = dict(done["prestep"], retry=retry_rec)
             except Exception:
                 _log.exception("answer repair failed; answer left as written")
+        # Round 14, K3: a bottom line that emptied after the drafts gets one small call that asks only for a one or two sentence bottom line,
+        # in tokens, from the lead-eligible rows. It renders under the same rules; if it also fails the fallback sentence stays.
+        if tok_state["on"] and figures_turn and tok_state["lead"]:
+            try:
+                _first_para = text.split("\n\n", 1)[0].strip()
+                if _first_para in (_ftk.FALLBACK_CHART, _ftk.FALLBACK_VISUAL):
+                    _lr = {"ran": False}
+                    _spent = common["cost_usd"] + cost + extra_cost
+                    _by = {}
+                    for r_ in lint_rows + render_rows:
+                        k_ = r_.get("figure_key")
+                        if k_ is not None and int(k_) in tok_state["lead"] and int(k_) not in _by:
+                            _by[int(k_)] = r_
+                    if budget_usd is not None and _spent + 0.01 > budget_usd:
+                        _lr["skipped"] = "cap"
+                    elif _by:
+                        from . import figures as _fgm
+                        lines_ = [f"[F{k_}] {_ftk.metric_prose(r_)} | {_ftk.band_prose(r_.get('band') or '')} | {_ftk.stat_prose(r_)} | "
+                                  f"{r_.get('data_period') or ''} | {_fgm.report_cite_name(r_)}" for k_, r_ in sorted(_by.items())][:16]
+                        kw3 = {"model": model, "max_tokens": 300, "system": system, "messages": [{"role": "user", "content": (
+                            "Write the bottom line for this question: one or two sentences, with the figure tokens {{f:KEY}}, {{m:KEY}}, "
+                            "{{band:KEY}}, {{per:KEY}}, {{stat:KEY}}, {{rep:KEY}}. Use only these rows and never type a number.\n\n"
+                            f"QUESTION: {question}\n\nROWS:\n" + "\n".join(lines_))}]}
+                        resp3 = _get_client().messages.create(**kw3)
+                        u3 = resp3.usage
+                        c3 = compute_cost(model, getattr(u3, "input_tokens", 0) or 0, getattr(u3, "output_tokens", 0) or 0,
+                                          getattr(u3, "cache_creation_input_tokens", 0) or 0, getattr(u3, "cache_read_input_tokens", 0) or 0)
+                        extra_cost += c3
+                        done["cost_usd"] = cost + extra_cost + common["cost_usd"]
+                        raw3 = "".join(getattr(b_, "text", "") or "" for b_ in resp3.content if getattr(b_, "type", "") == "text").strip()
+                        _lr.update(ran=True, cost_usd=round(c3, 6), raw=raw3)
+                        t3, d3, n3 = _tok_render(raw3)
+                        _empty3 = (not t3.strip()) or t3.strip() in (_ftk.FALLBACK_CHART, _ftk.FALLBACK_VISUAL, _ftk.FALLBACK_NONE)
+                        if not _empty3 and n3.get("lead_figures", 0) > 0:
+                            text = t3.strip() + text[len(_first_para):]
+                            _lr["outcome"] = "rendered"
+                        else:
+                            _lr["outcome"] = "fallback kept"
+                        _lr["dropped"] = [dict(x_) for x_ in d3 if x_.get("action") == "removed"]
+                        stripped = list(stripped) + [dict(x_, source="bottom-line retry") for x_ in d3]
+                    tok_state["rec"] = dict(tok_state["rec"] or {"mode": "on", "drafts": []}, lead_retry=_lr)
+            except Exception:
+                _log.exception("bottom-line retry failed; fallback sentence kept")
         if isinstance(done.get("prestep"), dict) and figures_turn:
             if tok_state["on"]:
                 rec_ = dict(tok_state["rec"] or {"mode": "on", "drafts": []})
@@ -1898,6 +1958,14 @@ def answer_question(
                     done["prestep"] = dict(done["prestep"], period_note=pinfo)
             except Exception:
                 _log.exception("period note failed; answer left as written")
+        # Round 14, K13: "CAC ratio" asked without "LTV" gets one code-written line about LTV to CAC after the bottom line.
+        if prestep.active and figures_turn:
+            try:
+                from . import answer_shape as _ash13
+                if _ash13.wants_cac_ratio_note(question):
+                    text = _ash13.insert_after_lead(text, _ash13.CAC_RATIO_NOTE)
+            except Exception:
+                _log.exception("related-metric note failed; answer left as written")
         if tok_state["on"] and figures_turn:
             # Figure tokens: nothing shaped like a token may be stored or returned, whatever got past the render step.
             try:
