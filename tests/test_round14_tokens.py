@@ -507,3 +507,24 @@ def test_a_ratio_prints_without_a_space_before_the_unit():
     from linklib import table_render as trm
     assert trm.value_text({"value": "1.46", "unit": "x"}) == "1.46x" and trm.value_text({"value": "37", "unit": "percent"}) == "37%"
     assert trm.value_text({"value": "11", "unit": "months"}) == "11 months"
+
+
+def test_a_multiple_has_no_space_before_the_x_in_prose_tables_and_the_related_metric_block(tmp_path):
+    """Brian, 2026-12-19: charts may round for display; prose, tables and blocks print the stored value, and a multiple reads "1.46x"."""
+    # prose: a figure token
+    row = R(46667, BK26, "CY-25", "", "Sales-led", "Blended CAC ratio", "$ S&M per $1 new plus expansion ARR", "median", 1.46, n="122", unit="x", canon="CAC Ratio")
+    out, dropped, _ = ft.render("Median {{m:46667}} was {{f:46667}} in {{rep:46667}}.", {46667: row}, question="What's a good CAC ratio?", eligible={46667},
+                                asked_idents=set(), ident_of=row_ident, cite=lambda r: 1, article_ns=set(), article_nums=set(), visual_follows=True)
+    assert "1.46x" in out and "1.46 x" not in out and not dropped
+    # a table cell
+    from linklib import table_render as trm
+    assert trm.value_text(row) == "1.46x"
+    # the related-metric block
+    lib = _lib14(tmp_path)
+    lib.seed_thin_companions()
+    fx.load_report(lib, "benchmarkit-saas-performance-2026", _cacratio_rows())
+    from linklib import standard_slices as ss
+    r, _e = ss.parse_slice_tsv(MOTION_SLICES)
+    lib.apply_slice_map(ss.plan_slice_map(lib, r)["writes"])
+    md = ash.companion_md(_plan(lib, "What's the CAC payback for product-led companies at $20M-$50M ARR?"), lambda r: 5)
+    assert "| 1.46x |" in md and "| 0.86x |" in md and " x |" not in md
