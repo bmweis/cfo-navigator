@@ -150,3 +150,32 @@ def test_end_to_end_a_failed_render_never_returns_a_raw_token(monkeypatch, tmp_p
     assert "A plain sentence stays." in ans.text
     assert any(d["pattern"] == "unparsed token" for d in ans.stripped), ans.stripped
     assert ans.prestep["tokens"]["guard"], ans.prestep["tokens"]
+
+
+def test_token_drops_reach_stripped_json_not_just_the_tokens_record(monkeypatch, tmp_path):
+    """Turn 266's shape: the draft's shift sentence retypes 20 and 21 months. The drop is in `stripped` (stripped_json), beside the
+    other strips, and also in prestep_json.tokens."""
+    import figures_fixtures as fx
+    import test_figure_tokens as tft
+    from linklib.db import Library
+    lib = Library(str(tmp_path / "t.db"))
+    lib.seed_voice_prompts()
+    by_slug: dict = {}
+    for k in (46529, 46530, 46531, 47878):
+        by_slug.setdefault(ROWS[k]["report_slug"], []).append(ROWS[k])
+    for slug, rs in by_slug.items():
+        fx.load_report(lib, slug, [fx.frow(source=r["source"], report=r["report"], year=r["report_year"], data_period=r["data_period"],
+                                           basis="ARR", band=r["band"], segment=r["segment"], metric=r["metric"], denominator=r["denominator"],
+                                           value=str(int(r["value_num"])), unit="months", statistic=r["statistic"], n=r["n"]) for r in rs])
+        for i, r in enumerate(rs, start=1):
+            lib.conn.execute("UPDATE benchmark_figures SET id=? WHERE report_slug=? AND row_no=?", (r["figure_key"], slug, i))
+    lib.conn.commit()
+    draft = ("Median CAC payback at $20M\u2013$50M ARR was {{f:F46529}} in {{per:F46529}}.\n\n"
+             "The shift: High Alpha's $25\u201350M median rose from 21 months (Q2 2025) to {{f:F46529}} (Q2 2026).")
+    tft._client(monkeypatch, draft)
+    ans = tft._ask(lib, QUESTION)
+    assert not ans.failed, ans.error
+    assert "{{" not in ans.text, ans.text
+    assert "rose from 21 months" not in ans.text
+    assert any(d.get("pattern") == "shift value typed" for d in ans.stripped), ans.stripped
+    assert any(d.get("pattern") == "shift value typed" for dr in ans.prestep["tokens"]["drafts"] for d in dr["dropped"])

@@ -1481,11 +1481,12 @@ def answer_question(
             """(text, stripped, lint, citation changes) for one draft. `draft` is True only for what the model wrote (the first draft
             and a full retry's), the only text figure tokens are rendered in."""
             stripped: list = []
+            tok_dropped: list = []
             if draft and tok_state["on"] and figures_turn:
                 try:
                     tok_state["raw"] = (tok_state["raw"] or []) + [txt]
                     txt, _tdrop, _tcnt = _tok_render(txt)
-                    stripped = list(_tdrop)
+                    tok_dropped = [dict(d_) for d_ in _tdrop]
                     tok_state["rec"] = (tok_state["rec"] or {"mode": "on", "drafts": []})
                     tok_state["rec"]["drafts"].append({"counts": _tcnt, "dropped": [dict(d_) for d_ in _tdrop]})
                 except Exception:
@@ -1495,7 +1496,7 @@ def answer_question(
                 txt, abm = fix_abbrev_markers(txt)                     # round 13, B1: no marker straight after "vs."
                 from .answer_strip import strip_answer
                 txt, stripped = strip_answer(txt)
-                stripped = list(stripped) + abm
+                stripped = tok_dropped + list(stripped) + abm        # the token render's drops come first, never overwritten
                 from .answer_strip import drop_left_out_without_table
                 txt, no_table = drop_left_out_without_table(txt)
                 stripped = list(stripped) + no_table
