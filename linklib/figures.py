@@ -4637,7 +4637,8 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
             for r, b in placed:
                 if b is None or b["kind"] != pb["kind"]:
                     if population_text is not None and not (segment and str(segment).strip()) \
-                            and not segment_is_all(r.get("segment")) and not _segment_named(r, population_text):
+                            and not segment_is_all(r.get("segment")) and not _segment_named(r, population_text) \
+                            and not (row_populations(r) and _covered(row_populations(r), asked_populations(population_text))):
                         # A context row only frames the asked band, so it is an all-company row. A segment row (a
                         # financing, region or solution-type split) the question did not name is left out and counted.
                         lab = segment_group_of(r.get("segment"))[0]

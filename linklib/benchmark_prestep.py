@@ -1918,6 +1918,7 @@ def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
                 continue
             seen.add((canon, name))
             base = subs[0]
+            missing_groups: list[str] = []
             # K14: a pair set to "thin" is shown only when the asked metric's data is thin
             thin = asked_data_is_thin(subs, base.text)
             if comp.get("mode") == "thin" and not thin:
@@ -1944,6 +1945,19 @@ def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
                     c2 = [r for r in csub2.candidates if r.get("match") in CLOSE_MATCHES and r.get("asked_pop")]
                     if c2:
                         csub, cands, population = csub2, c2, "sibling groups"
+                        # the whole split of each report, one statistic (the median where printed), newest period first
+                        stat = "median" if any(fg.stat_of(r) == "median" for r in cands) else fg.stat_of(cands[0])
+                        cands = sorted([r for r in cands if fg.stat_of(r) == stat],
+                                       key=lambda r: (-fg.period_year(r.get("data_period")), 0))
+                        asked_groups = [pr for pr in fg.asked_populations(base.text) if pr[0] in ("motion", "ownership_detail", "ownership")]
+                        for dim, val in asked_groups:
+                            if val == "*":
+                                continue
+                            for slug in dict.fromkeys(r["report_slug"] for r in cands):
+                                rs = [r for r in cands if r["report_slug"] == slug]
+                                if not any(r.get("asked_pop") == (dim, val) for r in rs):
+                                    missing_groups.append(f"{rs[0].get('source') or rs[0].get('report')} doesn't print a "
+                                                          f"{fg.GROUP_WORDS.get(val, val)} group.")
             by_report: dict = {}
             for r in cands:
                 by_report.setdefault(r["report_slug"], []).append(r)
@@ -1955,6 +1969,7 @@ def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
             records.append({
                 "asked": canon, "metric": name, "difference": comp["difference"], "rows": kept, "population": population,
                 "mode": comp.get("mode", "always"), "reason": "thin" if comp.get("mode") == "thin" else "always",
+                "missing_groups": missing_groups,
                 "reports": len(keep_slugs), "reports_dropped": max(len(by_report) - len(keep_slugs), 0),
                 "rows_dropped": len(cands) - len(kept), "none": not kept, "asked_missing": missing,
                 "only_companion": bool(kept) and (not asked_rows or bool(missing)),

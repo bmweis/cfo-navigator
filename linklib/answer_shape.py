@@ -131,6 +131,8 @@ def companion_md(ps, cite) -> str:
             stat = "statistic not printed" if fg.statistic_not_printed(r) else (fg.stat_of(r) or "")
             lines.append("| " + " | ".join([f"{fg.report_cite_name(r)}{f' [{n}]' if n else ''}", ("All companies" if c.get("population") == "all companies" and fg.segment_is_all(tr._cell(r.get("segment"))) else (tr._cell(r.get("segment")) or "All")), bd,
                                               tr._cell(r.get("data_period")), stat.replace("_", " "), val]) + " |")
+        for line in c.get("missing_groups") or []:
+            lines += ["", line]
         for cp in getattr(ps, "companion_patterns", None) or []:
             if cp["metric"] == c["metric"]:
                 lines.append("")

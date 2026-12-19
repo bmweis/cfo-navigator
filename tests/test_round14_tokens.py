@@ -324,10 +324,10 @@ def test_k10_stat_token_names_the_good_end_and_a_typed_quartile_word_on_the_wron
     assert [d["pattern"] for d in dropped][0] == "quartile word on the wrong end" and "1.78" not in out
     good = "Benchmarkit puts the {{stat:46720}} at {{f:46720}} and the {{stat:46650}} at {{f:46650}} (lower is better)."
     out, dropped, _ = ft.render(good, CACR, **kw)
-    assert "top quartile at 1.3 x" in out and "bottom quartile at 1.78 x" in out and not dropped
+    assert "top quartile at 1.3x" in out and "bottom quartile at 1.78x" in out and not dropped
     right = "Benchmarkit puts the top quartile at {{f:46720}}."
     out, dropped, _ = ft.render(right, CACR, **kw)
-    assert "top quartile at 1.3 x" in out and not dropped
+    assert "top quartile at 1.3x" in out and not dropped
 
 
 # --- K13 -----------------------------------------------------------------------------------------------------------------------------------------
@@ -351,17 +351,27 @@ def test_k13_end_to_end_through_answer_question(monkeypatch, tmp_path):
     ans = _ask14(lib, "What's a good CAC ratio?")
     paras = ans.text.split("\n\n")
     assert not ans.failed, ans.error
-    assert paras[0].startswith("Median CAC ratio was 1.30 x") and ash.CAC_RATIO_NOTE in paras[:3], paras[:3]
+    assert paras[0].startswith("Median CAC ratio was 1.30x") and ash.CAC_RATIO_NOTE in paras[:3], paras[:3]
     _seq_client(monkeypatch, ["Median {{m:46649}} was {{f:46649}} in {{rep:46649}} ({{per:46649}})."])
     assert ash.CAC_RATIO_NOTE not in _ask14(lib, "What's a good LTV to CAC ratio?").text
 
 
 # --- K14 -----------------------------------------------------------------------------------------------------------------------------------------
 def _cacratio_rows():
-    mk = lambda seg, v, n: fx.frow(source="Benchmarkit", report="Benchmarkit SaaS Performance Benchmarks 2026", year="2026", data_period="CY-25",
-                                   basis="none", band="", segment=seg, metric="Blended CAC ratio", denominator="$ S&M per $1 new plus expansion ARR",
-                                   value=v, unit="x", statistic="median", n=n)
-    return [mk("Sales-led", "1.46", "122"), mk("Hybrid (product-led and sales-led)", "0.86", "122")]
+    """Benchmarkit 2026 (CY-25, p. 17, n 122) prints the blended CAC ratio for two groups, three statistics each, as stored (read through the
+    MCP on 2026-12-19): sales-led p25 1.20 (46666), median 1.46 (46667), p75 1.78 (46668); hybrid p25 0.67 (46669), median 0.86 (46670),
+    p75 1.60 (46671). There is no product-led row."""
+    mk = lambda seg, st, v: fx.frow(source="Benchmarkit", report="Benchmarkit SaaS Performance Benchmarks 2026", year="2026", data_period="CY-25",
+                                    basis="none", band="", segment=seg, metric="Blended CAC ratio", denominator="$ S&M per $1 new plus expansion ARR",
+                                    value=v, unit="x", statistic=st, n="122", page="17")
+    sl, hy = "Sales-led", "Hybrid (product-led and sales-led)"
+    return [mk(sl, "p25", "1.20"), mk(sl, "median", "1.46"), mk(sl, "p75", "1.78"),
+            mk(hy, "p25", "0.67"), mk(hy, "median", "0.86"), mk(hy, "p75", "1.60")]
+
+
+MOTION_SLICES = ("dimension\traw_name\tstd_value\tstatus\treport_slug\n"
+                 "motion\tSales-led\tslg\tsafe\tbenchmarkit-saas-performance-2026\n"
+                 "motion\tHybrid (product-led and sales-led)\thybrid\tsafe\tbenchmarkit-saas-performance-2026\n")
 
 
 def test_k14_the_thin_pairs_are_seeded_once_and_never_overwrite(tmp_path):
@@ -385,23 +395,29 @@ def test_k14_the_thin_pairs_are_seeded_once_and_never_overwrite(tmp_path):
         lib.set_companion_pair("CAC Ratio", "Gross Dollar Retention (GRR / GDR)", "thin")
 
 
-def test_k14_turn_278_thin_data_offers_cac_ratio_as_a_related_metric(tmp_path):
+def test_k14_turn_278_thin_data_offers_the_whole_motion_split_of_cac_ratio(tmp_path):
     lib = _lib14(tmp_path)
     lib.seed_thin_companions()
     fx.load_report(lib, "benchmarkit-saas-performance-2026", _cacratio_rows())
     from linklib import standard_slices as ss
-    r, _e = ss.parse_slice_tsv("dimension\traw_name\tstd_value\tstatus\nmotion\tSales-led\tslg\tsafe\nmotion\tHybrid (product-led and sales-led)\thybrid\tsafe\n")
+    r, _e = ss.parse_slice_tsv(MOTION_SLICES)               # production's slice_map: scoped to the report, status safe
     lib.apply_slice_map(ss.plan_slice_map(lib, r)["writes"])
     ps = _plan(lib, "What's the CAC payback for product-led companies at $20M-$50M ARR?")
     comps = {c["metric"]: c for c in ps.companions}
     assert "CAC Ratio" in comps and comps["CAC Ratio"]["mode"] == "thin" and comps["CAC Ratio"]["reason"] == "thin"
-    # product-led is asked and no report prints it: the metric's other sales-motion groups are offered, labelled by group. The fixture's
-    # "Hybrid (product-led and sales-led)" row is left out by the segment rule for a reason not found here (see the PR), so one row.
-    assert comps["CAC Ratio"]["population"] == "sibling groups" and len(comps["CAC Ratio"]["rows"]) >= 1
+    c = comps["CAC Ratio"]
+    assert c["population"] == "sibling groups"
+    # every group of the split, from the same report, one statistic (the median)
+    assert sorted((r["segment"], r["value"]) for r in c["rows"]) == [("Hybrid (product-led and sales-led)", "0.86"), ("Sales-led", "1.46")]
+    assert all(fg.stat_of(r) == "median" for r in c["rows"])
     md = ash.companion_md(ps, lambda r: 5)
-    assert md.startswith("**A related metric: CAC Ratio**") and "CAC payback is the months of gross margin" in md and "1.46" in md
+    assert md.startswith("**A related metric: CAC Ratio**") and "CAC payback is the months of gross margin" in md
+    assert "| 1.46x |" in md and "| 0.86x |" in md and "1.46 x" not in md and "1.5x" not in md
+    assert "Benchmarkit doesn't print a product-led group." in md
+    # hybrid is never placed in for product-led: no row is tagged as the asked product-led group
+    assert not any(r.get("asked_pop") == ("motion", "plg") for r in c["rows"])
     rec = ps.log()
-    assert rec["related"][0]["pair"] == "CAC Payback|CAC Ratio" and rec["related"][0]["reason"] == "thin" and rec["related"][0]["rows"]
+    assert rec["related"][0]["pair"] == "CAC Payback|CAC Ratio" and rec["related"][0]["reason"] == "thin" and len(rec["related"][0]["rows"]) == 2
 
 
 def test_k14_enough_data_means_a_thin_pair_stays_out(tmp_path):
@@ -485,3 +501,9 @@ def test_k14_admin_page_shows_the_mode_and_saves_it_through_the_existing_route(a
         lib.close()
     bad = c.post("/admin/reader/figures/related-measures", data={"canonical_metric": "CAC Payback", "pair": "Net Dollar Retention (NRR / NDR)", "mode": "thin"})
     assert bad.status_code == 400
+
+
+def test_a_ratio_prints_without_a_space_before_the_unit():
+    from linklib import table_render as trm
+    assert trm.value_text({"value": "1.46", "unit": "x"}) == "1.46x" and trm.value_text({"value": "37", "unit": "percent"}) == "37%"
+    assert trm.value_text({"value": "11", "unit": "months"}) == "11 months"

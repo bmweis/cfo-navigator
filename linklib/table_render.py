@@ -52,6 +52,8 @@ def _unit(r: dict) -> str:
         return "%"
     if u.lower() in _COUNT_UNITS:
         return ""
+    if u.lower() in ("x", "\u00d7"):
+        return "x"                    # a ratio reads "1.46x", never "1.46 x"
     return " " + u if u else ""
 
 
