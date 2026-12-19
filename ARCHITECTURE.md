@@ -13028,8 +13028,8 @@ filled from another report); a report printing one group goes to "See the number
 
 ### Admin Buddy regroup, PR 1 (2026-12-19)
 
-The benchmark admin moved out of Reader and into a top-level **FP&A Buddy** hub group. Routes: `/admin/reader/figures*` is
-`/admin/fpa-buddy/figures*` and `/admin/reader/digests*` is `/admin/fpa-buddy/digests*` (37 route handlers, a pure prefix swap,
+The benchmark admin moved out of Reader and into a top-level **FP&A Buddy** hub group. Routes: the Reader-prefixed figures and digests routes are now
+`/admin/fpa-buddy/figures*` and `/admin/fpa-buddy/digests*` (37 route handlers, a pure prefix swap,
 no redirects). The hub group is assembled in `admin_page()` from `_FPA_BUDDY_TOOLS` (Answers), `_FPA_BUDDY_REPORT_TOOLS`,
 `_FPA_BUDDY_METRIC_TOOLS` and `_FPA_BUDDY_SETTINGS_TOOLS`; its `_ADMIN_GROUPS` entry has no items of its own. Cards for one
 section of the figures page link to that section's `id`. `_hub_nav_all_hrefs()` strips the `#fragment`, so
