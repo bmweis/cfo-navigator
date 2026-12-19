@@ -1148,6 +1148,16 @@ def _metric_id(r: dict):
     return (r.get("std") or {}).get("metric") or fg.name_key(r.get("metric") or "") or str(r.get("metric") or "").lower()
 
 
+def drop_split_sm(rows: list) -> list:
+    """Round 15: Mostly Metrics prints Sales and Marketing as separate lines, and neither is S&M. In an answer that holds an S&M row
+    those two lines are not a second metric for the chart gate; they stay in "See the numbers" under their own labels."""
+    rows = list(rows or [])
+    lines = [fg.expense_line_of(r.get("metric") or "", r.get("denominator") or "", r.get("unit") or "") for r in rows]
+    if "sm" not in lines:
+        return rows
+    return [r for r, ln in zip(rows, lines) if ln not in ("sales", "mkt", "marketing")]
+
+
 def about_block(reports: list[dict], cite_n: dict) -> str:
     """The collapsed "About these reports (N)" block: each cited report once, with its [n] and its sample note, or
     "Sample not stated." Rendered by the answer renderer's "::: title" ... ":::" block (never raw HTML). "" for none."""

@@ -1159,6 +1159,7 @@ def range_spec(rows: list[dict], band: str = "", allow_context: bool = False, al
             and chart_segment_ok(r)]
     if band:
         live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and (allow_context or not r.get("band_context"))]
+    live = tr.drop_split_sm(live)
     live, v_dropped = one_variant(live)
     if not live or len({tr._metric_id(r) for r in live}) > 1 or len({unit_suffix(fg.unit_of(r)) for r in live}) > 1:
         return None
@@ -2275,7 +2276,7 @@ def _build_chart(rows: list[dict], band: str = "", kinds: tuple = (), pops: list
     dist = distribution_spec(rows)
     if dist:
         return dist
-    if len({tr._metric_id(r) for r in _chartable(rows)}) > 1:
+    if len({tr._metric_id(r) for r in tr.drop_split_sm(_chartable(rows))}) > 1:
         spec = cost_spec(rows, band)
         if spec:
             return spec

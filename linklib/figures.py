@@ -1651,6 +1651,8 @@ def _shift_stat_text(a: dict, b: dict) -> str:
     tok = (stat_of(b) or st).strip().lower().replace("-", "_").replace(" ", "_")
     if tok in _QUARTILE_TOKENS | _DECILE_TOKENS and shift_level(b) in _GOOD_LEVELS + _BAD_LEVELS:
         return level_words(tok, shift_level(b), metric_direction(b))
+    if tok in ("other", "value", "reported"):
+        return ""       # round 15: the stored code "other" is not a statistic a reader can use ("(other, private)" read as a label)
     return st
 
 
@@ -3161,7 +3163,8 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
         sp = span_text(a, b)
         span = f", {sp}" if sp else ""
         seg_txt = f", {b['segment']}" if (b.get("segment") or "").strip() else ""
-        line = (f"{b['metric']} at {b['band'] or 'no band'} ({_shift_stat_text(a, b)}{seg_txt}): {direction} {_num(size)} "
+        _par = ", ".join(x for x in (_shift_stat_text(a, b), (b.get("segment") or "").strip()) if x)
+        line = (f"{b['metric']} at {b['band'] or 'no band'}" + (f" ({_par})" if _par else "") + f": {direction} {_num(size)} "
                 f"{unit_txt}, from {v(a)} ({_ends(a)}) to {v(b)} ({_ends(b)}){span}; "
                 + ("different surveys, directional only" if directional else
                    ((f"one series: {a['series'] or a['source']}, {same_report_note(a, b)}" if _same_report_unproven(a, b)
@@ -3175,7 +3178,7 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
         # so a CAC payback that went from 22 to 37 months in a quarter is checked like a growth rate that moved 20 points.
         large = large_pts or (kind == "relative" and size / yrs > SHIFT_LARGE_RELATIVE_PCT_PER_YEAR)
         if large_pts:
-            big_moves.append(f"large move: {b['metric']} at {b['band'] or 'no band'} ({_shift_stat_text(a, b)}), "
+            big_moves.append(f"large move: {b['metric']} at {b['band'] or 'no band'}" + (f" ({_shift_stat_text(a, b)})" if _shift_stat_text(a, b) else "") + f", "
                              f"{_num(size)} points over {yrs} year{'s' if yrs != 1 else ''}, {_ends(a)} to {_ends(b)}; "
                              f"check the two endpoints measure the same thing")
         shifts.append({"metric": b["metric"], "band": b["band"], "segment": b["segment"], "statistic": b["statistic"], "unit": unit, "kind": kind,
@@ -5035,6 +5038,9 @@ def _is_count_name(tokens: list[str]) -> bool:
     return bool(tokens) and all(t in _COUNT_NAME_WORDS or _stem(t) in _COUNT_NAME_WORDS for t in tokens)
 
 
+_PRICING_PHRASE = re.compile(r"^(?:usage|consumption|seat|per[- ]seat|subscription|hybrid|outcome|value)[- ]?(?:based)?\s+pricing\b", re.I)
+
+
 def detect_stored_metric_names(lib, text: str) -> list[str]:
     """Raw metric names in `benchmark_figures` that the question names, for
     metrics not in the registry. Deterministic, no model call.
@@ -5075,6 +5081,8 @@ def detect_stored_metric_names(lib, text: str) -> list[str]:
             continue
         if _is_count_name(nt) and not _COUNT_ASK.search(text or ""):
             continue
+        if _PRICING_PHRASE.match(_PAREN.sub(" ", n).strip()):
+            continue            # round 15: "usage based pricing" is a dimension the question names, never a second metric
         # Every word of the name must be in the question, except "total"/"annual", which
         # a question often leaves out ("headcount" for "Total employees").
         missing = [t for t in nt if t not in have]

@@ -154,7 +154,7 @@ def den_compatible(r: dict, lead: dict) -> tuple[bool, str]:
         if a:
             return True, ""
         printed = str(r.get("denominator") or "").strip()
-        return True, "definition not printed" if (not printed or fg.denominator_group(printed)[1] == "own") else "basis not classified"
+        return True, "definition not printed" if (not printed or fg.denominator_group(printed)[1] == "own") else "definition not stated"
     return fg.denominator_group(str(r.get("denominator") or ""))[0] == fg.denominator_group(str(lead.get("denominator") or ""))[0], ""
 
 
@@ -395,7 +395,7 @@ def build_pattern(cells: list[dict], names: list[str], band: str, lead_pair: tup
     # Round 8, C2: one report is no pattern. A count of "1 of 1" and a gap "from X to X" are noise, so with a single report
     # the all-size counts stay in the record (the order lints read them) and out of the line.
     if pair_txt and len({c["slug"] for c in all_cells}) > 1:
-        parts.append(f"Across {len(all_cells)} report{'s' if len(all_cells) != 1 else ''}, all sizes mixed: " + "; ".join(pair_txt) + ".")
+        parts.append(f"Across {len(all_cells)} report{'s' if len(all_cells) != 1 else ''}, mixing company sizes: " + "; ".join(pair_txt) + ".")
     noted_inline = " ".join(pair_txt)
     unmapped = list(dict.fromkeys((c["den_note"], c["name"]) for c in all_cells + [x for d_ in per.values() for x in d_["sized"]]
                                   if c.get("den_note") and f"{c['name']} ({c['den_note']})" not in noted_inline))

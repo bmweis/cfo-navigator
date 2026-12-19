@@ -154,6 +154,12 @@ def _figure_tokens_mode(lib, user_id) -> bool:
     return ft.mode_for(lib, user_id)
 
 
+def _code_lead_mode(lib, user_id) -> bool:
+    """Round 15: the admin setting `buddy_code_lead` is on and the caller is an admin (web and MCP alike)."""
+    from linklib import code_lead as cl
+    return cl.mode_for(lib, user_id)
+
+
 def run_ask(
     lib: Library,
     user_id: int | None,
@@ -300,6 +306,7 @@ def _run_ask_turn(lib, user_id, question, *, model, effort, use_library, use_fee
         budget_usd=budget_left,
         **({"prior_context": prior_context} if prior_context else {}),
         **({"figure_tokens": True} if _figure_tokens_mode(lib, user_id) else {}),
+        **({"code_lead": True} if _code_lead_mode(lib, user_id) else {}),
     )
     duration_ms = int((time.monotonic() - _t0) * 1000)
     if duration_ms >= SLOW_TURN_MS:

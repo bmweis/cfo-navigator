@@ -1,0 +1,512 @@
+"""Round 15: code writes every sentence that carries a figure.
+
+With the admin setting `buddy_code_lead` on, a benchmark answer's bottom line is composed here from stored rows (no model call), and
+the model's remaining prose is cut down to at most two short context sentences that pass a filter. Pure functions: rows in, text out.
+`apply` is the one entry the answer path calls; everything else is exposed for tests.
+
+Sentence rules (Brian, 2026-12-19): full sentences with a unit on every number, no colon or semicolon shorthand, levels named in
+words that follow the metric's direction. Tiers of band: the printed band equals the asked band, then a band that contains it, then
+an adjacent band (labelled "the nearest printed band"). Never a range across reports in the lead."""
+from __future__ import annotations
+
+import re
+
+from . import figures as fg
+from . import figure_tokens as ft
+from . import table_render as tr
+
+SETTING_KEY = "buddy_code_lead"
+FIT_MIN = 0.40                      # share of a sentence's content words the cited source's text must carry
+MAX_CONTEXT = 2
+
+
+def mode_for(lib, user_id) -> bool:
+    """The setting is on AND the caller is an admin (same rule as figure tokens)."""
+    try:
+        if str(lib.get_setting(SETTING_KEY) or "0").strip().lower() not in ("1", "on", "true", "yes"):
+            return False
+        if user_id is None:
+            return False
+        u = lib.get_user_by_id(int(user_id))
+        return bool(u and u.get("role") == "admin" and u.get("active", 1))
+    except Exception:
+        return False
+
+
+# --- words a reader never sees -----------------------------------------------------------------------------------------------------------
+# The site's plumbing vocabulary. "on file" is Brian's own wording and is allowed in the code-written lines.
+INTERNAL_WORDS = (
+    "window", "lookup", "instructions", "excluded", "left out", "adjacent band", "adjacent bands", "rows", "figures layer",
+    "pre-step", "basis not classified", "mixed", "all sizes mixed", "stored", "segment-level", "all-segment", "cited source",
+    "no source", "no cited source", "the archive", "in the archive", "computed", "derived from stored reports", "system",
+    "context point", "pulled", "retrieved",
+)
+_INTERNAL_RX = re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(w) for w in sorted(INTERNAL_WORDS, key=len, reverse=True)) + r")(?![\w-])", re.I)
+
+_CAUSAL_RX = re.compile(
+    r"\b(?:because|due to|drives?|driven by|driving|leads? to|led to|results? in|resulted in|so that|which means|attributes?|attributed|"
+    r"caused?|causing|reflects?|explains?|thanks to|owing to|as a result)\b", re.I)
+
+# Populations and groups a context sentence may not name unless the question did.
+_POP_WORDS = (
+    "ai-native", "ai native", "ai-enabled", "ai adopters", "ai-first", "bootstrapped", "vc-backed", "vc backed", "pe-backed",
+    "pe backed", "equity-backed", "public companies", "public company", "ipo", "pacesetters", "top performers", "top-performing",
+    "hybrid", "product-led", "plg", "sales-led", "slg", "self-serve", "usage-based", "usage based", "per-seat", "enterprise",
+    "smb", "mid-market", "midmarket", "seed", "series a", "early-stage", "growth-stage", "late-stage", "scale-up",
+    "life insurance", "print media", "b2c", "consumer",
+)
+_POP_RX = re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(w) for w in sorted(_POP_WORDS, key=len, reverse=True)) + r")(?![\w-])", re.I)
+_BAND_RX = re.compile(r"(?:\$\d[\d.,]*\s?[MKB]?\s?(?:-|\u2013|\u2014|to)\s?\$?\d[\d.,]*\s?[MKB]\b)|(?:(?:above|under|over|below)\s+\$\d[\d.,]*\s?[MKB]\b)", re.I)
+_NUM_RX = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)*")
+_MARKER_RX = re.compile(r"\[(\d{1,2})\]")
+_STOP = frozenset("""about above after again also among and are because been before being between both but can could did does doing
+down during each for from had has have having her here his how into its just may might more most much must not off once only other our
+out over own same she should some such than that the their them then there these they this those through too under until upon very was
+were what when where which while who whom why will with would you your""".split())
+
+
+def _content_words(text: str) -> list[str]:
+    t = _MARKER_RX.sub(" ", text or "").lower()
+    return [w for w in re.findall(r"[a-z][a-z'-]{2,}", t) if w not in _STOP]
+
+
+def _norm_num(s: str) -> str:
+    return s.replace(",", "").rstrip("0").rstrip(".") if "." in s else s.replace(",", "")
+
+
+def fit_score(sentence: str, source_text: str) -> float:
+    """The share of the sentence's content words (3+ letters) that appear in the cited source's text."""
+    words = _content_words(sentence)
+    if not words:
+        return 0.0
+    hay = set(re.findall(r"[a-z][a-z'-]{2,}", (source_text or "").lower()))
+    return sum(1 for w in words if w in hay) / len(words)
+
+
+def numbers_in_source(sentence: str, source_text: str) -> list[str]:
+    """Numbers in the sentence (markers and years excluded) that the source text does not carry."""
+    s = _MARKER_RX.sub(" ", sentence or "")
+    s = re.sub(r"\b(?:19|20)\d{2}\b", " ", s)
+    have = {_norm_num(n) for n in _NUM_RX.findall(source_text or "")}
+    return [n for n in _NUM_RX.findall(s) if _norm_num(n) not in have]
+
+
+def split_sentences(text: str) -> list[str]:
+    from .sentences import SPLITTER as _SP
+    _split = _SP.split
+    try:
+        return [s for s in _split(text) if s.strip()]
+    except Exception:
+        return [s for s in re.split(r"(?<=[.!?])(?:\[\d{1,2}\])*\s+", text or "") if s.strip()]
+
+
+def filter_context(text: str, *, question: str, asked_band: str, source_texts: dict, report_markers: set,
+                   max_keep: int = MAX_CONTEXT) -> tuple[list[str], list[dict]]:
+    """The model's context sentences: at most `max_keep` pass. `source_texts` maps a Sources number to the retrieved text held in memory
+    (articles and web pages only; a report's figures belong in a code-written sentence). `report_markers` are the numbers of cited
+    benchmark reports. Returns (kept sentences, one record per dropped sentence with its reason)."""
+    kept: list[str] = []
+    dropped: list[dict] = []
+    q = question or ""
+    asked_bp = fg.parse_band(asked_band) if asked_band else None
+    for sent in split_sentences(text):
+        s = sent.strip()
+        why = ""
+        marks = [int(m) for m in _MARKER_RX.findall(s)]
+        if _INTERNAL_RX.search(s):
+            why = "internal wording: " + _INTERNAL_RX.search(s).group(0).lower()
+        elif _CAUSAL_RX.search(s):
+            why = "causal claim: " + _CAUSAL_RX.search(s).group(0).lower()
+        else:
+            pops = {m.group(0).lower() for m in _POP_RX.finditer(s)} - {m.group(0).lower() for m in _POP_RX.finditer(q)}
+            if pops:
+                why = "names an unasked group: " + sorted(pops)[0]
+        if not why:
+            for m in _BAND_RX.finditer(s):
+                bp_ = fg.parse_band(m.group(0))
+                if bp_ and not (asked_bp and bp_.get("lo") == asked_bp.get("lo") and bp_.get("hi") == asked_bp.get("hi")):
+                    why = "names a band other than the asked one: " + m.group(0)
+                    break
+        if not why:
+            if len(set(marks)) != 1:
+                why = "needs exactly one citation"
+            elif marks[0] in report_markers:
+                why = "a benchmark report's figures belong in a code-written sentence"
+            else:
+                src = source_texts.get(marks[0])
+                if not src:
+                    why = "no retrieved text to check against"
+                else:
+                    miss = numbers_in_source(s, src)
+                    if miss:
+                        why = "number not in the cited source: " + miss[0]
+                    else:
+                        sc = fit_score(s, src)
+                        if sc < FIT_MIN:
+                            why = f"citation does not fit (score {sc:.2f})"
+        if why:
+            dropped.append({"sentence": s[:240], "reason": why})
+        elif len(kept) < max_keep:
+            kept.append(s)
+        else:
+            dropped.append({"sentence": s[:240], "reason": "over the two-sentence limit"})
+    return kept, dropped
+
+
+# --- a dimension the question asks for and no report prints -------------------------------------------------------------------------------
+DIMENSIONS = (
+    ("stage", "company stage", re.compile(r"\b(?:seed|series\s+[a-d]|early[- ]stage|growth[- ]stage|late[- ]stage|scale[- ]?up|pre[- ]?seed)\b", re.I)),
+    ("pricing", "pricing model", re.compile(r"\b(?:usage|consumption|seat|per[- ]seat|subscription|hybrid|outcome)[- ]based\s+pricing\b|\busage[- ]based\b", re.I)),
+    ("motion", "sales motion", re.compile(r"\b(?:product[- ]led|plg|sales[- ]led|slg|self[- ]serve|field sales|inside sales)\b", re.I)),
+)
+
+
+def asked_dimension(question: str):
+    """(dimension key, plain label) for a stage, pricing or motion phrase in the question, else None."""
+    for key, label, rx in DIMENSIONS:
+        if rx.search(question or ""):
+            return key, label
+    return None
+
+
+def dimension_printed(rows: list, key: str) -> bool:
+    """True when any asked-metric row carries a value for the dimension (so a split exists)."""
+    return any((r.get("std") or {}).get(key) for r in rows)
+
+
+# --- choosing and writing -------------------------------------------------------------------------------------------------------------------
+def _band(b: str) -> str:
+    return tr.band_display(b) or str(b or '')
+
+
+def _poss(name: str) -> str:
+    n = (name or "").strip()
+    return n + ("'" if n.endswith("s") else "'s")
+
+
+def report_name(r: dict) -> str:
+    return str(r.get("short_name") or r.get("source") or r.get("report") or "").strip()
+
+
+def _tier(r: dict, asked_band: str) -> int:
+    ab = fg.parse_band(asked_band) if asked_band else None
+    rb = fg.parse_band(r.get("band") or "") if (r.get("band") or "").strip() else None
+    if not ab:
+        return 1 if rb is None or not (r.get("band") or "").strip() else 5
+    if not rb:
+        return 4
+    if rb["lo"] == ab["lo"] and rb["hi"] == ab["hi"]:
+        return 1
+    if rb["lo"] <= ab["lo"] and rb["hi"] >= ab["hi"]:
+        return 2
+    return 3
+
+
+def _central_rank(r: dict) -> int:
+    s = str(fg.stat_of(r) or "").lower()
+    return {"median": 0, "mean": 1}.get(s, 2 if s in ("value", "reported", "single_value", "") else 9)
+
+
+def _group_key(r: dict):
+    return (r.get("report_slug"), (r.get("band") or "").strip(), (r.get("segment") or "").strip(), str(r.get("data_period") or ""),
+            (r.get("std") or {}).get("metric") or r.get("canonical_metric") or r.get("metric"))
+
+
+def _groups(rows: list[dict]) -> list[dict]:
+    """Rows of one report, band, segment and period together: the central row and the good and weak ends it prints."""
+    by: dict = {}
+    for r in rows:
+        by.setdefault(_group_key(r), []).append(r)
+    out = []
+    for k, rs in by.items():
+        centrals = sorted((r for r in rs if _central_rank(r) < 9), key=_central_rank)
+        if not centrals:
+            continue
+        good = next((r for r in rs if (r.get("std") or {}).get("level") in ("strong", "elite")), None)
+        weak = next((r for r in rs if (r.get("std") or {}).get("level") in ("weak", "lagging")), None)
+        out.append({"key": k, "central": centrals[0], "good": good, "weak": weak})
+    return out
+
+
+def _band_phrase(r: dict, tier: int, asked_band: str) -> str:
+    b = (r.get("band") or "").strip()
+    if not b:
+        return ""
+    if tier == 1 or not asked_band:
+        return f"at {_band(b)}"
+    return f"for {_band(b)} companies, the nearest printed band,"
+
+
+def _seg_label(r: dict) -> str:
+    seg = (r.get("segment") or "").strip()
+    if not seg or fg.segment_is_all(seg) or seg.lower() in fg._PRIVATE_ALL_SEGMENTS:
+        return ""
+    return seg
+
+
+def basis_words(den: str) -> str:
+    """A printed denominator in plain words: "[(LTM S&M + COGS) / new ARR] x 12" reads "S&M plus COGS divided by new ARR"."""
+    t = str(den or "")
+    t = re.sub(r"[\[\](){}]", " ", t)
+    t = re.sub(r"\bLTM\b", " ", t)
+    t = re.sub(r"\s[x\u00d7]\s*\d+\s*$", " ", t)
+    t = t.replace("+", " plus ").replace("/", " divided by ")
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def group_sentence(g: dict, tier: int, asked_band: str, cite, *, prefix: str = "", basis_note: str = "") -> str:
+    r = g["central"]
+    stat = tr.statistic_display(fg.stat_of(r)) or "median"
+    band = _band_phrase(r, tier, asked_band)
+    seg = _seg_label(r)
+    head = f"{_poss(report_name(r))} {stat} {ft.metric_prose(r)}"
+    if band:
+        head += f" {band}" if band.endswith(",") is False else f" {band}"
+    if seg:
+        head += f" ({seg})"
+    per = str(r.get("data_period") or "").strip()
+    s = f"{head} was {tr.value_text(r)}" + (f" in {per}" if per else "")
+    ends = []
+    if g.get("good"):
+        ends.append(f"the {ft.stat_prose(g['good'])} at {tr.value_text(g['good'])}")
+    if g.get("weak"):
+        ends.append(f"the {ft.stat_prose(g['weak'])} at {tr.value_text(g['weak'])}")
+    if ends:
+        s += ", with " + " and ".join(ends)
+    n = cite(r)
+    s += "." + (f"[{n}]" if n else "")
+    if prefix:
+        s = prefix + s            # a report's name is a proper noun, so the sentence keeps its capital
+    return s
+
+
+def _different_definition(a: dict, b: dict) -> bool:
+    da, db_ = str(a.get("denominator") or ""), str(b.get("denominator") or "")
+    ga, gb = fg.denominator_group(da)[0], fg.denominator_group(db_)[0]
+    return bool(ga and gb and ga != gb and basis_words(db_))
+
+
+def definition_sentence(g: dict, tier: int, asked_band: str, cite) -> str:
+    r = g["central"]
+    stat = tr.statistic_display(fg.stat_of(r)) or "median"
+    b = (r.get("band") or "").strip()
+    band = f" at {_band(b)}" if b else ""
+    per = str(r.get("data_period") or "").strip()
+    n = cite(r)
+    return (f"{report_name(r)}, which measures it as {basis_words(r.get('denominator'))}, puts the {stat} at {tr.value_text(r)}{band}"
+            + (f" ({per})" if per else "") + "." + (f"[{n}]" if n else ""))
+
+
+def pool_sentences(pool: list[dict], asked_band: str, cite, prefix: str = "") -> tuple[list[str], list[int], list[str]]:
+    """Up to two bottom-line sentences from the eligible rows: the best report first, then the next report (a different definition says so)."""
+    groups = _groups(pool)
+    if not groups:
+        return [], [], []
+    def key(g):
+        r = g["central"]
+        m = re.match(r"\d{4}", str(r.get("report_year") or ""))
+        return (_tier(r, asked_band), -fg.period_year(r.get("data_period")), -(int(m.group(0)) if m else 0))
+    groups.sort(key=key)
+    seen, picked = set(), []
+    for g in groups:
+        slug = g["key"][0]
+        if slug in seen:
+            continue
+        seen.add(slug)
+        picked.append(g)
+        if len(picked) == 2:
+            break
+    sents, ids, rules = [], [], []
+    first = picked[0]
+    t1 = _tier(first["central"], asked_band)
+    sents.append(group_sentence(first, t1, asked_band, cite, prefix=prefix))
+    ids += [int(x["figure_key"]) for x in (first["central"], first.get("good"), first.get("weak")) if x and x.get("figure_key") is not None]
+    rules.append(f"tier {t1}")
+    if len(picked) == 2:
+        second = picked[1]
+        t2 = _tier(second["central"], asked_band)
+        if _different_definition(first["central"], second["central"]):
+            sents.append(definition_sentence(second, t2, asked_band, cite))
+            rules.append("different definition")
+        else:
+            sents.append(group_sentence(second, t2, asked_band, cite))
+            rules.append(f"tier {t2}")
+        ids += [int(x["figure_key"]) for x in (second["central"], second.get("good"), second.get("weak")) if x and x.get("figure_key") is not None]
+    return sents, ids, rules
+
+
+def _bounded_band(r: dict) -> bool:
+    p = fg.parse_band(r.get("band") or "")
+    return bool(p and p["lo"] > 0 and p["hi"] != float("inf"))
+
+
+def size_range_sentence(rows: list[dict], cite) -> tuple[str, list[int]]:
+    """Rule B: no all-size row. The newest report's central figures by bounded size band as a same-report range, each end with its band."""
+    cands = [r for r in rows if _central_rank(r) == 0 and _bounded_band(r) and not _seg_label(r)]
+    if not cands:
+        return "", []
+    newest = max(cands, key=lambda r: (fg.period_year(r.get("data_period")), str(r.get("report_year") or "")))
+    same = [r for r in cands if r.get("report_slug") == newest.get("report_slug") and r.get("data_period") == newest.get("data_period")]
+    if len({r.get("band") for r in same}) < 2:
+        return "", []
+    lo = min(same, key=lambda r: r["value_num"])
+    hi = max(same, key=lambda r: r["value_num"])
+    per = str(newest.get("data_period") or "").strip()
+    n = cite(newest)
+    stat = tr.statistic_display(fg.stat_of(newest)) or "median"
+    s = (f"{report_name(newest)} prints {ft.metric_prose(newest)} only by size: its {stat} runs from {tr.value_text(lo)} at {_band(lo['band'])} "
+         f"to {tr.value_text(hi)} at {_band(hi['band'])}" + (f" ({per})" if per else "") + "." + (f"[{n}]" if n else ""))
+    return s, [int(lo["figure_key"]), int(hi["figure_key"])]
+
+
+def segmented_sentence(rows: list[dict], cite) -> tuple[str, list[int]]:
+    """Rule C: only segmented rows. Up to three printed groups of one report with their printed labels; code never picks one."""
+    cands = [r for r in rows if _central_rank(r) < 9 and _seg_label(r) and not fg.is_rule_of_thumb(r) and not fg.is_estimate(r)
+             and not (r.get("band") or "").strip()]
+    if not cands:
+        return "", []
+    newest = max(cands, key=lambda r: (str(r.get("report_year") or ""), fg.period_year(r.get("data_period"))))
+    same = [r for r in cands if r.get("report_slug") == newest.get("report_slug") and r.get("data_period") == newest.get("data_period")][:3]
+    stat = tr.statistic_display(fg.stat_of(same[0])) or "mean"
+    parts = [f"{tr.value_text(r)} for {_seg_label(r)}" for r in same]
+    joined = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + (", and " if len(parts) > 2 else " and ") + parts[-1]
+    n = cite(same[0])
+    s = f"{_poss(report_name(same[0]))} {stat} {ft.metric_prose(same[0])} was {joined}." + (f"[{n}]" if n else "")
+    return s, [int(r["figure_key"]) for r in same]
+
+
+def heuristic_sentence(rows: list[dict], cite) -> tuple[str, list[int]]:
+    hs = [r for r in rows if fg.is_rule_of_thumb(r) and _seg_label(r)]
+    if not hs:
+        return "", []
+    hs = [r for r in hs if r.get("report_slug") == hs[0].get("report_slug")][:3]
+    parts = [f"{tr.value_text(r)} for {_seg_label(r)}" for r in hs]
+    joined = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + (", and " if len(parts) > 2 else " and ") + parts[-1]
+    n = cite(hs[0])
+    return f"{report_name(hs[0])} states a planning heuristic of {joined}." + (f"[{n}]" if n else ""), [int(r["figure_key"]) for r in hs]
+
+
+def comparison_sentences(spec: dict, metric: str, cite_slug) -> list[str]:
+    """Two or more groups asked: one sentence per report (up to two, newest first), each listing the groups that report prints, read from
+    the group chart's own rows so the sentence and the chart cannot disagree."""
+    unit = spec.get("unit") or ""
+    out = []
+    for row in (spec.get("rows") or [])[:2]:
+        label = str(row.get("label") or "")
+        rep, _, per = label.partition(" \u00b7 ")
+        items = [(d.get("base") or d.get("name"), d.get("v")) for d in (row.get("dots") or [])]
+        if not items and row.get("a"):
+            items = [(row["a"].get("name"), row["a"].get("v")), (row["b"].get("name"), row["b"].get("v"))]
+        items = [(n_, v_) for n_, v_ in items if v_ is not None]
+        if len(items) < 2:
+            continue
+        def fmt(v):
+            t = f"{v:g}"
+            return f"{t}%" if unit.strip() == "%" else (f"{t}{unit}" if unit.strip() in ("x",) else f"{t} {unit.strip()}".strip())
+        parts = [f"{fmt(v)} for {n_}" for n_, v in items]
+        joined = parts[0] + " and " + parts[1] if len(parts) == 2 else ", ".join(parts[:-1]) + ", and " + parts[-1]
+        n = cite_slug(row.get("slug") or (spec.get("slugs") or [None])[0])
+        out.append(f"{rep} puts {metric} at {joined}" + (f" in {per}" if per else "") + "." + (f"[{n}]" if n else ""))
+    return out
+
+
+def compose(rows: list[dict], eligible: set, *, asked_band: str, question: str, metric_name: str, cite,
+            group_spec: dict | None = None, cite_slug=None) -> dict:
+    """The code-written bottom line. Returns {"sentences", "after_chart", "ids", "rules"}."""
+    rec = {"sentences": [], "after_chart": [], "ids": [], "rules": []}
+    asked = asked_dimension(question)
+    prefix = ""
+    pool_all = [r for r in rows if r.get("figure_key") is not None]
+    if group_spec and cite_slug and len(group_spec.get("rows") or []) and len(group_spec.get("groups") or []) >= 2:
+        sents = comparison_sentences(group_spec, metric_name, cite_slug)
+        if sents:
+            rec["sentences"] = sents
+            rec["rules"].append("comparison")
+            return rec
+    if asked and not dimension_printed([r for r in pool_all if not fg.is_rule_of_thumb(r)], asked[0]):
+        rec["sentences"].append(f"No report on file splits {metric_name} by {asked[1]}.")
+        rec["rules"].append("no split")
+        prefix = "For all companies, "
+    pool = [r for r in pool_all if int(r["figure_key"]) in eligible and not fg.is_rule_of_thumb(r)]
+    sents, ids, rules = pool_sentences(pool, asked_band, cite, prefix=prefix)
+    if not sents:
+        s, ids = size_range_sentence(pool_all, cite)
+        rule = "size range"
+        if not s:
+            s, ids = segmented_sentence(pool_all, cite)
+            rule = "segmented groups"
+        if s:
+            sents, rules = [s], [rule]
+    if not sents and not rec["sentences"]:
+        rec["sentences"].append(f"No report on file prints {metric_name} figures.")
+        rec["rules"].append("no rows")
+    rec["sentences"] += sents
+    rec["rules"] += rules
+    rec["ids"] = ids
+    h, hids = heuristic_sentence(pool_all, cite)
+    if h:
+        rec["after_chart"].append(h)
+        rec["ids"] += hids
+    return rec
+
+
+# --- putting it into an answer -------------------------------------------------------------------------------------------------------------
+_BLOCK_START = (":::", "|", "#", "{{", "**", "- ", "* ")
+
+
+def _paragraphs(text: str) -> list[str]:
+    return re.split(r"\n\s*\n", text or "")
+
+
+def apply(text: str, rec: dict, *, question: str, asked_band: str, source_texts: dict, report_markers: set) -> tuple[str, dict]:
+    """Replace the first plain paragraph with the code-written bottom line; the model's other plain paragraphs are filtered to at most
+    two context sentences placed after the first chart block (or after the bottom line when there is none). Blocks are untouched."""
+    paras = _paragraphs(text)
+    idx = [i for i, p in enumerate(paras) if p.strip() and not p.lstrip().startswith(_BLOCK_START)]
+    out = {"composed": rec.get("sentences"), "ids": rec.get("ids"), "rules": rec.get("rules"), "context_kept": [], "context_dropped": []}
+    if not rec.get("sentences"):
+        out["skipped"] = "no sentences composed"
+        return text, out
+    lead_i = idx[0] if idx else None
+    context_src = " ".join(paras[i] for i in idx[1:])
+    kept, dropped = filter_context(context_src, question=question, asked_band=asked_band, source_texts=source_texts,
+                                   report_markers=report_markers)
+    out["context_kept"], out["context_dropped"] = kept, dropped
+    out["context_scores"] = []
+    for k in kept:
+        m = _MARKER_RX.search(k)
+        out["context_scores"].append(round(fit_score(k, source_texts.get(int(m.group(1)), "")) if m else 0.0, 2))
+    lead = " ".join(rec["sentences"])
+    rest = [p for i, p in enumerate(paras) if i != lead_i and i not in idx[1:]]
+    after = list(rec.get("after_chart") or []) + kept
+    # the first chart block ends the visible lead area; context goes right after it
+    new: list[str] = [lead]
+    placed = not after
+    for p in rest:
+        new.append(p)
+        if not placed and p.lstrip().startswith(":::chart") or (not placed and p.rstrip().endswith(":::") and ":::chart" in p):
+            new.append(" ".join(after))
+            placed = True
+    if not placed:
+        new.insert(1, " ".join(after))
+    return "\n\n".join(x for x in new if x.strip()), out
+
+
+def retrieved_texts(citations: list, sent_docs: list, doc_blocks: list) -> dict:
+    """Sources number -> the text the model was shown for that source (doc_blocks[i] describes sent_docs[i]), held in memory for this
+    turn's check only. Never stored."""
+    by_title = {}
+    for meta, blk in zip(sent_docs or [], doc_blocks or []):
+        try:
+            src = blk.get("source") or {}
+            body = src.get("data") if isinstance(src, dict) else ""
+            if (meta.get("title") or "") and body:
+                by_title[meta["title"]] = str(body)
+        except Exception:
+            continue
+    out = {}
+    for c in citations or []:
+        t = by_title.get(c.get("title") or "")
+        if t and c.get("n") is not None:
+            out[int(c["n"])] = t
+    return out

@@ -27,7 +27,7 @@ def test_c1_the_lookup_finds_the_four_reports_whatever_the_denominator_tagging(t
     rec = ps.corroboration
     assert rec["trigger"] == "gap" and rec["lead_pair"] == ["VC", "PE"] and rec["verdict"] == "seen"
     line = rec["line"]
-    assert "Across 4 reports, all sizes mixed" in line
+    assert "Across 4 reports, mixing company sizes" in line
     assert "VC above PE in 4 of 4" in line and "gap from 4 points" in line and "to 18 points" in line
     assert "Bootstrapped above PE in 3 of 4" in line
     assert "VC vs Bootstrapped split 2 to 2" in line
@@ -37,11 +37,11 @@ def test_c1_the_lookup_finds_the_four_reports_whatever_the_denominator_tagging(t
 def test_c1_an_unclassified_basis_is_named_and_a_tagged_one_is_not(tmp_path):
     (tmp_path / "a").mkdir()
     untagged = r8.plan(r8.lib_with(tmp_path / "a", r8.real_rows()), r8.Q221).corroboration["line"]
-    assert "(basis not classified: KeyBanc 2024, KeyBanc 2023)" in untagged
+    assert "(definition not stated: KeyBanc 2024, KeyBanc 2023)" in untagged
     tagged_dir = tmp_path / "b"
     tagged_dir.mkdir()
     tagged = r8.plan(r8.lib_with(tagged_dir, r8.real_rows(), batch29=True), r8.Q221).corroboration["line"]
-    assert "basis not classified" not in tagged and "definition not printed" not in tagged
+    assert "definition not stated" not in tagged and "definition not printed" not in tagged
 
 
 def test_c1_two_mapped_denominators_that_differ_stay_apart(tmp_path):

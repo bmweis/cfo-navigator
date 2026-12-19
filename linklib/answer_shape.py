@@ -297,7 +297,7 @@ def chart_reason(rows: list) -> str:
     plots = [r for r in rows if chart_render.unit_suffix(fg.unit_of(r)) is not None and chart_render._num(r) is not None]
     if not plots:
         return "no sent row is in a unit a chart draws (a percent, ratio, months or weeks) with a number"
-    live = [r for r in chart_render._chartable(plots) if not fg.statistic_not_printed(r)]
+    live = chart_render.tr.drop_split_sm([r for r in chart_render._chartable(plots) if not fg.statistic_not_printed(r)])
     if not live:
         return "every sent row is a plan, an estimate, a company, a long-run scorecard or has no printed statistic"
     if len({chart_render.tr._metric_id(r) for r in live}) > 1:
