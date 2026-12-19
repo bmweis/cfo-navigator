@@ -12166,18 +12166,112 @@ class Library:
     def _split_companions(text: str) -> list[str]:
         return [x.strip() for x in (text or "").split("|") if x.strip()]
 
+    # Round 14 (K14): each pair has a mode, "always" (the default, how every pair worked before) or "thin" (shown only when the asked
+    # metric has thin data), and may carry its own difference text. Both live in settings JSON keyed by the sorted, lower-cased pair, so a
+    # metric with two related measures can say something true of each. A pair with no entry reads "always" and the registry text.
+    COMPANION_MODES_KEY = "companion_modes"
+    COMPANION_TEXTS_KEY = "companion_texts"
+    COMPANION_THIN_SEEDS = (
+        (("gross dollar retention%",), ("net dollar retention%",),
+         "Gross retention counts only churn and downsell, and can't exceed 100%. Net retention also adds expansion."),
+        (("cac payback%",), ("cac ratio%",),
+         "CAC payback is the months of gross margin it takes to recover acquisition cost. CAC ratio is S&M spend per dollar of new and "
+         "expansion ARR, with no gross margin or time in it."),
+        (("cac ratio%",), ("ltv%cac%",),
+         "LTV to CAC compares a customer's lifetime gross profit with the cost to acquire it. CAC ratio is S&M spend per dollar of new "
+         "and expansion ARR."),
+    )
+
+    @staticmethod
+    def companion_pair_key(a: str, b: str) -> str:
+        return "|".join(sorted([(a or "").strip().lower(), (b or "").strip().lower()]))
+
+    def _json_setting(self, key: str) -> dict:
+        try:
+            v = json.loads(self.get_setting(key) or "{}")
+            return v if isinstance(v, dict) else {}
+        except (ValueError, TypeError):
+            return {}
+
+    def companion_mode(self, a: str, b: str) -> str:
+        return "thin" if self._json_setting(self.COMPANION_MODES_KEY).get(self.companion_pair_key(a, b)) == "thin" else "always"
+
     def get_companions(self, canonical: str) -> list[dict]:
-        """[{"metric", "difference"}] for a registry metric: its related measures, each with the pair's admin-written
-        "how they differ" text ("" when none). A name no longer in the registry is skipped."""
+        """[{"metric", "difference", "mode"}] for a registry metric: its related measures, each with the pair's admin-written
+        "how they differ" text ("" when none) and its mode ("always" or "thin"). A name no longer in the registry is skipped."""
         row = self._registry_row(canonical)
         if not row:
             return []
+        modes, texts = self._json_setting(self.COMPANION_MODES_KEY), self._json_setting(self.COMPANION_TEXTS_KEY)
         out = []
         for name in self._split_companions(row["companion_metrics"]):
             other = self._registry_row(name)
             if other:
-                out.append({"metric": other["canonical_metric"], "difference": (row["companion_difference"] or "").strip()})
+                key = self.companion_pair_key(canonical, other["canonical_metric"])
+                out.append({"metric": other["canonical_metric"], "mode": "thin" if modes.get(key) == "thin" else "always",
+                            "difference": (str(texts.get(key) or "") or (row["companion_difference"] or "")).strip()})
         return out
+
+    def set_companion_pair(self, a: str, b: str, mode: str, difference: str | None = None) -> None:
+        """Set one pair's mode and, when given, its own difference text. The two metrics must already list each other. Raises
+        ValueError otherwise, for a mode other than always or thin, or a text over COMPANION_DIFFERENCE_MAX."""
+        if mode not in ("always", "thin"):
+            raise ValueError("The mode is always or when thin.")
+        ra, rb = self._registry_row(a), self._registry_row(b)
+        if not ra or not rb or rb["canonical_metric"] not in self._split_companions(ra["companion_metrics"]):
+            raise ValueError("Those two metrics are not related measures of each other.")
+        key = self.companion_pair_key(ra["canonical_metric"], rb["canonical_metric"])
+        modes = self._json_setting(self.COMPANION_MODES_KEY)
+        modes[key] = mode
+        self.set_setting(self.COMPANION_MODES_KEY, json.dumps(modes, sort_keys=True))
+        if difference is not None:
+            d = re.sub(r"\s+", " ", difference).strip()
+            if len(d) > self.COMPANION_DIFFERENCE_MAX:
+                raise ValueError(f"The difference text is limited to {self.COMPANION_DIFFERENCE_MAX} characters.")
+            texts = self._json_setting(self.COMPANION_TEXTS_KEY)
+            if d:
+                texts[key] = d
+            else:
+                texts.pop(key, None)
+            self.set_setting(self.COMPANION_TEXTS_KEY, json.dumps(texts, sort_keys=True))
+
+    def _registry_like(self, prefixes) -> dict | None:
+        for pat in prefixes:
+            row = self.conn.execute("SELECT * FROM metric_registry WHERE lower(canonical_metric) LIKE ? ORDER BY length(canonical_metric) LIMIT 1",
+                                    (pat,)).fetchone()
+            if row:
+                return row
+        return None
+
+    def seed_thin_companions(self) -> dict:
+        """Once per database (settings flag companion_thin_seeded, never an emptiness check): gross and net dollar retention, CAC payback
+        and CAC ratio, CAC ratio and LTV to CAC become related measures in mode "thin", each with its own text. Seeds never overwrite:
+        a pair that already has a mode or a text keeps it, and a metric's existing related measures stay. A pair is skipped (and the
+        flag not spent) until both metrics are in the registry. Returns {"seeded": bool, "pairs": n}."""
+        if self.get_setting("companion_thin_seeded") == "1":
+            return {"seeded": False, "pairs": 0}
+        modes, texts = self._json_setting(self.COMPANION_MODES_KEY), self._json_setting(self.COMPANION_TEXTS_KEY)
+        done, ready = 0, True
+        for pa, pb, text in self.COMPANION_THIN_SEEDS:
+            ra, rb = self._registry_like(pa), self._registry_like(pb)
+            if not ra or not rb:
+                ready = False
+                continue
+            key = self.companion_pair_key(ra["canonical_metric"], rb["canonical_metric"])
+            for me, other in ((ra, rb), (rb, ra)):
+                lst = self._split_companions(me["companion_metrics"])
+                if other["canonical_metric"] not in lst:
+                    lst.append(other["canonical_metric"])
+                    self.conn.execute("UPDATE metric_registry SET companion_metrics = ? WHERE id = ?", ("|".join(lst), me["id"]))
+            modes.setdefault(key, "thin")
+            texts.setdefault(key, text)
+            done += 1
+        self.conn.commit()
+        self.set_setting(self.COMPANION_MODES_KEY, json.dumps(modes, sort_keys=True))
+        self.set_setting(self.COMPANION_TEXTS_KEY, json.dumps(texts, sort_keys=True))
+        if ready:
+            self.set_setting("companion_thin_seeded", "1")
+        return {"seeded": ready, "pairs": done}
 
     def set_related_measures(self, canonical: str, companions: list[str], difference: str = "") -> dict:
         """Set a metric's related measures and the pair's difference text, in BOTH directions on one save: every added

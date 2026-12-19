@@ -289,6 +289,9 @@ class Prestep:
                                 "only_companion": c["only_companion"], "has_difference": bool(c["difference"]),
                                 "figure_keys": [r.get("figure_key") for r in c["rows"]]} for c in self.companions]} if self.companions else {}),
             **({"digest_edition_drops": list(self.digest_edition_drops)} if self.digest_edition_drops else {}),
+            **({"related": [{"pair": f"{c['asked']}|{c['metric']}", "reason": c.get("reason", "always"),
+                             "rows": [r.get("figure_key") for r in c["rows"]]} for c in self.companions if not c["none"]]}
+               if any(not c["none"] for c in self.companions) else {}),
             "drivers": {**(self.drivers_record or {}),
                         **({"dims": self.drivers.get("dims"), "none": self.drivers.get("none"),
                             "drawn": [d["dim"] for d in self.drivers.get("drawn", []) if d.get("spec")]} if self.drivers else {})},
@@ -1865,6 +1868,33 @@ COMPANION_REPORTS = 3          # a related measure shows rows from at most this 
 COMPANION_ROWS_PER_REPORT = 4  # and at most this many rows from each (round 6)
 
 
+def asked_data_is_thin(subs: list, text: str = "") -> bool:
+    """K14: the asked data is thin when no lead-eligible row exists for the asked metric, band and population, or only one report has
+    one. A lead-eligible row is the asked metric's exact-band actual of the asked population (all companies when none was asked);
+    estimates, plans, heuristics, size context and another basis never count."""
+    asked_on = bool(fg.asked_selection(fg.asked_populations(text or "")))
+    reports = set()
+    for sub in subs:
+        for r in sub.picked:
+            if r.get("match") != "exact" or r.get("band_context") or r.get("other_basis") or fg.is_estimate(r) or fg.is_rule_of_thumb(r):
+                continue
+            if asked_on and not r.get("asked_pop"):
+                continue
+            reports.add(r.get("report_slug"))
+    return len(reports) < 2
+
+
+def _sibling_group_words(asked) -> str:
+    """The words that name every group of the dimensions a question asked one group of (sales motion, ownership)."""
+    dims = {d for d, _v in asked}
+    out = []
+    if "motion" in dims:
+        out.append("sales-led hybrid product-led")
+    if dims & {"ownership", "ownership_detail"}:
+        out.append("bootstrapped VC-backed PE-backed")
+    return " ".join(out)
+
+
 def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
     """Related measures (round 6). For each registry metric the turn asked about that lists companions (ARR growth and Revenue
     growth list each other), look the companion up with the asked question's own rules (population, band, window, statistic),
@@ -1888,6 +1918,10 @@ def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
                 continue
             seen.add((canon, name))
             base = subs[0]
+            # K14: a pair set to "thin" is shown only when the asked metric's data is thin
+            thin = asked_data_is_thin(subs, base.text)
+            if comp.get("mode") == "thin" and not thin:
+                continue
             csub = Sub(intent="benchmark", text=base.text, metrics=[name], band=base.band, segment=base.segment, year=base.year,
                        history=base.history)
             gather(lib, csub, over_time=bool(base.history) or base.year == "all")
@@ -1899,6 +1933,17 @@ def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
             population = "asked" if pop_rows or not asked_on else "all companies"
             if pop_rows:
                 cands = pop_rows
+            # K14: a thin-data offer for a population nobody prints (CAC payback for product-led companies) shows the metric's other groups
+            # of that dimension instead (sales-led and hybrid), each labelled by its group in the block.
+            if comp.get("mode") == "thin" and asked_on and not pop_rows:
+                words = _sibling_group_words(fg.asked_populations(base.text))
+                if words:
+                    csub2 = Sub(intent="benchmark", text=base.text + " " + words, metrics=[name], band=base.band, segment=base.segment,
+                                year=base.year, history=base.history)
+                    gather(lib, csub2, over_time=bool(base.history) or base.year == "all")
+                    c2 = [r for r in csub2.candidates if r.get("match") in CLOSE_MATCHES and r.get("asked_pop")]
+                    if c2:
+                        csub, cands, population = csub2, c2, "sibling groups"
             by_report: dict = {}
             for r in cands:
                 by_report.setdefault(r["report_slug"], []).append(r)
@@ -1909,6 +1954,7 @@ def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
             missing = sorted({x for sub in subs for x in sub.asked_missing})
             records.append({
                 "asked": canon, "metric": name, "difference": comp["difference"], "rows": kept, "population": population,
+                "mode": comp.get("mode", "always"), "reason": "thin" if comp.get("mode") == "thin" else "always",
                 "reports": len(keep_slugs), "reports_dropped": max(len(by_report) - len(keep_slugs), 0),
                 "rows_dropped": len(cands) - len(kept), "none": not kept, "asked_missing": missing,
                 "only_companion": bool(kept) and (not asked_rows or bool(missing)),
@@ -2329,7 +2375,13 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                f"the answer to the question: name it as a different measure, give one of its figures with its [n]. "
                f"Never put a {c['metric']} figure in a range, a level, a change, a chart or a comparison for {c['asked']}, never call "
                f"it {c['asked']}, and never explain the difference yourself.")
-        if c["difference"]:
+        if c.get("mode") == "thin":
+            txt = (f"RELATED METRIC: the data for {c['asked']} is thin here, so {c['metric']} is offered beside it. Its rows are in the "
+                   f"figures documents and the system prints them, with how the two differ, in their own block headed \"A related metric: "
+                   f"{c['metric']}\". Write at most ONE sentence about it after the answer to the question, beginning \"A related metric\": "
+                   f"name it, give one of its figures as a token. Never put a {c['metric']} figure in a range, a level, a change, a chart or "
+                   f"a comparison for {c['asked']}, never call it {c['asked']}, and never explain the difference yourself.")
+        elif c["difference"]:
             txt += f" End that sentence with this text, copied exactly: \"{c['difference']}\""
         if c["only_companion"]:
             who = ", ".join(c["asked_missing"]) or "this question"

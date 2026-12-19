@@ -119,15 +119,15 @@ def companion_md(ps, cite) -> str:
     for c in getattr(ps, "companions", None) or []:
         if not c.get("rows"):
             continue
-        lines = [f"**{c['metric']} (a related measure)**", "",
+        thin = c.get("mode") == "thin"
+        head = f"**A related metric: {c['metric']}**" if thin else f"**{c['metric']} (a related measure)**"
+        lines = [head, ""] + ([c["difference"], ""] if thin and c.get("difference") else []) + [
                  "| Report | Group | Band | Period | Statistic | Value |", "| --- | --- | --- | --- | --- | --- |"]
         for r in c["rows"]:
             n = cite(r) if cite else None
             b = tr._cell(r.get("band"))
             bd = tr.band_display(b) if b and b.lower() not in ("all", "all sizes") else "All"
-            suf = chart_render.unit_suffix(fg.unit_of(r)) or ""
-            v = chart_render._num(r)
-            val = (chart_render.fmt(v) + suf) if v is not None else tr._cell(r.get("value"))
+            val = tr.value_text(r) or tr._cell(r.get("value"))      # as printed: 1.46 x stays 1.46 x (the chart formatter would round it to 1.5)
             stat = "statistic not printed" if fg.statistic_not_printed(r) else (fg.stat_of(r) or "")
             lines.append("| " + " | ".join([f"{fg.report_cite_name(r)}{f' [{n}]' if n else ''}", ("All companies" if c.get("population") == "all companies" and fg.segment_is_all(tr._cell(r.get("segment"))) else (tr._cell(r.get("segment")) or "All")), bd,
                                               tr._cell(r.get("data_period")), stat.replace("_", " "), val]) + " |")
@@ -301,3 +301,27 @@ def chart_reason(rows: list) -> str:
     if len({chart_render.tr._metric_id(r) for r in live}) > 1:
         return "several metrics, and no one report prints two of them for the band"
     return "no report prints a median or range that plots for the asked band"
+
+
+# K13 (round 14): a question that names "CAC ratio" and not "LTV" gets one code-written line after the bottom line. Brian's wording
+# (2026-12-19): "a related metric", never "if you meant".
+CAC_RATIO_NOTE = ("A related metric: LTV to CAC compares a customer's lifetime gross profit with the cost to acquire it. CAC ratio here is "
+                  "S&M spend per dollar of new and expansion ARR. Ask for LTV to CAC by name to see it.")
+
+
+def wants_cac_ratio_note(question: str) -> bool:
+    q = question or ""
+    return bool(re.search(r"\bcac\s+ratio\b", q, re.I)) and not re.search(r"\bltv\b|\blifetime\s+value\b", q, re.I)
+
+
+def insert_after_lead(text: str, note: str) -> str:
+    """The note as its own paragraph after the first paragraph that is not a fenced block, table or heading. Already there: unchanged."""
+    if not note or note in (text or ""):
+        return text
+    parts = re.split(r"(\n\s*\n)", text or "")
+    for i in range(0, len(parts), 2):
+        st = parts[i].lstrip()
+        if st and not st.startswith((":::", "|", "#", "{{")):
+            parts[i] = parts[i].rstrip() + "\n\n" + note
+            return "".join(parts)
+    return (note + "\n\n" + text) if text else note

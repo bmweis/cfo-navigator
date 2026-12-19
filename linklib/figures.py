@@ -1027,7 +1027,9 @@ def detect_metrics(lib, text: str, _index: dict | None = None) -> list[dict]:
         if not m:
             continue
         s, e = m.span()
-        if any(s >= ts and e <= te for ts, te in taken):
+        # a phrase inside a longer one found already is dropped; so is one that overlaps it (K9, turn 277: "LTV to CAC ratio" found the
+        # LTV/CAC alias "ltv to cac" first, and "cac ratio" then overlapped its tail and was read as a second metric)
+        if any(s < te and e > ts for ts, te in taken):
             continue
         taken.append((s, e))
         found.append((s, e, term))

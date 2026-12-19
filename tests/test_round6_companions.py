@@ -60,8 +60,8 @@ def plan(lib, q):
 
 def test_the_seed_pairs_the_two_metrics_both_ways_with_the_stored_difference(tmp_path):
     lib = build(tmp_path)
-    assert lib.get_companions("ARR growth") == [{"metric": "Revenue growth", "difference": DIFF}]
-    assert lib.get_companions("Revenue growth") == [{"metric": "ARR growth", "difference": DIFF}]
+    assert lib.get_companions("ARR growth") == [{"metric": "Revenue growth", "difference": DIFF, "mode": "always"}]
+    assert lib.get_companions("Revenue growth") == [{"metric": "ARR growth", "difference": DIFF, "mode": "always"}]
 
 
 def test_a_seed_never_overwrites_a_stored_value_and_runs_once(tmp_path):
@@ -87,7 +87,7 @@ def test_saving_a_pair_writes_both_directions_and_removing_it_removes_both(tmp_p
     lib = build(tmp_path, seed=False)
     res = lib.set_related_measures("ARR growth", ["Revenue growth"], "They differ.")
     assert res == {"added": ["Revenue growth"], "removed": []}
-    assert lib.get_companions("Revenue growth") == [{"metric": "ARR growth", "difference": "They differ."}]
+    assert lib.get_companions("Revenue growth") == [{"metric": "ARR growth", "difference": "They differ.", "mode": "always"}]
     assert lib.set_related_measures("ARR growth", [], "")["removed"] == ["Revenue growth"]
     assert lib.get_companions("ARR growth") == [] and lib.get_companions("Revenue growth") == []
     assert lib._registry_row("Revenue growth")["companion_difference"] == ""
