@@ -45,7 +45,7 @@ _INTERNAL_RX = re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(w) for w in sort
 
 _CAUSAL_RX = re.compile(
     r"\b(?:because|due to|drives?|driven by|driving|leads? to|led to|results? in|resulted in|so that|which means|attributes?|attributed|"
-    r"caused?|causing|reflects?|explains?|thanks to|owing to|as a result)\b", re.I)
+    r"caused?|causing|reflects?|explains?|thanks to|owing to|as a result|as a consequence|because of|since|consequently)\b", re.I)
 
 # Populations and groups a context sentence may not name unless the question did.
 _POP_WORDS = (
@@ -100,8 +100,28 @@ def split_sentences(text: str) -> list[str]:
         return [s for s in re.split(r"(?<=[.!?])(?:\[\d{1,2}\])*\s+", text or "") if s.strip()]
 
 
+# Metric families a context sentence can name. A sentence about a metric other than the asked one (or its shown related measure) is dropped.
+_METRIC_TERMS = (
+    ("ndr", re.compile(r"\b(?:ndr|nrr|net (?:dollar|revenue) retention)\b", re.I)),
+    ("grr", re.compile(r"\b(?:grr|gdr|gross (?:dollar|revenue) retention)\b", re.I)),
+    ("cac_payback", re.compile(r"\bcac payback\b", re.I)),
+    ("cac_ratio", re.compile(r"\bcac ratio\b", re.I)),
+    ("ltv_cac", re.compile(r"\bltv(?:\s+to\s+|\s*[:/]\s*)cac\b", re.I)),
+    ("burn", re.compile(r"\bburn multiple\b", re.I)),
+    ("magic", re.compile(r"\bmagic number\b", re.I)),
+    ("arr_growth", re.compile(r"\barr growth\b", re.I)),
+    ("rule40", re.compile(r"\brule of 40\b", re.I)),
+    ("pipeline", re.compile(r"\bpipeline coverage\b", re.I)),
+)
+
+
+def metric_groups(*texts: str) -> set:
+    t = " ".join(x or "" for x in texts)
+    return {k for k, rx in _METRIC_TERMS if rx.search(t)}
+
+
 def filter_context(text: str, *, question: str, asked_band: str, source_texts: dict, report_markers: set,
-                   max_keep: int = MAX_CONTEXT) -> tuple[list[str], list[dict]]:
+                   max_keep: int = MAX_CONTEXT, metric_name: str = "", related: tuple = ()) -> tuple[list[str], list[dict]]:
     """The model's context sentences: at most `max_keep` pass. `source_texts` maps a Sources number to the retrieved text held in memory
     (articles and web pages only; a report's figures belong in a code-written sentence). `report_markers` are the numbers of cited
     benchmark reports. Returns (kept sentences, one record per dropped sentence with its reason)."""
@@ -109,6 +129,7 @@ def filter_context(text: str, *, question: str, asked_band: str, source_texts: d
     dropped: list[dict] = []
     q = question or ""
     asked_bp = fg.parse_band(asked_band) if asked_band else None
+    ok_metrics = metric_groups(q, metric_name, *list(related or ()))
     for sent in split_sentences(text):
         s = sent.strip()
         why = ""
@@ -117,6 +138,8 @@ def filter_context(text: str, *, question: str, asked_band: str, source_texts: d
             why = "internal wording: " + _INTERNAL_RX.search(s).group(0).lower()
         elif _CAUSAL_RX.search(s):
             why = "causal claim: " + _CAUSAL_RX.search(s).group(0).lower()
+        elif ok_metrics and (metric_groups(s) - ok_metrics):
+            why = "other metric: " + sorted(metric_groups(s) - ok_metrics)[0]
         else:
             pops = {m.group(0).lower() for m in _POP_RX.finditer(s)} - {m.group(0).lower() for m in _POP_RX.finditer(q)}
             if pops:
@@ -188,6 +211,39 @@ def report_name(r: dict) -> str:
     return str(r.get("short_name") or r.get("source") or r.get("report") or "").strip()
 
 
+OPEN_END_FACTOR = 2.0     # an open-ended band ("$50M+") is read as running to twice its lower edge; ("<$100M" already has an upper edge)
+
+
+def _span(b: dict) -> tuple[float, float]:
+    lo, hi = b["lo"], b["hi"]
+    if hi == float("inf"):
+        hi = lo * OPEN_END_FACTOR if lo > 0 else lo + 1.0
+    return lo, hi
+
+
+def band_overlap(rb: dict, ab: dict) -> float:
+    """Overlap divided by union of two printed bands (1.0 identical, 0.0 apart). Open ends are capped at OPEN_END_FACTOR x the lower edge."""
+    (rl, rh), (al, ah) = _span(rb), _span(ab)
+    if al == ah:                                   # a single asked size: 1.0 inside the band, else 0
+        return 1.0 if rl <= al <= rh else 0.0
+    inter = max(0.0, min(rh, ah) - max(rl, al))
+    union = max(rh, ah) - min(rl, al)
+    return inter / union if union > 0 else 0.0
+
+
+def size_row_ok(r: dict, asked_band: str) -> bool:
+    """A question about company size never takes a row banded on ACV, ARPA, a price tier, employees or customers."""
+    if not asked_band:
+        return True
+    return fg.size_basis_comparable(r.get("band_basis") or (r.get("std") or {}).get("band_basis"))
+
+
+def _iou(r: dict, asked_band: str) -> float:
+    ab = fg.parse_band(asked_band) if asked_band else None
+    rb = fg.parse_band(r.get("band") or "") if (r.get("band") or "").strip() else None
+    return band_overlap(rb, ab) if ab and rb else 0.0
+
+
 def _tier(r: dict, asked_band: str) -> int:
     ab = fg.parse_band(asked_band) if asked_band else None
     rb = fg.parse_band(r.get("band") or "") if (r.get("band") or "").strip() else None
@@ -234,7 +290,15 @@ def _band_phrase(r: dict, tier: int, asked_band: str) -> str:
         return ""
     if tier == 1 or not asked_band:
         return f"at {_band(b)}"
+    if tier == 2:
+        return f"for {_band(b)} companies, a wider band that includes {_band(asked_band)},"
     return f"for {_band(b)} companies, the nearest printed band,"
+
+
+def period_text(per: str) -> str:
+    """A printed period with no nested parentheses: "2026 (through Q2)" reads "2026, through Q2"."""
+    t = str(per or "").strip()
+    return re.sub(r"\s*\(([^()]*)\)", r", \1", t).strip(" ,")
 
 
 def _seg_label(r: dict) -> str:
@@ -268,13 +332,22 @@ def group_sentence(g: dict, tier: int, asked_band: str, cite, *, prefix: str = "
     stat = tr.statistic_display(fg.stat_of(r)) or "median"
     band = _band_phrase(r, tier, asked_band)
     seg = _seg_label(r)
-    head = f"{_poss(report_name(r))} {stat} {ft.metric_prose(r)}"
-    if band:
-        head += f" {band}" if band.endswith(",") is False else f" {band}"
-    if seg:
-        head += f" ({seg})"
-    per = str(r.get("data_period") or "").strip()
-    s = f"{head} was {tr.value_text(r)}" + (f" in {per}" if per else "")
+    per = period_text(r.get("data_period"))
+    if r.get("older_edition") and r.get("report_year"):
+        # The newest edition does not print this band: say so, so the reader does not take an old figure for the latest.
+        b_ = (r.get("band") or "").strip()
+        head = (f"{_poss(report_name(r))} {r.get('report_year')} edition ({per + ', ' if per else ''}the newest that prints "
+                f"{_band(b_) if b_ else 'this figure'}) puts the {stat} {ft.metric_prose(r)} at {tr.value_text(r)}")
+        if seg:
+            head += f" ({seg})"
+        s = head
+    else:
+        head = f"{_poss(report_name(r))} {stat} {ft.metric_prose(r)}"
+        if band:
+            head += f" {band}"
+        if seg:
+            head += f" ({seg})"
+        s = f"{head} was {tr.value_text(r)}" + (f" in {per}" if per else "")
     ends = []
     if fg.metric_direction(r) == "neutral":
         # A spend line has no good end: "top quartile" would read as praise. Its ends are the low and high percentiles, as stored.
@@ -294,18 +367,34 @@ def group_sentence(g: dict, tier: int, asked_band: str, cite, *, prefix: str = "
     return s
 
 
+_NO_BASIS_RX = re.compile(r"\b(?:not|never|un)\s*(?:stated|defined|specified|printed|given|clear|classified)\b|\bunclear\b|\bunknown\b|\bnot disclosed\b", re.I)
+
+
+def states_basis(den: str) -> bool:
+    """True when the printed denominator actually states what the figure is measured against ("not stated", "window not defined" and a
+    blank state nothing)."""
+    d = str(den or "").strip()
+    return bool(d) and not _NO_BASIS_RX.search(d) and bool(basis_words(d))
+
+
 def _different_definition(a: dict, b: dict) -> bool:
+    """A definition clause is written only when BOTH rows state a basis and the two bases differ."""
     da, db_ = str(a.get("denominator") or ""), str(b.get("denominator") or "")
+    if not (states_basis(da) and states_basis(db_)):
+        return False
     ga, gb = fg.denominator_group(da)[0], fg.denominator_group(db_)[0]
-    return bool(ga and gb and ga != gb and basis_words(db_))
+    return bool(ga and gb and ga != gb)
 
 
 def definition_sentence(g: dict, tier: int, asked_band: str, cite) -> str:
     r = g["central"]
     stat = tr.statistic_display(fg.stat_of(r)) or "median"
     b = (r.get("band") or "").strip()
-    band = f" at {_band(b)}" if b else ""
-    per = str(r.get("data_period") or "").strip()
+    if b and asked_band and tier != 1:
+        band = " " + _band_phrase(r, tier, asked_band).rstrip(",")
+    else:
+        band = f" at {_band(b)}" if b else ""
+    per = period_text(r.get("data_period"))
     n = cite(r)
     return (f"{report_name(r)}, which measures it as {basis_words(r.get('denominator'))}, puts the {stat} at {tr.value_text(r)}{band}"
             + (f" ({per})" if per else "") + "." + (f"[{n}]" if n else ""))
@@ -319,7 +408,9 @@ def pool_sentences(pool: list[dict], asked_band: str, cite, prefix: str = "") ->
     def key(g):
         r = g["central"]
         m = re.match(r"\d{4}", str(r.get("report_year") or ""))
-        return (_tier(r, asked_band), -fg.period_year(r.get("data_period")), -(int(m.group(0)) if m else 0))
+        t = _tier(r, asked_band)
+        grp = 0 if t == 1 else (1 if t in (2, 3) else 2)
+        return (grp, -round(_iou(r, asked_band), 4) if grp == 1 else 0, -fg.period_year(r.get("data_period")), -(int(m.group(0)) if m else 0))
     groups.sort(key=key)
     seen, picked = set(), []
     for g in groups:
@@ -424,6 +515,26 @@ def comparison_sentences(spec: dict, metric: str, cite_slug) -> list[str]:
     return out
 
 
+def relaxed_pool(rows: list[dict], asked_band: str) -> list[dict]:
+    """The all-company rows a bottom line may fall back on when no row is eligible (a population was asked and no report splits it, or
+    the newest-edition rule left nothing): actuals of the asked metric with no population tag. With an asked band any size band is a
+    candidate (ranked by closeness); with none only the all-size rows are, so a size range is never preferred over an all-size figure."""
+    out = []
+    for r in rows:
+        if r.get("figure_key") is None or r.get("band_context") or r.get("other_basis") or r.get("match") not in (None, "exact", "adjacent_band"):
+            continue
+        if fg.is_estimate(r) or fg.is_rule_of_thumb(r) or _seg_label(r) or not size_row_ok(r, asked_band):
+            continue
+        std = r.get("std") or {}
+        if std.get("cohort") not in (None, "", "all") or any(std.get(k) for k in ("ownership", "ownership_detail", "ai_role", "motion", "entity", "pricing")):
+            continue
+        has_band = bool((r.get("band") or "").strip())
+        if has_band and not asked_band:
+            continue
+        out.append(r)
+    return out
+
+
 def compose(rows: list[dict], eligible: set, *, asked_band: str, question: str, metric_name: str, cite,
             group_spec: dict | None = None, cite_slug=None) -> dict:
     """The code-written bottom line. Returns {"sentences", "after_chart", "ids", "rules"}."""
@@ -441,10 +552,14 @@ def compose(rows: list[dict], eligible: set, *, asked_band: str, question: str, 
         rec["sentences"].append(f"No report on file splits {metric_name} by {asked[1]}.")
         rec["rules"].append("no split")
         prefix = "For all companies, "
-    pool = [r for r in pool_all if int(r["figure_key"]) in eligible and not fg.is_rule_of_thumb(r)]
+    pool = [r for r in pool_all if int(r["figure_key"]) in eligible and not fg.is_rule_of_thumb(r) and size_row_ok(r, asked_band)]
     sents, ids, rules = pool_sentences(pool, asked_band, cite, prefix=prefix)
     if not sents:
-        s, ids = size_range_sentence(pool_all, cite)
+        sents, ids, rules = pool_sentences(relaxed_pool(pool_all, asked_band), asked_band, cite, prefix=prefix)
+        if sents:
+            rules = [r_ + " (all companies)" for r_ in rules]
+    if not sents:
+        s, ids = size_range_sentence([r for r in pool_all if size_row_ok(r, asked_band)], cite)
         rule = "size range"
         if not s:
             s, ids = segmented_sentence(pool_all, cite)
@@ -472,7 +587,8 @@ def _paragraphs(text: str) -> list[str]:
     return re.split(r"\n\s*\n", text or "")
 
 
-def apply(text: str, rec: dict, *, question: str, asked_band: str, source_texts: dict, report_markers: set) -> tuple[str, dict]:
+def apply(text: str, rec: dict, *, question: str, asked_band: str, source_texts: dict, report_markers: set,
+          metric_name: str = "", related: tuple = ()) -> tuple[str, dict]:
     """Replace the first plain paragraph with the code-written bottom line; the model's other plain paragraphs are filtered to at most
     two context sentences placed after the first chart block (or after the bottom line when there is none). Blocks are untouched."""
     paras = _paragraphs(text)
@@ -484,7 +600,7 @@ def apply(text: str, rec: dict, *, question: str, asked_band: str, source_texts:
     lead_i = idx[0] if idx else None
     context_src = " ".join(paras[i] for i in idx[1:])
     kept, dropped = filter_context(context_src, question=question, asked_band=asked_band, source_texts=source_texts,
-                                   report_markers=report_markers)
+                                   report_markers=report_markers, metric_name=metric_name, related=related)
     out["context_kept"], out["context_dropped"] = kept, dropped
     out["context_scores"] = []
     for k in kept:

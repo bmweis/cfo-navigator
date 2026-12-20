@@ -120,7 +120,9 @@ def companion_md(ps, cite) -> str:
         if not c.get("rows"):
             continue
         thin = c.get("mode") == "thin"
-        head = f"**A related metric: {c['metric']}**" if thin else f"**{c['metric']} (a related measure)**"
+        from . import figure_tokens as _ft
+        _mn = _ft.prose_name(c["metric"])
+        head = f"**A related metric: {_mn}**" if thin else f"**{_mn} (a related measure)**"
         # Round 15 (item 4): Weak, Typical and Good columns in the related metric's OWN direction (the shared level table), never
         # a Statistic column and never "top quartile" text on a lower-is-better metric.
         def _grp(r, c=c):
