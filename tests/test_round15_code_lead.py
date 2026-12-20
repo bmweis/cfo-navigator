@@ -31,7 +31,7 @@ def test_279_full_sentences_levels_and_a_different_definition():
     rec = comp([HA_MED, HA_GOOD, HA_WEAK, EMG_TOP, MM_CAC], {46529, 46530, 46531, 34699}, "What's a typical CAC payback for a $20M-$50M company?", "$20-50M")
     assert rec["sentences"][0] == ("High Alpha's median CAC payback at $20-50M was 11 months in Q2 2026, with the top quartile at 8 months "
                                    "and the bottom quartile at 21 months.[1]")
-    assert rec["sentences"][1].startswith("Mostly Metrics, which measures it as S&M plus COGS divided by new ARR, puts the median at 37 months at $25-50M")
+    assert rec["sentences"][1].startswith("Mostly Metrics, which measures it as S&M plus COGS divided by new ARR, puts the median at 37 months for $25-50M companies, the nearest printed band (LTM through May 2026)")
     assert 47878 not in rec["ids"]               # Emergence prints no median, so it cannot be sentence 2
     assert ":" not in rec["sentences"][0] and ";" not in rec["sentences"][0]
 
@@ -39,7 +39,7 @@ def test_279_full_sentences_levels_and_a_different_definition():
 def test_282_no_exact_band_is_labelled_inline_not_announced():
     r = HA_ARR
     rec = comp([r], {46451}, "What's typical ARR growth for a $10M-$20M company?", "$10-20M", metric="ARR growth")
-    assert rec["sentences"][0].startswith("High Alpha's median ARR growth for $5-20M companies, the nearest printed band, was 40% in Q2 2026")
+    assert rec["sentences"][0].startswith("High Alpha's median ARR growth for $5-20M companies, a wider band that includes $10-20M, was 40% in Q2 2026")
     assert "exactly" not in rec["sentences"][0]
 
 
@@ -84,7 +84,7 @@ def test_288_exact_band_older_edition_beats_a_containing_band_from_a_newer_repor
                       "percent of revenue", "median", 41, "%", "median", "typical")
     rec = comp([new_contain, old_exact], {4782, 47815}, "What's typical S&M spend as a percent of revenue for a $50M-$100M company?", "$50-100M", metric="S&M")
     assert rec["sentences"][0].startswith("Benchmarkit's median S&M expense at $50-100M was 37% in CY-24")
-    assert "for $20-100M companies, the nearest printed band," in rec["sentences"][1]
+    assert "for $20-100M companies, a wider band that includes $50-100M," in rec["sentences"][1]
 
 
 def test_284_comparison_sentence_from_the_chart_rows():

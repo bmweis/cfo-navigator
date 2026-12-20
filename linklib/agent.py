@@ -1960,7 +1960,7 @@ def answer_question(
             except Exception:
                 _log.exception("period note failed; answer left as written")
         # Round 14, K13: "CAC ratio" asked without "LTV" gets one code-written line about LTV to CAC after the bottom line.
-        if prestep.active and figures_turn:
+        if prestep.active:
             try:
                 from . import answer_shape as _ash13
                 if _ash13.wants_cac_ratio_note(question):
@@ -1969,7 +1969,8 @@ def answer_question(
                 _log.exception("related-metric note failed; answer left as written")
         # Round 15: with the admin setting on, code writes the bottom line and every sentence that carries a figure; the model's other
         # prose is cut to at most two context sentences that pass the filter. Recorded in prestep_json.code_lead.
-        if code_lead and prestep.active and figures_turn:
+        # Round 16, item 11: a registered or detected metric with no stored rows still gets the code-written lead ("No report on file prints ...").
+        if code_lead and prestep.active:
             try:
                 from . import code_lead as _cl
                 from .figure_source import ident_for_name as _ifn2, row_ident as _rid2
@@ -1997,7 +1998,9 @@ def answer_question(
                                     group_spec=_gspec, cite_slug=(lambda sl: _cite2(_slug_row[sl]) if sl in _slug_row else None))
                 _src_text = _cl.retrieved_texts(citations, sent_docs, doc_blocks)
                 _rep_marks = {c.get("n") for c in citations if c.get("figures")}
-                text, _crec = _cl.apply(text, _rec2, question=question, asked_band=_band2, source_texts=_src_text, report_markers=_rep_marks)
+                _rel_names = [str(c_.get("metric") or "") for c_ in (getattr(prestep, "companions", None) or [])]
+                text, _crec = _cl.apply(text, _rec2, question=question, asked_band=_band2, source_texts=_src_text, report_markers=_rep_marks,
+                                        metric_name=_mname, related=_rel_names)
                 if isinstance(done.get("prestep"), dict):
                     done["prestep"] = dict(done["prestep"], code_lead=_crec)
             except Exception:
