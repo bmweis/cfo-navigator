@@ -2981,6 +2981,24 @@ def key_segment(r: dict, any_slice: bool) -> str:
     return ""
 
 
+# Round 16: a department's spend printed as "Spend as % of revenue: Sales", "spend as % of revenue, Sales" or "spend: Sales" is one series
+# whatever the edition's wording (Mostly Metrics words it three ways across four editions). The key is the department, not the printed
+# name's word set, so the edition that drops "revenue" from the name still pairs. Only a name of the "spend ... : <department>" shape
+# matches; every other name keeps the word-set key.
+_DEPT_SPEND = re.compile(r"^\s*spend\b(?:\s+as\s+(?:a\s+)?(?:%|percent(?:age)?)\s+of\s+(?:total\s+)?revenue)?\s*[:,\-\u2013]\s*(.+?)\s*$", re.I)
+_DEPT_WORDS = {"sales": "sales", "marketing": "marketing", "support": "support", "customer support": "support", "product": "product",
+               "engineering": "engineering", "g&a": "ga", "ga": "ga", "general and administrative": "ga", "s&m": "sm",
+               "sales and marketing": "sm", "r&d": "rd", "research and development": "rd"}
+
+
+def dept_spend_key(name) -> str:
+    """The department of a "spend ... : <department>" metric name (sales, marketing, support, product, engineering, ga, sm, rd), else ""."""
+    m = _DEPT_SPEND.match(str(name or ""))
+    if not m:
+        return ""
+    return _DEPT_WORDS.get(re.sub(r"\s+", " ", re.sub(r"[^a-z& ]", "", m.group(1).lower())).strip(), "")
+
+
 def pair_key(r: dict) -> tuple:
     """The key two rows must share to be paired into one shift series (SV4).
     STAMPED (std.metric set): ("std", standard metric), the band printed (parsed: "$20-50M" and "$20M-$50M" are one), the
@@ -2993,7 +3011,8 @@ def pair_key(r: dict) -> tuple:
     _single_edition_reason reads; the standard dimensions follow at 9+."""
     band = _band_key(r["band"])
     if not std_stamped(r):
-        return (name_key(r["metric"]) or frozenset({_lc(r["metric"])}), band, bool(r.get("band_context")),
+        dept = dept_spend_key(r.get("metric"))
+        return ((("dept_spend", dept) if dept else (name_key(r["metric"]) or frozenset({_lc(r["metric"])}))), band, bool(r.get("band_context")),
                 _basis_key(r["band_basis"]),
                 _seg_key(r["segment"]), _lc(r["statistic"]), _denom_slot(r), _unit_key(unit_of(r)),
                 r.get("basis_group") or "")
@@ -3068,6 +3087,69 @@ def denominator_blocked_pairs(rows: list[dict]) -> list[dict]:
     return out
 
 
+_DEPT_PRETTY = {"sm": "S&M", "ga": "G&A", "rd": "R&D"}
+_N_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
+
+
+def _edition_name(r: dict) -> str:
+    """"May 2026" for a report titled "... May 2026 edition"; else the report title or its year."""
+    m = _MONTH_WORD.search(str(r.get("report") or ""))
+    if m:
+        return f"{m.group(1).capitalize()} {m.group(2)}"
+    return str(r.get("report") or r.get("report_year") or "").strip()
+
+
+def intermediate_guard(a: dict, b: dict, series_rows: list[dict], size: float, thr: float, kind: str) -> dict | None:
+    """Round 16. A shift between two editions of one series, with one or more editions of the SAME series between them, whose whole move
+    happens in the last step: the edition just before the newer endpoint sits within the shift threshold of the older end. That is one
+    edition's break, not a trend, so the line is blocked and this record is written instead. None when the pair is not such a case.
+    {series, source, report_slug, report, edition, period, value, metric, band, earlier: [{report_slug, period, value}], lo, hi, n, line}.
+    Never states a cause."""
+    sa, sb = a.get("report_slug"), b.get("report_slug")
+    if not sa or not sb or sa == sb:
+        return None
+    # Editions are ordered by their own edition date (report year and month), not by the data period: a period such as "LTM to Jan-Feb
+    # 2026 submission (about CY2025)" has no single end month that period_end_month reads correctly.
+    eo = lambda r: _edition_order(r)[:2]
+    ea, eb = eo(a), eo(b)
+    if ea[0] <= 0 or eb[0] <= 0:
+        return None
+    by_rep: dict[str, dict] = {}
+    for r in series_rows:
+        slug = r.get("report_slug")
+        if not slug or slug == sb or eo(r)[0] <= 0 or eo(r) >= eb or r.get("value_num") is None:
+            continue
+        cur = by_rep.get(slug)
+        if cur is None or _edition_order(r) > _edition_order(cur):
+            by_rep[slug] = r
+    between = [r for slug, r in by_rep.items() if slug != sa and ea < eo(r) < eb]
+    if not between:
+        return None
+    prior = max(between, key=_edition_order)
+    d = abs(prior["value_num"] - a["value_num"])
+    gap = (d / abs(a["value_num"]) * 100 if a["value_num"] else float("inf")) if kind == "relative" else d
+    if gap > thr:
+        return None                   # the move began before the last step: a real change over several editions
+    earlier = sorted(by_rep.values(), key=_edition_order)
+    vals = [r["value_num"] for r in earlier]
+    lo, hi = min(vals), max(vals)
+    fmt = lambda x: _num(x) + ("%" if _is_percent(b["unit"]) else (f" {b['unit']}" if b["unit"] else ""))
+    dept = dept_spend_key(b.get("metric"))
+    label = (f"{_DEPT_PRETTY.get(dept, dept)} spend" if dept else str(b.get("metric") or "").strip().lower()) if dept else str(b.get("metric") or "").strip()
+    n = len(earlier)
+    nw = _N_WORDS.get(n, str(n))
+    src = str(b.get("series") or b.get("source") or "")
+    poss = src + ("'" if src.endswith("s") else "'s")
+    rng = fmt(lo) if lo == hi else f"{fmt(lo)} to {fmt(hi)}"
+    line = (f"{poss} {_edition_name(b)} edition prints {fmt(b['value_num'])} for {label} at {b['band'] or 'no band'}, "
+            f"against {rng} in its {nw} earlier edition{'s' if n != 1 else ''}.")
+    return {"series": src, "source": b.get("source", ""), "report_slug": sb, "report": b.get("report", ""), "edition": _edition_name(b),
+            "period": b["data_period"], "value": b["value"], "metric": b["metric"], "band": b["band"], "segment": b.get("segment", ""),
+            "earlier": [{"report_slug": r.get("report_slug", ""), "period": r["data_period"], "value": r["value"],
+                         "figure_key": r.get("figure_key", "")} for r in earlier],
+            "lo": lo, "hi": hi, "n": n, "figure_key": b.get("figure_key", ""), "line": line}
+
+
 def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list[dict] | None = None) -> dict:
     """Denominators pair by `denominator_group` (formatting and one explicit synonym), not by raw string; a pair
     spanning two raw strings prints both on the line. {shifts, suppressed, skipped, unpaired}. `unpaired` counts, by short reason, every candidate that
@@ -3138,6 +3220,8 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
     shifts: list[dict] = []
     big_moves: list[str] = []
     suppressed = 0
+    guards: dict[tuple, dict] = {}
+    ctx: dict = {"rows": []}
 
     def _emit(a: dict, b: dict, directional: bool, within_report: bool = False, newest: bool = False) -> None:
         nonlocal suppressed
@@ -3156,6 +3240,13 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
         if size <= thr:
             suppressed += 1
             return
+        if not within_report:
+            g = intermediate_guard(a, b, ctx["rows"], size, thr, kind)
+            if g:
+                gk = (g["series"], g["report_slug"], g["metric"], g["band"], g["segment"])
+                guards.setdefault(gk, g)
+                _why("intermediate edition holds the older value", f"{b['metric']} at {b['band'] or 'no band'}: {_ends(a)} to {_ends(b)}")
+                return
         unit = "percent" if _is_percent(b["unit"]) else (b["unit"] or "")
         unit_txt = "points" if kind == "points" else "percent"
         direction = "up" if delta > 0 else "down"
@@ -3269,6 +3360,7 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
         tried = False
         win = next((r["shift_window"] for v in by_series.values() for r in v if r.get("shift_window")), None)
         for series_rows in by_series.values():
+            ctx["rows"] = series_rows
             if win:
                 m, t = _windowed_series(series_rows, win)
                 made, tried = made or m, tried or t
@@ -3336,7 +3428,7 @@ def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list
     outliers = _endpoint_outliers(shifts, ok, rules) + big_moves
     outliers = outliers + break_warnings
     return {"shifts": shifts, "suppressed": suppressed, "skipped": skipped, "unpaired": unpaired, "outliers": outliers,
-            "unpaired_groups": unpaired_groups, "breaks": list(break_shifts.values())}
+            "unpaired_groups": unpaired_groups, "breaks": list(break_shifts.values()), "guards": list(guards.values())}
 
 
 QUARTILE_ASK = re.compile(r"quartile|percentile|\bp\s?(?:10|25|75|90)\b|top\s+(?:25|10|decile)|bottom\s+(?:25|10)|upper\s+(?:half|quartile)|lower\s+quartile", re.I)
@@ -5216,8 +5308,8 @@ def expense_line_of(name: str, denominator: str = "", unit: str = "") -> str:
     # A denominator that is stated and is not revenue or ARR (dollars, employees, new logo
     # ARR) is another measure even when the name looks right.
     d = _lc(denominator)
-    if d and not denominator_basis(d) and not _PCT_NAME.search(d):
-        return ""
+    if d and not denominator_basis(d) and not _PCT_NAME.search(d) and denominator_group(d)[0] not in ("revenue", "arr"):
+        return ""          # (round 16: a plain "total revenue" denominator, as Mostly Metrics' November edition prints it, is revenue)
     if d and denominator_basis(d) == "" and _PCT_NAME.search(d):
         return ""      # "percent of employees"
     return funcs[0]

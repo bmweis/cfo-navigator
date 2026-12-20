@@ -13072,3 +13072,28 @@ when nothing else draws; a planning heuristic is the second chart. (7) With no b
 its band or "all sizes". A spend metric's ends read "25th percentile"/"75th percentile" in a code-written sentence, since "top quartile" would
 read as praise. Turn 285's "LTM" line item was the name map's stored variant "LTM" printed raw; `table_render._VARIANT_WORDS` reads it
 "trailing 12 months".
+
+## Department spend as one series, the intermediate-edition guard, and the rule for adding sales and marketing (round 16, 2026-12-20)
+
+**One series across editions.** Mostly Metrics words a department's spend three ways across four editions ("Spend as % of revenue: Sales",
+"spend as % of revenue, Sales", "spend: Sales"). `figures.pair_key` (unstamped rows) now keys a name of the shape `spend[ as % of revenue]
+<: or ,> <department>` by the department (`figures.dept_spend_key`: sales, marketing, support, product, engineering, ga, sm, rd), not by the
+printed name's word set, so the February edition (no word "revenue") pairs with the others. Chosen over name-map rows because it is about 25
+lines, needs no production data load, and covers the next edition automatically; a name map would need a registry row per department and a
+row per edition and line. `expense_line_of` also accepts a plain "total revenue" denominator (November's), so the S&M family lookup returns
+November's Sales row. Reported, not changed: `period_end_month` dates "LTM to Jan-Feb 2026 submission (about CY2025)" as February 2025
+(the last year it finds is read with the first month), so the guard orders editions by their edition date (`_edition_order`), not by data period.
+
+**Intermediate-edition guard (`figures.intermediate_guard`, called from `compute_shifts._emit`).** A cross-edition shift, with one or more
+editions of the same series between its endpoints, whose edition just before the newer endpoint sits within the shift threshold of the older
+endpoint, is one edition's break and not a trend. The line and chart row are blocked ("intermediate edition holds the older value" in
+`unpaired`) and a record goes to `compute_shifts()["guards"]`: series, edition, period, value, every earlier edition's value and figure key,
+low and high, count and the code-written line "{Source}'s {Month Year} edition prints {value} for {department} spend at {band}, against {lo}
+to {hi} in its {n} earlier editions." It prints in "See the numbers" with the edition's citation (`answer_shape`) and is stored at
+`prestep_json.shift_guards`. It never states a cause. Real rows: Sales 40, 38, 38 then 14; Marketing 20, 19 then 10.
+
+**Adding sales and marketing (`linklib/sm_sum.py`, Brian 2026-12-19).** Code adds a report's separate Sales and Marketing lines only when both
+are means, from the same report, band, period, population, denominator and unit; the sum reads "Sales plus marketing, added from two lines
+{Report} prints separately: ... This is our sum, not a figure the report prints." Anything else is never summed and says "Sales and marketing
+are printed separately; their medians can't be added." No loaded report prints separate mean lines (Mostly Metrics' are stored "other"), so
+only the second sentence appears in production today; the addition path is tested on synthetic mean rows.

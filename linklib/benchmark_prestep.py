@@ -216,6 +216,7 @@ class Prestep:
     shifts_unpaired: dict = field(default_factory=dict)      # candidates that gave no line, by short reason
     shifts_unpaired_groups: dict = field(default_factory=dict)   # reason -> up to 10 group names (publisher, metric, the two editions)
     shifts_outliers: list = field(default_factory=list)      # flag-only: a shift endpoint far from other publishers' values
+    shift_guards: list = field(default_factory=list)         # round 16: a shift blocked because an edition between the endpoints holds the older value
     stat_wants: dict = field(default_factory=dict, repr=False)  # statistic intent of the question (figures.statistic_wants); the tables read it
     table_rows: list = field(default_factory=list, repr=False)   # rows really sent in the figures documents (the code-built tables read these)
     table_kinds: list = field(default_factory=list)          # which tables the code builds this turn: "spend", "margins"
@@ -273,6 +274,8 @@ class Prestep:
                       "match_mix": s.match_mix} for s in self.subs],
             "documents": self.figure_documents,
             "shifts": [shift_log_entry(x) for x in self.shifts],
+            **({"shift_guards": [{k: g[k] for k in ("series", "report_slug", "edition", "period", "value", "metric", "band", "earlier", "lo", "hi", "n", "line")}
+                                 for g in self.shift_guards]} if self.shift_guards else {}),
             **({"ranking": {"intent": self.ranking.get("intent", ""),
                             "order": [fg.shift_line_label(x) for x in self.ranking.get("shifts", [])],
                             "none_lines": list(self.ranking.get("none_lines") or [])}} if self.ranking else {}),
@@ -2570,6 +2573,7 @@ def _shift_notes(lib, ps: "Prestep", subs: list[Sub], carried: list[dict] | None
     ps.shifts_unpaired = out.get("unpaired", {})
     ps.shifts_unpaired_groups = out.get("unpaired_groups", {})
     ps.shifts_outliers = out.get("outliers", [])
+    ps.shift_guards = list(out.get("guards") or [])
     bench = [x for x in subs if x.intent == "benchmark" and x.metrics]
     ask_text = " ".join(x.text for x in bench)
     chosen, note = fg.rank_shifts(out["shifts"], MAX_SHIFT_LINES, asked_band=next((x.band for x in bench if x.band), ""),
