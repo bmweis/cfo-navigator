@@ -60,13 +60,12 @@ def test_features_section_no_longer_exists(env):
     assert "Features" not in group_names
 
 
-def test_fpa_buddy_is_no_longer_a_top_level_admin_group(env):
-    """Superseded by the later Admin Nav Restructure: FP&A Buddy moved from
-    a standalone top-level _ADMIN_GROUPS entry into a nested sub-group under
-    CFO Toolbox — see test_admin_nav_restructure_phase6.py for the current
-    nesting/badge/rendering assertions."""
-    group_names = [gname for gname, _, _ in env._ADMIN_GROUPS]
-    assert "FP&A Buddy" not in group_names
+def test_fpa_buddy_is_a_top_level_admin_group_again(env):
+    """Superseded twice. Phase 6 made FP&A Buddy a sub-group of CFO Toolbox; the Admin Buddy regroup (PR 1, 2026-12) made
+    it a top-level group again, with four children (Answers, Benchmark reports, Metrics and mapping, Settings) built in
+    admin_page(), so its static items list in _ADMIN_GROUPS is empty. test_admin_buddy_regroup.py has the full coverage."""
+    entries = {gname: items for gname, _, items in env._ADMIN_GROUPS}
+    assert "FP&A Buddy" in entries and entries["FP&A Buddy"] == []
 
 
 def test_fpa_buddy_tools_list_has_all_expected_pages(env):

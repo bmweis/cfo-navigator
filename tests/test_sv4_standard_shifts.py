@@ -385,12 +385,12 @@ def test_entity_and_ai_role_load_through_the_preview_and_the_figures_page_shows_
     from fastapi.testclient import TestClient
     c = TestClient(appmod.app)
     c.post("/login", data={"username": "admin", "password": "adminpass"}, follow_redirects=False)
-    page = c.get("/admin/reader/figures").text
+    page = c.get("/admin/fpa-buddy/figures").text
     assert "deprecated cohort single_company value: <strong>1</strong>" in page
     assert "<code>ai_role</code> (core, supporting, none = non-AI)" in page and "infrastructure" in page
-    bad = c.post("/admin/reader/figures/slice-map-preview",
+    bad = c.post("/admin/fpa-buddy/figures/slice-map-preview",
                  files={"tsv": ("s.tsv", "dimension\traw_name\tstd_value\tstatus\ncohort\tStripe\tsingle_company\tsafe\n", "text/tab-separated-values")})
     assert bad.status_code == 400 and "entity" in bad.text
-    ok = c.post("/admin/reader/figures/slice-map-preview",
+    ok = c.post("/admin/fpa-buddy/figures/slice-map-preview",
                 files={"tsv": ("s.tsv", "dimension\traw_name\tstd_value\tstatus\nentity\tStripe\tsingle_company\tsafe\nai_role\tAI-native\tcore\tsafe\n", "text/tab-separated-values")})
     assert ok.status_code == 200

@@ -3,7 +3,7 @@
 URL, by which rule, and which do not (issue #738, step B0).
 
 Resolution order (linklib.figures.resolve_landings): the URL typed on
-/admin/reader/figures, then the stored landing_url, then the linked digest
+/admin/fpa-buddy/figures, then the stored landing_url, then the linked digest
 article's URL, then the one digest article whose URL carries
 ?digest=<report_slug>; the `digest` query parameter is removed from the
 result. A report that resolves to nothing is cited by name, "no link on file".
@@ -46,7 +46,7 @@ def main(argv=None) -> int:
         print(f"  {k:12} {how.get(k, 0)}")
     missing = sorted(s for s, v in land.items() if not v["url"])
     if missing:
-        print("\nUnresolved (cited by name until a URL is set on /admin/reader/figures):")
+        print("\nUnresolved (cited by name until a URL is set on /admin/fpa-buddy/figures):")
         for s in missing:
             print(f"  {s}  {names.get(s, '')}")
     return 0

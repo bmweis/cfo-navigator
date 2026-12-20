@@ -207,9 +207,7 @@ def test_each_quadrant_holds_its_specified_tools(env):
         # test_manage_feeds_is_a_sibling_card_not_inside_a_quadrant.
         "Manage archive": ["/admin/reader/backfill-content",
                            "/admin/reader/dedupe",
-                           "/admin/reader/bulk-delete",
-                           "/admin/reader/digests",
-                           "/admin/reader/figures"],
+                           "/admin/reader/bulk-delete"],
         "Tag management": ["/admin/reader/tag-management", "/admin/reader/enrich"],
     }
     for label, hrefs in expected.items():

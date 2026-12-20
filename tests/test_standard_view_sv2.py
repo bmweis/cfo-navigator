@@ -537,27 +537,27 @@ def _upload(c, url, text):
 def test_slice_map_routes_preview_load_export(env):
     c = _client(env)
     text = S5 + "market\tcommerce\tb2c\tsafe\t\nstage\tseed\tearly\tsafe\trep-a\n"
-    r = _upload(c, "/admin/reader/figures/slice-map-preview", text)
+    r = _upload(c, "/admin/fpa-buddy/figures/slice-map-preview", text)
     assert r.status_code == 200 and "2 new" in r.text and "Load 2 mappings" in r.text
     lb = env._lib()
     assert lb.conn.execute("SELECT COUNT(*) FROM slice_map").fetchone()[0] == 0          # preview writes nothing
     lb.close()
-    r = c.post("/admin/reader/figures/slice-map-load", data={"tsv_text": text})
+    r = c.post("/admin/fpa-buddy/figures/slice-map-load", data={"tsv_text": text})
     assert r.status_code == 200 and "Slice map loaded: 2 new" in r.text
-    ex = c.get("/admin/reader/figures/slice-map-export")
+    ex = c.get("/admin/fpa-buddy/figures/slice-map-export")
     assert ex.status_code == 200 and ex.headers["content-type"].startswith("text/tab-separated-values")
     assert "stage\tseed\tearly\tsafe\trep-a" in ex.text
-    r = _upload(c, "/admin/reader/figures/slice-map-preview", ex.text)
+    r = _upload(c, "/admin/fpa-buddy/figures/slice-map-preview", ex.text)
     assert "0 new, 0 changed, 2 unchanged" in r.text and "Nothing would change" in r.text
 
 
 def test_slice_map_preview_refuses_a_bad_file_and_writes_nothing(env):
     c = _client(env)
-    r = _upload(c, "/admin/reader/figures/slice-map-preview", S4 + "market\tx\tb3b\tsafe\n")
+    r = _upload(c, "/admin/fpa-buddy/figures/slice-map-preview", S4 + "market\tx\tb3b\tsafe\n")
     assert r.status_code == 400 and "not one of" in r.text
-    r = _upload(c, "/admin/reader/figures/slice-map-preview", S5 + "market\tx\tb2c\tsafe\tghost\n")
+    r = _upload(c, "/admin/fpa-buddy/figures/slice-map-preview", S5 + "market\tx\tb2c\tsafe\tghost\n")
     assert r.status_code == 400 and "not a loaded report" in r.text
-    r = c.post("/admin/reader/figures/slice-map-load", data={"tsv_text": S5 + "market\tx\tb2c\tsafe\tghost\n"})
+    r = c.post("/admin/fpa-buddy/figures/slice-map-load", data={"tsv_text": S5 + "market\tx\tb2c\tsafe\tghost\n"})
     assert r.status_code == 400
     lb = env._lib()
     assert lb.conn.execute("SELECT COUNT(*) FROM slice_map").fetchone()[0] == 0
@@ -566,31 +566,31 @@ def test_slice_map_preview_refuses_a_bad_file_and_writes_nothing(env):
 
 def test_fold_routes_preview_load_export(env):
     c = _client(env)
-    r = _upload(c, "/admin/reader/figures/folds-preview", FOLDS)
+    r = _upload(c, "/admin/fpa-buddy/figures/folds-preview", FOLDS)
     assert r.status_code == 200 and "Load 4 folds" in r.text
-    r = c.post("/admin/reader/figures/folds-load", data={"tsv_text": FOLDS})
+    r = c.post("/admin/fpa-buddy/figures/folds-load", data={"tsv_text": FOLDS})
     assert "Metric folds loaded: 4 new" in r.text
-    ex = c.get("/admin/reader/figures/folds-export")
+    ex = c.get("/admin/fpa-buddy/figures/folds-export")
     assert "MRR\tARR\t\tMRR" in ex.text
-    assert "0 new, 0 changed, 4 unchanged" in _upload(c, "/admin/reader/figures/folds-preview", ex.text).text
+    assert "0 new, 0 changed, 4 unchanged" in _upload(c, "/admin/fpa-buddy/figures/folds-preview", ex.text).text
 
 
 def test_name_map_load_route_accepts_report_slug(env):
     c = _client(env)
     text = H8 + "growth rate\tARR\tsafe\t\t\t\t\trep-a\n"
-    assert "Load 1 mapping" in _upload(c, "/admin/reader/figures/name-map-preview", text).text
-    assert "Metric name map loaded: 1 new" in c.post("/admin/reader/figures/name-map-load", data={"tsv_text": text}).text
-    assert "growth rate\tARR\tsafe\t\t\t\t\trep-a" in c.get("/admin/reader/figures/name-map-export").text
+    assert "Load 1 mapping" in _upload(c, "/admin/fpa-buddy/figures/name-map-preview", text).text
+    assert "Metric name map loaded: 1 new" in c.post("/admin/fpa-buddy/figures/name-map-load", data={"tsv_text": text}).text
+    assert "growth rate\tARR\tsafe\t\t\t\t\trep-a" in c.get("/admin/fpa-buddy/figures/name-map-export").text
 
 
 def test_the_new_routes_are_admin_session_only(env):
     anon = _client(env, login=False)
     for path in ("slice-map-export", "folds-export"):
-        assert anon.get(f"/admin/reader/figures/{path}", follow_redirects=False).status_code in (302, 303, 307, 401)
+        assert anon.get(f"/admin/fpa-buddy/figures/{path}", follow_redirects=False).status_code in (302, 303, 307, 401)
     for path in ("slice-map-preview", "folds-preview"):
-        assert anon.post(f"/admin/reader/figures/{path}", follow_redirects=False).status_code in (302, 303, 307, 401)
+        assert anon.post(f"/admin/fpa-buddy/figures/{path}", follow_redirects=False).status_code in (302, 303, 307, 401)
     tok = _client(env, login=False)
-    assert tok.get("/admin/reader/figures/slice-map-export", headers={"X-Save-Token": "savetok"},
+    assert tok.get("/admin/fpa-buddy/figures/slice-map-export", headers={"X-Save-Token": "savetok"},
                    follow_redirects=False).status_code in (302, 303, 307, 401)
 
 

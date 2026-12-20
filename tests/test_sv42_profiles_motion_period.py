@@ -316,7 +316,7 @@ def _form(**over):
 def test_the_edit_page_saves_a_sample_note_and_shows_amber_past_the_target(env):
     appmod, c = env
     note = "w" * (Library.SAMPLE_NOTE_TARGET + 10)
-    r = c.post("/admin/reader/figures/r/edit", data=_form(sample_note=note))
+    r = c.post("/admin/fpa-buddy/figures/r/edit", data=_form(sample_note=note))
     assert r.status_code == 200 and "Sample note" in r.text
     assert f'value="{note}"' in r.text
     assert re.search(r'id="rf-sample-budget" class="char-budget char-budget-warn"', r.text)
@@ -329,7 +329,7 @@ def test_the_edit_page_saves_a_sample_note_and_shows_amber_past_the_target(env):
 
 def test_the_edit_page_refuses_an_over_max_note_saves_nothing_and_names_the_limit(env):
     appmod, c = env
-    r = c.post("/admin/reader/figures/r/edit", data=_form(source="Changed Co", sample_note="x" * (Library.SAMPLE_NOTE_MAX + 5)))
+    r = c.post("/admin/fpa-buddy/figures/r/edit", data=_form(source="Changed Co", sample_note="x" * (Library.SAMPLE_NOTE_MAX + 5)))
     assert r.status_code == 400 and str(Library.SAMPLE_NOTE_MAX) in r.text
     lib = appmod._lib()
     try:

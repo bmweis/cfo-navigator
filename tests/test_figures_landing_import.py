@@ -1,4 +1,4 @@
-"""Landing-URL import on /admin/reader/figures (turn-20 follow-up, Part D).
+"""Landing-URL import on /admin/fpa-buddy/figures (turn-20 follow-up, Part D).
 Invented slugs and example.test URLs only; the real TSV is not in the repo."""
 import importlib
 import json
@@ -54,7 +54,7 @@ def _manual(appmod):
 
 def _post_preview(c, text, replace=False):
     data = {"replace_existing": "1"} if replace else {}
-    return c.post("/admin/reader/figures/landing-preview", data=data,
+    return c.post("/admin/fpa-buddy/figures/landing-preview", data=data,
                   files={"tsv": ("l.tsv", text.encode(), "text/tab-separated-values")})
 
 
@@ -96,14 +96,14 @@ def test_load_sets_empty_keeps_hand_typed_value_unless_ticked(env):
         r = _post_preview(c, TSV)
         text = re.search(r'<textarea name="tsv_text" hidden>(.*?)</textarea>', r.text, re.S).group(1)
         import html
-        r = c.post("/admin/reader/figures/landing-load", data={"tsv_text": html.unescape(text), "replace_existing": "0"})
+        r = c.post("/admin/fpa-buddy/figures/landing-load", data={"tsv_text": html.unescape(text), "replace_existing": "0"})
     assert r.status_code == 200 and "2 set" in r.text and "1 kept" in r.text and "1 unknown report" in r.text
     m = _manual(appmod)
     assert m["alpha-2099"] == "https://example.test/alpha" and m["gamma-2099"] == "https://bit.ly/abc123"
     assert m["beta-2099"] == "https://example.test/typed-by-hand"
     assert "3 of 3 reports now have a landing URL" in r.text
     with _client(appmod) as c:
-        r = c.post("/admin/reader/figures/landing-load", data={"tsv_text": TSV, "replace_existing": "1"})
+        r = c.post("/admin/fpa-buddy/figures/landing-load", data={"tsv_text": TSV, "replace_existing": "1"})
     assert "1 replaced" in r.text and _manual(appmod)["beta-2099"] == "https://example.test/from-file"
 
 
@@ -133,7 +133,7 @@ def test_load_is_all_or_nothing_and_audited(env, monkeypatch):
     lib.close()
     assert _manual(appmod)["alpha-2099"] == ""
     with _client(appmod) as c:
-        c.post("/admin/reader/figures/landing-load", data={"tsv_text": TSV, "replace_existing": "0"})
+        c.post("/admin/fpa-buddy/figures/landing-load", data={"tsv_text": TSV, "replace_existing": "0"})
     audit = [json.loads(l) for l in (tmp / "figures-audit.jsonl").read_text().splitlines()]
     assert audit[-1]["event"] == "landing_import" and audit[-1]["set"] == 2
 
@@ -144,10 +144,10 @@ def test_bad_file_writes_nothing_and_routes_are_admin_session_only(env):
     with _client(appmod) as c:
         r = _post_preview(c, "alpha-2099\tnot-a-url\n")
         assert r.status_code == 400 and "must start with http" in r.text
-        r = c.post("/admin/reader/figures/landing-load", data={"tsv_text": "alpha-2099\tnot-a-url\n"})
+        r = c.post("/admin/fpa-buddy/figures/landing-load", data={"tsv_text": "alpha-2099\tnot-a-url\n"})
         assert r.status_code == 400
     assert _manual(appmod) == before
     with _client(appmod, login=False) as c:
         for path in ("landing-preview", "landing-load"):
-            assert c.post(f"/admin/reader/figures/{path}", headers={"X-Save-Token": "savetok"},
+            assert c.post(f"/admin/fpa-buddy/figures/{path}", headers={"X-Save-Token": "savetok"},
                           follow_redirects=False).status_code == 401

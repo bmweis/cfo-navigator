@@ -115,11 +115,11 @@ def web(monkeypatch, tmp_path):
 
 def test_edit_page_shows_and_saves_series(web):
     appmod, c = web
-    html = c.get("/admin/reader/figures/old/edit").text
+    html = c.get("/admin/fpa-buddy/figures/old/edit").text
     assert "Same series as" in html and 'name="series_override"' in html and "<datalist" in html
     assert "derived from the report title" in html
     form = {"source": "Example Benchmarks", "report": "Alpha SaaS Benchmarks 2098", "report_year": "2098",
             "landing_url": "", "cited_source": "", "cited_source_metric": "", "series_override": "Alpha benchmarks"}
-    assert c.post("/admin/reader/figures/old/edit", data=form).status_code == 200
-    html = c.get("/admin/reader/figures/old/edit").text
+    assert c.post("/admin/fpa-buddy/figures/old/edit", data=form).status_code == 200
+    html = c.get("/admin/fpa-buddy/figures/old/edit").text
     assert 'value="Alpha benchmarks"' in html
