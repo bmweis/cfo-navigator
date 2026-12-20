@@ -36090,6 +36090,8 @@ _VOCAB_CSS = """
 .apr-why{font-size:12px;color:var(--muted);margin:0;}
 .apr-err{font-size:12px;color:var(--alert);margin:0;}
 .vocab-rw{font-size:12px;color:var(--muted);margin-top:2px;}
+/* A disabled Approve reads as disabled: muted fill and text, no navy. The hint line beside it stays. */
+.site-main .apr-btns .btn:disabled{background:var(--line)!important;border-color:var(--line)!important;color:var(--muted)!important;cursor:not-allowed;opacity:1;}
 @media(max-width:700px){
   .admin-table-responsive thead{display:none;}
   .admin-table-responsive, .admin-table-responsive tbody,
@@ -36198,11 +36200,10 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_e
                     if ignored else '<p style="font-size:13px;color:var(--muted);margin:18px 0 0;">0 phrases ignored automatically.</p>')
     arows = []
     for r in approved:
-        meaning = _esc(_vocab_meaning(r["kind"], r["value"]))
+        picked = _vocab_label_for(r["kind"], r["value"], opts) or _vocab_meaning(r["kind"], r["value"])
         qs = "".join(f'<div style="margin:0 0 6px;">{_esc(q)}</div>' for q in seen.get(r["phrase"], {}).get("questions", []))
-        meta = (f'<div class="vocab-rw" style="margin:0 0 6px;">Meaning: {meaning}. {_esc(r["source"])}{" (edited)" if r["edited"] else ""}. '
-                f'Decided by {_esc(r["decided_by"])}, {_esc(r["decided_at"][:16].replace("T", " "))} UTC.</div>')
-        picked = _vocab_label_for(r["kind"], r["value"], opts)
+        meta = (f'<div class="vocab-rw" style="margin:0 0 6px;">{_esc(picked)}. '
+                f'Approved by {_esc(r["decided_by"])} on {_esc(r["decided_at"][:10])}.</div>')
         arows.append(f'<tr><td {cell} data-label="Phrase" style="{td}font-weight:600;">{_esc(r["phrase"])}</td>'
                      f'<td {cell} data-label="Seen" style="{td}">{seen.get(r["phrase"], {}).get("count", 0)}</td>'
                      f'<td {cell} data-label="Questions" style="{td}">{meta}{qs}</td>'

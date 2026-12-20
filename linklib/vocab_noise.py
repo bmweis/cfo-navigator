@@ -19,6 +19,7 @@ RULES = {
     "population_noun": "Generic company noun beside a population",
     "substring": "Part of a longer phrase from the same question",
     "consumed": "Words an expense-line rule already read",
+    "cue": "A word detection already reads as a cue",
 }
 
 _COMPANY_NOUNS = frozenset({"company", "companies", "startup", "startups", "saas", "business", "businesses", "firm", "firms",
@@ -88,12 +89,22 @@ def _population_span_words(question: str) -> set[str]:
     return out
 
 
+def is_cue_text(text: str) -> bool:
+    """True when detection already reads some word of `text` as a cue (typical, median, elite, top quartile, over time, a size
+    or denominator context, a population cue ...): the benchmark_prestep cue patterns, the same list the capture blanks."""
+    from . import benchmark_prestep as bp
+    t = " " + _norm(text) + " "
+    return any(rx.search(t) for rx in bp._cue_patterns())
+
+
 def noise_reason(phrase: str, question: str, *, outcome: str = "", report_names=(), siblings=()) -> str:
     """The rule name that makes `phrase` noise for this question, or "" when it is worth a decision.
     `outcome` is the stored pre-step outcome ("skipped: ..." for a turn no metric matched); `siblings` are the other phrases
     captured from the same question."""
     ph = _norm(phrase)
     words = ph.split()
+    if is_cue_text(ph):
+        return "cue"
     if outcome.startswith("skipped") and not has_size_or_cue(question):
         return "skipped"
     for t in report_names:

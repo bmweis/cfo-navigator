@@ -228,3 +228,54 @@ def test_the_cell_helper_is_shared_and_reused_for_edit(client):
     c, a = client
     cell = a._approve_reject_cell("x y", action="edit", label="Save", picked="Cue: typical")
     assert 'value="edit"' in cell and ">Save<" in cell and ">Reject<" in cell and 'value="Cue: typical"' in cell
+
+
+# --- PR 2 review round ------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("phrase", ["typical", "typical burn", "median", "the median spread", "elite", "top quartile", "bottom quartile",
+                                    "best in class", "over time", "year on year", "range", "highest"])
+def test_a_word_detection_already_reads_as_a_cue_is_never_a_leftover(phrase):
+    assert vn.noise_reason(phrase, "anything") == "cue"
+
+
+def test_a_real_leftover_is_not_a_cue():
+    assert vn.noise_reason("scrappy robotics founders", "what do scrappy robotics founders pay") == ""
+
+
+def test_cue_words_are_dropped_at_read_time_from_old_turns(lib):
+    uid = lib.create_user("u1", "supersecret", role="user")
+    lib.conn.execute("INSERT INTO ask_questions (user_id, question, answer, created_at, prestep_json) VALUES (?,?,?,?,?)",
+                     (uid, "What's typical for scrappy robotics founders at $20M ARR?", "a", "2026-12-12T00:00:00",
+                      json.dumps({"outcome": "ran", "signals": {"leftover": ["typical", "typical burn", "scrappy robotics founders"]}})))
+    lib.conn.commit()
+    full = lib.leftover_phrase_report_full()
+    assert [e["phrase"] for e in full["entries"]] == ["scrappy robotics founders"]
+    assert {(i["phrase"], i["rule"]) for i in full["ignored"]} == {("typical", "cue"), ("typical burn", "cue")}
+
+
+def test_approved_row_note_reads_kind_dimension_value_approved_by_on_date(client):
+    c, a = client
+    lib = a._lib(); lib.decide_question_phrase("pay as you go", "dimension", "pricing:usage", by="brian"); lib.close()
+    page = c.get("/admin/fpa-buddy/vocabulary").text
+    assert "Population (pricing): usage. Approved by brian on 20" in page
+    assert "Meaning:" not in page and "Decided by" not in page
+
+
+def test_a_disabled_approve_is_muted_and_the_hint_stays(client):
+    c, a = client
+    _seed(a)
+    page = c.get("/admin/fpa-buddy/vocabulary").text
+    assert ".apr-btns .btn:disabled{background:var(--line)" in page and "color:var(--muted)" in page.split(".apr-btns .btn:disabled")[1][:200]
+    assert "Pick a meaning from the list to enable Approve." in page
+
+
+def test_the_ignored_list_is_collapsed_and_names_each_rule(client):
+    c, a = client
+    lib = a._lib()
+    lib.conn.execute("INSERT INTO ask_questions (user_id, question, answer, created_at, prestep_json) VALUES (1,?,?,?,?)",
+                     ("Review my article for readability", "a", "2026-12-12T00:00:00",
+                      json.dumps({"outcome": "skipped: none", "signals": {"leftover": ["finance leader"]}})))
+    lib.conn.commit(); lib.close()
+    page = c.get("/admin/fpa-buddy/vocabulary").text
+    det = page.split("ignored automatically")[0].rsplit("<details", 1)[1]
+    assert "open" not in det.split(">")[0]
+    assert "<strong>finance leader</strong> (1): Skipped turn with no size band or statistic cue" in page
