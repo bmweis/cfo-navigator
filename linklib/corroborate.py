@@ -154,7 +154,7 @@ def den_compatible(r: dict, lead: dict) -> tuple[bool, str]:
         if a:
             return True, ""
         printed = str(r.get("denominator") or "").strip()
-        return True, "definition not printed" if (not printed or fg.denominator_group(printed)[1] == "own") else "basis not classified"
+        return True, "definition not printed" if (not printed or fg.denominator_group(printed)[1] == "own") else "definition not stated"
     return fg.denominator_group(str(r.get("denominator") or ""))[0] == fg.denominator_group(str(lead.get("denominator") or ""))[0], ""
 
 
@@ -395,7 +395,7 @@ def build_pattern(cells: list[dict], names: list[str], band: str, lead_pair: tup
     # Round 8, C2: one report is no pattern. A count of "1 of 1" and a gap "from X to X" are noise, so with a single report
     # the all-size counts stay in the record (the order lints read them) and out of the line.
     if pair_txt and len({c["slug"] for c in all_cells}) > 1:
-        parts.append(f"Across {len(all_cells)} report{'s' if len(all_cells) != 1 else ''}, all sizes mixed: " + "; ".join(pair_txt) + ".")
+        parts.append(f"Across {len(all_cells)} report{'s' if len(all_cells) != 1 else ''}, mixing company sizes: " + "; ".join(pair_txt) + ".")
     noted_inline = " ".join(pair_txt)
     unmapped = list(dict.fromkeys((c["den_note"], c["name"]) for c in all_cells + [x for d_ in per.values() for x in d_["sized"]]
                                   if c.get("den_note") and f"{c['name']} ({c['den_note']})" not in noted_inline))
@@ -711,7 +711,7 @@ def comparable_rows(lib, sh: dict, text: str) -> list[dict]:
 def _other_text(r: dict) -> str:
     b = tr._cell(r.get("band"))
     bd = tr.band_display(b) if b and not is_all_band(b) else "all sizes"
-    adj = ", adjacent band" if r.get("match") == "adjacent_band" else ""
+    adj = ", nearest printed band" if r.get("match") == "adjacent_band" else ""
     u = cr.unit_suffix(fg.unit_of(r)) or ""
     per = tr._cell(r.get("data_period"))
     return f"{report_name(r)} ({', '.join(x for x in (per, bd + adj, cr.fmt(cr._num(r)) + u) if x)})".replace("  ", " ")
@@ -753,7 +753,7 @@ def check_moves(lib, shifts: list[dict], text: str) -> dict | None:
             line = head + "; the newer figure is in line with " + "; ".join(_other_text(r) for r in shown) + "."
         elif near_old:
             verdict, shown = VERDICT_BREAKS, others[:2]
-            line = head + "; the newer figure breaks from " + "; ".join(_other_text(r) for r in shown) + "."
+            line = head + "; other reports print different figures: " + "; ".join(_other_text(r) for r in shown) + "."
         else:
             verdict, shown = VERDICT_NONE, others[:2]
             line = head + "; the newer figure is not seen elsewhere (" + "; ".join(_other_text(r) for r in shown) + ")."
@@ -805,7 +805,7 @@ def notes_block(rec: dict) -> str:
     return " ".join(lines)
 
 
-def render_line(rec: dict, cite, rows: list[dict]) -> str:
+def render_line(rec: dict, cite, rows: list[dict], only: set | None = None, skip: set | None = None) -> str:
     """The code-built, cited line that goes under the chart (a gap's pattern line) or under the shift chart (a move). `cite(row)`
     gives a report's [n]; a report it cannot cite adds no marker. A move record prints one short sentence per move (at most
     MAX_MOVES), each with the markers of the reports it names, on its own line."""
@@ -814,6 +814,8 @@ def render_line(rec: dict, cite, rows: list[dict]) -> str:
     if rec.get("trigger") == "move" and rec.get("moves"):
         out = []
         for mv in rec["moves"][:MAX_MOVES]:
+            if (only is not None and mv.get("verdict") not in only) or (skip and mv.get("verdict") in skip):
+                continue
             marks = []
             for r in mv.get("cite_rows") or []:
                 n = cite(r) if cite else None

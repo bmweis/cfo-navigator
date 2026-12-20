@@ -121,16 +121,19 @@ def companion_md(ps, cite) -> str:
             continue
         thin = c.get("mode") == "thin"
         head = f"**A related metric: {c['metric']}**" if thin else f"**{c['metric']} (a related measure)**"
-        lines = [head, ""] + ([c["difference"], ""] if thin and c.get("difference") else []) + [
-                 "| Report | Group | Band | Period | Statistic | Value |", "| --- | --- | --- | --- | --- | --- |"]
-        for r in c["rows"]:
-            n = cite(r) if cite else None
+        # Round 15 (item 4): Weak, Typical and Good columns in the related metric's OWN direction (the shared level table), never
+        # a Statistic column and never "top quartile" text on a lower-is-better metric.
+        def _grp(r, c=c):
+            all_co = c.get("population") == "all companies" and fg.segment_is_all(tr._cell(r.get("segment")))
+            return "All companies" if all_co else (tr._cell(r.get("segment")) or "All")
+
+        def _band(r):
             b = tr._cell(r.get("band"))
-            bd = tr.band_display(b) if b and b.lower() not in ("all", "all sizes") else "All"
-            val = tr.value_text(r) or tr._cell(r.get("value"))      # as printed: 1.46 x stays 1.46 x (the chart formatter would round it to 1.5)
-            stat = "statistic not printed" if fg.statistic_not_printed(r) else (fg.stat_of(r) or "")
-            lines.append("| " + " | ".join([f"{fg.report_cite_name(r)}{f' [{n}]' if n else ''}", ("All companies" if c.get("population") == "all companies" and fg.segment_is_all(tr._cell(r.get("segment"))) else (tr._cell(r.get("segment")) or "All")), bd,
-                                              tr._cell(r.get("data_period")), stat.replace("_", " "), val]) + " |")
+            return tr.band_display(b) if b and b.lower() not in ("all", "all sizes") else "All"
+        lead = lambda r: [fg.report_cite_name(r) + (f" [{cite(r)}]" if cite and cite(r) else ""), _grp(r), _band(r)]
+        tail = lambda r: [tr._cell(r.get("data_period"))]
+        tbl, _np = tr.level_table(list(c["rows"]), ["Report", "Group", "Band"], ["Period"], lead, tail, cite)
+        lines = [head, ""] + ([c["difference"], ""] if thin and c.get("difference") else []) + [tbl]
         for line in c.get("missing_groups") or []:
             lines += ["", line]
         for cp in getattr(ps, "companion_patterns", None) or []:
@@ -211,7 +214,13 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     for rec_ in recs_:
         cl = corroborate_mod.render_line(rec_, cite, rows)
         if cl and rec_.get("trigger") == "move":
-            move_lines.append(cl)
+            # Round 15 (item 1): a move another report's figures contradict goes in "See the numbers", in plain words, never in the body.
+            held = corroborate_mod.render_line(rec_, cite, rows, only={corroborate_mod.VERDICT_BREAKS})
+            cl = corroborate_mod.render_line(rec_, cite, rows, skip={corroborate_mod.VERDICT_BREAKS})
+            if held:
+                body.append(held)
+            if cl:
+                move_lines.append(cl)
             tinfo["corroboration"] = {"trigger": corr.get("trigger"), "verdict": corr.get("verdict")}
         elif cl and not chart:
             body.append(cl)
@@ -297,7 +306,7 @@ def chart_reason(rows: list) -> str:
     plots = [r for r in rows if chart_render.unit_suffix(fg.unit_of(r)) is not None and chart_render._num(r) is not None]
     if not plots:
         return "no sent row is in a unit a chart draws (a percent, ratio, months or weeks) with a number"
-    live = [r for r in chart_render._chartable(plots) if not fg.statistic_not_printed(r)]
+    live = chart_render.tr.drop_split_sm([r for r in chart_render._chartable(plots) if not fg.statistic_not_printed(r)])
     if not live:
         return "every sent row is a plan, an estimate, a company, a long-run scorecard or has no printed statistic"
     if len({chart_render.tr._metric_id(r) for r in live}) > 1:

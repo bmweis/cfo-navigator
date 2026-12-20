@@ -29,3 +29,12 @@ publicly traded	dimension	ownership:public
 late-stage	dimension	stage:late
 pre-ipo	dimension	stage:late
 late stage private	dimension	stage:late
+seed stage	dimension	stage:early
+seed-stage	dimension	stage:early
+early-stage	dimension	stage:early
+early stage	dimension	stage:early
+growth-stage	dimension	stage:growth
+growth stage	dimension	stage:growth
+scale-up	dimension	stage:growth
+late-stage	dimension	stage:late
+late stage	dimension	stage:late

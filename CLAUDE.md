@@ -11355,6 +11355,14 @@ it supersedes the old "`/save` is token-gated" note.
   `pair_skipped`. The old "three or more groups" issue was not opened. See ARCHITECTURE.md "A8 and A9". Buddy page copy freshness gate: no
   code-side page copy changed; stored `ai_surfaces` rows not checked against production.
 
+- **Code-written lead, round 15 (2026-12-19).** Setting `buddy_code_lead` (admin, off by default): code writes the bottom line and every sentence
+  that carries a figure from the stored rows; the model's other prose is cut to at most two context sentences that pass `linklib/code_lead.filter_context`.
+  Brian's rulings: full sentences with a unit on every number and no colon shorthand; a band that is not the asked one is named inline ("the nearest
+  printed band"); no size split gives a same-report range with both ends and their bands; a different definition is named in words; only segmented rows
+  list up to three printed groups, code never picks one; "on file" stays. Citation fit starts at 40% of content words (`FIT_MIN`). See ARCHITECTURE.md
+  "Code-written lead". Not verified: live model context sentences, WebKit, and the Chromium renders of turns 283, 288 and 290. Tone pass is a later issue,
+  after two clean runs with the setting on. Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production. **Review follow-up (2026-12-20):** the section 4 items are built on both settings (break lines to "See the numbers" in plain words, the related-metric block as Weak/Typical/Good, measured rows as the main chart with a heuristic second, all-sizes rows and band labels on the range chart, turn 285's "LTM" label), the fixtures carry real figure ids, and an end-to-end test runs `answer_question` with the model stubbed (fails on `origin/main`, passes here). See ARCHITECTURE.md.
+
 ## Authentication & security
 
 The site is one app with a **public face** and a **private back office**. Auth is a
