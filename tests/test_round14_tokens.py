@@ -408,16 +408,18 @@ def test_k14_turn_278_thin_data_offers_the_whole_motion_split_of_cac_ratio(tmp_p
     c = comps["CAC Ratio"]
     assert c["population"] == "sibling groups"
     # every group of the split, from the same report, one statistic (the median)
-    assert sorted((r["segment"], r["value"]) for r in c["rows"]) == [("Hybrid (product-led and sales-led)", "0.86"), ("Sales-led", "1.46")]
-    assert all(fg.stat_of(r) == "median" for r in c["rows"])
+    med = [r for r in c["rows"] if fg.stat_of(r) == "median"]
+    assert sorted((r["segment"], r["value"]) for r in med) == [("Hybrid (product-led and sales-led)", "0.86"), ("Sales-led", "1.46")]
+    # round 16, item 9: the quartiles of the same cells ride with the medians so Weak, Typical and Good all show
+    assert any(fg.stat_of(r) in ("p25", "p75", "bottom_quartile", "top_quartile") for r in c["rows"])
     md = ash.companion_md(ps, lambda r: 5)
-    assert md.startswith("**A related metric: CAC Ratio**") and "CAC payback is the months of gross margin" in md
+    assert md.startswith("**A related metric: CAC ratio**") and "CAC payback is the months of gross margin" in md
     assert "| 1.46x |" in md and "| 0.86x |" in md and "1.46 x" not in md and "1.5x" not in md
     assert "Benchmarkit doesn't print a product-led group." in md
     # hybrid is never placed in for product-led: no row is tagged as the asked product-led group
     assert not any(r.get("asked_pop") == ("motion", "plg") for r in c["rows"])
     rec = ps.log()
-    assert rec["related"][0]["pair"] == "CAC Payback|CAC Ratio" and rec["related"][0]["reason"] == "thin" and len(rec["related"][0]["rows"]) == 2
+    assert rec["related"][0]["pair"] == "CAC Payback|CAC Ratio" and rec["related"][0]["reason"] == "thin" and len(rec["related"][0]["rows"]) >= 4
 
 
 def test_k14_enough_data_means_a_thin_pair_stays_out(tmp_path):

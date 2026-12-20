@@ -13083,3 +13083,25 @@ when nothing else draws; a planning heuristic is the second chart. (7) With no b
 its band or "all sizes". A spend metric's ends read "25th percentile"/"75th percentile" in a code-written sentence, since "top quartile" would
 read as praise. Turn 285's "LTM" line item was the name map's stored variant "LTM" printed raw; `table_render._VARIANT_WORDS` reads it
 "trailing 12 months".
+
+### Round 16 fixes (2026-12-20, after test run 5, turns 291 to 302)
+
+All in `linklib/code_lead.py` unless noted. (1) A question with an asked size band never takes a row banded on ACV, ARPA, a price tier,
+employees or customers (`size_row_ok`, from `band_basis`); turn 291's sentence 2 had used Mostly Metrics' ACV "$100K+" row (id 34764) as a
+band "containing" $20-50M. (2) Non-exact bands rank by overlap divided by union with the asked band (`band_overlap`; an open end is read as
+running to twice its lower edge, `OPEN_END_FACTOR`); the label is "the nearest printed band" or "a wider band that includes <asked>". (3) A
+definition clause needs both rows to state a basis (`states_basis`: blank, "not stated", "window not defined" state nothing). (4) `period_text`
+flattens "2026 (through Q2)" to "2026, through Q2"; no composed sentence nests parentheses. (5) A lead row of an older edition says so ("X's 2025
+edition (CY-24, the newest that prints <band>) puts ..."). (7, 8) `relaxed_pool` is the all-company fallback when no row is eligible (an
+unprinted population asked, a pop-tagged eligibility rule): all-size rows first, then any size band when one was asked; the size-range and
+segmented rules run only after it, so an all-size figure always beats a size range and a "No report on file splits ..." line is always followed by
+a figure sentence. (11) `agent.answer_question` runs the code lead whenever the pre-step ran, not only when rows exist, so a detected metric with
+no rows gets "No report on file prints <metric> figures."; the K13 note follows. (12, 13) The causal list gains since, as a result, because of,
+thanks to, owing to, as a consequence, consequently; a context sentence naming a metric other than the asked one or its shown related measure
+is dropped ("other metric"). (14) `answer_shape.companion_md` heads print the prose-case metric name ("CAC ratio").
+
+#### Round 16 review round (2026-12-20, PR 873 follow-up: items 9, 10, 6)
+
+- **Item 9, the context filter eats code-written text.** `code_lead.model_paragraph_indexes` walks the answer once and treats every paragraph inside a `:::` block (from a paragraph starting `:::` to one whose last line is `:::`) as code-written, even when a blank line splits the block. Only model prose outside blocks reaches `filter_context` and the two-sentence cap. Cause on turn 302: the old test looked only at the first characters of each paragraph, so the related block's difference text, "Benchmarkit doesn't print a product-led group.", table notes and the "Older data ... left out" clauses inside "See the numbers" were filtered as model sentences. The related block for sibling groups now keeps each report's p25 and p75 rows with the median (`COMPANION_SIBLING_ROWS_PER_REPORT`), so Weak, Typical and Good show in the metric's own direction.
+- **Item 10, S&M main chart.** `chart_render.chart_metric_id` counts an expense line's whole family (S&M, R&D, G&A, CS, opex) as one metric in the range-chart gate, in `build_chart`'s multi-metric branch and in `answer_shape.chart_reason`. A multi-line question still counts several metrics.
+- **Item 6, comparison from the AI spread.** `compose` accepts a `pair` chart spec (no `groups` key; the old gate required one, so the composer skipped the spread). Sentences read "KeyBanc's <metric> in 2025A was 107% for AI-native companies and 102% for AI-enabled companies.[n]", one per report, up to two, newest first.

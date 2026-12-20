@@ -120,7 +120,9 @@ def companion_md(ps, cite) -> str:
         if not c.get("rows"):
             continue
         thin = c.get("mode") == "thin"
-        head = f"**A related metric: {c['metric']}**" if thin else f"**{c['metric']} (a related measure)**"
+        from . import figure_tokens as _ft
+        _mn = _ft.prose_name(c["metric"])
+        head = f"**A related metric: {_mn}**" if thin else f"**{c['metric']} (a related measure)**"
         # Round 15 (item 4): Weak, Typical and Good columns in the related metric's OWN direction (the shared level table), never
         # a Statistic column and never "top quartile" text on a lower-is-better metric.
         def _grp(r, c=c):
@@ -309,7 +311,7 @@ def chart_reason(rows: list) -> str:
     live = chart_render.tr.drop_split_sm([r for r in chart_render._chartable(plots) if not fg.statistic_not_printed(r)])
     if not live:
         return "every sent row is a plan, an estimate, a company, a long-run scorecard or has no printed statistic"
-    if len({chart_render.tr._metric_id(r) for r in live}) > 1:
+    if len({chart_render.chart_metric_id(r) for r in live}) > 1:
         return "several metrics, and no one report prints two of them for the band"
     return "no report prints a median or range that plots for the asked band"
 
