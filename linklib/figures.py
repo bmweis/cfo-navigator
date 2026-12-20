@@ -2,7 +2,7 @@
 
 A figures zip holds MANIFEST.tsv plus one CSV per report. This module is
 HTML-free and writes nothing to the database: the admin page
-(/admin/reader/figures) renders its preview from `parse_zip()`, and
+(/admin/fpa-buddy/figures) renders its preview from `parse_zip()`, and
 `Library.replace_benchmark_report()` does the writing, one report per
 transaction. The metric-registry seed TSV is parsed here too. See
 ARCHITECTURE.md ("Benchmark figures") for the flow.

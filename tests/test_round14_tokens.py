@@ -456,7 +456,7 @@ def test_k12_chart_titles_use_the_expense_abbreviation():
     assert cr.canon([{"metric": "Research and Development expense"}]) == "R&D expense"
 
 
-# --- K14 admin: the pair setting on the existing metric-registry surface of /admin/reader/figures ---------------------------------------------------
+# --- K14 admin: the pair setting on the existing metric-registry surface of /admin/fpa-buddy/figures ---------------------------------------------------
 import importlib  # noqa: E402
 import pytest  # noqa: E402
 
@@ -485,14 +485,14 @@ def adm14(monkeypatch, tmp_path):
 
 def test_k14_admin_page_shows_the_mode_and_saves_it_through_the_existing_route(adm14):
     appmod, c = adm14
-    page = c.get("/admin/reader/figures")
+    page = c.get("/admin/fpa-buddy/figures")
     assert page.status_code == 200
     html = page.text
     assert "Show when data is thin" in html and "Pair: CAC Payback and CAC Ratio" in html
     sec = html[html.index("Related measures</h2>"):]
     sec = sec[:sec.index("Landing URLs")]
     assert "<th style=\"padding:10px 12px;text-align:left;font-size:13px;\">Actions</th>" in sec or ">Actions</th>" in sec
-    r = c.post("/admin/reader/figures/related-measures", data={"canonical_metric": "CAC Payback", "pair": "CAC Ratio", "mode": "always",
+    r = c.post("/admin/fpa-buddy/figures/related-measures", data={"canonical_metric": "CAC Payback", "pair": "CAC Ratio", "mode": "always",
                                                               "difference": "Edited text."})
     assert r.status_code == 200
     lib = appmod._lib()
@@ -501,7 +501,7 @@ def test_k14_admin_page_shows_the_mode_and_saves_it_through_the_existing_route(a
         assert [x["difference"] for x in lib.get_companions("CAC Payback") if x["metric"] == "CAC Ratio"] == ["Edited text."]
     finally:
         lib.close()
-    bad = c.post("/admin/reader/figures/related-measures", data={"canonical_metric": "CAC Payback", "pair": "Net Dollar Retention (NRR / NDR)", "mode": "thin"})
+    bad = c.post("/admin/fpa-buddy/figures/related-measures", data={"canonical_metric": "CAC Payback", "pair": "Net Dollar Retention (NRR / NDR)", "mode": "thin"})
     assert bad.status_code == 400
 
 

@@ -93,7 +93,7 @@ is a mistake. Log in as admin, open `/admin/library-backup` and click
 
 ### Undoing a deleted benchmark report
 
-Deleting a report (Benchmark figures, the report's edit page, then Delete) cannot be undone from the app. To get one back, either load the figures zip again (the report and its figures return; scoped slice map rows do not, so load the slice map TSV again too) or restore a Drive snapshot made before the delete (Path A or C below; every change since that backup is lost). The "Recent deletes" table at the bottom of `/admin/reader/figures` and `figures-audit.jsonl` beside the database show what was removed.
+Deleting a report (Benchmark figures, the report's edit page, then Delete) cannot be undone from the app. To get one back, either load the figures zip again (the report and its figures return; scoped slice map rows do not, so load the slice map TSV again too) or restore a Drive snapshot made before the delete (Path A or C below; every change since that backup is lost). The "Recent deletes" table at the bottom of `/admin/fpa-buddy/figures` and `figures-audit.jsonl` beside the database show what was removed.
 
 ### Path B — the app is down or won't boot
 
@@ -173,10 +173,10 @@ python -m scripts.restore_from_drive --db /data/library.db --yes-replace-live
 - [ ] Open `/admin/checks` and look at **Figures loaded match their manifests**.
       A snapshot taken before a figures load is missing or short on those
       reports, and the row names each one. Fix it by loading the same figures
-      zip again at `/admin/reader/figures` (a reload is idempotent). The load
+      zip again at `/admin/fpa-buddy/figures` (a reload is idempotent). The load
       history is in `figures-audit.jsonl` beside the database, which the
       restore does not replace.
-- [ ] Check the **Metric name map** line on `/admin/reader/figures`. The map
+- [ ] Check the **Metric name map** line on `/admin/fpa-buddy/figures`. The map
       (`metric_name_map`) lives inside `library.db`, so a restore to an older
       snapshot drops mappings loaded since. Keep the approved TSV files outside
       the database and upload them again there (preview, then load; a reload is
@@ -959,7 +959,7 @@ no line, including "span under 9 months" (a pair whose two periods end less than
 9 months apart is dropped, never printed). `denominator_splits.csv` lists the pairs of
 figures held apart only by how the report printed the denominator, with both strings and
 a count; classify those strings into the slice map's `denominator` dimension and load
-the TSV on `/admin/reader/figures`. Add `--no-window` to see the history view (earliest to latest edition)
+the TSV on `/admin/fpa-buddy/figures`. Add `--no-window` to see the history view (earliest to latest edition)
 instead of the recency window a plain question gets.
 
 ### Untagged ownership and stage groups (read-only)
@@ -979,5 +979,5 @@ lists strings such as "VC", "Equity-backed", "Minority / Growth", "Independent",
 only those that name VC or PE; `stage` lists "Late stage", "Pre-IPO", "Series B" and the like. The ownership slice map takes
 `ownership` (bootstrapped, equity_backed, public) and `ownership_detail` (vc, pe) rows; a detail row also stamps its parent,
 and a pooled group ("Equity-backed", "Minority / Growth") takes `ownership` equity_backed with no detail. After the deploy
-that introduced these dimensions, `/admin/reader/figures` shows what the one-time stage to ownership move did (what moved and
+that introduced these dimensions, `/admin/fpa-buddy/figures` shows what the one-time stage to ownership move did (what moved and
 what stayed).

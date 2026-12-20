@@ -681,7 +681,7 @@ def open_task_counts(lib: Library) -> dict[str, int]:
         # phrase has shown up in at least Library.PHRASE_BADGE_MIN_TURNS turns. One per phrase; clears only on a decision.
         "/admin/fpa-buddy/vocabulary": lib.count_pending_question_phrases(),
         # 2026-12 (round 7): figures a corroboration check could not confirm in another report, one count per unchecked figure.
-        "/admin/reader/figures/recheck": lib.count_unchecked_figure_rechecks(),
+        "/admin/fpa-buddy/figures/recheck": lib.count_unchecked_figure_rechecks(),
     }
     return {href: n for href, n in counts.items() if n}
 

@@ -1,4 +1,4 @@
-"""Per-report edit page on /admin/reader/figures, and the list that links to it.
+"""Per-report edit page on /admin/fpa-buddy/figures, and the list that links to it.
 Invented publishers and example.test URLs only."""
 import importlib
 import pathlib
@@ -52,23 +52,23 @@ def _reports(appmod):
 
 def test_edit_page_has_labelled_fields_and_read_only_slug(env):
     appmod, c = env
-    html = c.get("/admin/reader/figures/eb-2099/edit").text
+    html = c.get("/admin/fpa-buddy/figures/eb-2099/edit").text
     for label in ("Source", "Report title", "Year", "Landing URL", "Republished from", "Only for metrics containing"):
         assert re.search(rf'<label for="rf-[a-z]+"[^>]*>{label}</label>', html), label
     assert 'class="page page-standard"' in html and 'class="page page-form' not in html
     assert "<code>eb-2099</code>" in html and 'name="report_slug"' not in html
-    assert c.get("/admin/reader/figures/nope/edit").status_code == 404
+    assert c.get("/admin/fpa-buddy/figures/nope/edit").status_code == 404
 
 
 def test_saving_names_what_changed_and_shows_the_effective_value(env):
     appmod, c = env
-    r = c.post("/admin/reader/figures/eb-2099/edit",
+    r = c.post("/admin/fpa-buddy/figures/eb-2099/edit",
                data=_form(report="Example Benchmarks Annual Report", report_year="2098",
                           cited_source="Example Alpha 2025 SaaS Benchmarks", cited_source_metric="headcount"))
     assert r.status_code == 200
     assert "Saved. Changed: Report title, Year, Republished from, Only for metrics containing." in r.text
     assert 'value="Example Benchmarks Annual Report"' in r.text
-    again = c.post("/admin/reader/figures/eb-2099/edit", data=_form(
+    again = c.post("/admin/fpa-buddy/figures/eb-2099/edit", data=_form(
         report="Example Benchmarks Annual Report", report_year="2098",
         cited_source="Example Alpha 2025 SaaS Benchmarks", cited_source_metric="headcount"))
     assert "Nothing changed." in again.text
@@ -78,7 +78,7 @@ def test_bad_values_are_refused_and_nothing_is_written(env):
     appmod, c = env
     for bad in (_form(report_year="98"), _form(landing_url="ftp://x"), _form(report=" "),
                 _form(cited_source_metric="headcount")):
-        r = c.post("/admin/reader/figures/eb-2099/edit", data=bad)
+        r = c.post("/admin/fpa-buddy/figures/eb-2099/edit", data=bad)
         assert r.status_code == 400
     rep = _reports(appmod)["eb-2099"]
     assert rep["report_override"] == rep["year_override"] == rep["landing_url_manual"] == rep["cited_source"] == ""
@@ -86,7 +86,7 @@ def test_bad_values_are_refused_and_nothing_is_written(env):
 
 def test_name_year_and_url_edits_survive_a_reload_of_the_zip(env):
     appmod, c = env
-    c.post("/admin/reader/figures/eb-2099/edit", data=_form(
+    c.post("/admin/fpa-buddy/figures/eb-2099/edit", data=_form(
         source="Example Benchmarks Inc", report="Renamed Report", report_year="2098",
         landing_url="https://r.example.test/x"))
     lib = appmod._lib()
@@ -102,14 +102,14 @@ def test_name_year_and_url_edits_survive_a_reload_of_the_zip(env):
 
 def test_typing_the_file_value_back_clears_the_override(env):
     appmod, c = env
-    c.post("/admin/reader/figures/eb-2099/edit", data=_form(report="Renamed"))
-    c.post("/admin/reader/figures/eb-2099/edit", data=_form())
+    c.post("/admin/fpa-buddy/figures/eb-2099/edit", data=_form(report="Renamed"))
+    c.post("/admin/fpa-buddy/figures/eb-2099/edit", data=_form())
     assert _reports(appmod)["eb-2099"]["report_override"] == ""
 
 
 def test_an_edited_name_and_year_reach_the_figures_buddy_cites(env):
     appmod, c = env
-    c.post("/admin/reader/figures/eb-2099/edit", data=_form(
+    c.post("/admin/fpa-buddy/figures/eb-2099/edit", data=_form(
         source="Example Benchmarks Inc", report="Renamed Report", report_year="2098"))
     lib = appmod._lib()
     try:
@@ -130,7 +130,7 @@ def test_republished_from_saved_on_the_edit_page_behaves_like_the_inline_save(en
                                           year="2025", band="$10M-$20M")])
     finally:
         lib.close()
-    c.post("/admin/reader/figures/cap-2099/edit", data=_form(
+    c.post("/admin/fpa-buddy/figures/cap-2099/edit", data=_form(
         source="Example Capital", report="Example Capital 2099", cited_source="Example Alpha 2025 SaaS Benchmarks"))
     lib = appmod._lib()
     try:
@@ -146,12 +146,12 @@ def test_list_has_edit_buttons_effective_values_and_a_link_to_the_full_page(env)
     """The list shows effective values and an Edit button per row (edits happen in place now, see
     tests/test_figures_admin_usability.py); the full edit page stays one click away."""
     appmod, c = env
-    c.post("/admin/reader/figures/eb-2099/edit", data=_form(
+    c.post("/admin/fpa-buddy/figures/eb-2099/edit", data=_form(
         report="Renamed Report", cited_source="Example Alpha 2025 SaaS Benchmarks", cited_source_metric="headcount"))
-    html = c.get("/admin/reader/figures").text
+    html = c.get("/admin/fpa-buddy/figures").text
     start = html.index('<table class="bk-stack fg-reports"')
     table = html[start:html.index("</table>", start)]
-    assert 'href="/admin/reader/figures/eb-2099/edit"' in table and "<th" in table
+    assert 'href="/admin/fpa-buddy/figures/eb-2099/edit"' in table and "<th" in table
     assert re.search(r"<th[^>]*>Actions</th>", table)
     assert "Renamed Report" in table
     assert "Example Alpha 2025 SaaS Benchmarks" in table and "metrics containing headcount" in table
@@ -166,13 +166,13 @@ def test_list_has_edit_buttons_effective_values_and_a_link_to_the_full_page(env)
 
 def test_old_inline_save_routes_are_gone(env):
     appmod, c = env
-    assert c.post("/admin/reader/figures/landing", data={"report_slug": "eb-2099", "landing_url": "https://x.example.test"}).status_code in (404, 405)
-    assert c.post("/admin/reader/figures/cited-source", data={"report_slug": "eb-2099", "cited_source": "x"}).status_code in (404, 405)
+    assert c.post("/admin/fpa-buddy/figures/landing", data={"report_slug": "eb-2099", "landing_url": "https://x.example.test"}).status_code in (404, 405)
+    assert c.post("/admin/fpa-buddy/figures/cited-source", data={"report_slug": "eb-2099", "cited_source": "x"}).status_code in (404, 405)
 
 
 def test_edit_routes_need_an_admin_session(env):
     appmod, c = env
     from fastapi.testclient import TestClient
     anon = TestClient(appmod.app)
-    assert anon.get("/admin/reader/figures/eb-2099/edit", follow_redirects=False).status_code in (302, 303, 307)
-    assert anon.post("/admin/reader/figures/eb-2099/edit", data=_form()).status_code == 401
+    assert anon.get("/admin/fpa-buddy/figures/eb-2099/edit", follow_redirects=False).status_code in (302, 303, 307)
+    assert anon.post("/admin/fpa-buddy/figures/eb-2099/edit", data=_form()).status_code == 401
