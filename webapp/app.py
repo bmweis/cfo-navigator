@@ -27655,6 +27655,13 @@ _SCRIPT_REGISTRY = [
      "After SV4 or SV4.1 deploys, and after any slice-map, name-map or metric-fold load that changes how rows resolve.",
      ["None beyond the database path"],
      ["python -m scripts.audit_shift_pairs --db /data/library.db --out-dir /data/shift-pairs-audit-YYYY-MM-DD"]),
+    ("audit_period_redating.py", "scripts.audit_period_redating", "Reusable diagnostic",
+     "Read-only list of the stored data periods whose end year or month changed when a period that names two years "
+     "began reading as its numerically latest year (round 16). Prints each re-dated string with its old and new end "
+     "month, row count and reports. Opens the database with mode=ro (never the Library class).",
+     "Once after the round 16 deploy, and after any change to how a data period is read.",
+     ["None beyond the database path"],
+     ["python -m scripts.audit_period_redating --db /data/library.db"]),
     ("audit_untagged_splits.py", "scripts.audit_untagged_splits", "Reusable diagnostic",
      "Read-only list, by report, of the figures printed on an ACV, deal-size or price-point basis whose standard view has "
      "no deal-size tag, with the count and the printed band strings. A &quot;What moves it&quot; chart finds a split only "

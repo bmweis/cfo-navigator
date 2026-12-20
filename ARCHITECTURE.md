@@ -13094,6 +13094,38 @@ read as praise. Turn 285's "LTM" line item was the name map's stored variant "LT
 - A phrase captured from Buddy's rewrite shows the rewrite under its question ("Buddy's rewrite").
 Tests: `tests/test_vocab_page_pr2.py` (15 of 18 fail on the previous main with a no-op stub of the new module; the three that pass there are controls).
 
+## Department spend as one series, the intermediate-edition guard, and the rule for adding sales and marketing (round 16, 2026-12-20)
+
+**One series across editions.** Mostly Metrics words a department's spend three ways across four editions ("Spend as % of revenue: Sales",
+"spend as % of revenue, Sales", "spend: Sales"). `figures.pair_key` (unstamped rows) now keys a name of the shape `spend[ as % of revenue]
+<: or ,> <department>` by the department (`figures.dept_spend_key`: sales, marketing, support, product, engineering, ga, sm, rd), not by the
+printed name's word set, so the February edition (no word "revenue") pairs with the others. Chosen over name-map rows because it is about 25
+lines, needs no production data load, and covers the next edition automatically; a name map would need a registry row per department and a
+row per edition and line. `expense_line_of` also accepts a plain "total revenue" denominator (November's), so the S&M family lookup returns
+November's Sales row. Reported, not changed: `period_end_month` dates "LTM to Jan-Feb 2026 submission (about CY2025)" as February 2025
+(the last year it finds is read with the first month), so the guard orders editions by their edition date (`_edition_order`), not by data period.
+
+**Intermediate-edition guard (`figures.intermediate_guard`, called from `compute_shifts._emit`).** A cross-edition shift, with one or more
+editions of the same series between its endpoints, whose edition just before the newer endpoint sits within the shift threshold of the older
+endpoint, is one edition's break and not a trend. The line and chart row are blocked ("intermediate edition holds the older value" in
+`unpaired`) and a record goes to `compute_shifts()["guards"]`: series, edition, period, value, every earlier edition's value and figure key,
+low and high, count and the code-written line "{Source}'s {Month Year} edition prints {value} for {department} spend at {band}, against {lo}
+to {hi} in its {n} earlier editions." It prints in "See the numbers" with the edition's citation (`answer_shape`) and is stored at
+`prestep_json.shift_guards`. It never states a cause. Real rows: Sales 40, 38, 38 then 14; Marketing 20, 19 then 10.
+
+**Adding sales and marketing (`linklib/sm_sum.py`, Brian 2026-12-19).** Code adds a report's separate Sales and Marketing lines only when both
+are means, from the same report, band, period, population, denominator and unit; the sum reads "Sales plus marketing, added from two lines
+{Report} prints separately: ... This is our sum, not a figure the report prints." Anything else is never summed and says "Sales and marketing
+are printed separately; their medians can't be added." No loaded report prints separate mean lines (Mostly Metrics' are stored "other"), so
+only the second sentence appears in production today; the addition path is tested on synthetic mean rows.
+
+**Rider: a period naming two years is dated by the latest.** `figures.period_end_year` took the year printed LAST, so
+"LTM to Jan-Feb 2026 submission (about CY2025)" (Mostly Metrics, February 2026 edition, figures 36337 and 36341) read as
+February 2025. It now takes the numerically latest year named ("Jan-Feb 2026" is February 2026). Ranges and single years
+are unchanged. `scripts/audit_period_redating.py` (read-only, registered) lists every stored period string it re-dates.
+Brief claim that did not hold: the string could not be enumerated from the MCP (`coverage` lists no periods, `sample_rows`
+caps at 25 of about 46,000 rows), so the stored before and after list is Brian's run of that script.
+
 ### Round 16 fixes (2026-12-20, after test run 5, turns 291 to 302)
 
 All in `linklib/code_lead.py` unless noted. (1) A question with an asked size band never takes a row banded on ACV, ARPA, a price tier,

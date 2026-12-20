@@ -229,6 +229,16 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
             tinfo["corroboration"] = {"trigger": rec_.get("trigger"), "verdict": rec_.get("verdict")}
     if move_lines and not shift_chart:
         body.extend(move_lines)
+    for g_ in getattr(ps, "shift_guards", None) or []:
+        # Round 16: a move blocked because an edition between the endpoints holds the older value. One code-written, cited line; no cause.
+        n_ = cite({"report_slug": g_["report_slug"], "source": g_.get("source", ""), "report": g_.get("report", ""),
+                   "report_year": ""}) if cite else None
+        body.append(g_["line"] + (f" [{n_}]" if n_ else ""))
+    try:
+        from . import sm_sum
+        body.extend(sm_sum.see_lines(rows))          # round 16: the rule for adding Sales and Marketing (or why it cannot be added)
+    except Exception:
+        pass
     body.extend(c for c in ps.see_clauses if c)
     see = "\n\n".join(body)
     trig = pn.triggering_periods(list(tinfo.get("periods") or []), getattr(ps, "shifts", None))

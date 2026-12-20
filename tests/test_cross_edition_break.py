@@ -116,7 +116,9 @@ def test_missing_totals_fail_open_and_say_so(lib):
     load_report(lib, slug, rows, report=title, year=year)
     out = _shifts(lib, "spend: Sales", "$25M-$50M")
     assert not out.get("breaks")
-    assert any("Sales" in s["line"] for s in out["shifts"])            # paired July (or Feb) to May as before
+    # the pair is not blocked by the chart-total check (it fails open); round 16's intermediate-edition guard may still block it when the
+    # February edition holds July's value, so the Sales move shows as a line or as a guard record
+    assert any("Sales" in s["line"] for s in out["shifts"]) or any("sales" in g["line"] for g in out["guards"])
     assert any("break check not possible" in w for w in out["outliers"])
 
 
