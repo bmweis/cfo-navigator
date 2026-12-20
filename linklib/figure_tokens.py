@@ -161,6 +161,9 @@ PROSE_NAMES = {
 }
 
 
+_ACRONYM_WORDS = frozenset({"ltv", "cac", "arr", "mrr", "nrr", "ndr", "grr", "gdr", "acv", "arpa", "fte", "ebitda", "fcf"})
+
+
 def prose_name(name: str) -> str:
     """One prose-case spelling for a registry canonical name ("gross Dollar Retention (GRR / GDR)" and "CAC Ratio" read as the map's
     forms; a name the map lacks keeps acronyms and lower-cases the rest)."""
@@ -171,7 +174,8 @@ def prose_name(name: str) -> str:
     out = []
     for w in t.split(" "):
         keep = any(c.isupper() for c in w[1:]) or any(c.isdigit() for c in w)
-        out.append(w if keep else w.lower())
+        bare = w.lower().strip(",.;:()")
+        out.append(w.upper() if (bare in _ACRONYM_WORDS and w.lower() == bare) else (w if keep else w.lower()))
     return " ".join(out)
 
 
