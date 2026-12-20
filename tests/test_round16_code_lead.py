@@ -117,3 +117,63 @@ def test_302_block_headings_use_prose_case():
     ps = SimpleNamespace(companions=[{"metric": "CAC Ratio", "mode": "thin", "rows": [row(46670, "benchmarkit-saas-performance-2026", "Benchmarkit", "2026", "CY-25", "", "Hybrid", "Blended CAC ratio", "CAC Ratio", "$ S&M per $1 new plus expansion ARR", "median", 0.86, "x", "median", "typical")]}], companion_patterns=[])
     md = sh.companion_md(ps, lambda r: 4)
     assert "**A related metric: CAC ratio**" in md and "CAC Ratio**" not in md
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------
+# Review round (PR 873): items 9, 10 and 6, on rows read by id from production (2026-12-20).
+from linklib import chart_render as cr  # noqa: E402
+from linklib import answer_shape as ash  # noqa: E402
+
+SM_BM25_P25 = row(4781, "benchmarkit-saas-performance-2025", "Benchmarkit", "2025", "CY-24", "$50M-$100M", "", "S&M expense", "S&M expense",
+                  "percent of GAAP revenue", "p25", 33, "%", "p25", "strong", band_basis="ARR")
+SM_BM25 = row(4782, "benchmarkit-saas-performance-2025", "Benchmarkit", "2025", "CY-24", "$50M-$100M", "", "S&M expense", "S&M expense",
+              "percent of GAAP revenue", "median", 37, "%", "median", "typical", band_basis="ARR")
+SM_KB26 = row(48422, "kbcm-2026", "KeyBanc", "2026", "2025A", ">$50M", "", "sales & marketing expense", "sales & marketing expense",
+              "percent of revenue", "median", 34, "%", "median", "typical", band_basis="ARR")
+SM_EM26 = row(47815, "emergence-beyond-benchmarks-2026", "Emergence", "2026", "Q4 2025", "$20M-$100M", "", "S&M expense", "S&M expense",
+              "percent of revenue", "median", 41, "%", "median", "typical", band_basis="revenue")
+
+
+def test_context_filter_never_touches_code_written_blocks():
+    """Turn 302: code-written lines inside "See the numbers" and the related block were dropped as model sentences."""
+    text = ("Model lead.\n\n:::chart\n{\"kind\":\"pop\"}\n:::\n\n"
+            "::: See the numbers\n**A related metric: CAC ratio**\n\nCAC payback is the months of gross margin it takes to recover "
+            "acquisition cost. CAC ratio is S&M spend per dollar of new and expansion ARR.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n"
+            "*Period: CY-25.* *Only typical figures in these reports.* Benchmarkit doesn't print a product-led group.\n\n"
+            "Older data (before 2025) left out: 19 figures. Ask for them by name.\n:::\n\nA model sentence with no citation.")
+    paras = cl._paragraphs(text)
+    idx = cl.model_paragraph_indexes(paras)
+    assert [paras[i] for i in idx] == ["Model lead.", "A model sentence with no citation."]
+    rec = {"sentences": ["Code lead."], "after_chart": [], "ids": [], "rules": []}
+    out, info = cl.apply(text, rec, question="CAC payback?", asked_band="", source_texts={}, report_markers=set())
+    for must in ("Benchmarkit doesn't print a product-led group.", "CAC payback is the months of gross margin",
+                 "Older data (before 2025) left out: 19 figures.", "::: See the numbers"):
+        assert must in out
+    assert all("Benchmarkit" not in d["sentence"] and "CAC payback is" not in d["sentence"] for d in info["context_dropped"])
+
+
+def test_related_block_for_sibling_groups_keeps_the_quartiles():
+    """Turn 302: only the medians (46667, 46670) reached the block; the p25 and p75 rows ride with them now."""
+    from linklib import benchmark_prestep as bp
+    assert bp.COMPANION_SIBLING_ROWS_PER_REPORT >= 6
+
+
+def test_300_one_expense_line_is_one_metric_for_the_chart_gate():
+    rows = [SM_BM25, SM_BM25_P25, SM_KB26, SM_EM26]
+    assert len({cr.chart_metric_id(r) for r in rows}) == 1
+    assert len({cr.tr._metric_id(r) for r in rows}) > 1            # the old gate counted the raw names
+    assert ash.chart_reason(rows).startswith("no report prints") or "several metrics" not in ash.chart_reason(rows)
+    spec = cr.build_chart(rows, "$50-100M")
+    assert spec and spec["kind"] == "range" and len(spec["rows"]) >= 2
+
+
+def test_293_the_ai_spread_writes_the_comparison_sentences():
+    spec = {"kind": "pair", "unit": "%", "slugs": ["kbcm-2026", "chartmogul-retention-ai-churn-2025"],
+            "rows": [{"label": "KeyBanc \u00b7 2025A", "slug": "kbcm-2026", "a": {"name": "AI-native", "v": 107}, "b": {"name": "AI-enabled", "v": 102}},
+                     {"label": "ChartMogul \u00b7 2025 \u00b7 $1M-$5M", "slug": "chartmogul-retention-ai-churn-2025",
+                      "a": {"name": "AI-native", "v": 53.7}, "b": {"name": "Non-AI", "v": 84}}]}
+    rec = cl.compose([], set(), asked_band="", question="What's typical NRR for AI-native vs other SaaS?", metric_name="net dollar retention (NRR)",
+                     cite=cite, group_spec=spec, cite_slug=lambda sl: {"kbcm-2026": 1, "chartmogul-retention-ai-churn-2025": 2}[sl])
+    assert rec["rules"] == ["comparison"]
+    assert rec["sentences"][0] == "KeyBanc's net dollar retention (NRR) in 2025A was 107% for AI-native companies and 102% for AI-enabled companies.[1]"
+    assert rec["sentences"][1] == "ChartMogul's net dollar retention (NRR) in 2025 at $1M-$5M ARR was 53.7% for AI-native companies and 84% for Non-AI companies.[2]"

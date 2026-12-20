@@ -508,10 +508,17 @@ def comparison_sentences(spec: dict, metric: str, cite_slug) -> list[str]:
         def fmt(v):
             t = f"{v:g}"
             return f"{t}%" if unit.strip() == "%" else (f"{t}{unit}" if unit.strip() in ("x",) else f"{t} {unit.strip()}".strip())
-        parts = [f"{fmt(v)} for {n_}" for n_, v in items]
+        suffix = " companies" if spec.get("kind") == "pair" else ""
+        parts = [f"{fmt(v)} for {n_}{suffix}" for n_, v in items]
         joined = parts[0] + " and " + parts[1] if len(parts) == 2 else ", ".join(parts[:-1]) + ", and " + parts[-1]
         n = cite_slug(row.get("slug") or (spec.get("slugs") or [None])[0])
-        out.append(f"{rep} puts {metric} at {joined}" + (f" in {per}" if per else "") + "." + (f"[{n}]" if n else ""))
+        if spec.get("kind") == "pair":
+            # Round 16, item 6: the AI spread reads "<Report>'s <metric> in <period>, at <band>, was 107% for AI-native companies and 102% for ...".
+            per_, _, band_ = per.partition(" \u00b7 ")
+            when = (f" in {per_}" if per_ else "") + (f" at {band_} ARR" if band_ else "")
+            out.append(f"{rep}'s {metric}{when} was {joined}." + (f"[{n}]" if n else ""))
+        else:
+            out.append(f"{rep} puts {metric} at {joined}" + (f" in {per}" if per else "") + "." + (f"[{n}]" if n else ""))
     return out
 
 
@@ -542,7 +549,7 @@ def compose(rows: list[dict], eligible: set, *, asked_band: str, question: str, 
     asked = asked_dimension(question)
     prefix = ""
     pool_all = [r for r in rows if r.get("figure_key") is not None]
-    if group_spec and cite_slug and len(group_spec.get("rows") or []) and len(group_spec.get("groups") or []) >= 2:
+    if group_spec and cite_slug and len(group_spec.get("rows") or []) and (len(group_spec.get("groups") or []) >= 2 or group_spec.get("kind") == "pair"):
         sents = comparison_sentences(group_spec, metric_name, cite_slug)
         if sents:
             rec["sentences"] = sents
@@ -587,12 +594,36 @@ def _paragraphs(text: str) -> list[str]:
     return re.split(r"\n\s*\n", text or "")
 
 
+def model_paragraph_indexes(paras: list[str]) -> list[int]:
+    """Indexes of the paragraphs the model wrote as plain prose. Every paragraph inside a `:::` block (a chart, "See the numbers",
+    "About these reports", the related block, notes and difference text) is code-written and never filtered, even when a blank line
+    splits the block into several paragraphs. A block runs from a paragraph starting `:::` until one whose last line is `:::`."""
+    idx, depth = [], False
+    for i, p in enumerate(paras):
+        st = p.strip()
+        if not st:
+            continue
+        lines = st.splitlines()
+        if depth:
+            if lines[-1].strip() == ":::":
+                depth = False
+            continue
+        if st.startswith(":::"):
+            if not (len(lines) > 1 and lines[-1].strip() == ":::"):
+                depth = True
+            continue
+        if st.startswith(_BLOCK_START):
+            continue
+        idx.append(i)
+    return idx
+
+
 def apply(text: str, rec: dict, *, question: str, asked_band: str, source_texts: dict, report_markers: set,
           metric_name: str = "", related: tuple = ()) -> tuple[str, dict]:
     """Replace the first plain paragraph with the code-written bottom line; the model's other plain paragraphs are filtered to at most
     two context sentences placed after the first chart block (or after the bottom line when there is none). Blocks are untouched."""
     paras = _paragraphs(text)
-    idx = [i for i, p in enumerate(paras) if p.strip() and not p.lstrip().startswith(_BLOCK_START)]
+    idx = model_paragraph_indexes(paras)
     out = {"composed": rec.get("sentences"), "ids": rec.get("ids"), "rules": rec.get("rules"), "context_kept": [], "context_dropped": []}
     if not rec.get("sentences"):
         out["skipped"] = "no sentences composed"

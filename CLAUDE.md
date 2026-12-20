@@ -14127,3 +14127,5 @@ subscription.
   other-metric context filter extended; related-metric heading in prose case. **Not done, reported:** items 6 (AI-native vs other SaaS took the
   single-population path), 9 (related-metric block regression on 302), 10 (S&M main chart missing on 300) were not reproduced or fixed because their
   turns' stored rows were not read. See ARCHITECTURE.md "Round 16 fixes". Tests: `tests/test_round16_code_lead.py`.
+
+- **Round 16 review round (2026-12-20, PR 873).** The context filter now skips every paragraph inside a `:::` block (`code_lead.model_paragraph_indexes`), so code-written notes, difference text and the related block are never filtered or counted toward the two-sentence cap (turn 302's cause). The sibling-group related block keeps p25 and p75 rows. One expense line is one metric for the chart gate (`chart_render.chart_metric_id`, turn 300). A `pair` chart spec drives the comparison sentences (turn 293). Not done: end-to-end stubbed-draft runs for 291 to 302 (stored drafts were not read), Chromium renders, 292's real KeyBanc and Mostly Metrics gross margin ids. See ARCHITECTURE.md.
