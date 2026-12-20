@@ -11364,6 +11364,15 @@ it supersedes the old "`/save` is token-gated" note.
   list up to three printed groups, code never picks one; "on file" stays. Citation fit starts at 40% of content words (`FIT_MIN`). See ARCHITECTURE.md
   "Code-written lead". Not verified: live model context sentences, WebKit, and the Chromium renders of turns 283, 288 and 290. Tone pass is a later issue,
   after two clean runs with the setting on. Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production. **Review follow-up (2026-12-20):** the section 4 items are built on both settings (break lines to "See the numbers" in plain words, the related-metric block as Weak/Typical/Good, measured rows as the main chart with a heuristic second, all-sizes rows and band labels on the range chart, turn 285's "LTM" label), the fixtures carry real figure ids, and an end-to-end test runs `answer_question` with the model stubbed (fails on `origin/main`, passes here). See ARCHITECTURE.md.
+- **Department spend as one series, the intermediate-edition guard, the S&M adding rule (round 16, 2026-12-20).** See ARCHITECTURE.md. Mostly
+  Metrics' Sales and Marketing spend lines pair across all four editions on `figures.dept_spend_key` (a department key, not the printed name's
+  word set). A shift whose whole move happens in the newest edition (an edition between the endpoints holds the older value, within the shift
+  threshold) is blocked and replaced by one code-written line in "See the numbers" and `prestep_json.shift_guards`: "Mostly Metrics' May 2026
+  edition prints 14% for sales spend at $50M+, against 38% to 40% in its three earlier editions." No cause is stated. Code adds a report's
+  separate Sales and Marketing lines only when both are means from one report, band, period and population (`linklib/sm_sum.py`); otherwise
+  "Sales and marketing are printed separately; their medians can't be added." No loaded report prints separate means, so the sum is tested
+  on synthetic rows only. **No note path was built for the May 2026 bimodal-population remark:** no row-scoped note survives a reload
+  (`benchmark_reports.sample_note` is report-level and prints only in "About these reports"; the row `note` column is rewritten by a zip reload). Rider: `figures.period_end_year` reads the numerically latest year a period names (the February 2026 edition "(about CY2025)" was dated February 2025); `scripts/audit_period_redating.py` lists re-dated stored strings. The May 2026 caveat (2c) is not built in code: Brian puts it in that report's sample note via the Report names loader.
 
 ## Authentication & security
 
