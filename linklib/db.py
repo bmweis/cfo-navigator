@@ -1633,7 +1633,7 @@ CREATE TABLE IF NOT EXISTS thin_fetch_audit_dismissals (
 -- Benchmark figures (issue #738, Phase A). Every figure extracted from a
 -- third-party benchmark report, stored losslessly so FP&A Buddy can reach a
 -- number exactly instead of through digest prose. Loaded from a zip (a
--- MANIFEST.tsv plus one CSV per report) at /admin/reader/figures; see
+-- MANIFEST.tsv plus one CSV per report) at /admin/fpa-buddy/figures; see
 -- linklib/figures.py for the format. NOT the `benchmarks` table above, which
 -- holds the Resources page's links.
 --
@@ -1746,7 +1746,7 @@ END;
 -- Metric registry: Brian's canonical metric list (one row per metric, with
 -- the card URL and the "Contains:" line it was seeded from) and its aliases
 -- (lowercase, one canonical metric each). Seeded from a TSV upload on
--- /admin/reader/figures; reseeding never overwrites an alias with edited=1.
+-- /admin/fpa-buddy/figures; reseeding never overwrites an alias with edited=1.
 CREATE TABLE IF NOT EXISTS metric_registry (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     canonical_metric TEXT NOT NULL UNIQUE,
@@ -1813,7 +1813,7 @@ CREATE TABLE IF NOT EXISTS metric_fold (
 );
 -- Drivers (Phase 2, 2026-12). metric_drivers: for a registry metric, the dimensions that move it, most useful first
 -- (rank 1 is shown first). The driver chart ("What moves it") reads these to look for a split in ONE report: the same metric,
--- definition, period and statistic with rows that differ only on the dimension. Edited as a TSV on /admin/reader/figures;
+-- definition, period and statistic with rows that differ only on the dimension. Edited as a TSV on /admin/fpa-buddy/figures;
 -- seeded once from linklib.standard_slices.DRIVER_SEED (settings flag metric_drivers_seeded, never an emptiness check).
 CREATE TABLE IF NOT EXISTS metric_drivers (
     metric    TEXT NOT NULL,
@@ -1841,7 +1841,7 @@ CREATE TABLE IF NOT EXISTS metric_definition_notes (
 -- benchmark_report_deletes: one durable row per deleted benchmark report (who, when, what, how much went).
 -- archive_audit_log is not used: its item_id is an articles.id and a row is skipped when the admin has no users
 -- row. Written in the same transaction as the delete. Nothing reads it but the "Recent deletes" table on
--- /admin/reader/figures. A restore to an older backup drops newer rows, like every table in this file.
+-- /admin/fpa-buddy/figures. A restore to an older backup drops newer rows, like every table in this file.
 CREATE TABLE IF NOT EXISTS benchmark_report_deletes (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
     deleted_at        TEXT NOT NULL,
@@ -1859,7 +1859,7 @@ CREATE TABLE IF NOT EXISTS benchmark_report_deletes (
 -- another report: a big gap between groups or a large move, "not seen elsewhere" or "no other report prints it". One row per
 -- figure (report_slug + row_no, which survives a reload as long as the CSV row order does), kept until a person marks it
 -- checked against the report. A checked row stays checked until the stored value or page of that row changes. turn_ids is a
--- JSON list of ask_questions ids where it fired. Written by run_ask after a turn; read by /admin/reader/figures/recheck.
+-- JSON list of ask_questions ids where it fired. Written by run_ask after a turn; read by /admin/fpa-buddy/figures/recheck.
 CREATE TABLE IF NOT EXISTS figure_rechecks (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     report_slug   TEXT NOT NULL,
@@ -5412,7 +5412,7 @@ class Library:
         exists for the same raw string and report with another value, or a stage value this does not know) stays exactly
         as it is and is listed. A stored row with an empty std_value (keep_separate, decision) is left alone. The record
         (counts, every moved row, the unplaced rows) is kept in settings[ownership_migration_json], cumulative across runs,
-        and shown on /admin/reader/figures. A second run moves nothing and rewrites nothing. Returns this run's result:
+        and shown on /admin/fpa-buddy/figures. A second run moves nothing and rewrites nothing. Returns this run's result:
         {"moved": {value: n}, "rows": [...], "unplaced": [...]}."""
         import json as _json
         from . import figures as fg

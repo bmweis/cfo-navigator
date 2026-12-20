@@ -5,7 +5,7 @@ a small "What moves it" chart, but only from stored figures: a report that print
 driver dimension (the same definition, period and statistic, rows differing only on that dimension). Never from anyone's
 priors, and never from a number the code works out.
 
-The driver dimensions per metric are data (`metric_drivers`, loaded as a TSV on /admin/reader/figures, started from
+The driver dimensions per metric are data (`metric_drivers`, loaded as a TSV on /admin/fpa-buddy/figures, started from
 standard_slices.DRIVER_SEED). Reads only: pure functions over the rows `find_figures` returns (each carries `std`), plus one
 extra `find_figures` call per answer (SQL, no model call). A split needs a stamped `std` value on the dimension, so a slice
 map row (deal_size, motion, business_type...) is what makes a report's split findable; an unstamped split is invisible.

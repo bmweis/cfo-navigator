@@ -174,7 +174,7 @@ def _client(appmod, login=True):
 
 
 def test_export_route_downloads_the_map_for_an_admin(env):
-    r = _client(env).get("/admin/reader/figures/name-map-export")
+    r = _client(env).get("/admin/fpa-buddy/figures/name-map-export")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/tab-separated-values")
     import re
@@ -184,23 +184,23 @@ def test_export_route_downloads_the_map_for_an_admin(env):
 
 def test_export_route_is_admin_session_only(env):
     anon = _client(env, login=False)
-    assert anon.get("/admin/reader/figures/name-map-export", headers={"X-Save-Token": "savetok"}).status_code == 401
-    r = anon.get("/admin/reader/figures/name-map-export", follow_redirects=False)
+    assert anon.get("/admin/fpa-buddy/figures/name-map-export", headers={"X-Save-Token": "savetok"}).status_code == 401
+    r = anon.get("/admin/fpa-buddy/figures/name-map-export", follow_redirects=False)
     assert r.status_code in (302, 303, 307) and "best nrr" not in r.text
 
 
 def test_figures_page_has_the_export_button_and_the_restore_line(env):
-    t = _client(env).get("/admin/reader/figures").text
-    assert 'href="/admin/reader/figures/name-map-export"' in t
+    t = _client(env).get("/admin/fpa-buddy/figures").text
+    assert 'href="/admin/fpa-buddy/figures/name-map-export"' in t
     assert "Export before restoring an older backup; load it again after." in t
 
 
 def test_routes_load_a_seven_column_file_and_report_changed(env):
     c = _client(env)
     tsv = H7 + "best nrr\tNet revenue retention\tsafe\tnew_customer\tretention\tmedian\tpublic\n"
-    r = c.post("/admin/reader/figures/name-map-preview", files={"tsv": ("m.tsv", tsv.encode(), "text/plain")})
+    r = c.post("/admin/fpa-buddy/figures/name-map-preview", files={"tsv": ("m.tsv", tsv.encode(), "text/plain")})
     assert r.status_code == 200 and "0 new, 1 changed, 0 unchanged" in r.text
-    bad = c.post("/admin/reader/figures/name-map-preview",
+    bad = c.post("/admin/fpa-buddy/figures/name-map-preview",
                  files={"tsv": ("m.tsv", (H7 + "x\tNet revenue retention\tsafe\t\tgrowth\t\t\n").encode(), "text/plain")})
     assert bad.status_code == 400 and "form 'growth'" in bad.text
 

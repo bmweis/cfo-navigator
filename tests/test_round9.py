@@ -230,7 +230,7 @@ def test_d11_the_recheck_page_prints_p_dot_once(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
     c = TestClient(appmod.app)
     c.post("/login", data={"username": "admin", "password": "adminpass"}, follow_redirects=False)
-    page = c.get("/admin/reader/figures/recheck").text
+    page = c.get("/admin/fpa-buddy/figures/recheck").text
     assert "p. 11</td>" in page and "p. 8</td>" in page and "p. p." not in page
 
 

@@ -1,6 +1,6 @@
 """Benchmark digests and Benchmark figures sit flush left on .page-standard,
 like /admin/library-backup and /admin/reader/backfill-content, and the hub
-puts both loaders under Reader > Manage archive.
+puts both loaders under FP&A Buddy > Benchmark reports (they were under Reader > Manage archive until the Admin Buddy regroup, PR 1).
 
 The two pages used to wrap everything under the h1 in
 `max-width:900px;margin:0 auto`, so the intro, forms and tables were centered
@@ -18,7 +18,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 REPO_OPML = str(pathlib.Path(__file__).resolve().parents[1] / "preferred_sites.opml")
-PAGES = ["/admin/reader/figures", "/admin/reader/digests", "/admin/reader/bulk-delete"]
+PAGES = ["/admin/fpa-buddy/figures", "/admin/fpa-buddy/digests", "/admin/reader/bulk-delete"]
 CENTERED = re.compile(r"max-width:\s*\d+px;\s*margin:\s*0 auto")
 
 
@@ -53,7 +53,7 @@ def test_page_has_no_centering_wrapper(env, path):
     assert not CENTERED.search(page), f"{path} still centers its content"
 
 
-def test_hub_group_is_named_manage_archive_and_holds_both_loaders(env):
+def test_hub_group_is_named_manage_archive_and_the_loaders_live_under_fpa_buddy(env):
     with _client(env) as c:
         html = c.get("/admin").text
     assert "Existing archive management" not in html
@@ -71,13 +71,13 @@ def test_hub_group_is_named_manage_archive_and_holds_both_loaders(env):
             else:
                 depth, i = depth - 1, cl
 
-    manage, add = body("Manage archive"), body("Add content")
-    order = ["/admin/reader/backfill-content", "/admin/reader/dedupe", "/admin/reader/bulk-delete",
-             "/admin/reader/digests", "/admin/reader/figures"]
+    manage, add, reports = body("Manage archive"), body("Add content"), body("Benchmark reports")
+    order = ["/admin/reader/backfill-content", "/admin/reader/dedupe", "/admin/reader/bulk-delete"]
     positions = [manage.index(f'href="{h}"') for h in order]
     assert positions == sorted(positions)
-    for h in ("/admin/reader/digests", "/admin/reader/figures"):
-        assert f'href="{h}"' not in add
+    for h in ("/admin/fpa-buddy/digests", "/admin/fpa-buddy/figures"):
+        assert f'href="{h}"' not in add and f'href="{h}"' not in manage
+        assert f'href="{h}"' in reports
     assert "Saving to the archive" in add
     for label in ("Manage archive", "Add content"):
         assert " open" not in body(label)[: body(label).index(">") + 1]

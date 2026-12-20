@@ -366,21 +366,21 @@ def test_the_admin_page_lists_saves_and_approves_notes(tmp_path, monkeypatch):
     import webapp.app as a
     importlib.reload(a)
     c = TestClient(a.app)
-    assert c.get("/admin/reader/figures/definitions", follow_redirects=False).status_code in (302, 303, 307)
+    assert c.get("/admin/fpa-buddy/figures/definitions", follow_redirects=False).status_code in (302, 303, 307)
     assert c.post("/login", data={"username": "admin", "password": "pw"}, follow_redirects=False).status_code in (200, 303)
     lib = a._lib(); lib.seed_definition_notes(); lib.close()
-    page = c.get("/admin/reader/figures/definitions").text
+    page = c.get("/admin/fpa-buddy/figures/definitions").text
     assert "Gross magic number" in page and "Draft, never shown" in page
-    r = c.post("/admin/reader/figures/definitions/save", data={"metric": "Magic Number", "key": "ratio_gross_new_arr",
+    r = c.post("/admin/fpa-buddy/figures/definitions/save", data={"metric": "Magic Number", "key": "ratio_gross_new_arr",
                "label": "Gross magic number", "how": "New ARR over S&M spend", "when": "To judge productivity", "action": "approve"},
                follow_redirects=False)
     assert r.status_code == 303
     lib = a._lib(); n = [x for x in lib.list_definition_notes() if x["definition_key"] == "ratio_gross_new_arr"][0]; lib.close()
     assert n["status"] == "approved" and n["decided_by"]
-    too_long = c.post("/admin/reader/figures/definitions/save", data={"metric": "Magic Number", "key": "ratio_gross_new_arr",
+    too_long = c.post("/admin/fpa-buddy/figures/definitions/save", data={"metric": "Magic Number", "key": "ratio_gross_new_arr",
                       "label": "x" * 80, "how": "h", "when": "w", "action": "save"})
     assert too_long.status_code == 400 and "Nothing was saved" in too_long.text
-    assert "/admin/reader/figures/definitions" in [h for h, *_ in a._LIBRARY_TOOLS]
+    assert "/admin/fpa-buddy/figures/definitions" in [h for h, *_ in a._FPA_BUDDY_METRIC_TOOLS]
 
 
 # --- 12: ratio units across editions -------------------------------------------------------------------------------

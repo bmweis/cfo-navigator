@@ -6,7 +6,7 @@ Why: the registry's aliases for "CAC Ratio" say "blended CAC ratio, new CAC rati
 one metric to FP&A Buddy and one range unless a metric_name_map row gives each its own `variant` (closed list: new_customer,
 expansion, blended; linklib.figures.SV_ALLOWED["variant"]). The same raw name can mean different things in two reports (a
 "blended CAC ratio" dividing by new ARR in one, by new plus expansion ARR in another), so rows are listed per report slug and
-denominator. Send the file back; the name-map TSV batches are written from it, then loaded at /admin/reader/figures.
+denominator. Send the file back; the name-map TSV batches are written from it, then loaded at /admin/fpa-buddy/figures.
 
 Strictly read-only: SQLite `mode=ro` plus `PRAGMA query_only`, the Library class is never constructed, the only file written is
 the output TSV (`--out`, which must not exist). `--db` must be an absolute path.

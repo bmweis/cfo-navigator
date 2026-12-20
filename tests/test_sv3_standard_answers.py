@@ -241,11 +241,11 @@ def test_kind_is_edited_on_the_report_edit_page(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
     c = TestClient(appmod.app)
     c.post("/login", data={"username": "admin", "password": "adminpass"}, follow_redirects=False)
-    page = c.get("/admin/reader/figures/eb-2099/edit").text
+    page = c.get("/admin/fpa-buddy/figures/eb-2099/edit").text
     assert 'name="kind"' in page and 'value="reference"' in page
     form = {"source": "Alpha", "report": "Alpha 2026", "report_year": "2026", "landing_url": "", "cited_source": "",
             "cited_source_metric": "", "kind": "reference"}
-    r = c.post("/admin/reader/figures/eb-2099/edit", data=form)
+    r = c.post("/admin/fpa-buddy/figures/eb-2099/edit", data=form)
     assert r.status_code == 200 and "Kind" in r.text
     lb = appmod._lib()
     try:

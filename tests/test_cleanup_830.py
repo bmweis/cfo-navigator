@@ -38,7 +38,7 @@ def test_the_loaded_name_given_as_display_name_is_stored_and_the_report_is_cited
     plan = _plan(appmod, HEAD + f"alpha-2023\t{NAME}\t\t\t\n")
     assert plan["errors"] == [] and plan["rows"][0]["status"] == "changed"
     assert plan["rows"][0]["changes"][0][0] == "Display name confirmed"
-    c.post("/admin/reader/figures/report-meta-load", data={"tsv_text": HEAD + f"alpha-2023\t{NAME}\t\t\t\n"})
+    c.post("/admin/fpa-buddy/figures/report-meta-load", data={"tsv_text": HEAD + f"alpha-2023\t{NAME}\t\t\t\n"})
     assert _rep(appmod, "alpha-2023")["report_override"] == NAME
     lib = appmod._lib()
     try:
@@ -50,11 +50,11 @@ def test_the_loaded_name_given_as_display_name_is_stored_and_the_report_is_cited
 
 def test_a_confirmed_name_exports_loads_back_unchanged_and_dash_clears_it(env):
     appmod, c = env
-    c.post("/admin/reader/figures/report-meta-load", data={"tsv_text": HEAD + f"alpha-2023\t{NAME}\t\t\t\n"})
-    tsv = c.get("/admin/reader/figures/report-meta-export").text
+    c.post("/admin/fpa-buddy/figures/report-meta-load", data={"tsv_text": HEAD + f"alpha-2023\t{NAME}\t\t\t\n"})
+    tsv = c.get("/admin/fpa-buddy/figures/report-meta-export").text
     plan = _plan(appmod, tsv)
     assert plan["errors"] == [] and plan["new"] == 0, plan["rows"]
-    c.post("/admin/reader/figures/report-meta-load", data={"tsv_text": HEAD + "alpha-2023\t-\t\t\t\n"})
+    c.post("/admin/fpa-buddy/figures/report-meta-load", data={"tsv_text": HEAD + "alpha-2023\t-\t\t\t\n"})
     assert _rep(appmod, "alpha-2023")["report_override"] == ""
 
 
@@ -63,7 +63,7 @@ def test_the_edit_page_can_confirm_the_loaded_title_and_another_edit_keeps_it(en
     form = {"source": "Example Alpha", "report": NAME, "report_year": "2023", "landing_url": "", "cited_source": "",
             "cited_source_metric": "", "series_override": "", "kind": "benchmark", "sample_note": "",
             "confirm_name_form": "1", "confirm_name": "1"}
-    r = c.post("/admin/reader/figures/alpha-2023/edit", data=form)
+    r = c.post("/admin/fpa-buddy/figures/alpha-2023/edit", data=form)
     assert r.status_code == 200 and "Display name confirmed" in r.text
     assert _rep(appmod, "alpha-2023")["report_override"] == NAME
     lib = appmod._lib()
@@ -72,7 +72,7 @@ def test_the_edit_page_can_confirm_the_loaded_title_and_another_edit_keeps_it(en
     finally:
         lib.close()
     assert _rep(appmod, "alpha-2023")["report_override"] == NAME      # an edit of another field never undoes it
-    c.post("/admin/reader/figures/alpha-2023/edit", data=dict(form, confirm_name=""))
+    c.post("/admin/fpa-buddy/figures/alpha-2023/edit", data=dict(form, confirm_name=""))
     assert _rep(appmod, "alpha-2023")["report_override"] == ""        # unticked: cleared
 
 
@@ -121,10 +121,10 @@ def test_the_loader_reads_and_validates_reprint_urls(env):
     head = HEAD.strip() + "\treprint_urls\n"
     bad = _plan(appmod, head + "alpha-2023\t\t\t\t\tnot a url\n")
     assert bad["bad"] == 1 and "reprint_urls" in " ".join(bad["errors"])
-    c.post("/admin/reader/figures/report-meta-load", data={"tsv_text": head + "alpha-2023\t\t\t\t\thttps://a.example.test/x|https://b.example.test/y\n"})
+    c.post("/admin/fpa-buddy/figures/report-meta-load", data={"tsv_text": head + "alpha-2023\t\t\t\t\thttps://a.example.test/x|https://b.example.test/y\n"})
     assert _rep(appmod, "alpha-2023")["reprint_urls"] == "https://a.example.test/x|https://b.example.test/y"
-    assert "a.example.test/x" in c.get("/admin/reader/figures/alpha-2023/edit").text
-    c.post("/admin/reader/figures/report-meta-load", data={"tsv_text": head + "alpha-2023\t\t\t\t\t-\n"})
+    assert "a.example.test/x" in c.get("/admin/fpa-buddy/figures/alpha-2023/edit").text
+    c.post("/admin/fpa-buddy/figures/report-meta-load", data={"tsv_text": head + "alpha-2023\t\t\t\t\t-\n"})
     assert _rep(appmod, "alpha-2023")["reprint_urls"] == ""
 
 

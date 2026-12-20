@@ -350,14 +350,14 @@ def _summary(appmod):
 def test_routes_are_admin_session_only(env):
     appmod, _ = env
     with _client(appmod, login=False) as c:
-        r = c.get("/admin/reader/figures", follow_redirects=False)
+        r = c.get("/admin/fpa-buddy/figures", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"].startswith("/login")
-        assert c.get("/admin/reader/figures", headers={"X-Save-Token": "savetok"},
+        assert c.get("/admin/fpa-buddy/figures", headers={"X-Save-Token": "savetok"},
                      follow_redirects=False).status_code == 401
         for path in ("preview", "load", "registry"):
-            assert c.post(f"/admin/reader/figures/{path}", headers={"X-Save-Token": "savetok"},
+            assert c.post(f"/admin/fpa-buddy/figures/{path}", headers={"X-Save-Token": "savetok"},
                           follow_redirects=False).status_code == 401
-            assert c.post(f"/admin/reader/figures/{path}", follow_redirects=False).status_code == 401
+            assert c.post(f"/admin/fpa-buddy/figures/{path}", follow_redirects=False).status_code == 401
 
 
 def test_preview_writes_nothing_and_load_loads_the_clean_files(env):
@@ -365,20 +365,20 @@ def test_preview_writes_nothing_and_load_loads_the_clean_files(env):
     bad = _csv([_row()[:15]])
     data = _zip({"eb-2099.csv": GOOD_A, "eb-2099-bad.csv": bad})
     with _client(appmod) as c:
-        page = c.get("/admin/reader/figures")
+        page = c.get("/admin/fpa-buddy/figures")
         assert page.status_code == 200 and "Benchmark figures" in page.text
-        r = c.post("/admin/reader/figures/preview", files={"zip": ("f.zip", data, "application/zip")})
+        r = c.post("/admin/fpa-buddy/figures/preview", files={"zip": ("f.zip", data, "application/zip")})
         assert r.status_code == 200
         assert "New" in r.text and "Error: Row 1 has 15 fields" in r.text and ">Error</span>" in r.text and "Load 1 report" in r.text
         assert _summary(appmod)["figures"] == 0
         import re
         b64 = re.search(r'name="zip_b64" value="([^"]+)"', r.text).group(1)
-        r = c.post("/admin/reader/figures/load", data={"zip_b64": b64})
+        r = c.post("/admin/fpa-buddy/figures/load", data={"zip_b64": b64})
         assert r.status_code == 200 and "Loaded 3" in r.text and "Error" in r.text
         assert _summary(appmod)["figures"] == 3
-        r = c.post("/admin/reader/figures/preview", files={"zip": ("f.zip", data, "application/zip")})
+        r = c.post("/admin/fpa-buddy/figures/preview", files={"zip": ("f.zip", data, "application/zip")})
         assert "Will replace 3 rows" in r.text
-        r = c.post("/admin/reader/figures/load", data={"zip_b64": b64})
+        r = c.post("/admin/fpa-buddy/figures/load", data={"zip_b64": b64})
         assert "Replaced 3" in r.text
     assert _summary(appmod)["figures"] == 3
     lines = [json.loads(ln) for ln in (tmp / fg.AUDIT_FILE).read_text().splitlines()]
@@ -397,16 +397,16 @@ def test_preview_writes_nothing_and_load_loads_the_clean_files(env):
 def test_a_whole_zip_error_offers_no_load(env):
     appmod, _ = env
     with _client(appmod) as c:
-        r = c.post("/admin/reader/figures/preview", files={"zip": ("f.zip", b"nope", "application/zip")})
+        r = c.post("/admin/fpa-buddy/figures/preview", files={"zip": ("f.zip", b"nope", "application/zip")})
         assert r.status_code == 400 and "not a zip file" in r.text and "zip_b64" not in r.text
 
 
 def test_registry_route_seeds_and_refuses_bad_files(env):
     appmod, _ = env
     with _client(appmod) as c:
-        r = c.post("/admin/reader/figures/registry", files={"tsv": ("r.tsv", REGISTRY.encode(), "text/plain")})
+        r = c.post("/admin/fpa-buddy/figures/registry", files={"tsv": ("r.tsv", REGISTRY.encode(), "text/plain")})
         assert r.status_code == 200 and "2 metrics added" in r.text
-        r = c.post("/admin/reader/figures/registry", files={"tsv": ("r.tsv", b"a\tb\n", "text/plain")})
+        r = c.post("/admin/fpa-buddy/figures/registry", files={"tsv": ("r.tsv", b"a\tb\n", "text/plain")})
         assert r.status_code == 400 and "Nothing was written" in r.text
     from linklib.db import Library as _L; PIPELINE_METRIC_SEEDS = _L.PIPELINE_METRIC_SEEDS      # the two pipeline metrics the app seeds at startup
     assert _summary(appmod)["registry"] == 2 + len(PIPELINE_METRIC_SEEDS)
@@ -425,10 +425,10 @@ def test_check_row_reports_a_short_report(env):
         lib.close()
     probs = checks.figures_manifest_problems()
     assert probs[0] == "eb-2099: short (2 stored, manifest says 3)"
-    assert "/admin/reader/figures" in probs[-1]
+    assert "/admin/fpa-buddy/figures" in probs[-1]
 
 
 def test_hub_card_is_present(env):
     appmod, _ = env
-    assert "/admin/reader/figures" in {h for h, _, _ in appmod._LIBRARY_TOOLS}
+    assert "/admin/fpa-buddy/figures" in {h for h, _, _ in appmod._FPA_BUDDY_REPORT_TOOLS}
     assert appmod.hub_nav_orphans() == []
