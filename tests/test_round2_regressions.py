@@ -121,7 +121,8 @@ def test_the_older_data_clause_never_lands_in_the_prose_when_no_chart_is_drawn(t
     lb = _coverage_lib(tmp_path)
     ps = bp.plan_turn(lb, "What's a good pipeline coverage ratio?", tier="standard", settings={}, model="claude-sonnet-4-6", remaining_usd=None)
     assert ps.table_rows
-    assert ps.chart and "planning heuristic" in ps.chart["title"]                  # the heuristic rows reach the turn and draw
+    # round 15 (item 6): measured rows are the main chart; the planning heuristic is the second chart
+    assert ps.chart and "planning heuristic" not in ps.chart["title"] and any("planning heuristic" in c["title"] for c in ps.extra_charts)
     assert ps.see_clauses and any("Older data" in c for c in ps.see_clauses)      # code puts it inside "See the numbers"
     assert "Older-data clause" not in ps.plan_text                                  # the model is never asked to copy it
     lb.close()

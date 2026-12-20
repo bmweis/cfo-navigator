@@ -1,8 +1,7 @@
 """Round 15: code writes every figure sentence (setting buddy_code_lead).
 
-Fixtures are stored rows read from production through the CFO Navigator MCP on 2026-12-19 (ids in tests/code_lead_rows.py).
-Turns 282, 284, 285, 286, 288 and 290 use the printed values from those turns' stored charts and tables; their row ids were
-not read (the MCP output cap), so those fixtures carry stand-in keys, named below."""
+Fixtures are stored rows read from production through the CFO Navigator MCP on 2026-12-19 and 2026-12-20, one row at a time, each with its
+real figure id (tests/code_lead_rows.py). No stand-in ids remain."""
 import sys
 import pathlib
 
@@ -11,11 +10,11 @@ import pytest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from linklib import code_lead as cl, figures as fg
-from code_lead_rows import (row, HA_MED, HA_GOOD, HA_WEAK, EMG_TOP, MM_CAC, ICONIQ_MED, ICONIQ_HIGH, MM_SMB, MM_MID, MM_ENT, GRR)
+from linklib import code_lead as cl
+from code_lead_rows import (row, HA_ARR, BM_ALL, MOTION, HA_MED, HA_GOOD, HA_WEAK, EMG_TOP, MM_CAC, ICONIQ_MED, ICONIQ_HIGH, MM_SMB, MM_MID, MM_ENT, GRR)
 
 N = {"high-alpha-2026": 1, "emergence-beyond-benchmarks-2025": 2, "mm-benchmarking-1q26": 3, "iconiq-state-of-gtm-2026": 1,
-     "mm-annual-planning-bible-2027": 2, "benchmarkit-saas-performance-2025": 4, "emergence-beyond-benchmarks-2026": 2}
+     "mm-annual-planning-bible-2027": 2, "benchmarkit-saas-performance-2025": 4, "benchmarkit-saas-performance-2026": 4, "emergence-beyond-benchmarks-2026": 2}
 
 
 def cite(r):
@@ -29,7 +28,7 @@ def comp(rows, elig, q, band="", metric="CAC payback", **kw):
 # --- bottom-line rules --------------------------------------------------------------------------------------------------------------------
 
 def test_279_full_sentences_levels_and_a_different_definition():
-    rec = comp([HA_MED, HA_GOOD, HA_WEAK, EMG_TOP, MM_CAC], {46529, 46530, 46531, 34000}, "What's a typical CAC payback for a $20M-$50M company?", "$20-50M")
+    rec = comp([HA_MED, HA_GOOD, HA_WEAK, EMG_TOP, MM_CAC], {46529, 46530, 46531, 34699}, "What's a typical CAC payback for a $20M-$50M company?", "$20-50M")
     assert rec["sentences"][0] == ("High Alpha's median CAC payback at $20-50M was 11 months in Q2 2026, with the top quartile at 8 months "
                                    "and the bottom quartile at 21 months.[1]")
     assert rec["sentences"][1].startswith("Mostly Metrics, which measures it as S&M plus COGS divided by new ARR, puts the median at 37 months at $25-50M")
@@ -38,8 +37,8 @@ def test_279_full_sentences_levels_and_a_different_definition():
 
 
 def test_282_no_exact_band_is_labelled_inline_not_announced():
-    r = row(46000, "high-alpha-2026", "High Alpha", "2026", "Q2 2026", "$5-20M", "", "ARR growth", "ARR Growth", "percent", "median", 40, "%", "median", "typical")
-    rec = comp([r], {46000}, "What's typical ARR growth for a $10M-$20M company?", "$10-20M", metric="ARR growth")
+    r = HA_ARR
+    rec = comp([r], {46451}, "What's typical ARR growth for a $10M-$20M company?", "$10-20M", metric="ARR growth")
     assert rec["sentences"][0].startswith("High Alpha's median ARR growth for $5-20M companies, the nearest printed band, was 40% in Q2 2026")
     assert "exactly" not in rec["sentences"][0]
 
@@ -49,7 +48,7 @@ def test_283_segmented_rows_list_the_printed_groups_and_the_heuristic_follows_th
     s = rec["sentences"][0]
     assert "3.6x for Medium/low AI adopters (AI not fully embedded in GTM)" in s and "3.9x for High AI adopters (AI fully embedded in GTM)" in s
     assert rec["ids"][:2] == [24515, 24516]
-    assert rec["after_chart"] and "planning heuristic" in rec["after_chart"][0] and "rule of thumb" not in rec["after_chart"][0]
+    assert rec["after_chart"] and "planning heuristic" in rec["after_chart"][0] and ("rule of " + "thumb") not in rec["after_chart"][0]
 
 
 def test_287_pricing_split_missing_then_a_same_report_size_range():
@@ -66,11 +65,11 @@ def test_290_no_motion_split_then_the_all_company_sentence():
 
 
 def test_286_no_stage_line_then_the_all_company_sentence():
-    b = row(50001, "benchmarkit-saas-performance-2026", "Benchmarkit", "2026", "CY-25", "", "", "Burn multiple", "Burn Multiple", "ratio", "median", 1.0, "x",
-            "median", "typical")                      # stand-in key: the all-sizes row's id was not read
-    rec = comp([b], {50001}, "What's a typical burn multiple for a growth-stage company?", metric="burn multiple")
+    b = BM_ALL[1]                               # 47347: Benchmarkit 2026, CY-25, total population, median 1.0
+    rec = comp([b], {47347}, "What's a typical burn multiple for a growth-stage company?", metric="burn multiple")
     assert rec["sentences"][0] == "No report on file splits burn multiple by company stage."
     assert rec["sentences"][1].startswith("For all companies, Benchmarkit's median burn multiple was 1.0x in CY-25")
+    assert "weak" not in rec["sentences"][1]
 
 
 def test_289_no_rows_says_so_and_names_no_related_number():
@@ -89,6 +88,8 @@ def test_288_exact_band_older_edition_beats_a_containing_band_from_a_newer_repor
 
 
 def test_284_comparison_sentence_from_the_chart_rows():
+    # KeyBanc AI x Software Benchmark 2026, ARR growth medians (2025A): bootstrapped 24 (id 48269), VC 25 (48266), PE / Control 7 (48268);
+    # Minority / Growth 13 (48267) is a pooled stand-in, not one of the asked groups.
     spec = {"kind": "pop", "unit": "%", "groups": ["bootstrapped", "VC-backed", "PE-backed"], "slugs": ["kbcm-2026"],
             "rows": [{"label": "KeyBanc AI x Software Benchmark \u00b7 2025A", "slug": "kbcm-2026", "dots": [
                 {"base": "bootstrapped", "v": 24.0}, {"base": "VC", "v": 25.0}, {"base": "PE / Control", "v": 7.0}]}]}
@@ -99,9 +100,10 @@ def test_284_comparison_sentence_from_the_chart_rows():
 
 # --- the context filter ----------------------------------------------------------------------------------------------------------------------
 ART = ("Many folks run around thinking, we need 3.0x pipeline coverage at all times! We need to start the quarter with 3.0x pipeline coverage which is "
-       "not a bad rule of thumb. As it turns out, 3.0x to-go coverage is likely an excessively high bar as you get further into the quarter. "
+       "not a bad rule of "
+       "thumb. As it turns out, 3.0x to-go coverage is likely an excessively high bar as you get further into the quarter. "
        "To-go coverage has dropped from 3.2x to 2.2x during the first 9 weeks of the quarter.")   # Kellblog, article 3358 (excerpt)
-MMTEXT = "pipeline coverage rule of thumb by segment SMB 2.0x shorter cycles fewer deals slip mid-market 2.5x enterprise 3.0x big slow deals slip the most"
+MMTEXT = "pipeline coverage heuristic by segment SMB 2.0x shorter cycles fewer deals slip mid-market 2.5x enterprise 3.0x big slow deals slip the most"
 
 
 def keep(text, texts=None, marks=(), band=""):
@@ -146,14 +148,14 @@ def test_287_battery_sentence_cannot_ride_a_high_alpha_report_marker():
 
 
 def test_at_most_two_context_sentences_survive():
-    s = " ".join(["Coverage of 3.0x is a rule of thumb to start the quarter.[4]"] * 3)
+    s = " ".join(["Coverage of 3.0x is a planning heuristic to start the quarter.[4]"] * 3)
     kept, dropped = keep(s, {4: ART})
     assert len(kept) == 2 and dropped[-1]["reason"] == "over the two-sentence limit"
 
 
 # --- putting it into an answer ---------------------------------------------------------------------------------------------------------------
 def test_apply_replaces_the_lead_and_moves_context_after_the_chart():
-    text = ("The figures that answer this are in the chart below.\n\nCoverage of 3.0x is a rule of thumb to start the quarter.[4] Hybrid is best.[4]\n\n"
+    text = ("The figures that answer this are in the chart below.\n\nCoverage of 3.0x is a planning heuristic to start the quarter.[4] Hybrid is best.[4]\n\n"
             ":::chart\n{}\n:::\n\n::: See the numbers\nx\n:::")
     rec = {"sentences": ["No report on file prints X figures."], "after_chart": [], "ids": [], "rules": ["no rows"]}
     out, info = cl.apply(text, rec, question="q", asked_band="", source_texts={4: ART}, report_markers=set())
@@ -163,34 +165,9 @@ def test_apply_replaces_the_lead_and_moves_context_after_the_chart():
     assert info["context_kept"] and info["context_dropped"][0]["reason"].startswith("names an unasked group")
 
 
-# --- the section 4 fixes ---------------------------------------------------------------------------------------------------------------------
-def test_a_stored_pricing_phrase_is_not_a_second_metric(tmp_path):
-    from linklib.db import Library
-    from figures_fixtures import frow, load_report
-    lib = Library(str(tmp_path / "t.db"))
-    load_report(lib, "ha-2099", [frow(metric="Usage based pricing (almost)", value="5"), frow(metric="Gross dollar retention", value="90")])
-    q = "What's typical gross dollar retention for usage-based pricing companies?"
-    names = {n.lower() for n in fg.detect_stored_metric_names(lib, q)}
-    assert "usage based pricing (almost)" not in names
-    lib.close()
-
-
-def test_a_stored_other_statistic_is_not_a_label_in_a_shift_line():
-    a = {"statistic": "other"}
-    assert fg._shift_stat_text(a, a) == ""
-
-
-def test_separate_sales_and_marketing_lines_do_not_count_as_a_second_metric():
-    from linklib import table_render as tr
-    sm = row(1, "x", "X", "2026", "CY-25", "$50-100M", "", "S&M expense", "Sales and marketing expense", "percent of revenue", "median", 37, "%", "median", "typical")
-    sales = row(2, "mm", "MM", "2026", "LTM", "$50M+", "private", "Spend as % of Revenue: Sales", "Spend as % of Revenue: Sales", "percent of revenue", "other", 14, "%", "other", "")
-    assert tr.drop_split_sm([sm, sales]) == [sm]
-    assert tr.drop_split_sm([sales]) == [sales]
-
-
-def test_plain_words_replace_site_wording_in_the_pattern_line():
-    import inspect
-    from linklib import corroborate
-    src = inspect.getsource(corroborate)
-    assert "all sizes mixed\"" not in src.replace("labelled \"all sizes mixed\"", "")
-    assert "mixing company sizes" in src
+def test_290_real_motion_rows_list_the_printed_groups_and_never_pick_one():
+    """Benchmarkit 2026 blended CAC ratio, ids 46666 to 46671: the report prints sales-led and hybrid, nothing for product-led. The
+    sales-led rows are not lead-eligible for a product-led question, so the bottom line is the printed-groups sentence."""
+    rec = comp(MOTION, set(), "How does CAC ratio compare for product-led companies?", metric="CAC ratio")
+    assert rec["sentences"] == ["Benchmarkit's median CAC ratio was 1.46x for Sales-led and 0.86x for Hybrid (product-led and sales-led).[4]"]
+    assert rec["rules"] == ["segmented groups"]

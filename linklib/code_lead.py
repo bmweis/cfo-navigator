@@ -254,6 +254,15 @@ def basis_words(den: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+def _percentile(r: dict) -> str:
+    st = str(fg.stat_of(r) or r.get("statistic") or "").strip().lower().replace(" ", "_")
+    raw = str(r.get("statistic") or "").strip().lower()
+    for token, words in (("p25", "25th percentile"), ("p75", "75th percentile"), ("p10", "10th percentile"), ("p90", "90th percentile")):
+        if raw == token:
+            return words
+    return {"top_quartile": "upper quartile", "bottom_quartile": "lower quartile"}.get(st, tr.statistic_display(fg.stat_of(r)) or "figure")
+
+
 def group_sentence(g: dict, tier: int, asked_band: str, cite, *, prefix: str = "", basis_note: str = "") -> str:
     r = g["central"]
     stat = tr.statistic_display(fg.stat_of(r)) or "median"
@@ -267,10 +276,15 @@ def group_sentence(g: dict, tier: int, asked_band: str, cite, *, prefix: str = "
     per = str(r.get("data_period") or "").strip()
     s = f"{head} was {tr.value_text(r)}" + (f" in {per}" if per else "")
     ends = []
-    if g.get("good"):
-        ends.append(f"the {ft.stat_prose(g['good'])} at {tr.value_text(g['good'])}")
-    if g.get("weak"):
-        ends.append(f"the {ft.stat_prose(g['weak'])} at {tr.value_text(g['weak'])}")
+    if fg.metric_direction(r) == "neutral":
+        # A spend line has no good end: "top quartile" would read as praise. Its ends are the low and high percentiles, as stored.
+        pair = sorted([x for x in (g.get("good"), g.get("weak")) if x], key=lambda x: fg.parse_value_num(x.get("value")) or 0)
+        ends = [f"the {_percentile(x)} at {tr.value_text(x)}" for x in pair]
+    else:
+        if g.get("good"):
+            ends.append(f"the {ft.stat_prose(g['good'])} at {tr.value_text(g['good'])}")
+        if g.get("weak"):
+            ends.append(f"the {ft.stat_prose(g['weak'])} at {tr.value_text(g['weak'])}")
     if ends:
         s += ", with " + " and ".join(ends)
     n = cite(r)

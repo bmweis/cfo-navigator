@@ -13061,3 +13061,14 @@ Mostly Metrics' separate Sales and Marketing lines do not count as a second metr
 (`table_render.drop_split_sm`); "all sizes mixed" reads "mixing company sizes" and "basis not classified" reads "definition not stated";
 stage phrases ("seed", "early-stage", "growth-stage", "late-stage", "scale-up") are seeded into `question_phrase_map` as `dimension` values
 `stage:early|growth|late`.
+
+**Round 15 review follow-up (2026-12-20), section 4 items on both settings.** (1) A move whose newer figure other reports contradict
+(`breaks_from`) is worded "other reports print different figures: ..." (a nearby band is "nearest printed band", never "adjacent band") and
+printed inside "See the numbers", never under the shift chart (`corroborate.render_line(only=, skip=)`, `answer_shape`). (4) The related-metric
+block is the shared level table: Weak, Typical, Good in the related metric's own direction, never a Statistic column or "top quartile" text.
+(6) `chart_render.printed_groups_spec`: measured rows one report prints by group (ICONIQ pipeline coverage by AI adoption) are the main chart
+when nothing else draws; a planning heuristic is the second chart. (7) With no band asked the range chart draws each report's all-sizes row
+(a report that prints only size bands is left to the size driver and "See the numbers"; one report is still a chart); every row label carries
+its band or "all sizes". A spend metric's ends read "25th percentile"/"75th percentile" in a code-written sentence, since "top quartile" would
+read as praise. Turn 285's "LTM" line item was the name map's stored variant "LTM" printed raw; `table_render._VARIANT_WORDS` reads it
+"trailing 12 months".

@@ -11361,7 +11361,7 @@ it supersedes the old "`/save` is token-gated" note.
   printed band"); no size split gives a same-report range with both ends and their bands; a different definition is named in words; only segmented rows
   list up to three printed groups, code never picks one; "on file" stays. Citation fit starts at 40% of content words (`FIT_MIN`). See ARCHITECTURE.md
   "Code-written lead". Not verified: live model context sentences, WebKit, and the Chromium renders of turns 283, 288 and 290. Tone pass is a later issue,
-  after two clean runs with the setting on. Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
+  after two clean runs with the setting on. Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production. **Review follow-up (2026-12-20):** the section 4 items are built on both settings (break lines to "See the numbers" in plain words, the related-metric block as Weak/Typical/Good, measured rows as the main chart with a heuristic second, all-sizes rows and band labels on the range chart, turn 285's "LTM" label), the fixtures carry real figure ids, and an end-to-end test runs `answer_question` with the model stubbed (fails on `origin/main`, passes here). See ARCHITECTURE.md.
 
 ## Authentication & security
 

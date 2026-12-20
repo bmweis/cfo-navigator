@@ -229,11 +229,15 @@ def _std_stamped(rows: list[dict]) -> bool:
     return bool(rows) and all((r.get("std") or {}).get("metric") for r in rows)
 
 
+# Round 15 (turn 285): a variant stored as shorthand reads in plain words ("LTM" is a trailing-12-months label the name map stores).
+_VARIANT_WORDS = {"LTM": "trailing 12 months"}
+
+
 def _std_item(r: dict, with_metric: bool) -> str:
     """The Line item label of a stamped row: its variant and form ("MRR", "churn"), led by the standard metric when the
     table holds more than one."""
     std = r.get("std") or {}
-    lab = ", ".join(x for x in (std.get("variant"), std.get("form")) if x)
+    lab = ", ".join(_VARIANT_WORDS.get(str(x), x) for x in (std.get("variant"), std.get("form")) if x)
     if with_metric:
         return canonical_display(std.get("metric")) + (f" ({lab})" if lab else "")
     return lab

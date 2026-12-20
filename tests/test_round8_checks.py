@@ -136,7 +136,7 @@ def test_c3_the_older_figure_in_line_and_the_newer_not_breaks_from(tmp_path):
     rows["ha-2026"][0]["value"] = "140"
     rows["ha-2026"][0]["value_num"] = 140.0
     mv = _move(r8.plan(r8.lib_with(tmp_path, rows), r8.Q223))
-    assert mv["moves"][0]["verdict"] == "breaks_from" and "breaks from" in mv["line"] and not mv["figures"]
+    assert mv["moves"][0]["verdict"] == "breaks_from" and "other reports print different figures" in mv["line"] and "breaks from" not in mv["line"] and not mv["figures"]
 
 
 def test_c3_no_other_report_means_nothing_to_check(tmp_path):
