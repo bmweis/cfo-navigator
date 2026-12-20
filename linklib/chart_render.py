@@ -97,6 +97,13 @@ def _edition_key(r: dict) -> tuple:
     return (-fg.period_year(r.get("data_period")), -(fg.period_end_month(r.get("data_period")) or 0), -fg._year_num(r.get("report_year")))
 
 
+def chart_metric_id(r: dict):
+    """The metric a chart gate counts a row as. An expense line is ONE metric whatever each report calls it (round 16, item 10):
+    "S&M expense", "Sales and marketing" and "S&M as % of revenue" are the same line, so a question for one line is not several metrics."""
+    ln = fg.expense_line_of(r.get("metric") or "", r.get("denominator") or "", r.get("unit") or "")
+    return ("line", ln) if ln in ("sm", "rd", "ga", "cs", "opex") else tr._metric_id(r)
+
+
 def canon(rows: list[dict]) -> str:
     r = rows[0]
     return tr.canonical_display((r.get("std") or {}).get("metric") or r.get("metric"))
@@ -1168,7 +1175,7 @@ def range_spec(rows: list[dict], band: str = "", allow_context: bool = False, al
         live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and (allow_context or not r.get("band_context"))]
     live = tr.drop_split_sm(live)
     live, v_dropped = one_variant(live)
-    if not live or len({tr._metric_id(r) for r in live}) > 1 or len({unit_suffix(fg.unit_of(r)) for r in live}) > 1:
+    if not live or len({chart_metric_id(r) for r in live}) > 1 or len({unit_suffix(fg.unit_of(r)) for r in live}) > 1:
         return None
     need = 1 if allow_single else 2
     groups, dropped = split_definitions(live)
@@ -2312,7 +2319,7 @@ def _build_chart(rows: list[dict], band: str = "", kinds: tuple = (), pops: list
     dist = distribution_spec(rows)
     if dist:
         return dist
-    if len({tr._metric_id(r) for r in tr.drop_split_sm(_chartable(rows))}) > 1:
+    if len({chart_metric_id(r) for r in tr.drop_split_sm(_chartable(rows))}) > 1:
         spec = cost_spec(rows, band)
         if spec:
             return spec

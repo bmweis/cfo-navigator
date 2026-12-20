@@ -1888,6 +1888,7 @@ def _apply_part_families(subs: list) -> None:
 
 
 COMPANION_REPORTS = 3          # a related measure shows rows from at most this many reports
+COMPANION_SIBLING_ROWS_PER_REPORT = 9   # a split of up to three groups, median and both quartiles each (round 16)
 COMPANION_ROWS_PER_REPORT = 4  # and at most this many rows from each (round 6)
 
 
@@ -1970,7 +1971,9 @@ def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
                         csub, cands, population = csub2, c2, "sibling groups"
                         # the whole split of each report, one statistic (the median where printed), newest period first
                         stat = "median" if any(fg.stat_of(r) == "median" for r in cands) else fg.stat_of(cands[0])
-                        cands = sorted([r for r in cands if fg.stat_of(r) == stat],
+                        # Round 16, item 9: the quartiles of the same cells ride with the median, so Weak, Typical and Good all show.
+                        keep_stats = {stat} | ({"p25", "p75", "bottom_quartile", "top_quartile"} if stat == "median" else set())
+                        cands = sorted([r for r in cands if fg.stat_of(r) in keep_stats],
                                        key=lambda r: (-fg.period_year(r.get("data_period")), 0))
                         asked_groups = [pr for pr in fg.asked_populations(base.text) if pr[0] in ("motion", "ownership_detail", "ownership")]
                         for dim, val in asked_groups:
@@ -1985,7 +1988,8 @@ def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
             for r in cands:
                 by_report.setdefault(r["report_slug"], []).append(r)
             keep_slugs = list(by_report)[:COMPANION_REPORTS]
-            kept = [r for slug in keep_slugs for r in by_report[slug][:COMPANION_ROWS_PER_REPORT]]
+            _cap = COMPANION_SIBLING_ROWS_PER_REPORT if population == "sibling groups" else COMPANION_ROWS_PER_REPORT
+            kept = [r for slug in keep_slugs for r in by_report[slug][:_cap]]
             csub.picked = kept
             asked_rows = [r for sub in subs for r in sub.picked if (r.get("canonical_metric") or "") == canon]
             missing = sorted({x for sub in subs for x in sub.asked_missing})
