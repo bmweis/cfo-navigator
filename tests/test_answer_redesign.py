@@ -181,8 +181,9 @@ def test_there_is_no_pulse_line_anywhere():
 
 def test_range_chart_rows_are_newest_first_with_a_median_only_dot():
     spec = cr.range_spec(ARR3, "$5-20M")
-    assert [r["label"] for r in spec["rows"]] == ["High Alpha · Q2 2026", "Benchmarkit · CY-25", "KeyBanc · 2024 · $10-25M"]
-    assert spec["rows"][0] == {"label": "High Alpha · Q2 2026", "lo": 15.0, "mid": 40.0, "hi": 100.0, "hl": True}
+    # round 15 (item 7): every row carries its printed band label
+    assert [r["label"] for r in spec["rows"]] == ["High Alpha · Q2 2026 · $5-20M", "Benchmarkit · CY-25 · $5-20M", "KeyBanc · 2024 · $10-25M"]
+    assert spec["rows"][0] == {"label": "High Alpha · Q2 2026 · $5-20M", "lo": 15.0, "mid": 40.0, "hi": 100.0, "hl": True}
     assert spec["rows"][2]["lo"] is None and spec["rows"][2]["hi"] is None and "hl" not in spec["rows"][2]
 
 
@@ -324,7 +325,7 @@ def test_chart_text_is_fixed_size_and_the_svg_is_capped_at_one_to_one():
 def test_the_svg_names_itself_for_a_screen_reader_with_every_value():
     svg = cr.svg(cr.range_spec(ARR3, "$5-20M"))
     assert 'role="img"' in svg and "<title>ARR growth at $5-20M</title>" in svg
-    assert "<desc>High Alpha · Q2 2026: weak 15%, typical 40%, good 100%. Benchmarkit · CY-25: weak 11%, typical 26%, good 50%." in svg
+    assert "<desc>High Alpha · Q2 2026 · $5-20M: weak 15%, typical 40%, good 100%. Benchmarkit · CY-25 · $5-20M: weak 11%, typical 26%, good 50%." in svg
     assert "typical 17%" in svg
 
 

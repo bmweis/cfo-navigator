@@ -229,11 +229,15 @@ def _std_stamped(rows: list[dict]) -> bool:
     return bool(rows) and all((r.get("std") or {}).get("metric") for r in rows)
 
 
+# Round 15 (turn 285): a variant stored as shorthand reads in plain words ("LTM" is a trailing-12-months label the name map stores).
+_VARIANT_WORDS = {"LTM": "trailing 12 months"}
+
+
 def _std_item(r: dict, with_metric: bool) -> str:
     """The Line item label of a stamped row: its variant and form ("MRR", "churn"), led by the standard metric when the
     table holds more than one."""
     std = r.get("std") or {}
-    lab = ", ".join(x for x in (std.get("variant"), std.get("form")) if x)
+    lab = ", ".join(_VARIANT_WORDS.get(str(x), x) for x in (std.get("variant"), std.get("form")) if x)
     if with_metric:
         return canonical_display(std.get("metric")) + (f" ({lab})" if lab else "")
     return lab
@@ -1146,6 +1150,16 @@ def metric_row_key(r: dict) -> tuple:
 
 def _metric_id(r: dict):
     return (r.get("std") or {}).get("metric") or fg.name_key(r.get("metric") or "") or str(r.get("metric") or "").lower()
+
+
+def drop_split_sm(rows: list) -> list:
+    """Round 15: Mostly Metrics prints Sales and Marketing as separate lines, and neither is S&M. In an answer that holds an S&M row
+    those two lines are not a second metric for the chart gate; they stay in "See the numbers" under their own labels."""
+    rows = list(rows or [])
+    lines = [fg.expense_line_of(r.get("metric") or "", r.get("denominator") or "", r.get("unit") or "") for r in rows]
+    if "sm" not in lines:
+        return rows
+    return [r for r, ln in zip(rows, lines) if ln not in ("sales", "mkt", "marketing")]
 
 
 def about_block(reports: list[dict], cite_n: dict) -> str:

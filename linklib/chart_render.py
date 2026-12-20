@@ -1096,8 +1096,10 @@ def _plot_rows(live: list[dict], asked, band: str = "") -> list[dict]:
         parts = [_short(top)]
         if tr._cell(top.get("data_period")):
             parts.append(tr._cell(top.get("data_period")))
-        if asked is not None and fg._band_key(top.get("band")) != asked and b:
+        if b and b.lower() not in ("all", "all sizes"):
             parts.append(tr.band_display(b))
+        elif not b or b.lower() in ("all", "all sizes"):
+            parts.append("all sizes")           # round 15 (item 7): every row carries its band label
         label = " · ".join(parts) + (" (older edition)" if top.get("older_edition") else "")
         tier = _band_pref(top, band)[0]
         key = (tier,) + _edition_key(top)
@@ -1117,6 +1119,11 @@ def _group_items(live: list[dict], band: str, trim: bool = True) -> list[dict]:
     if band:
         live = _exact_first(live, band, trim)
     else:
+        # Round 15 (item 7): with no band asked the chart draws each report's ALL-SIZES row; a report that prints only size bands is
+        # left to the size driver chart and "See the numbers". With no all-sizes row at all, the band most reports print.
+        allsz = [r for r in live if not tr._cell(r.get("band")) or tr._cell(r.get("band")).lower() in ("all", "all sizes")]
+        if allsz:
+            live = allsz
         keys: dict = {}
         for r in live:
             keys.setdefault(fg._band_key(r.get("band")), set()).add(r.get("report_slug"))
@@ -1159,6 +1166,7 @@ def range_spec(rows: list[dict], band: str = "", allow_context: bool = False, al
             and chart_segment_ok(r)]
     if band:
         live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and (allow_context or not r.get("band_context"))]
+    live = tr.drop_split_sm(live)
     live, v_dropped = one_variant(live)
     if not live or len({tr._metric_id(r) for r in live}) > 1 or len({unit_suffix(fg.unit_of(r)) for r in live}) > 1:
         return None
@@ -2203,6 +2211,35 @@ def distribution_spec(rows: list[dict]) -> dict | None:
                    "key": "Each bar adds to 100%, as the report prints it.", "rows": out[:STACK_ROWS_MAX], "slugs": slugs[:STACK_ROWS_MAX]})
 
 
+def printed_groups_spec(rows: list[dict]) -> dict | None:
+    """Round 15 (item 6): measured rows that one report prints by group (ICONIQ's pipeline coverage by AI adoption) are the main
+    chart when nothing else draws, one dot per printed group, in the report's own labels. A planning heuristic is never among them
+    (it is its own, second chart). None under two groups of one report."""
+    live = [r for r in _chartable(rows) if not fg.is_rule_of_thumb(r) and not fg.statistic_not_printed(r) and not _is_top_tier_row(r)
+            and tr._cell(r.get("segment")) and not fg.segment_is_all(tr._cell(r.get("segment")))
+            and fg.stat_of(r) in ("median", "mean", "single_value", "")]
+    by_report: dict = {}
+    for r in live:
+        by_report.setdefault(r.get("report_slug"), {}).setdefault(tr._cell(r.get("segment")), r)
+    best = max(by_report.items(), key=lambda kv: (len(kv[1]), str((next(iter(kv[1].values())).get("report_year") or ""))), default=None)
+    if not best or len(best[1]) < 2:
+        return None
+    slug, by = best
+    head = next(iter(by.values()))
+    ordered = sorted(by.items(), key=lambda kv: _num(kv[1]))
+    u = unit_suffix(fg.unit_of(head))
+    metric = canon(list(by.values()))
+    d = fg.metric_direction(head)
+    return layout({"kind": "driver", "title": f"{metric}, by printed group", "unit": u, "dir": d,
+                   "subtitle": f"{_short(head)}: {fg.stat_of(head) or 'figure'} by the groups the report prints",
+                   "key": "One dot per group, in the report's own labels.",
+                   "rows": [{"label": seg, "v": _num(r)} for seg, r in ordered], "slugs": [slug]})
+
+
+def _is_top_tier_row(r: dict) -> bool:
+    return tr._is_top_tier(r)
+
+
 def rule_of_thumb_spec(rows: list[dict]) -> dict | None:
     """A planning heuristic a report states (2x for SMB, 2.5x mid-market, 3x enterprise) is its own chart, one dot per
     segment, and never part of a chart of actuals. None under two values."""
@@ -2275,7 +2312,7 @@ def _build_chart(rows: list[dict], band: str = "", kinds: tuple = (), pops: list
     dist = distribution_spec(rows)
     if dist:
         return dist
-    if len({tr._metric_id(r) for r in _chartable(rows)}) > 1:
+    if len({tr._metric_id(r) for r in tr.drop_split_sm(_chartable(rows))}) > 1:
         spec = cost_spec(rows, band)
         if spec:
             return spec
@@ -2291,6 +2328,10 @@ def _build_chart(rows: list[dict], band: str = "", kinds: tuple = (), pops: list
         # SaaS Capital's bootstrapped all-size growth, the one report that splits the metric by ownership). The rule is the
         # same as with a band: any answer with a charted row gets its one main chart.
         spec = range_spec(rows, band, allow_single=True)
+    if spec is None and not band and not pop_only:
+        spec = range_spec(rows, band, allow_single=True)      # no band asked: one report's all-sizes row is still the chart
+    if spec is None:
+        spec = printed_groups_spec(rows)
     return spec
 
 

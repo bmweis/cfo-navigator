@@ -13036,3 +13036,50 @@ section of the figures page link to that section's `id`. `_hub_nav_all_hrefs()` 
 `hub_nav_orphans()` still sees only routes. The badge map in `webapp/tasks.py` uses the new keys; the group badge is
 `_group_badge(task_counts, <all base hrefs>)`, so it sums Answers (feedback, vocabulary), Benchmark reports (recheck) and any
 future count, de-duplicated by href. Mermaid diagrams are unchanged (no schema or flow change).
+
+
+## Code-written lead: code writes every figure sentence (round 15, 2026-12-19)
+
+Admin setting `buddy_code_lead` (card "Code-written lead" on `/admin/system/ai`, off by default, admin turns only, web and MCP alike through
+`webapp/ask_orchestrator._code_lead_mode`). With it on, `linklib/agent.answer_question` runs `linklib/code_lead.py` just before the figure
+token guard, on the final text of a figures turn:
+
+- **`compose`** writes the bottom line from stored rows with no model call. Rows are the lead-eligible set (`figure_tokens.lead_eligible`).
+  Order: the printed band equals the asked band, then a band that contains it, then an adjacent band, then newest period and edition. A
+  band that is not the asked one is named inline ("for $5-20M companies, the nearest printed band,"). Sentence 1 is the best report's central
+  figure with its good and weak ends in the metric's own direction words (top and bottom quartile follow `std.level`). Sentence 2 is the next
+  report; a different printed definition says so ("Mostly Metrics, which measures it as S&M plus COGS divided by new ARR, puts the median at...").
+  A question that asks a stage, pricing model or sales motion no report splits gets "No report on file splits {metric} by {dimension}." first
+  and "For all companies, ..." after. No eligible row and no size-only or segmented fallback gives "No report on file prints {metric}
+  figures." Two or more asked groups give one sentence per report (up to two) read from the group chart's own rows. Only size bands exist:
+  a same-report range from the lowest to the highest bounded band, each end with its band. Only segmented rows exist: up to three printed
+  groups of one report with their printed labels. A planning heuristic never leads; it gets its own sentence after the chart.
+- **`apply`** replaces the first plain paragraph with those sentences and runs the model's other plain paragraphs through **`filter_context`**:
+  at most two context sentences kept, placed after the main chart. A sentence is dropped, with the reason recorded, when it uses site wording
+  (`INTERNAL_WORDS`), makes a causal claim, names a group, segment or band nobody asked for, carries a number its cited article's retrieved
+  text lacks, cites a benchmark report (a report's figures belong in a code-written sentence), has no single citation, or cites an article
+  whose text shares under `FIT_MIN` (0.40) of the sentence's content words. The retrieved text comes from the turn's own document blocks, in
+  memory only; nothing is stored.
+- **Recorded** at `prestep_json.code_lead`: `composed`, `ids`, `rules`, `context_kept`, `context_scores`, `context_dropped` (sentence and reason).
+
+Calibration of `FIT_MIN` (Kellblog's to-go coverage article, id 3358): a faithful to-go sentence scores 0.50 and 0.58 against the article;
+the same topic cited to a Mostly Metrics planning-table text scores 0.12 to 0.14. The three further correct run 4 citations were not
+pulled, so 0.40 is untested on article pairs other than that one.
+
+Round 15 fixes outside the setting (always on): a stored pricing-model phrase ("Usage based pricing (almost)") is never a second metric in
+`figures.detect_stored_metric_names`; a stored statistic code `other` no longer leaks into a shift line ("(other, private)" reads "(private)");
+Mostly Metrics' separate Sales and Marketing lines do not count as a second metric for the chart gate in an S&M answer
+(`table_render.drop_split_sm`); "all sizes mixed" reads "mixing company sizes" and "basis not classified" reads "definition not stated";
+stage phrases ("seed", "early-stage", "growth-stage", "late-stage", "scale-up") are seeded into `question_phrase_map` as `dimension` values
+`stage:early|growth|late`.
+
+**Round 15 review follow-up (2026-12-20), section 4 items on both settings.** (1) A move whose newer figure other reports contradict
+(`breaks_from`) is worded "other reports print different figures: ..." (a nearby band is "nearest printed band", never "adjacent band") and
+printed inside "See the numbers", never under the shift chart (`corroborate.render_line(only=, skip=)`, `answer_shape`). (4) The related-metric
+block is the shared level table: Weak, Typical, Good in the related metric's own direction, never a Statistic column or "top quartile" text.
+(6) `chart_render.printed_groups_spec`: measured rows one report prints by group (ICONIQ pipeline coverage by AI adoption) are the main chart
+when nothing else draws; a planning heuristic is the second chart. (7) With no band asked the range chart draws each report's all-sizes row
+(a report that prints only size bands is left to the size driver and "See the numbers"; one report is still a chart); every row label carries
+its band or "all sizes". A spend metric's ends read "25th percentile"/"75th percentile" in a code-written sentence, since "top quartile" would
+read as praise. Turn 285's "LTM" line item was the name map's stored variant "LTM" printed raw; `table_render._VARIANT_WORDS` reads it
+"trailing 12 months".

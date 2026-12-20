@@ -29420,6 +29420,29 @@ async function saveRetry() {{
 </script>"""
 
 
+def _ai_code_lead_config_html(enabled: bool) -> str:
+    """The "Code-written lead" card (round 15). Off by default; admin turns only."""
+    return f"""<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px 24px;">
+<p style="color:var(--ink-soft);margin:0 0 14px;font-size:13.5px;line-height:1.6;">When this is on, the site writes the bottom line and every sentence that carries a figure from the stored rows. The model adds at most two short context sentences, and a sentence is dropped when it names a group nobody asked about, makes a causal claim, uses site wording, carries a number its cited article does not, or cites an article that does not fit it. Every kept and dropped sentence is recorded on the admin report. It applies only to turns asked by an admin, including MCP turns made with an admin token.</p>
+<label style="display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer;">
+<input type="checkbox" id="code-lead-enabled" {"checked" if enabled else ""} onchange="saveCodeLead()" style="width:18px;height:18px;">
+Code-written lead for admin turns
+</label>
+<span id="code-lead-status" style="font-size:13px;color:var(--muted);display:inline-block;margin-top:8px;"></span>
+</div>
+<script>
+async function saveCodeLead() {{
+  var st = document.getElementById('code-lead-status'); st.textContent = 'Saving\u2026';
+  try {{
+    var r = await fetch('/admin/system/ai/code-lead/save', {{method:'POST', headers:{{'Content-Type':'application/json'}},
+      body: JSON.stringify({{enabled: document.getElementById('code-lead-enabled').checked}})}});
+    var d = await r.json();
+    st.textContent = d.ok ? 'Saved.' : (d.error || 'Could not save.');
+  }} catch(e) {{ st.textContent = 'Could not save.'; }}
+}}
+</script>"""
+
+
 def _ai_tokens_config_html(enabled: bool) -> str:
     """The "Figure tokens" card: with it on, an admin's FP&A Buddy turn (web or MCP) shows the model each stored figure's key and the model
     writes tokens instead of numbers; code fills in the stored value and the citation. Off by default."""
@@ -29581,6 +29604,8 @@ def admin_system_ai(request: Request):
         retry_enabled = _arp.enabled(lib)
         from linklib import figure_tokens as _ftok
         tokens_enabled = str(lib.get_setting(_ftok.SETTING_KEY) or "0").strip().lower() in ("1", "on", "true", "yes")
+        from linklib import code_lead as _cl15
+        code_lead_enabled = str(lib.get_setting(_cl15.SETTING_KEY) or "0").strip().lower() in ("1", "on", "true", "yes")
         retry_chosen = (lib.get_setting(_arp.MODEL_KEY) or "").strip()
         retry_answer_model = lib.get_role_model("buddy_standard")
         retry_options = [(m["id"], m.get("label") or m["id"]) for m in _REG if not lib.model_enable_problems(m["id"])]
@@ -29691,6 +29716,7 @@ def admin_system_ai(request: Request):
 {_allowed_roles_card_html(roles_editor, roles_log)}
 {_card("Answer repair", _ai_retry_config_html(retry_enabled, retry_chosen, retry_answer_model, retry_options, retry_cheapest))}
 {_card("Figure tokens", _ai_tokens_config_html(tokens_enabled))}
+{_card("Code-written lead", _ai_code_lead_config_html(code_lead_enabled))}
 {_card("Exa web search", _ai_exa_config_html(exa_enabled, has_exa_key))}
 {_card("2020 to 2022 data note", _period_note_card_html(period_note_text, period_note_stored))}
 
@@ -29784,6 +29810,21 @@ async def admin_system_ai_tokens_save(request: Request):
     lib = _lib()
     try:
         lib.set_setting(_ftok.SETTING_KEY, "1" if payload.get("enabled") else "0", source="admin-edit")
+    finally:
+        lib.close()
+    return JSONResponse({"ok": True})
+
+
+@app.post("/admin/system/ai/code-lead/save")
+async def admin_system_ai_code_lead_save(request: Request):
+    """The "Code-written lead" switch (off by default). Admin session only."""
+    if not _is_authed(request):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    payload = await request.json()
+    from linklib import code_lead as _cl
+    lib = _lib()
+    try:
+        lib.set_setting(_cl.SETTING_KEY, "1" if payload.get("enabled") else "0", source="admin-edit")
     finally:
         lib.close()
     return JSONResponse({"ok": True})

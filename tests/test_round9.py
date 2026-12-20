@@ -159,15 +159,15 @@ def test_d7_the_companion_line_survives_a_different_wording_of_the_base():
 
 def test_d9_two_reports_pointing_opposite_ways_read_reports_disagree_and_the_basis_note_follows_its_report():
     cells = [{"slug": "emerg", "name": "Emergence Beyond Benchmarks 2025", "period": "CY-24", "band": "", "band_basis": "ARR", "year": 2025,
-              "vals": {0: 107.0, 1: 100.0}, "rows": {}, "row": {}, "cited_source": "", "den_note": "basis not classified"},
+              "vals": {0: 107.0, 1: 100.0}, "rows": {}, "row": {}, "cited_source": "", "den_note": "definition not stated"},
              {"slug": "ha", "name": "High Alpha 2026", "period": "Q2 2026", "band": "", "band_basis": "ARR", "year": 2026,
               "vals": {0: 98.0, 1: 104.0}, "rows": {}, "row": {}, "cited_source": "", "den_note": ""}]
     pat = co.build_pattern(cells, ["AI-native", "Other SaaS"], "", None, "percent", 2026)
     line = pat["line"]
-    assert ("Reports disagree: Emergence Beyond Benchmarks 2025 (basis not classified) puts AI-native higher, "
+    assert ("Reports disagree: Emergence Beyond Benchmarks 2025 (definition not stated) puts AI-native higher, "
             "High Alpha 2026 puts Other SaaS higher") in line
     assert "split 1 to 1" not in line and "Not seen" not in line
-    assert line.count("basis not classified") == 1                        # the note is not repeated at the end
+    assert line.count("definition not stated") == 1                        # the note is not repeated at the end
 
 
 # --- D11: the page prefix -----------------------------------------------------------------------------------------------------------------

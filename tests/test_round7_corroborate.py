@@ -66,7 +66,7 @@ def test_the_pattern_line_counts_each_pair_across_reports(tmp_path):
     rec = ps.corroboration
     assert rec["trigger"] == "gap" and rec["lead_pair"] == ["VC", "PE"] and rec["verdict"] == "seen"
     line = rec["line"]
-    assert "Across 4 reports, all sizes mixed" in line
+    assert "Across 4 reports, mixing company sizes" in line
     assert "VC above PE in 4 of 4" in line
     assert "gap from 4 points, KeyBanc 2024" in line and "to 18 points, KeyBanc 2026" in line
     assert "Bootstrapped above PE in 3 of 4" in line
@@ -132,13 +132,13 @@ def test_same_size_comparisons_inside_one_report_come_first(tmp_path):
     assert "equity-backed above bootstrapped in 5 of 6 ARR bands" in line
     assert "by up to 21 points (6 points the other way in More than $20 Million)" in line and "by -" not in line
     # round 8, C2: one report is no pattern, so its all-size "1 of 1" counts are not printed (the same-size counts are)
-    assert line.startswith("At the same size") and "all sizes mixed" not in line
+    assert line.startswith("At the same size") and "mixing company sizes" not in line
 
 
 def test_a_named_band_uses_only_that_bands_comparisons(tmp_path):
     ps = plan(lib_with(tmp_path, {"sc-2025": saas_capital()}), QREV.replace("SaaS companies", "SaaS companies at $3-5M ARR"))
     line = (ps.corroboration or {}).get("line", "")
-    assert "all sizes mixed" not in line and "of 6" not in line
+    assert "mixing company sizes" not in line and "of 6" not in line
 
 
 def test_arr_growth_pattern_line_never_holds_revenue_growth_rows_and_the_companion_has_the_same_size_count(tmp_path):
@@ -315,7 +315,7 @@ def test_the_pattern_line_is_placed_under_the_chart_and_cited(tmp_path):
     def cite(row):
         return nums.setdefault(row.get("report_slug"), len(nums) + 1) if row.get("report_slug") else None
     text, tinfo = shape.assemble_chart_answer("KeyBanc puts VC at 25% and PE at 7%[1].", ps, ps.shifts, cite, citations=[])
-    i_chart, i_line = text.index(":::chart"), text.index("Across 4 reports, all sizes mixed")
+    i_chart, i_line = text.index(":::chart"), text.index("Across 4 reports, mixing company sizes")
     assert i_chart < i_line and tinfo["corroboration"]["verdict"] == "seen"
     line = text[i_line:].split("\n")[0]
     assert "[" in line and line.rstrip().endswith("]")
