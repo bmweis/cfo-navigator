@@ -1858,13 +1858,16 @@ _PE_YEAR2 = re.compile(r"(?:\b(?:CY|FY)[\s-]*'?|\b[12]H|\bQ[1-4][\s-]*'?)(\d{2})
 def period_end_year(period) -> int | None:
     """The year a data period ENDS in, None when it names none. `_year_num` takes the first year, so a range
     ("Q2 2024 to Q2 2025") reads as its start; this reads the last year named in the text ("2010-1H21" is 2021,
-    "Q2 2020 to Q2 2021" is 2021, "12 months ending Mar 2023" is 2023, "CY-24" is 2024). A four-digit year or a
+    "Q2 2020 to Q2 2021" is 2021, "12 months ending Mar 2023" is 2023, "CY-24" is 2024; "LTM to Jan-Feb 2026
+    submission (about CY2025)" is 2026, the numerically latest year, not the last printed). A four-digit year or a
     two-digit CY/FY/H/Q year counts. `_year_num` stays as it is (it has many callers) and is the fallback."""
     text = str(period or "")
     hits = [(m.start(), int(m.group())) for m in _PE_YEAR4.finditer(text)]
     hits += [(m.start(), 2000 + int(m.group(1))) for m in _PE_YEAR2.finditer(text)]
     if hits:
-        return max(hits)[1]
+        # the LATEST year named, not the last one printed: "LTM to Jan-Feb 2026 submission (about CY2025)" ends in
+        # 2026, though 2025 is printed after it
+        return max(hits, key=lambda h: (h[1], h[0]))[1]
     y = _year_num(text)
     return y if y > 0 else None
 

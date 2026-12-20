@@ -11370,7 +11370,7 @@ it supersedes the old "`/save` is token-gated" note.
   separate Sales and Marketing lines only when both are means from one report, band, period and population (`linklib/sm_sum.py`); otherwise
   "Sales and marketing are printed separately; their medians can't be added." No loaded report prints separate means, so the sum is tested
   on synthetic rows only. **No note path was built for the May 2026 bimodal-population remark:** no row-scoped note survives a reload
-  (`benchmark_reports.sample_note` is report-level and prints only in "About these reports"; the row `note` column is rewritten by a zip reload).
+  (`benchmark_reports.sample_note` is report-level and prints only in "About these reports"; the row `note` column is rewritten by a zip reload). Rider: `figures.period_end_year` reads the numerically latest year a period names (the February 2026 edition "(about CY2025)" was dated February 2025); `scripts/audit_period_redating.py` lists re-dated stored strings. The May 2026 caveat (2c) is not built in code: Brian puts it in that report's sample note via the Report names loader.
 
 ## Authentication & security
 

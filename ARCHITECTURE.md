@@ -13097,3 +13097,10 @@ are means, from the same report, band, period, population, denominator and unit;
 {Report} prints separately: ... This is our sum, not a figure the report prints." Anything else is never summed and says "Sales and marketing
 are printed separately; their medians can't be added." No loaded report prints separate mean lines (Mostly Metrics' are stored "other"), so
 only the second sentence appears in production today; the addition path is tested on synthetic mean rows.
+
+**Rider: a period naming two years is dated by the latest.** `figures.period_end_year` took the year printed LAST, so
+"LTM to Jan-Feb 2026 submission (about CY2025)" (Mostly Metrics, February 2026 edition, figures 36337 and 36341) read as
+February 2025. It now takes the numerically latest year named ("Jan-Feb 2026" is February 2026). Ranges and single years
+are unchanged. `scripts/audit_period_redating.py` (read-only, registered) lists every stored period string it re-dates.
+Brief claim that did not hold: the string could not be enumerated from the MCP (`coverage` lists no periods, `sample_rows`
+caps at 25 of about 46,000 rows), so the stored before and after list is Brian's run of that script.
