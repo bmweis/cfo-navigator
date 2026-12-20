@@ -409,10 +409,20 @@ _PHRASE_STOP = frozenset("""a an the and or but of to in on at for from by with 
 _WORD = re.compile(r"[a-z][a-z'&-]*")
 
 
-def leftover_phrases(question: str, matched: list[str], cue_rxs: list, limit: int = 12) -> list[str]:
+def leftover_phrases(question: str, matched: list[str], cue_rxs: list, limit: int = 12, *, blank=(), consumed=False) -> list[str]:
     """The text no detector used, as 2- and 3-word phrases (stopwords break a phrase; a run of 4 or more words gives
-    its 3-word windows). A matched metric term, a band and every cue pattern are blanked first. No model call."""
+    its 3-word windows). A matched metric term, a band and every cue pattern are blanked first. No model call.
+    `blank` are extra names to blank (a loaded report's source or title); URLs are always blanked; `consumed` blanks the
+    words the expense-line rules read (S&M, spend, percent of revenue ...), since the matched label text alone ("Sales and
+    marketing expense") never equals what the user typed ("S&M spend")."""
+    from . import vocab_noise as vn
     low = " " + " ".join(str(question or "").lower().split()) + " "
+    low = vn._URL.sub(" | ", low)
+    if blank:
+        low = vn.blank_spans(low, blank)
+    if consumed:
+        low = re.sub(r"(?<![a-z0-9&])(?:" + "|".join(re.escape(w) for w in sorted(vn._CONSUMED, key=len, reverse=True))
+                     + r")(?![a-z0-9&])", " | ", low)
     for t in sorted({m.lower() for m in matched if m}, key=len, reverse=True):
         low = re.sub(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])", " | ", low)
     low = _BAND_RE.sub(" | ", low)
@@ -507,7 +517,7 @@ def _detect(lib, question: str, idx: dict) -> dict:
     # path). Needs benchmark context as well as the name words: a band, or a
     # benchmark-asking word. Names a registry metric already reaches are skipped.
     via_fts = False
-    if bands or _BENCH_CUE.search(question or ""):
+    if bands or _BENCH_CUE.search(question or "") or any(k == "expense_line" for k, _v in fg.approved_hits(question)):
         covered: set[str] = set()
         for c in canon:
             covered |= fg._names_for(idx, c)
@@ -590,18 +600,31 @@ def _detect(lib, question: str, idx: dict) -> dict:
             "history": history, "definition": definition, "mixed": mixed, "rest_words": len(rest_words), "split_reasons": reasons,
             "n_metrics": n_metrics, "formulas": formulas,
             "needs_split": bool(canon) and bool(reasons) and not formulas,
-            **_vocabulary_signals(question, terms, canon)}
+            **_vocabulary_signals(question, terms, canon, lib=lib, bands=bands)}
 
 
-def _vocabulary_signals(question: str, terms: list[str], canon: list[str]) -> dict:
+def _vocabulary_signals(question: str, terms: list[str], canon: list[str], lib=None, bands=()) -> dict:
     """What the admin vocabulary page reads: the text no detector used, a metric-word near miss, the statistic cue that
     won, and which approved phrases fired. No model call."""
     known = " ".join(_lc_text(x) for x in list(terms) + list(canon))
     low = _lc_text(question)
     near = [w for w in _NEAR_MISS_WORDS if re.search(r"(?<![a-z0-9])" + w + r"(?![a-z0-9])", low) and w not in known]
     hits = sorted(f"{k}:{v}" for k, v in fg.approved_hits(question))
-    return {"leftover": leftover_phrases(question, list(terms), _cue_patterns()), "near_miss": near,
-            "stat_cue": fg.statistic_cue(question), "approved_hits": hits}
+    from . import vocab_noise as vn
+    names = vn.report_terms(lib.report_name_rows()) if lib is not None and hasattr(lib, "report_name_rows") else []
+    families = bool(fg.detect_expense_families(question))
+    # Noise rules (vocab_noise): the same rules the vocabulary page applies when it reads old turns. A skipped turn (no
+    # metric matched) is captured only when it shows a size band or a statistic cue.
+    skipped = not canon
+    raw = leftover_phrases(question, list(terms), _cue_patterns(), blank=names, consumed=families)
+    if skipped and not bands and not vn.has_size_or_cue(question):
+        kept, ignored = [], [{"phrase": p, "rule": "skipped"} for p in raw]
+    else:
+        kept, ignored = vn.split_noise(raw, question, report_names=names)
+    out = {"leftover": kept, "near_miss": near, "stat_cue": fg.statistic_cue(question), "approved_hits": hits}
+    if ignored:
+        out["ignored"] = ignored
+    return out
 
 
 # --- step 2: the split call ------------------------------------------------------
@@ -2052,7 +2075,7 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     ps.question = question
     sig = detect(lib, question, _idx=_idx)
     inherit = prior_band if (prior_band and not sig["bands"]) else ""
-    vocab = {k: sig[k] for k in ("leftover", "near_miss", "stat_cue", "approved_hits") if sig.get(k)}
+    vocab = {k: sig[k] for k in ("leftover", "near_miss", "stat_cue", "approved_hits", "ignored") if sig.get(k)}
     if not sig["metrics"]:
         ps.outcome = "skipped: no benchmark metric detected"
         ps.signals = vocab        # the leftover phrases of a turn no metric matched are what the vocabulary page reads

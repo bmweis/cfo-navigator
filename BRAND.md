@@ -988,6 +988,7 @@ above:
 | `_COL_WIDTH_DATE` | 140px | Date / timestamp (sized for a full "YYYY-MM-DD HH:MM" value) |
 | `_COL_WIDTH_STATUS` | 110px | A short status/state badge or label |
 | `_COL_WIDTH_COUNT` | 80px | A small count/number column |
+| `_VOCAB_COL_WIDTH_ACTIONS` | 300px | The Question vocabulary tables' Actions cell: a full-width picker over two equal buttons (Approve or Save, and Reject) at `--control-h`; both tables share Phrase, Seen, Questions, Actions and stack as labelled cards below 700px |
 | `_COL_WIDTH_MESSAGE` | 320px, as `min-width` | A free-text column that is the point of its row (a contact message, an error, a flagged summary). A floor, not a fixed width: on the contact table it measured 109px at both 390px and 874px because the width-hinted Date, Name and Email columns took the table's 800px minimum first. The contact table's floor is now `_TABLE_FLOOR_XWIDE`, so it scrolls on a phone and landscape tablet instead of squeezing the message |
 | `_COL_WIDTH_STATUS_AGE` | 190px | A status word plus a relative age on one line (the feeds table's Cookie column) |
 | `_COL_WIDTH_LAST_CHECK` | 320px | A check's reason, HTTP line and cookie line, three lines (the feeds table's Last check column); the full path is in the cell's Details fold, never only a tooltip |

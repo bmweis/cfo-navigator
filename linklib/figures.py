@@ -484,8 +484,13 @@ _VARIANT_PATTERNS = (
 # something it already knows. plan_turn sets the approved list for the whole turn (a context variable, reset when the
 # turn ends); the detectors below read it, so no call site passes it around. Values come from the lists the standard
 # view already uses (SV_ALLOWED), never free text.
-PHRASE_KINDS = ("variant", "dimension", "cue", "metric")
-CUE_VALUES = ("over_time", "top_performer", "typical", "best")
+PHRASE_KINDS = ("variant", "dimension", "cue", "metric", "expense_line")
+CUE_VALUES = ("over_time", "top_performer", "typical", "best", "level_elite", "level_strong", "level_weak", "level_lagging",
+              "range", "extreme")
+# 2026-12 (vocabulary page): the "expense line" kind. An approved phrase names one lookup the expense rules already know.
+# Read ONLY by detect_expense_families and detect_shape_terms; it never writes metric_aliases and never makes a registry row
+# (the expense lines are code-defined families, not registry metrics). value -> the lookup label it adds.
+EXPENSE_LINE_VALUES = ("sm", "rd", "ga", "cs", "opex", "by_function", "all_functions", "headcount_by_function", "cost_of_revenue")
 # The dimensions a question can name as a population, each with the closed value list in SV_ALLOWED.
 PHRASE_DIMENSIONS = ("cohort", "market", "pricing", "employees", "stage", "ownership", "ownership_detail", "ai_role", "entity",
                      "motion", "business_type", "deal_size")
@@ -505,6 +510,8 @@ def phrase_value_error(kind: str, value: str) -> str:
         return "" if val in SV_ALLOWED.get(dim, ()) else f"'{val}' is not a {dim} value ({', '.join(SV_ALLOWED.get(dim, ()))})"
     if kind == "metric":
         return "" if (value or "").strip() else "a metric phrase needs a metric"
+    if kind == "expense_line":
+        return "" if value in EXPENSE_LINE_VALUES else f"'{value}' is not an expense line ({', '.join(EXPENSE_LINE_VALUES)})"
     return f"'{kind}' is not a kind ({', '.join(PHRASE_KINDS)})"
 
 
@@ -910,7 +917,7 @@ def _load_metric_index(lib) -> dict:
     # metric_aliases already. A database not yet migrated has no table: no phrases.
     try:
         idx["phrases"] = [(r["phrase"], r["kind"], r["value"]) for r in lib.conn.execute(
-            "SELECT phrase, kind, value FROM question_phrase_map WHERE status = 'approved' AND kind IN ('variant','dimension','cue')")]
+            "SELECT phrase, kind, value FROM question_phrase_map WHERE status = 'approved' AND kind IN ('variant','dimension','cue','expense_line')")]
     except sqlite3.OperationalError:
         idx["phrases"] = []
     idx["fam"] = family_index(idx)      # name_key -> canonicals; built once with the index (standard_view reads it)
@@ -1174,6 +1181,7 @@ def asked_levels(text) -> set[str]:
     "percentile" names the strong and weak levels both."""
     t = str(text or "")
     out = {lv for lv, rx in _LEVEL_CUES if rx.search(t)}
+    out |= {v[len("level_"):] for k, v in approved_hits(t) if k == "cue" and v.startswith("level_")}
     if re.search(r"quartile|percentile|\bquartiles\b", t, re.I) and not out:
         out |= {"strong", "weak"}
     return out
@@ -3608,7 +3616,8 @@ def statistic_wants(text: str) -> dict:
     hits = approved_hits(text)
     typical = bool(_WANT_TYPICAL.search(low)) or ("cue", "typical") in hits
     best_cue = bool(_WANT_BEST.search(low)) or ("cue", "best") in hits
-    return {"range": bool(_WANT_RANGE.search(low)), "extreme": bool(_WANT_EXTREME.search(low)),
+    return {"range": bool(_WANT_RANGE.search(low)) or ("cue", "range") in hits,
+            "extreme": bool(_WANT_EXTREME.search(low)) or ("cue", "extreme") in hits,
             "best": best_cue and not typical, "typical": typical}
 
 
@@ -5271,8 +5280,25 @@ def detect_expense_families(text: str) -> list[str]:
     "Operating expenses by function" is one term; named functions are one term each. A
     question must carry an expense or percent cue, not just the letters S&M."""
     low = _lc(text)
-    if not re.search(r"expense|spend|cost|opex|%|percent|budget|headcount|org", low):
-        pass
+    approved = approved_expense_lines(text)
+    if approved:
+        return approved + [x for x in _detect_expense_families(text, low) if x not in approved]
+    return _detect_expense_families(text, low)
+
+
+def approved_expense_lines(text: str) -> list[str]:
+    """The family lookup labels an approved "expense line" phrase adds to this text, in a fixed order. Empty when none."""
+    vals = {v for k, v in approved_hits(text) if k == "expense_line"}
+    order = ("sm", "rd", "ga", "cs", "opex")
+    out = [FAMILY_LABELS[v] for v in order if v in vals]
+    if "by_function" in vals:
+        out.append(BY_FUNCTION_LABEL)
+    if "all_functions" in vals:
+        out.append(GENERIC_EXPENSE_LABEL)
+    return out
+
+
+def _detect_expense_families(text: str, low: str) -> list[str]:
     # Round 3, A2: "opex by function" with up to five words between ("what does opex look like by function") is the same ask.
     if re.search(r"\b(?:opex|operating\s+expenses?|expenses?|spend|spending|costs?)(?:\s+[a-z']+){0,5}?\s+by\s+"
                  r"(?:function|functions|department|departments|line|lines|functional\s+area)\b", low) \
@@ -5333,11 +5359,14 @@ def detect_shape_terms(text: str) -> list[str]:
     profile" adds operating expenses by function and cost of revenue. Headcount first. Rules only.
     Bare "spend" is not a trigger: a function's spend already has its own family rule."""
     low = _lc(text)
+    vals = {v for k, v in approved_hits(text) if k == "expense_line"}
     out: list[str] = []
-    if _ORG_PHRASE.search(low):
+    if _ORG_PHRASE.search(low) or "headcount_by_function" in vals:
         out.append(HEADCOUNT_FAMILY_LABEL)
     if _SPEND_PHRASE.search(low):
         out += [BY_FUNCTION_LABEL, COGS_FAMILY_LABEL]
+    elif "cost_of_revenue" in vals:
+        out.append(COGS_FAMILY_LABEL)
     return out
 
 
