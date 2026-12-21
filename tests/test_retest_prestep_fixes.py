@@ -189,7 +189,7 @@ def test_every_turn_records_an_outcome(lib):
     log = ps.log()
     assert log["outcome"] == "skipped: no benchmark metric detected"
     # The leftover phrases ride along (2026-12 question vocabulary); no lookup record does.
-    assert set(log) <= {"outcome", "signals"} and set(log.get("signals", {})) <= {"leftover", "near_miss", "stat_cue", "approved_hits"}
+    assert set(log) <= {"outcome", "signals"} and set(log.get("signals", {})) <= {"leftover", "near_miss", "stat_cue", "approved_hits", "ignored"}
 
 
 def test_the_agent_records_skipped_error_and_library_off(lib, monkeypatch):

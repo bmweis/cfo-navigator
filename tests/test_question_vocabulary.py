@@ -144,7 +144,7 @@ def test_b_leftover_phrases_skip_matched_words_stopwords_and_bands(lib):
 
 
 def test_b_leftover_is_recorded_on_a_turn_that_matched_no_metric(lib):
-    ps = bp.plan_turn(lib, "Tell me about founder burnout rituals", tier="standard", settings={}, model="m", remaining_usd=None)
+    ps = bp.plan_turn(lib, "What is typical for founder burnout rituals at $20M ARR", tier="standard", settings={}, model="m", remaining_usd=None)
     log = ps.log()
     assert log["outcome"].startswith("skipped")
     assert "founder burnout rituals" in log["signals"]["leftover"]
@@ -252,7 +252,7 @@ def test_c_upsell_is_expansion_for_the_review_page_too(lib):
 def test_c_leftover_report_groups_turns_with_counts_and_ratings(tmp_path):
     lib = Library(str(tmp_path / "t.db"))
     uid = lib.create_user("u1", "supersecret", role="user")
-    for q, ph in (("q one about robotics", ["robotics founders"]), ("q two about robotics", ["robotics founders", "seed stage"])):
+    for q, ph in (("q one: typical for robotics founders", ["robotics founders"]), ("q two: typical for robotics founders", ["robotics founders", "seed stage"])):
         lib.conn.execute("INSERT INTO ask_questions (user_id, question, answer, created_at, prestep_json) VALUES (?,?,?,?,?)",
                          (uid, q, "a", "2026-12-12T00:00:00", json.dumps({"outcome": "skipped", "signals": {"leftover": ph}})))
     lib.conn.commit()
@@ -298,7 +298,7 @@ def test_c_page_approve_reject_and_a_refusal(client):
     lib.conn.commit(); lib.close()
     page = c.get("/admin/fpa-buddy/vocabulary").text
     assert "pay as you go" in page and ">Actions</th>" in page and "table-frame" in page
-    r = c.post("/admin/fpa-buddy/vocabulary/decide", data={"phrase": "pay as you go", "action": "approve", "choice": "dimension:pricing:usage"}, follow_redirects=False)
+    r = c.post("/admin/fpa-buddy/vocabulary/decide", data={"phrase": "pay as you go", "action": "approve", "choice": "Population (pricing): usage"}, follow_redirects=False)
     assert r.status_code == 303
     lib = a._lib()
     row = lib.get_question_phrase("pay as you go")
@@ -307,7 +307,7 @@ def test_c_page_approve_reject_and_a_refusal(client):
     bad = c.post("/admin/fpa-buddy/vocabulary/decide", data={"phrase": "x y", "action": "approve", "choice": "variant:renewal"})
     assert bad.status_code == 400 and "Nothing was saved" in bad.text
     c.post("/admin/fpa-buddy/vocabulary/decide", data={"phrase": "pay as you go", "action": "reject"})
-    again = c.post("/admin/fpa-buddy/vocabulary/decide", data={"phrase": "pay as you go", "action": "approve", "choice": "cue:best"})
+    again = c.post("/admin/fpa-buddy/vocabulary/decide", data={"phrase": "pay as you go", "action": "approve", "choice": "Cue: best in class"})
     assert again.status_code == 400 and "stays rejected" in again.text
 
 

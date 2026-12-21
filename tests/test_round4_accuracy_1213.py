@@ -404,8 +404,9 @@ def test_a7_approve_and_reject_share_one_width_class_and_the_token_is_defined(vo
                      (json.dumps({"signals": {"leftover": ["pay as you go"]}}),))
     lib.conn.commit(); lib.close()
     page = c.get("/admin/fpa-buddy/vocabulary").text
-    assert page.count('class="btn btn-pair">Approve') == 1 and page.count('class="btn btn-ghost btn-pair">Reject') == 1
-    assert "--pair-btn-w:96px" in page and ".btn-pair{min-width:var(--pair-btn-w);}" in page
+    # PR 2 of the Admin Buddy regroup: the pair shares one equal-width grid (`.apr-btns`), replacing the 96px min-width class.
+    assert page.count('class="btn" disabled>Approve') == 1 and page.count('class="btn btn-ghost">Reject') == 1
+    assert ".apr-btns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)" in page and ".apr-btns .btn{width:100%;}" in page
 
 
 # --- B2: an older edition's digest is dropped when a newer edition has one on the same topic -------------------------------
