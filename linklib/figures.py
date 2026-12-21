@@ -1855,13 +1855,44 @@ _PE_YEAR4 = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 _PE_YEAR2 = re.compile(r"(?:\b(?:CY|FY)[\s-]*'?|\b[12]H|\bQ[1-4][\s-]*'?)(\d{2})(?!\d)", re.I)
 
 
+# --- what a data period string DATES (round 16 follow-up, after the production audit of #872) -------------------
+# A stored data_period carries text that is not the period: a report edition prefix ("2023 edition; Q1 2020"), a
+# survey, fielding or market-data date ("(Dec 2023 survey)", ", market data 7 Nov 2023", "(about CY2025)"), the older
+# side of a comparison ("Q2 2026 vs Q4 2025"), and an explicit end date ("2013-08-16 to 2026-10-13 (max on 2021-11-09)").
+# `period_core` reduces the string to the text that dates it; every end-year and end-month reader goes through it.
+_EDITION_PREFIX = re.compile(r"^\s*(?:19|20)\d{2}\s+edition\s*;\s*", re.I)
+_EXPLICIT_END = re.compile(r"\bto\s+((?:19|20)\d{2}-\d{2}-\d{2})(?!\d)", re.I)
+_NOISE_PAREN = re.compile(r"\([^()]*\b(?:survey|fielding|about)\b[^()]*\)", re.I)
+_MARKET_DATA = re.compile(r"[,;]?\s*market data\b.*$", re.I)
+_VS = re.compile(r"\s+vs\.?\s+", re.I)
+
+
+def period_core(period) -> str:
+    """The part of a data_period string that dates it. In order, stopping at the first that applies:
+    1. a leading "<year> edition;" prefix is dropped (the edition year is not a data period);
+    2. an explicit "to YYYY-MM-DD" end date wins, and is returned alone;
+    3. parenthesised survey, fielding or "about" dates and a trailing "market data <date>" are dropped;
+    4. in "A vs B" only A (the newer endpoint) is kept, with its own quarter or month.
+    A string that names no year once reduced falls back to the text after step 1. Idempotent."""
+    text = _EDITION_PREFIX.sub("", str(period or ""), count=1)
+    ends = _EXPLICIT_END.findall(text)
+    if ends:
+        return ends[-1]
+    core = _MARKET_DATA.sub("", _NOISE_PAREN.sub("", text)).strip()
+    parts = _VS.split(core, maxsplit=1)
+    core = parts[0].strip()
+    if not (_PE_YEAR4.search(core) or _PE_YEAR2.search(core)):
+        return text.strip()
+    return core
+
+
 def period_end_year(period) -> int | None:
     """The year a data period ENDS in, None when it names none. `_year_num` takes the first year, so a range
     ("Q2 2024 to Q2 2025") reads as its start; this reads the last year named in the text ("2010-1H21" is 2021,
     "Q2 2020 to Q2 2021" is 2021, "12 months ending Mar 2023" is 2023, "CY-24" is 2024; "LTM to Jan-Feb 2026
     submission (about CY2025)" is 2026, the numerically latest year, not the last printed). A four-digit year or a
     two-digit CY/FY/H/Q year counts. `_year_num` stays as it is (it has many callers) and is the fallback."""
-    text = str(period or "")
+    text = period_core(period)
     hits = [(m.start(), int(m.group())) for m in _PE_YEAR4.finditer(text)]
     hits += [(m.start(), 2000 + int(m.group(1))) for m in _PE_YEAR2.finditer(text)]
     if hits:
@@ -2042,7 +2073,7 @@ def period_end_part(period) -> str:
     """The text of a data period's END: the part after its last range separator, or the whole text when it is not a
     range. "Q2 2024 to Q2 2025" is "Q2 2025"; "Q2 2024 to 2025" is "2025" (a bare year); "2026-05-09" is a date, so it is
     returned whole. Span text, the 9-month floor and the month a period ends in all read this, never the start."""
-    text = str(period or "")
+    text = period_core(period)
     parts = _RANGE_SEP.split(text)
     return parts[-1].strip() if len(parts) > 1 else text
 
@@ -2698,7 +2729,10 @@ def _within_report_pair(series_rows: list[dict]):
 
 
 _ESTIMATE = re.compile(r"\b(?:estimates?|estimated|forecasts?|forecasted|targets?|plans?|planned|budgets?|projected|projections?|guidance|outlook)\b"
-                       r"|\b(?:19|20)\d{2}\s?[ep]\b|\b[ep]\s?(?:19|20)\d{2}\b", re.I)
+                       r"|\b(?:(?:CY|FY)\s?)?(?:19|20)\d{2}\s?[ep]\b|\b[ep]\s?(?:19|20)\d{2}\b", re.I)
+# A period that says it looks forward: "2026 (forward-looking, from 2025 survey)", "2024 priorities (Dec 2023 survey)".
+# Read on the data period only: a metric name may carry "priorities" and still be an actual.
+_PLAN_PERIOD = re.compile(r"\bforward[\s-]looking\b|\bpriorit(?:y|ies)\b", re.I)
 
 
 _EXPECTATION_NOTE = re.compile(r"\brespondent expectations?\b|\bexpectations?\b", re.I)
@@ -2721,6 +2755,8 @@ def is_estimate(r: dict) -> bool:
     One detector: the window, shifts, the pick order, the tables and the plans line all read it. Never an endpoint of
     a shift: actual to estimate is not a change."""
     if _ESTIMATE.search(str(r.get("data_period") or "")) or _ESTIMATE.search(str(r.get("metric") or "")):
+        return True
+    if _PLAN_PERIOD.search(str(r.get("data_period") or "")):
         return True
     if (r.get("std") or {}).get("denominator") == "pct_prior_revenue_forward":
         return True
