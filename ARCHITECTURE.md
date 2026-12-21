@@ -13126,6 +13126,20 @@ are unchanged. `scripts/audit_period_redating.py` (read-only, registered) lists 
 Brief claim that did not hold: the string could not be enumerated from the MCP (`coverage` lists no periods, `sample_rows`
 caps at 25 of about 46,000 rows), so the stored before and after list is Brian's run of that script.
 
+**Period dating, second pass (2026-12-20, after Brian's production audit of #872: 1,241 distinct strings, 82 re-dated, 57 wrongly).**
+The "numerically latest year" rule above read text that is not the period: an edition prefix ("2023 edition; Q1 2020" became
+2023-03), the older side of a comparison, a survey or market-data date, and an explicit end date. `figures.period_core` reduces a
+`data_period` to the text that dates it, in order, stopping at the first that applies: (1) a leading "<year> edition;" is dropped;
+(2) an explicit "to YYYY-MM-DD" end date is the period ("2026 YTD to 2026-10-13 (from 2025-12-31)" is October 2026); (3)
+parenthesised survey, fielding and "about" dates and a trailing "market data <date>" are dropped; (4) in "A vs B" only A is kept,
+with its own quarter or month ("Q2 2026 vs Q4 2025" is June 2026, "2021 vs 2020" is December 2021). A string that names no year
+once reduced falls back to the text after step 1. `period_end_year` and `period_end_part` (so `period_end_month`,
+`period_is_precise`, the 9-month floor and the windows) all read it; `_year_num` is unchanged. The plan flag (`is_estimate`) now also
+reads "CY2024E" and "FY2027E" and, on the data period only, "forward-looking" and "priorities", so a plan year never enters the actuals
+window. Unchanged and reported: "2023 edition; marker (about mid-2020s)" reads March 2020 (the "mar" in "marker" is read as a month),
+and "2023 edition; 2022 (actual/estimate)" is flagged an estimate because it says so. `tests/test_period_core_after_audit.py` holds the
+whole audit table and 19 strings #872 did not re-date.
+
 ### Round 16 fixes (2026-12-20, after test run 5, turns 291 to 302)
 
 All in `linklib/code_lead.py` unless noted. (1) A question with an asked size band never takes a row banded on ACV, ARPA, a price tier,
