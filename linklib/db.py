@@ -5479,33 +5479,81 @@ class Library:
         self.conn.commit()
         return added
 
+    def phrase_seen_counts(self, phrases, limit_turns: int = 1500, examples: int = 3) -> dict:
+        """{phrase: {count, questions}}: how many of the most recent Buddy questions contain each phrase (whole words,
+        case-insensitive), with up to `examples` of them. Display only; the Seen column of the Approved table."""
+        import re as _re
+        keys = [self._phrase_key(p) for p in phrases]
+        out = {k: {"count": 0, "questions": []} for k in keys if k}
+        if not out:
+            return out
+        rx = {k: _re.compile(r"(?<![a-z0-9])" + _re.escape(k) + r"(?![a-z0-9])") for k in out}
+        for r in self.conn.execute("SELECT question FROM ask_questions ORDER BY id DESC LIMIT ?", (limit_turns,)):
+            low = " ".join(str(r["question"] or "").lower().split())
+            for k, pat in rx.items():
+                if pat.search(low):
+                    out[k]["count"] += 1
+                    if len(out[k]["questions"]) < examples:
+                        out[k]["questions"].append(r["question"])
+        return out
+
+    def report_name_rows(self) -> list[dict]:
+        """The name fields of every loaded report (source, title, overrides, series), for the vocabulary noise rules."""
+        try:
+            return [dict(r) for r in self.conn.execute(
+                "SELECT source, report, source_override, report_override, series_override, short_name FROM benchmark_reports")]
+        except sqlite3.OperationalError:
+            return []
+
     def leftover_phrase_report(self, limit_turns: int = 1500) -> list[dict]:
-        """Leftover phrases across recent Buddy turns, most common first: [{phrase, count, turns: [{id, question, rating}]}].
-        Read from each turn's stored prestep_json.signals.leftover; a phrase that already has a decision is left out.
-        Display only."""
+        """Leftover phrases across recent Buddy turns, most common first: [{phrase, count, turns: [{id, question, rating,
+        rewrite}]}]. Read from each turn's stored prestep_json.signals.leftover; a phrase that already has a decision is left
+        out, and so is noise (linklib.vocab_noise, applied here too so turns stored before a rule existed clean up without
+        any stored data being rewritten). Display only. See leftover_phrase_report_full for the ignored list."""
+        return self.leftover_phrase_report_full(limit_turns)["entries"]
+
+    def leftover_phrase_report_full(self, limit_turns: int = 1500) -> dict:
+        """{"entries": the leftover_phrase_report list, "ignored": [{phrase, rule, count}] dropped by a noise rule}."""
         import json as _json
+        from . import vocab_noise as vn
         decided = {r["phrase"] for r in self.conn.execute("SELECT phrase FROM question_phrase_map")}
         rows = self.conn.execute(
-            "SELECT id, question, prestep_json FROM ask_questions WHERE prestep_json LIKE '%leftover%' "
+            "SELECT id, question, prestep_json, rewrite_text FROM ask_questions WHERE prestep_json LIKE '%leftover%' "
             "ORDER BY id DESC LIMIT ?", (limit_turns,)).fetchall()
         rate = {}
         for r in self.conn.execute("SELECT question_id, rating FROM ask_feedback"):
             rate.setdefault(r["question_id"], r["rating"])
+        names = vn.report_terms(self.report_name_rows())
         out: dict[str, dict] = {}
+        ignored: dict[tuple, int] = {}
         for r in rows:
             try:
-                sig = (_json.loads(r["prestep_json"] or "{}").get("signals") or {})
+                ps = _json.loads(r["prestep_json"] or "{}")
             except ValueError:
                 continue
-            for ph in dict.fromkeys(sig.get("leftover") or []):        # one count per turn, never per repeat inside it
-                k = self._phrase_key(ph)
-                if not k or k in decided:
+            sig = ps.get("signals") or {}
+            outcome = str(ps.get("outcome") or "")
+            rewrite = str(r["rewrite_text"] or "")
+            phrases = [self._phrase_key(p) for p in dict.fromkeys(sig.get("leftover") or [])]   # one count per turn
+            phrases = [p for p in phrases if p]
+            qlow = " ".join(str(r["question"] or "").lower().split())
+            # A phrase captured from Buddy's rewrite (not typed by the user) is judged against the rewrite text.
+            from_rewrite = {p for p in phrases if p not in qlow and rewrite and p in " ".join(rewrite.lower().split())}
+            for p in phrases:
+                if p in decided:
                     continue
-                e = out.setdefault(k, {"phrase": k, "count": 0, "turns": []})
+                ctx = rewrite if p in from_rewrite else r["question"]
+                why = vn.noise_reason(p, ctx, outcome=outcome, report_names=names, siblings=phrases)
+                if why:
+                    ignored[(p, why)] = ignored.get((p, why), 0) + 1
+                    continue
+                e = out.setdefault(p, {"phrase": p, "count": 0, "turns": []})
                 e["count"] += 1
                 if len(e["turns"]) < 5:
-                    e["turns"].append({"id": r["id"], "question": r["question"], "rating": rate.get(r["id"], "")})
-        return sorted(out.values(), key=lambda e: (-e["count"], e["phrase"]))
+                    e["turns"].append({"id": r["id"], "question": r["question"], "rating": rate.get(r["id"], ""),
+                                       "rewrite": rewrite if p in from_rewrite else ""})
+        return {"entries": sorted(out.values(), key=lambda e: (-e["count"], e["phrase"])),
+                "ignored": [{"phrase": p, "rule": w, "count": n} for (p, w), n in sorted(ignored.items())]}
 
     # A leftover phrase waits for a decision only once it has shown up in at least this many turns; one sighting is noise.
     PHRASE_BADGE_MIN_TURNS = 2
