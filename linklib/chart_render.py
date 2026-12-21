@@ -215,12 +215,9 @@ def one_form(live: list[dict]) -> tuple[list[dict], list[str]]:
     if not sub or len(sub) == len(live):
         return live, []
     if any(r.get("form_asked") for r in sub):
-        kept, gone = sub, [r for r in live if not is_subscription_form(r)]
-        name = "total form"
-    else:
-        kept, gone = [r for r in live if not is_subscription_form(r)], sub
-        name = "subscription form"
-    return kept, sorted({f"{_short(r)} ({name})" for r in gone})
+        return live, []          # the question named the subscription form: both forms stay, as the two labelled sections (round 9)
+    kept = [r for r in live if not is_subscription_form(r)]
+    return kept, sorted({f"{_short(r)} (subscription form)" for r in sub})
 
 
 SECTIONS_MAX = 2

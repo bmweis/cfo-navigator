@@ -62,7 +62,7 @@ def test_304_range_chart_keeps_the_total_form_and_names_the_subscription_form():
         if cr.is_subscription_form(r):
             r["form_asked"] = True
     spec2 = cr.range_spec(rows, band="$20M-$50M")
-    assert spec2 is None or "total form" in spec2["key"]
+    assert spec2 is not None and "subscription form" not in spec2["key"]      # both forms stay, as the two labelled sections
 
 
 def test_a_subscription_question_keeps_the_subscription_rows(monkeypatch, tmp_path):
@@ -73,7 +73,7 @@ def test_a_subscription_question_keeps_the_subscription_rows(monkeypatch, tmp_pa
                                 use_feed=False, use_web=False, figure_tokens=True, code_lead=True)
     charts = [json.loads(b.split("\n:::", 1)[0]) for b in ans.text.split(":::chart\n")[1:]]
     if charts:
-        assert "total form" in charts[0]["key"] or all("Subscription" in (r.get("sec") or "Subscription") for r in charts[0]["rows"])
+        assert "subscription form" not in charts[0]["key"]
 
 
 # 303: the same question's second sentence (High Alpha first, then Mostly Metrics' adjacent band with its definition)
