@@ -53,7 +53,7 @@ def test_283_segmented_rows_list_the_printed_groups_and_the_heuristic_follows_th
 
 def test_287_pricing_split_missing_then_a_same_report_size_range():
     rec = comp(GRR, set(), "What's typical gross dollar retention for usage-based pricing companies?", metric="gross dollar retention")
-    assert rec["sentences"][0] == "No report on file splits gross dollar retention by pricing model."
+    assert rec["sentences"][0] == "No report on file splits gross dollar retention (GRR) by pricing model."
     assert "its median runs from 89% at $1-5M to 93% at $20-50M (Q2 2026)" in rec["sentences"][1]
     assert "the chart below" not in " ".join(rec["sentences"])
 

@@ -98,7 +98,7 @@ def test_long_answer_renders_in_full_with_markers_intact(render):
     assert "&hellip;" not in a_html
     assert a_html.count("word ") == 3000
     assert a_html.endswith('title="Web hit">[3]</a></sup>.</p>')
-    assert "closing claim <sup class=\"cite\"><a href=\"#src-" in a_html
+    assert "closing claim&#8288;<sup class=\"cite\"><a href=\"#src-" in a_html
 
 
 def test_render_cited_answer_has_no_truncate_parameter(render):

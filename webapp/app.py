@@ -25614,16 +25614,16 @@ function mdInline(s) {{
   // Last, so the injected HTML is never re-processed: bare [n] citation
   // markers become superscript links. Only numbers within the current
   // turn's citation list are linkified — a literal [2026] in prose stays text.
-  s = s.replace(/\\[(\\d{{1,2}})\\](?!\\()/g, function(m, num) {{
+  s = s.replace(/[ \\t]*\\[(\\d{{1,2}})\\](?!\\()/g, function(m, num) {{
     var i = parseInt(num, 10);
     if (CITES && i >= 1 && i <= CITES.length) {{
       // Sources (N): a marker jumps to its row in the answer's own disclosure and opens it.
       if (CITE_SCOPE) {{
         var rid = 'src-' + CITE_SCOPE + '-' + i;
-        return '<sup class="cite"><a href="#' + rid + '" data-cite="' + rid + '" title="' + escapeHtml(CITES[i-1].title) + '">[' + i + ']</a></sup>';
+        return '&#8288;<sup class="cite"><a href="#' + rid + '" data-cite="' + rid + '" title="' + escapeHtml(CITES[i-1].title) + '">[' + i + ']</a></sup>';
       }}
-      if (!CITES[i-1].url) return '<sup class="cite">[' + i + ']</sup>';
-      return '<sup class="cite"><a href="' + encodeURI(CITES[i-1].url) + '" target="_blank" rel="noopener" title="' + escapeHtml(CITES[i-1].title) + '">[' + i + ']</a></sup>';
+      if (!CITES[i-1].url) return '&#8288;<sup class="cite">[' + i + ']</sup>';
+      return '&#8288;<sup class="cite"><a href="' + encodeURI(CITES[i-1].url) + '" target="_blank" rel="noopener" title="' + escapeHtml(CITES[i-1].title) + '">[' + i + ']</a></sup>';
     }}
     return m;
   }});

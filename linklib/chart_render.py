@@ -201,6 +201,25 @@ def one_variant(live: list[dict]) -> tuple[list[dict], list[str]]:
     return (kept or live), (dropped if kept else [])
 
 
+def is_subscription_form(r: dict) -> bool:
+    """Round 17, item 2: a row that is the subscription-revenue form of a metric ("Subscription gross margin", percent of subscription
+    GAAP revenue) next to the metric's total form."""
+    std = r.get("std") or {}
+    return std.get("denominator") == "pct_subscription_revenue" or bool(re.search(r"\bsubscription\b", str(r.get("metric") or ""), re.I))
+
+
+def one_form(live: list[dict]) -> tuple[list[dict], list[str]]:
+    """The main chart draws one form of a metric: the total form unless the question named the subscription form. A row of the other
+    form stays in "See the numbers", named in the chart's key. Unchanged when the rows hold one form only."""
+    sub = [r for r in live if is_subscription_form(r)]
+    if not sub or len(sub) == len(live):
+        return live, []
+    if any(r.get("form_asked") for r in sub):
+        return live, []          # the question named the subscription form: both forms stay, as the two labelled sections (round 9)
+    kept = [r for r in live if not is_subscription_form(r)]
+    return kept, sorted({f"{_short(r)} (subscription form)" for r in sub})
+
+
 SECTIONS_MAX = 2
 
 
@@ -1175,6 +1194,12 @@ def range_spec(rows: list[dict], band: str = "", allow_context: bool = False, al
         live = [r for r in live if r.get("match") in ("exact", "adjacent_band") and (allow_context or not r.get("band_context"))]
     live = tr.drop_split_sm(live)
     live, v_dropped = one_variant(live)
+    # Round 17, item 4: the main chart draws the asked basis only; a row on the other basis stays in "See the numbers", labelled there.
+    basis_dropped: list[str] = []
+    if any(r.get("other_basis") for r in live) and any(not r.get("other_basis") for r in live):
+        basis_dropped = sorted({f"{_short(r)} ({fg.BASIS_LABELS.get(r.get('basis_group'), 'another basis')})" for r in live if r.get("other_basis")})
+        live = [r for r in live if not r.get("other_basis")]
+    live, f_dropped = one_form(live)
     if not live or len({chart_metric_id(r) for r in live}) > 1 or len({unit_suffix(fg.unit_of(r)) for r in live}) > 1:
         return None
     need = 1 if allow_single else 2
@@ -1217,6 +1242,10 @@ def range_spec(rows: list[dict], band: str = "", allow_context: bool = False, al
         key += " Not charted, a different definition: " + ", ".join(dropped) + " (see the numbers)."
     if v_dropped:
         key += " Not charted, another form of the metric: " + ", ".join(v_dropped) + " (see the numbers)."
+    if f_dropped:
+        key += " Not charted, another form of the metric: " + ", ".join(f_dropped) + " (see the numbers)."
+    if basis_dropped:
+        key += " Not charted, a different basis: " + ", ".join(basis_dropped) + " (see the numbers)."
     return layout({"kind": "range", "title": f"{metric}{' at ' + bt if bt else ''}{asked_title_suffix(rows)}", "unit": unit, "dir": direction,
                    "subtitle": "Each report's typical figure, with its weak and good ends where it prints them",
                    "key": key, "rows": flat, "slugs": slugs, "bands": sorted({b for b in drawn_bands if b}), "by": "report"})

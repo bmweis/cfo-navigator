@@ -1892,7 +1892,7 @@ def _apply_part_families(subs: list) -> None:
 
 COMPANION_REPORTS = 3          # a related measure shows rows from at most this many reports
 COMPANION_SIBLING_ROWS_PER_REPORT = 9   # a split of up to three groups, median and both quartiles each (round 16)
-COMPANION_ROWS_PER_REPORT = 4  # and at most this many rows from each (round 6)
+COMPANION_ROWS_PER_REPORT = 6  # and at most this many rows from each: two cells of median, weak and good (round 6; round 17, item 7)
 
 
 def asked_data_is_thin(subs: list, text: str = "") -> bool:
@@ -1920,6 +1920,35 @@ def _sibling_group_words(asked) -> str:
     if dims & {"ownership", "ownership_detail"}:
         out.append("bootstrapped VC-backed PE-backed")
     return " ".join(out)
+
+
+def pick_companion_rows(rows: list[dict], cap: int) -> list[dict]:
+    """Round 17, item 7: the rows a related-measure block keeps from one report. A cell is one period, band and segment; cells that print a
+    typical figure (median or mean) come first, each with its weak and good ends, so the block shows every level the report prints
+    in the metric's direction. A cell with no typical figure follows, its rows as they came."""
+    cells: dict = {}
+    for r in rows:
+        cells.setdefault((str(r.get("data_period") or ""), (r.get("band") or "").strip(), (r.get("segment") or "").strip()), []).append(r)
+    def central(rs):
+        c = [r for r in rs if str(fg.stat_of(r) or "").lower() in ("median", "mean")]
+        return sorted(c, key=lambda r: 0 if fg.stat_of(r) == "median" else 1)[0] if c else None
+    with_c = [(k, rs) for k, rs in cells.items() if central(rs)]
+    without = [(k, rs) for k, rs in cells.items() if not central(rs)]
+    out: list[dict] = []
+    for k, rs in with_c:
+        picks = [central(rs)]
+        for lv in (("weak", "lagging"), ("strong", "elite")):
+            hit = next((r for r in rs if (r.get("std") or {}).get("level") in lv and r not in picks), None)
+            if hit:
+                picks.append(hit)
+        if len(out) + len(picks) > cap and out:
+            break
+        out += picks
+    for k, rs in without:
+        for r in rs:
+            if len(out) < cap:
+                out.append(r)
+    return out[:cap]
 
 
 def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
@@ -1992,7 +2021,10 @@ def companion_lookup(lib, todo: list, tier: str) -> tuple[list[dict], list]:
                 by_report.setdefault(r["report_slug"], []).append(r)
             keep_slugs = list(by_report)[:COMPANION_REPORTS]
             _cap = COMPANION_SIBLING_ROWS_PER_REPORT if population == "sibling groups" else COMPANION_ROWS_PER_REPORT
-            kept = [r for slug in keep_slugs for r in by_report[slug][:_cap]]
+            if population == "sibling groups":
+                kept = [r for slug in keep_slugs for r in by_report[slug][:_cap]]
+            else:
+                kept = [r for slug in keep_slugs for r in pick_companion_rows(by_report[slug], _cap)]
             csub.picked = kept
             asked_rows = [r for sub in subs for r in sub.picked if (r.get("canonical_metric") or "") == canon]
             missing = sorted({x for sub in subs for x in sub.asked_missing})
@@ -2297,6 +2329,10 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                 ps.only_line = ""              # the question is about something else that happens to name a function
         except Exception:
             ps.only_line = ""
+        if re.search(r"\bsubscription\b", _all_text, re.I):
+            for _r in ps.table_rows:
+                if chart_render.is_subscription_form(_r):
+                    _r["form_asked"] = True             # round 17, item 2: the question named the subscription form
         ps.chart = chart_render.build_chart(ps.table_rows, next(iter(_bands)) if len(_bands) == 1 else "",
                                             tuple(ps.table_kinds) + (("variant_pair",) if ps.variant_pair else ()), pops=_pops,
                                             only_line=ps.only_line)
@@ -2792,9 +2828,19 @@ def table_cite(citations: list, sent_docs: list[dict], extra=None):
     sent. A report the prose already cited keeps its number; one it did not is appended to `citations` (same
     entry shape extract_citations builds, next number), so every table row's marker resolves to a Sources entry."""
     by_ident = {tuple(d["identity"]): d for d in sent_docs if d.get("identity")}
+    by_slug: dict = {}
+    for d_ in sent_docs:
+        if d_.get("identity"):
+            by_slug.setdefault(d_["identity"][0], []).append(d_)
 
     def cite(row: dict):
         d = by_ident.get(_row_identity(row))
+        if d is None:
+            # Round 17, item 9: a row of a report that WAS sent but prints its source or year differently (the identity keys on the
+            # printed source, report and year) takes the report's own Sources entry, never a second one built from the stored record.
+            same = by_slug.get(row.get("report_slug"), [])
+            if len(same) == 1:
+                d = same[0]
         if d is None and extra is not None:
             # A report that was not sent but a computed shift line reads from: its Sources entry is built from the stored
             # report record, once. `extra(row)` returns {title, url, type, label?} or None.

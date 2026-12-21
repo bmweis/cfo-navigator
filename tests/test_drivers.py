@@ -187,6 +187,8 @@ def _gm(slug, source, vals, *, metric="Gross margin", denom="percent of revenue"
         if std_denom:
             r["std"]["denominator"] = std_denom
         r["std"]["metric"] = "Gross margin"
+        if std_denom == "pct_subscription_revenue":
+            r["form_asked"] = True      # round 17: the subscription form is drawn only when the question names it
         out.append(r)
     return out
 
