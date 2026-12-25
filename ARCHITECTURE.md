@@ -13174,3 +13174,16 @@ is dropped ("other metric"). (14) `answer_shape.companion_md` heads print the pr
 - **Item 9.** `table_cite` reuses a sent report's own entry when a row of the same `report_slug` does not match its identity (source, report and year as printed) and exactly one document was sent for that slug. Before, `unsent_report_source` built a second entry titled "<Source>, <Report>".
 
 - **Item 10, a citation marker never wraps alone (added to round 17).** Both answer renderers (`webapp/answer_render.py` `_inline` and the live page's `mdInline`, so answer text and table cells) put a word joiner (`&#8288;`, an entity so no invisible character sits in the source) immediately before every `[n]` marker and drop the space a writer left before it, so no line-break opportunity separates a marker from the word or punctuation before it. Chromium sweep of turn 305's lead at widths 380 to 699: before, the marker started a line at widths 481 to 501; after, at none. At 595px the DejaVu/Arial fallback font here did not strand it even before the change (DM Sans does not load in this sandbox), so the width sweep is the proof, not the 595px frame alone.
+
+### Admin Buddy regroup, PR 3: one figures page in four groups (2026-12)
+
+`/admin/fpa-buddy/figures` is one page in four collapsed `_disclosure_group`s with a jump list: **Reports on file** (`grp-reports`;
+the reports table, recent deletes), **Load a report** (`grp-load`; figures zip, report names, landing URLs, zip format),
+**Mapping** (`grp-mapping`; registry, name map, slice map, folds, drivers), **Answer settings** (`grp-settings`; shift thresholds,
+related measures, gap check). Every section keeps its own `<h2 id>`; `_FG_OPEN_HASH_JS` opens the enclosing groups for a
+`#fragment` on load and on `hashchange`, so hub deep links work against collapsed groups. Report names sits in Load (it is a loader,
+in ingest order) rather than in Reports on file. The hub's FP&A Buddy group is now Answers, **Benchmark figures**
+(`_FPA_BUDDY_FIGURES_TOOLS`: the page, then one card per section in page order) and **Benchmark tools** (`_FPA_BUDDY_TOOL_PAGES`:
+digests, figures to recheck, metric definitions, separate pages), plus the Settings card. The old `_FPA_BUDDY_REPORT_TOOLS` and
+`_FPA_BUDDY_METRIC_TOOLS` lists are gone; badge keys and counts are unchanged. `tests/test_admin_buddy_regroup.py` derives the card
+order from the rendered page's `<h2 id>` order.
