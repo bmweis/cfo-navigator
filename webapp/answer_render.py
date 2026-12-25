@@ -44,6 +44,12 @@ def new_scope() -> str:
     return f"s{next(_SCOPE_COUNTER)}"
 
 
+# Round 17: a citation marker never wraps onto a line by itself. A word joiner (U+2060, written as an entity so no invisible character
+# sits in the source) goes right before every marker, and the space a writer left before it is dropped, so no break opportunity is left
+# between the word or punctuation and its marker. The live page's mdInline does the same.
+CITE_JOIN = "&#8288;"
+
+
 def _inline(s: str, cites: list[dict], scope: str = "") -> str:
     s = html.escape(s, quote=False)
     s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
@@ -61,15 +67,15 @@ def _inline(s: str, cites: list[dict], scope: str = "") -> str:
                 # Sources list (2026-10): a marker jumps to its row in the answer's own
                 # "Sources (N)" disclosure and opens it. The row carries the link out.
                 rid = f"src-{scope}-{i}"
-                return (f'<sup class="cite"><a href="#{rid}" data-cite="{rid}" '
+                return (f'{CITE_JOIN}<sup class="cite"><a href="#{rid}" data-cite="{rid}" '
                         f'title="{_esc(c.get("title") or "")}">[{i}]</a></sup>')
             if re.match(r"https?://", url, re.I):
-                return (f'<sup class="cite"><a href="{_esc(url)}" target="_blank" '
+                return (f'{CITE_JOIN}<sup class="cite"><a href="{_esc(url)}" target="_blank" '
                         f'rel="noopener" title="{_esc(c.get("title") or "")}">[{i}]</a></sup>')
         return m.group(0)
 
     # Last, so injected markup is never re-processed; a literal [2026] stays text.
-    return re.sub(r"\[(\d{1,2})\](?!\()", _cite, s)
+    return re.sub(r"[ \t]*\[(\d{1,2})\](?!\()", _cite, s)
 
 
 _TABLE_ROW = re.compile(r"^\|.*\|$")

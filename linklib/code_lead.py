@@ -120,13 +120,36 @@ def metric_groups(*texts: str) -> set:
     return {k for k, rx in _METRIC_TERMS if rx.search(t)}
 
 
+_THRESHOLD_NUM_RX = re.compile(r"(?<![\w.])\d+(?:\.\d+)?\s?(?:x\b|%|:\s?1\b|times\b|months?\b)", re.I)
+_THRESHOLD_WORD_RX = re.compile(
+    r"\b(?:above|over|under|below|at least|at most|minimum|maximum|floor|ceiling|target|threshold|benchmark|rule|good|great|healthy|strong|"
+    r"weak|poor|aim|should|need|needs|destroys?)\b", re.I)
+
+
+def threshold_score(sentence: str) -> int:
+    """Round 17, item 6: 0 unless the sentence gives a threshold or target (a number with a unit beside a word like "under", "minimum" or
+    "good"); then the count of those numbers and words, so the sentence that states the most thresholds ranks first."""
+    s = _MARKER_RX.sub(" ", sentence or "")
+    nums, words = _THRESHOLD_NUM_RX.findall(s), _THRESHOLD_WORD_RX.findall(s)
+    return len(nums) + len(words) if nums and words else 0
+
+
+def states_threshold(sentence: str) -> bool:
+    return threshold_score(sentence) > 0
+
+
+NO_ROWS_MAX_CONTEXT = 3     # round 17, item 6: with no figure rows for the asked metric the answer rests on these sentences
+
+
 def filter_context(text: str, *, question: str, asked_band: str, source_texts: dict, report_markers: set,
-                   max_keep: int = MAX_CONTEXT, metric_name: str = "", related: tuple = ()) -> tuple[list[str], list[dict]]:
+                   max_keep: int = MAX_CONTEXT, metric_name: str = "", related: tuple = (),
+                   rank_thresholds: bool = False) -> tuple[list[str], list[dict]]:
     """The model's context sentences: at most `max_keep` pass. `source_texts` maps a Sources number to the retrieved text held in memory
     (articles and web pages only; a report's figures belong in a code-written sentence). `report_markers` are the numbers of cited
     benchmark reports. Returns (kept sentences, one record per dropped sentence with its reason)."""
     kept: list[str] = []
     dropped: list[dict] = []
+    passed: list[str] = []
     q = question or ""
     asked_bp = fg.parse_band(asked_band) if asked_band else None
     ok_metrics = metric_groups(q, metric_name, *list(related or ()))
@@ -169,10 +192,17 @@ def filter_context(text: str, *, question: str, asked_band: str, source_texts: d
                             why = f"citation does not fit (score {sc:.2f})"
         if why:
             dropped.append({"sentence": s[:240], "reason": why})
-        elif len(kept) < max_keep:
+        else:
+            passed.append(s)
+    if rank_thresholds:
+        # every other filter has run; the sentences that state a threshold (their number is already checked against the cited text)
+        # come first, the rest keep their order
+        passed = sorted(passed, key=lambda x: -threshold_score(x))          # stable: equal scores keep their order
+    for s in passed:
+        if len(kept) < max_keep:
             kept.append(s)
         else:
-            dropped.append({"sentence": s[:240], "reason": "over the two-sentence limit"})
+            dropped.append({"sentence": s[:240], "reason": f"over the {'two' if max_keep == 2 else 'three' if max_keep == 3 else max_keep}-sentence limit"})
     return kept, dropped
 
 
@@ -400,35 +430,65 @@ def definition_sentence(g: dict, tier: int, asked_band: str, cite) -> str:
             + (f" ({per})" if per else "") + "." + (f"[{n}]" if n else ""))
 
 
-def pool_sentences(pool: list[dict], asked_band: str, cite, prefix: str = "") -> tuple[list[str], list[int], list[str]]:
-    """Up to two bottom-line sentences from the eligible rows: the best report first, then the next report (a different definition says so)."""
+def _group_rank(g: dict, asked_band: str) -> tuple:
+    """Exact band first; every other candidate by closeness of its band to the asked one (overlap over union), whether it contains the
+    asked band or only sits near it (round 17, item 1); recency only breaks ties."""
+    r = g["central"]
+    m = re.match(r"\d{4}", str(r.get("report_year") or ""))
+    t = _tier(r, asked_band)
+    grp = 0 if t == 1 else (1 if t in (2, 3) else 2)
+    return (grp, -round(_iou(r, asked_band), 4) if grp == 1 else 0, -fg.period_year(r.get("data_period")), -(int(m.group(0)) if m else 0))
+
+
+def near_pool(pool_all: list[dict], eligible: set, asked_band: str) -> list[dict]:
+    """Round 17, items 1 and 8: rows the second bottom-line sentence may use that the eligible set leaves out because their band is not
+    the asked one ("adjacent_band" match). All-company actuals of the asked metric on a size basis, the newest data period of each report
+    and the newest edition of each series; the eligible rows keep their own place."""
+    if not asked_band:
+        return []
+    cands = [r for r in relaxed_pool(pool_all, asked_band) if int(r["figure_key"]) not in eligible and (r.get("band") or "").strip()]
+    if not cands:
+        return []
+    newest_p: dict = {}
+    for r in cands:
+        k = (r.get("report_slug"), (r.get("std") or {}).get("metric") or r.get("canonical_metric") or r.get("metric"))
+        newest_p[k] = max(newest_p.get(k, 0), fg.period_year(r.get("data_period")))
+    cands = [r for r in cands
+             if fg.period_year(r.get("data_period")) == newest_p[(r.get("report_slug"), (r.get("std") or {}).get("metric") or r.get("canonical_metric") or r.get("metric"))]]
+    def yr(r):
+        m = re.match(r"\d{4}", str(r.get("report_year") or ""))
+        return int(m.group(0)) if m else 0
+    newest_ed: dict = {}
+    for r in cands:
+        newest_ed[r.get("family_key")] = max(newest_ed.get(r.get("family_key"), 0), yr(r))
+    return [r for r in cands if r.get("older_edition") or yr(r) == newest_ed[r.get("family_key")]]
+
+
+def pool_sentences(pool: list[dict], asked_band: str, cite, prefix: str = "", extra: list[dict] | None = None) -> tuple[list[str], list[int], list[str]]:
+    """Up to two bottom-line sentences. The first comes from the eligible rows (best report first); the second is the next report, chosen
+    from the eligible rows and from `extra` (a nearby band) by one ranking: exact band first, then closeness of band (round 17, item 1).
+    A different definition says so."""
     groups = _groups(pool)
     if not groups:
         return [], [], []
-    def key(g):
-        r = g["central"]
-        m = re.match(r"\d{4}", str(r.get("report_year") or ""))
-        t = _tier(r, asked_band)
-        grp = 0 if t == 1 else (1 if t in (2, 3) else 2)
-        return (grp, -round(_iou(r, asked_band), 4) if grp == 1 else 0, -fg.period_year(r.get("data_period")), -(int(m.group(0)) if m else 0))
-    groups.sort(key=key)
-    seen, picked = set(), []
-    for g in groups:
-        slug = g["key"][0]
-        if slug in seen:
-            continue
-        seen.add(slug)
-        picked.append(g)
-        if len(picked) == 2:
+    groups.sort(key=lambda g: _group_rank(g, asked_band))
+    first = groups[0]
+    seen = {first["key"][0]}
+    rest = [g for g in groups[1:] if g["key"][0] not in seen]
+    if extra:
+        rest += [g for g in _groups(extra) if g["key"][0] not in seen]
+    rest.sort(key=lambda g: _group_rank(g, asked_band))
+    second = None
+    for g in rest:
+        if g["key"][0] not in seen:
+            second = g
             break
     sents, ids, rules = [], [], []
-    first = picked[0]
     t1 = _tier(first["central"], asked_band)
     sents.append(group_sentence(first, t1, asked_band, cite, prefix=prefix))
     ids += [int(x["figure_key"]) for x in (first["central"], first.get("good"), first.get("weak")) if x and x.get("figure_key") is not None]
     rules.append(f"tier {t1}")
-    if len(picked) == 2:
-        second = picked[1]
+    if second is not None:
         t2 = _tier(second["central"], asked_band)
         if _different_definition(first["central"], second["central"]):
             sents.append(definition_sentence(second, t2, asked_band, cite))
@@ -496,7 +556,8 @@ def comparison_sentences(spec: dict, metric: str, cite_slug) -> list[str]:
     the group chart's own rows so the sentence and the chart cannot disagree."""
     unit = spec.get("unit") or ""
     out = []
-    for row in (spec.get("rows") or [])[:2]:
+    slugs_ = list(spec.get("slugs") or [])
+    for i_, row in enumerate((spec.get("rows") or [])[:2]):
         label = str(row.get("label") or "")
         rep, _, per = label.partition(" \u00b7 ")
         items = [(d.get("base") or d.get("name"), d.get("v")) for d in (row.get("dots") or [])]
@@ -511,7 +572,8 @@ def comparison_sentences(spec: dict, metric: str, cite_slug) -> list[str]:
         suffix = " companies" if spec.get("kind") == "pair" else ""
         parts = [f"{fmt(v)} for {n_}{suffix}" for n_, v in items]
         joined = parts[0] + " and " + parts[1] if len(parts) == 2 else ", ".join(parts[:-1]) + ", and " + parts[-1]
-        n = cite_slug(row.get("slug") or (spec.get("slugs") or [None])[0])
+        # Round 17, item 3: each sentence carries the marker of ITS OWN report (the spec's slugs run parallel to its rows)
+        n = cite_slug(row.get("slug") or (slugs_[i_] if i_ < len(slugs_) else None))
         if spec.get("kind") == "pair":
             # Round 16, item 6: the AI spread reads "<Report>'s <metric> in <period>, at <band>, was 107% for AI-native companies and 102% for ...".
             per_, _, band_ = per.partition(" \u00b7 ")
@@ -546,6 +608,7 @@ def compose(rows: list[dict], eligible: set, *, asked_band: str, question: str, 
             group_spec: dict | None = None, cite_slug=None) -> dict:
     """The code-written bottom line. Returns {"sentences", "after_chart", "ids", "rules"}."""
     rec = {"sentences": [], "after_chart": [], "ids": [], "rules": []}
+    metric_name = ft.prose_name(metric_name)          # round 17, item 5: every metric name a code sentence prints is in prose case
     asked = asked_dimension(question)
     prefix = ""
     pool_all = [r for r in rows if r.get("figure_key") is not None]
@@ -560,7 +623,7 @@ def compose(rows: list[dict], eligible: set, *, asked_band: str, question: str, 
         rec["rules"].append("no split")
         prefix = "For all companies, "
     pool = [r for r in pool_all if int(r["figure_key"]) in eligible and not fg.is_rule_of_thumb(r) and size_row_ok(r, asked_band)]
-    sents, ids, rules = pool_sentences(pool, asked_band, cite, prefix=prefix)
+    sents, ids, rules = pool_sentences(pool, asked_band, cite, prefix=prefix, extra=near_pool(pool_all, eligible, asked_band))
     if not sents:
         sents, ids, rules = pool_sentences(relaxed_pool(pool_all, asked_band), asked_band, cite, prefix=prefix)
         if sents:
@@ -630,8 +693,10 @@ def apply(text: str, rec: dict, *, question: str, asked_band: str, source_texts:
         return text, out
     lead_i = idx[0] if idx else None
     context_src = " ".join(paras[i] for i in idx[1:])
+    no_rows = "no rows" in (rec.get("rules") or [])
     kept, dropped = filter_context(context_src, question=question, asked_band=asked_band, source_texts=source_texts,
-                                   report_markers=report_markers, metric_name=metric_name, related=related)
+                                   report_markers=report_markers, metric_name=metric_name, related=related,
+                                   max_keep=NO_ROWS_MAX_CONTEXT if no_rows else MAX_CONTEXT, rank_thresholds=no_rows)
     out["context_kept"], out["context_dropped"] = kept, dropped
     out["context_scores"] = []
     for k in kept:

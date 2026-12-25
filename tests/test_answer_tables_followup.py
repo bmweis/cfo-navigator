@@ -53,9 +53,9 @@ def test_a_markdown_table_renders_as_a_framed_table():
 
 def test_citation_markers_in_cells_render_like_prose():
     out = render_answer_markdown(TABLE, LIVE_CITES)
-    assert '>$181,905 <sup class="cite"><a href="https://example.test/a"' in out
+    assert '>$181,905&#8288;<sup class="cite"><a href="https://example.test/a"' in out
     prose = render_answer_markdown("$181,905 [1]", LIVE_CITES)
-    assert '$181,905 <sup class="cite"><a href="https://example.test/a"' in prose
+    assert '$181,905&#8288;<sup class="cite"><a href="https://example.test/a"' in prose
 
 
 def test_cells_are_escaped_and_links_stay_inert():
