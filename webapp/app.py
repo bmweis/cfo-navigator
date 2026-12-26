@@ -2615,6 +2615,17 @@ def _password_change_nudge_html(lib: Library, request: Request) -> str:
 <script>(function(){{try{{if(localStorage.getItem('{key}')){{var b=document.getElementById('pw-nudge-banner');if(b)b.style.display='none';}}}}catch(e){{}}}})();</script>"""
 
 
+def _admin_health_warning_html(warnings: list[tuple[str, str]]) -> str:
+    """The one warning line above the /admin groups. Empty when all is well."""
+    if not warnings:
+        return ""
+    links = " ".join(f'<a href="{href}" style="color:inherit;text-decoration:underline;">{_esc(text)}</a>'
+                     for text, href in warnings)
+    return (f'<div id="admin-health-warning" role="alert" style="background:#fef3c7;border:1px solid #fde68a;'
+            f'color:#92400e;border-radius:10px;padding:12px 18px;margin:0 0 20px;font-size:14px;'
+            f'line-height:1.5;">{links}</div>')
+
+
 def _has_open_admin_tasks() -> bool:
     from webapp import tasks as _tasks
     lib = _lib()
@@ -8844,6 +8855,47 @@ _CONTACT_CONTEXT_PREFIXES = {
 }
 
 
+def _contact_form_stamp() -> str:
+    """Signed render time for the /contact form. The prefix keeps it from ever
+    reading as a session cookie, which is signed with the same key."""
+    return _sign(f"contact-form:{time.time():.3f}")
+
+
+def _contact_timing_problem(stamp: str) -> str:
+    """"" for a believable human submission, else why it is dropped:
+    'bad_timestamp' (missing or altered) or 'too_fast'."""
+    value, _, sig = (stamp or "").rpartition(".")
+    if not value.startswith("contact-form:") or not hmac.compare_digest(_sign(value).encode(), stamp.encode()):
+        return "bad_timestamp"
+    try:
+        rendered_at = float(value.partition(":")[2])
+    except ValueError:
+        return "bad_timestamp"
+    return "too_fast" if time.time() - rendered_at < CONTACT_TIME_TRAP_SECONDS else ""
+
+
+def _drop_contact_spam(reason: str) -> RedirectResponse:
+    """Count the drop (no content kept) and answer exactly like a success."""
+    lib = _lib()
+    try:
+        lib.record_spam_block(reason)
+    finally:
+        lib.close()
+    return RedirectResponse("/contact?submitted=1", status_code=303)
+
+
+_SPAM_REASON_LABELS = (("honeypot", "hidden field"), ("too_fast", "too fast"),
+                       ("bad_timestamp", "bad timestamp"), ("keyword", "spam wording"))
+
+
+def _spam_blocked_line(counts: dict[str, int]) -> str:
+    total = sum(counts.values())
+    parts = ", ".join(f"{label} {counts[key]}" for key, label in _SPAM_REASON_LABELS if counts.get(key))
+    detail = f" ({parts}). No message text is kept." if parts else "."
+    return (f'<p style="color:var(--muted);font-size:14px;margin:8px 0 0;">{total} spam '
+            f'submission{"" if total == 1 else "s"} blocked in the last 30 days{detail}</p>')
+
+
 @app.get("/contact", response_class=HTMLResponse)
 def contact_page(request: Request, submitted: str = "", message: str = "", context: str = ""):
     if submitted == "1":
@@ -8875,7 +8927,7 @@ def contact_page(request: Request, submitted: str = "", message: str = "", conte
   </div>
   <input type="text" name="website" tabindex="-1" autocomplete="off"
     style="position:absolute;left:-9999px;width:1px;height:1px;" aria-hidden="true">
-  <input type="hidden" name="ts" value="{time.time()}">
+  <input type="hidden" name="ts" value="{_contact_form_stamp()}">
   <div>
     <button type="submit" class="btn">Send message</button>
   </div>
@@ -8893,20 +8945,15 @@ async def contact_submit(request: Request):
     if _contact_rate_limited(_client_ip(request)):
         raise HTTPException(status_code=400, detail="Something went wrong submitting that message. Please try again in a few minutes.")
 
-    # Honeypot: bots fill the hidden "website" field. Pretend success, drop silently.
+    # Honeypot: bots fill the hidden "website" field. Pretend success, drop.
     if (form.get("website") or "").strip():
-        return RedirectResponse("/contact?submitted=1", status_code=303)
+        return _drop_contact_spam("honeypot")
 
-    # Time-trap: real visitors take at least a few seconds to fill the form.
-    # Missing/unparseable `ts` (e.g. a direct POST bypassing the page) also
-    # fails this — defaulting to "now" makes the elapsed time 0, not a
-    # false-pass from `time.time() - 0` looking like an eternity has passed.
-    try:
-        rendered_at = float(form.get("ts") or "")
-    except ValueError:
-        rendered_at = time.time()
-    if time.time() - rendered_at < CONTACT_TIME_TRAP_SECONDS:
-        return RedirectResponse("/contact?submitted=1", status_code=303)
+    # Minimum fill time, from the signed stamp in the form. A direct POST, an
+    # edited stamp and a submit within CONTACT_TIME_TRAP_SECONDS all drop.
+    problem = _contact_timing_problem(form.get("ts") or "")
+    if problem:
+        return _drop_contact_spam(problem)
 
     name = (form.get("name") or "").strip()
     email = (form.get("email") or "").strip()
@@ -8916,7 +8963,7 @@ async def contact_submit(request: Request):
 
     # Keyword-based auto-reject: common SEO/marketing pitch phrasing.
     if _is_contact_spam(message):
-        return RedirectResponse("/contact?submitted=1", status_code=303)
+        return _drop_contact_spam("keyword")
 
     from linklib.email_utils import send_notification_email, send_contact_confirmation_email, default_notify_email
     lib = _lib()
@@ -13756,6 +13803,7 @@ def admin_contacts(request: Request):
     try:
         contacts = lib.list_contacts()
         audit_rows = lib.list_contact_audit_log(limit=100)
+        spam_counts = lib.spam_blocks_since(30)
         # Viewing the page clears the Inbox badge — the next badge count is
         # only submissions newer than this visit.
         lib.set_setting("admin_viewed_contacts", datetime.now(timezone.utc).isoformat())
@@ -13816,6 +13864,7 @@ def admin_contacts(request: Request):
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Contact submissions</h1>
 {email_status}
+{_spam_blocked_line(spam_counts)}
 <form method="post" action="/admin/inbox/contact-submissions/delete">
 <div style="display:flex;align-items:center;gap:12px;margin:24px 0 12px;">
   <button type="submit" class="btn btn-ghost" style="font-size:13px;padding:6px 16px;"
@@ -13880,12 +13929,13 @@ async def admin_contacts_delete(request: Request):
 
 
 @app.get("/admin/inbox/email-failures", response_class=HTMLResponse)
-def admin_email_failures(request: Request):
+def admin_email_failures(request: Request, test: str = ""):
     if not _is_authed(request):
         return _login_redirect(request)
     lib = _lib()
     try:
         failures = lib.list_email_failures(pending_only=False)
+        test_to = _test_email_recipient(lib, request)
     finally:
         lib.close()
     rows = "".join(
@@ -13906,6 +13956,10 @@ def admin_email_failures(request: Request):
 <h1>Email delivery failures</h1>
 <p style="color:var(--muted);margin:-6px 0 6px;">Every outbound email is best-effort—contact form, tool submissions, welcome emails, password resets, warm intros. The underlying record always saves even if the send fails.</p>
 <p style="color:var(--muted);margin:0 0 18px;">A failure lands here instead of just a server log, so it never goes unnoticed.</p>
+{_test_email_result(test, test_to, failures)}
+<form method="post" action="/admin/inbox/email-failures/test" style="margin:0 0 18px;">
+  <button type="submit" class="btn btn-ghost">Send a test email to me</button>
+</form>
 <div class="table-frame" style="overflow-x:auto;overflow-y:hidden;">
 <table style="width:100%;min-width:{_TABLE_FLOOR_MEDIUM}px;">
 <thead><tr style="background:var(--accent-light);">
@@ -13919,6 +13973,60 @@ def admin_email_failures(request: Request):
 </div>
 </div>"""
     return HTMLResponse(_page("Email failures—Admin", "Admin", body, authed=True))
+
+
+def _test_email_recipient(lib: Library, request: Request) -> str:
+    """The signed-in admin's own address, else the site's notify address."""
+    from linklib.email_utils import default_notify_email
+    claims = _current_claims(request)
+    user = lib.get_user(claims["username"]) if claims and claims.get("username") else None
+    return ((user or {}).get("email") or "").strip() or default_notify_email()
+
+
+def _test_email_result(test: str, to: str, failures: list[dict]) -> str:
+    if test == "sent":
+        text, bg, border = f"Test email sent to {_esc(to)}.", "var(--seafoam-wash)", "var(--seafoam)"
+    elif test == "failed":
+        latest = next((f for f in failures if f["context"] == "test_email"), None)
+        why = f" {_esc(latest['detail'])}" if latest else ""
+        text, bg, border = f"Test email failed.{why}", "#fef3c7", "#fde68a"
+    elif test == "unconfigured":
+        text, bg, border = ("Nothing was sent: the <code>GOOGLE_OAUTH_*</code> variables are not set.",
+                            "#fef3c7", "#fde68a")
+    elif test == "noaddress":
+        text, bg, border = ("Nothing was sent: your user has no email address. Add one on the Users page.",
+                            "#fef3c7", "#fde68a")
+    else:
+        return ""
+    return (f'<div style="background:{bg};border:1px solid {border};border-radius:10px;padding:14px 18px;'
+            f'margin:0 0 16px;font-size:14px;line-height:1.5;overflow-wrap:anywhere;">{text}</div>')
+
+
+@app.post("/admin/inbox/email-failures/test")
+def admin_email_test(request: Request):
+    """Admin session only: sends one message to the admin's own address and
+    records a failure the same way every other send does."""
+    if not _is_authed(request):
+        return _login_redirect(request)
+    from linklib.email_utils import is_configured, send_notification_email
+    lib = _lib()
+    try:
+        to = _test_email_recipient(lib, request)
+        if not is_configured():
+            result = "unconfigured"
+        elif not to:
+            result = "noaddress"
+        else:
+            sent = _send_email_safely(
+                lib, "test_email", send_notification_email, to,
+                subject="Test email from bmweis.com",
+                body="This is a test from the Email delivery page. If you can read it, sending works.",
+                notification_type="test_email",
+            )
+            result = "sent" if sent else "failed"
+    finally:
+        lib.close()
+    return RedirectResponse(f"/admin/inbox/email-failures?test={result}", status_code=303)
 
 
 @app.post("/admin/inbox/email-failures/{failure_id}/dismiss")
@@ -27591,6 +27699,13 @@ def admin_open_source(request: Request):
 # Each entry: (name, module path, bucket, purpose, cadence, env vars, invocation lines).
 # bucket is "Recurring & actively useful" or "Reusable diagnostic".
 _SCRIPT_REGISTRY = [
+    ("check_google_oauth.py", "scripts.check_google_oauth", "Reusable diagnostic",
+     "Read-only check of the Google refresh token used by the Drive backup and outbound email: "
+     "prints the granted scopes, whether gmail.send is among them, and the configured From "
+     "address. Never prints a token or secret, and sends nothing.",
+     "When email sends fail, and after re-minting the refresh token.",
+     ["GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_OAUTH_REFRESH_TOKEN"],
+     ["python -m scripts.check_google_oauth"]),
     ("backfill_tool_primary.py", "scripts.backfill_tool_primary", "Reusable diagnostic",
      "Primary use backfill (issue #624): a Software vendor with exactly one category and no "
      "Primary use takes that category. Vendors with two or more categories are never touched; "
@@ -28425,7 +28540,7 @@ _TABLE_GROUPS: list[tuple[str, list[str]]] = [
                            "metric_registry", "metric_aliases", "metric_name_map", "slice_map", "metric_fold", "metric_drivers", "metric_definition_notes",
                            "question_phrase_map"]),
     ("Site utilities and system", ["settings", "contacts", "contact_audit_log", "archive_audit_log",
-                                  "email_failures", "backup_log", "integrity_check_log", "job_run_log",
+                                  "email_failures", "contact_spam_blocks", "backup_log", "integrity_check_log", "job_run_log",
                                   "enrichment_cost", "manual_overhead", "field_reviews",
                                   "model_pricing", "model_catalog", "model_roles", "model_role_log",
                                   "narrative_review_log", "entity_citations", "matchmaker_questions",
@@ -30923,6 +31038,8 @@ _LIVE_CHECK_THEMES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "Original content mirrored for retrieval",
         "Every live piece has a share card",
         "Figures loaded match their manifests",
+        "Backup is recent",
+        "No recent email failures",
     )),
     ("Code and repo health", (
         "Dead code / unused imports",
@@ -32096,6 +32213,7 @@ def admin_page(request: Request):
     try:
         task_counts = _tasks.open_task_counts(lib)
         password_nudge_html = _password_change_nudge_html(lib, request)
+        health_html = _admin_health_warning_html(_tasks.health_warnings(lib))
     finally:
         lib.close()
 
@@ -32312,6 +32430,7 @@ def admin_page(request: Request):
 
     body = f"""<div class="page page-standard">
 {password_nudge_html}
+{health_html}
 <style>
 .admin-group summary:hover{{background:var(--surface);}}
 .admin-group[open] > summary .group-badge{{display:none;}}
@@ -41615,6 +41734,11 @@ def _backup_status_banner(backup_rows: list[dict]) -> str:
     elif not last:
         bg, border, color = amber_wash, amber_border, amber_text
         html = 'Backups are configured, but none have run yet.'
+    elif backup.backup_is_stale(last["created_at"]):
+        bg, border, color = amber_wash, amber_border, amber_text
+        when = _esc(last["created_at"][:16].replace("T", " "))
+        html = (f'The last successful backup was {when} UTC, <strong>over {backup.BACKUP_STALE_HOURS} hours ago</strong>. '
+                f'Check the cron service&rsquo;s run log in Railway.')
     else:
         bg, border, color = seafoam_wash, seafoam, "inherit"
         when = _esc(last["created_at"][:16].replace("T", " "))
@@ -44962,17 +45086,26 @@ def backup_now_route(request: Request, token: str | None = None):
     outage silently stopped that schedule firing) — the status code below
     is not decorative: it's how the cron service (and any future
     monitoring) tells success from failure, since a browser click used to
-    get 200 either way and only the rendered message differed."""
+    get 200 either way and only the rendered message differed.
+
+    A call with the save token and no session (the cron) gets one line of
+    plain text, so the run log stays readable. A signed-in admin gets the
+    page. The backup runs before the reply, so it says complete, not
+    started."""
     _require_api(request, token)
+    token_call = (_current_claims(request) is None
+                  and bool(token or request.headers.get("X-Save-Token")))
     try:
         result = backup.backup_now(DB_PATH)
-        msg = (f"Uploaded <strong>{result['name']}</strong> ({result['bytes']:,} bytes, "
-               f"{result['row_count']:,} articles) to Google Drive.")
+        summary = (f"({result['bytes']:,} bytes, "
+                   f"{result['row_count']:,} articles)")
+        text = f"Backup complete: {result['name']} {summary}."
+        msg = f"Uploaded <strong>{result['name']}</strong> {summary} to Google Drive."
         status_code = 200
     except backup.BackupBusy:
         # 200, not 409: Railway shows a non-2xx cron run as failed, and a
         # backup already in progress is not a failure.
-        msg = "A backup or restore is already running, so this request did nothing."
+        msg = text = "A backup or restore is already running, so this request did nothing."
         status_code = 200
     except Exception as e:
         # backup.backup_now() logs every failure to backup_log before it
@@ -44983,10 +45116,14 @@ def backup_now_route(request: Request, token: str | None = None):
             msg = ("Backup not configured. Set <code>GOOGLE_OAUTH_CLIENT_ID</code>, "
                    "<code>GOOGLE_OAUTH_CLIENT_SECRET</code>, and "
                    "<code>GOOGLE_OAUTH_REFRESH_TOKEN</code> to enable Google Drive backups.")
+            text = ("Backup not configured. Set GOOGLE_OAUTH_CLIENT_ID, "
+                    "GOOGLE_OAUTH_CLIENT_SECRET and GOOGLE_OAUTH_REFRESH_TOKEN.")
             status_code = 503
         else:
-            msg = f"Backup failed: {e}"
+            msg = text = f"Backup failed: {e}"
             status_code = 502
+    if token_call:
+        return PlainTextResponse(text + "\n", status_code=status_code)
     body = f"""<div class="page page-standard"><h1>Backup</h1><p>{msg}</p>
   <p style="margin-top:1rem;"><a href="/read?view=saved">Back to Archive →</a></p></div>"""
     return HTMLResponse(_page("Backup", "", body, authed=True), status_code=status_code)

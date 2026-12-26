@@ -517,3 +517,61 @@ def test_maybe_backup_noop_when_not_configured(lib, monkeypatch):
     monkeypatch.setattr(backup, "backup_now", lambda db_path: called.append(db_path))
     backup.maybe_backup(lib.path)
     assert called == []
+
+
+# --- /admin/backup-now: the token call gets plain text ------------------------
+
+def _cron_call(client, appmod):
+    """The cron's request: the save token, and no session cookie."""
+    from fastapi.testclient import TestClient
+    return TestClient(appmod.app).post("/admin/backup-now",
+                                       headers={"X-Save-Token": "cron-tok"})
+
+
+@pytest.fixture
+def token_client(admin_client, monkeypatch):
+    client, appmod, db = admin_client
+    monkeypatch.setattr(appmod, "SAVE_TOKEN", "cron-tok")
+    return client, appmod, db
+
+
+def _ok_backup(db_path):
+    return {"name": "library-x.db", "bytes": 1234, "row_count": 5, "drive_file_id": "abc"}
+
+
+@pytest.mark.parametrize("outcome,status,words", [
+    ("ok", 200, "Backup complete: library-x.db (1,234 bytes, 5 articles)"),
+    ("busy", 200, "already running"),
+    ("fail", 502, "Backup failed: upload <boom>"),
+    ("unconfigured", 503, "Backup not configured"),
+])
+def test_backup_now_token_call_gets_short_plain_text(token_client, monkeypatch,
+                                                     outcome, status, words):
+    client, appmod, db = token_client
+    if outcome != "unconfigured":
+        for k in ("CLIENT_ID", "CLIENT_SECRET", "REFRESH_TOKEN"):
+            monkeypatch.setenv("GOOGLE_OAUTH_" + k, "x")
+
+    def run(db_path):
+        if outcome == "ok":
+            return _ok_backup(db_path)
+        if outcome == "busy":
+            raise appmod.backup.BackupBusy("busy")
+        raise RuntimeError("upload <boom>")
+
+    monkeypatch.setattr(appmod.backup, "backup_now", run)
+    r = _cron_call(client, appmod)
+    assert r.status_code == status
+    assert r.headers["content-type"].startswith("text/plain")
+    assert words in r.text
+    assert "<style" not in r.text and "<html" not in r.text
+    assert len(r.text) < 400
+
+
+def test_backup_now_signed_in_admin_still_gets_the_page(token_client, monkeypatch):
+    client, appmod, db = token_client
+    monkeypatch.setattr(appmod.backup, "backup_now", _ok_backup)
+    r = client.post("/admin/backup-now")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    assert "<style" in r.text and "Uploaded <strong>library-x.db</strong>" in r.text
