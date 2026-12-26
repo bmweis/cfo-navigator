@@ -21,4 +21,4 @@ def test_ranges_and_single_years_are_unchanged():
 
 def test_redated_list_names_only_the_changed_strings():
     got = redated([FEB, "LTM, submitted July 2025", "Q2 2024 to Q2 2025", "FY2025 (vs FY2024)"])
-    assert [(p, o, n) for p, o, n in got] == [("FY2025 (vs FY2024)", "2024-12", "2025-12"), (FEB, "2025-02", "2026-02")]
+    assert [(p, o, n) for p, o, n, _pl in got] == [("FY2025 (vs FY2024)", "2024-12", "2025-12"), (FEB, "2025-02", "2026-02")]
