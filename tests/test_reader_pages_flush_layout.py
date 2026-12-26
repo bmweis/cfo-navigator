@@ -1,6 +1,6 @@
 """Benchmark digests and Benchmark figures sit flush left on .page-standard,
 like /admin/library-backup and /admin/reader/backfill-content, and the hub
-puts both loaders under FP&A Buddy > Benchmark reports (they were under Reader > Manage archive until the Admin Buddy regroup, PR 1).
+puts both loaders under FP&A Buddy > Benchmark figures and Benchmark tools (they were under Reader > Manage archive until the Admin Buddy regroup, PR 1).
 
 The two pages used to wrap everything under the h1 in
 `max-width:900px;margin:0 auto`, so the intro, forms and tables were centered
@@ -71,7 +71,7 @@ def test_hub_group_is_named_manage_archive_and_the_loaders_live_under_fpa_buddy(
             else:
                 depth, i = depth - 1, cl
 
-    manage, add, reports = body("Manage archive"), body("Add content"), body("Benchmark reports")
+    manage, add, reports = body("Manage archive"), body("Add content"), body("Benchmark figures") + body("Benchmark tools")
     order = ["/admin/reader/backfill-content", "/admin/reader/dedupe", "/admin/reader/bulk-delete"]
     positions = [manage.index(f'href="{h}"') for h in order]
     assert positions == sorted(positions)

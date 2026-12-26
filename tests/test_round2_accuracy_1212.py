@@ -380,7 +380,7 @@ def test_the_admin_page_lists_saves_and_approves_notes(tmp_path, monkeypatch):
     too_long = c.post("/admin/fpa-buddy/figures/definitions/save", data={"metric": "Magic Number", "key": "ratio_gross_new_arr",
                       "label": "x" * 80, "how": "h", "when": "w", "action": "save"})
     assert too_long.status_code == 400 and "Nothing was saved" in too_long.text
-    assert "/admin/fpa-buddy/figures/definitions" in [h for h, *_ in a._FPA_BUDDY_METRIC_TOOLS]
+    assert "/admin/fpa-buddy/figures/definitions" in [h for h, *_ in a._FPA_BUDDY_TOOL_PAGES]
 
 
 # --- 12: ratio units across editions -------------------------------------------------------------------------------
