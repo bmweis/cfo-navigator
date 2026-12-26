@@ -45086,17 +45086,26 @@ def backup_now_route(request: Request, token: str | None = None):
     outage silently stopped that schedule firing) — the status code below
     is not decorative: it's how the cron service (and any future
     monitoring) tells success from failure, since a browser click used to
-    get 200 either way and only the rendered message differed."""
+    get 200 either way and only the rendered message differed.
+
+    A call with the save token and no session (the cron) gets one line of
+    plain text, so the run log stays readable. A signed-in admin gets the
+    page. The backup runs before the reply, so it says complete, not
+    started."""
     _require_api(request, token)
+    token_call = (_current_claims(request) is None
+                  and bool(token or request.headers.get("X-Save-Token")))
     try:
         result = backup.backup_now(DB_PATH)
-        msg = (f"Uploaded <strong>{result['name']}</strong> ({result['bytes']:,} bytes, "
-               f"{result['row_count']:,} articles) to Google Drive.")
+        summary = (f"({result['bytes']:,} bytes, "
+                   f"{result['row_count']:,} articles)")
+        text = f"Backup complete: {result['name']} {summary}."
+        msg = f"Uploaded <strong>{result['name']}</strong> {summary} to Google Drive."
         status_code = 200
     except backup.BackupBusy:
         # 200, not 409: Railway shows a non-2xx cron run as failed, and a
         # backup already in progress is not a failure.
-        msg = "A backup or restore is already running, so this request did nothing."
+        msg = text = "A backup or restore is already running, so this request did nothing."
         status_code = 200
     except Exception as e:
         # backup.backup_now() logs every failure to backup_log before it
@@ -45107,10 +45116,14 @@ def backup_now_route(request: Request, token: str | None = None):
             msg = ("Backup not configured. Set <code>GOOGLE_OAUTH_CLIENT_ID</code>, "
                    "<code>GOOGLE_OAUTH_CLIENT_SECRET</code>, and "
                    "<code>GOOGLE_OAUTH_REFRESH_TOKEN</code> to enable Google Drive backups.")
+            text = ("Backup not configured. Set GOOGLE_OAUTH_CLIENT_ID, "
+                    "GOOGLE_OAUTH_CLIENT_SECRET and GOOGLE_OAUTH_REFRESH_TOKEN.")
             status_code = 503
         else:
-            msg = f"Backup failed: {e}"
+            msg = text = f"Backup failed: {e}"
             status_code = 502
+    if token_call:
+        return PlainTextResponse(text + "\n", status_code=status_code)
     body = f"""<div class="page page-standard"><h1>Backup</h1><p>{msg}</p>
   <p style="margin-top:1rem;"><a href="/read?view=saved">Back to Archive →</a></p></div>"""
     return HTMLResponse(_page("Backup", "", body, authed=True), status_code=status_code)

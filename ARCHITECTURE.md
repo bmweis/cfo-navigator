@@ -10975,20 +10975,15 @@ recorded anywhere, it's flagged rather than invented.
   Cron Service instead — a minimal service in the same project with no
   application code, configured with a daily cron schedule (set in the Railway Cron
   Service, not in this repo) and one command:
-  ```
-  response=$(curl -sS -w '\n%{http_code}' -X POST \
-    "https://cfo-navigator-production.up.railway.app/admin/backup-now" \
-    -H "X-Save-Token: $LINKLIB_SAVE_TOKEN")
-  status="${response##*$'\n'}"
-  echo "${response%$'\n'*}"
-  [ "$status" -ge 200 ] && [ "$status" -lt 300 ] || { echo "HTTP $status"; exit 1; }
-  ```
+  `curl` with `--fail-with-body` (the exact command is in RUNBOOK §7.1).
+  A reference variable resolves when the cron service is deployed, so a token
+  change needs a cron redeploy.
   `LINKLIB_SAVE_TOKEN` is a shared/referenced Railway project variable, not
   a second copy of the secret. `/admin/backup-now`'s non-2xx-on-failure
-  contract (`503` not configured, `502` upload failed) is unchanged and is
-  exactly what lets this shell check — not `curl -f`, since a Railway cron
-  service's own run log is the failure-visibility layer now, in place of
-  the GitHub Actions tab — tell success from failure without parsing HTML.
+  contract (`503` not configured, `502` upload failed) is what makes curl fail
+  the run, and the run log is the failure-visibility layer. A call with the
+  token and no session gets one line of plain text; a signed-in admin gets
+  the page.
   **Still targets the Railway origin, not `bmweis.com`** — see the
   "publicly reachable Railway origin" bullet above for why; the same
   Cloudflare Bot Fight Mode `403` that blocked the original GitHub Action

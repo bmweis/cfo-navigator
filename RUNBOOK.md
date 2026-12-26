@@ -263,7 +263,9 @@ passwords are their own (scrypt, in the DB).
      the new value, same as any other credential rotation.
    - The daily backup Railway Cron Service's `LINKLIB_SAVE_TOKEN` (§7.1
      step 5): confirm it is the reference `${{<web service>.LINKLIB_SAVE_TOKEN}}`,
-     not a pasted copy.
+     not a pasted copy, **then redeploy the cron service** (a reference
+     resolves at deploy time), press **Run now** and confirm a new row on
+     `/admin/library-backup`.
    - Any personal shell exports / scripts that call `/save`, `/api/search`,
      or `/ask` with `X-Save-Token` or `?token=`.
 
@@ -708,7 +710,7 @@ one-time setup procedure.
    - **Deploy → Custom Start Command** (this is the only thing the service
      ever runs, since it has no build/source):
      ```
-     sh -c 'curl -sS --fail-with-body -w "\n%{http_code}" -X POST https://cfo-navigator-production.up.railway.app/admin/backup-now -H "X-Save-Token: $LINKLIB_SAVE_TOKEN"'
+     sh -c 'curl -sS --fail-with-body --max-time 1800 -w "\n%{http_code}" -X POST "https://cfo-navigator-production.up.railway.app/admin/backup-now" -H "X-Save-Token: $LINKLIB_SAVE_TOKEN"'
      ```
      Both parts matter. An image service's start command runs without a
      shell, so `sh -c` is what expands `$LINKLIB_SAVE_TOKEN`.
@@ -724,12 +726,17 @@ one-time setup procedure.
    the web service's variable, `${{<web service>.LINKLIB_SAVE_TOKEN}}`
    (with the web service's own name), never a pasted copy. A copy goes stale
    when the token is rotated, and every run after that is rejected.
+   **Railway resolves a reference when the service is deployed.** After
+   changing `LINKLIB_SAVE_TOKEN` on the web service, redeploy the cron
+   service, or it keeps sending the old value (this caused the 401s from
+   2026-10-24). Then press **Run now** and confirm a new row on
+   `/admin/library-backup`.
 6. **Trigger one run manually** ("Run now" / the equivalent one-off trigger
    in the service's Deployments tab) to confirm it actually works before
    trusting the schedule:
-   - A successful run's log should show the reply page from
-     `/admin/backup-now` (`Uploaded <name> (...) to Google Drive.`) and
-     `200`, and the run itself should show as succeeded.
+   - A successful run's log should show one line from
+     `/admin/backup-now` (`Backup complete: <name> (...)`) and `200`, and
+     the run itself should show as succeeded.
    - Then confirm the backup actually landed: check `/admin/library-backup`
      for a fresh green banner entry and a new row at the top of **Backups in Drive**
      with a Made time matching the run, and spot-check the Drive folder link on
@@ -766,7 +773,8 @@ not a new failure mode of its own:
 - **Reading a run's log:** the reply body is printed, then the status code
   on its own line. `{"detail":"unauthorized"}` and `401` means the token the
   cron sent does not match the web service's `LINKLIB_SAVE_TOKEN`: check the
-  variable is the reference in §7.1 step 5. A run that says "succeeded" with
+  variable is the reference in §7.1 step 5, then redeploy the cron service so
+  the reference resolves again. A run that says "succeeded" with
   a `401` in its log means `--fail-with-body` is missing from the command.
 - **A non-2xx status printed in the run log**: read the response body the
   command echoed — `503` means `GOOGLE_OAUTH_*` isn't configured, `502`
