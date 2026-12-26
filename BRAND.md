@@ -835,10 +835,15 @@ The centered 900px form is for single-record edit forms only. An admin loader
 or tool page (Benchmark digests, Benchmark figures, Bulk delete articles, the
 backup and backfill pages) is not an edit form: back link, `<h1>`, intro,
 cards and tables all share one left edge on `.page-standard`, tables sit in
-`.table-frame` at full width, and a paragraph or form that reads better narrow
-is capped with `max-width` (70ch for prose, 900px for a form) and left-aligned,
-never `margin:0 auto` (2026-10 fix: digests and figures had wrapped their whole
-body in the edit-form wrapper).
+`.table-frame` at full width, and a form that reads better narrow is capped at
+`max-width:900px` and left-aligned, never `margin:0 auto` (2026-10 fix: digests
+and figures had wrapped their whole body in the edit-form wrapper). **Intro and
+help text on an admin page is never capped (2026-12, PR 4):** it runs the page's
+full width, same as the tables below it. The 70ch, 760px and 900px caps that
+some pages carried on an intro or a section note are gone; `tests/test_admin_widths_intro.py`
+fails on a `max-width` between an admin page's `<h1>` and its first table, form,
+section heading or disclosure (a banner box and a centered edit-form wrapper are
+not intro text). Public pages and `.tool-prose` are not affected.
 
 Admin data tables sit on the same 1300px Standard tier as everything
 else, not a wider dedicated tier of their own — they already carry their
