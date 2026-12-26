@@ -6074,7 +6074,7 @@ def _ai_surface_form_page(heading: str, action: str, values: dict, error: str, s
     return f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin/ai-surfaces" style="font-size:13px;color:var(--muted);">&larr; AI surfaces</a></p>
 <h1>{_esc(heading)}</h1>
-<p style="color:var(--muted);margin:4px 0 22px;max-width:900px;font-size:14px;line-height:1.5;">
+<p style="color:var(--muted);margin:4px 0 22px;font-size:14px;line-height:1.5;">
   Fill in <strong>Body</strong> and the explainer lives at its own
   <code>/how-this-is-built/&lt;slug&gt;</code> page. Fill in <strong>External link</strong>
   instead and the card points straight there, with Slug and Body both ignored.
@@ -14829,11 +14829,11 @@ def admin_software(request: Request, filter: str = ""):
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;">
             <form method="post" action="/admin/tools/software/{t['id']}/approve" style="display:inline;">
               <select name="primary_category" required aria-label="{_esc(tool_labels.PRIMARY_USE)}" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;max-width:190px;">{_pending_primary_options(t)}</select>
-              <button class="btn" style="padding:6px 14px;font-size:13px;">Approve</button>
+              <button class="btn btn-pair" style="padding:6px 14px;font-size:13px;">Approve</button>
             </form>
             <form method="post" action="/admin/tools/software/{t['id']}/reject" style="display:inline;margin-left:6px;"
                   onsubmit="return confirm('Reject and delete this submission?');">
-              <button class="btn btn-ghost" style="padding:5px 12px;font-size:13px;color:#b91c1c;border-color:#fca5a5;">Reject</button>
+              <button class="btn btn-ghost btn-pair" style="padding:5px 12px;font-size:13px;color:#b91c1c;border-color:#fca5a5;">Reject</button>
             </form>
           </td>
         </tr>"""
@@ -16300,14 +16300,14 @@ def _feature_review_queue_item_card(item: dict, categories: dict[int, dict], too
   {coverage_html}
   {f'<p style="font-size:13px;color:var(--muted);margin:8px 0 0;">From {_esc(item["submitter_name"])} ({_esc(item["submitter_email"])})</p>' if item.get("submitter_name") else ''}
   <div style="margin-top:14px;">
-    <button type="submit" class="btn" style="font-size:13px;padding:7px 16px;">Approve</button>
+    <button type="submit" class="btn btn-pair" style="font-size:13px;padding:7px 16px;">Approve</button>
   </div>
   </form>
   <form method="post" action="/admin/tools/software/feature-review-queue/{item['id']}/deny" style="margin:10px 0 0;display:flex;gap:6px;align-items:center;"
         onsubmit="return confirm('Deny this proposal?');">
     <input type="text" name="resolution_note" placeholder="Reason (optional, shown if denied)" maxlength="500"
       style="flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;background:#fff;">
-    <button type="submit" class="btn btn-ghost" style="font-size:13px;padding:7px 16px;color:#b91c1c;border-color:#fca5a5;">Deny</button>
+    <button type="submit" class="btn btn-ghost btn-pair" style="font-size:13px;padding:7px 16px;color:#b91c1c;border-color:#fca5a5;">Deny</button>
   </form>
 </div>"""
 
@@ -19007,11 +19007,11 @@ def admin_communities(request: Request, filter: str = ""):
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);">{_esc(c['submitted_by'] or '—')}</td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;">
             <form method="post" action="/admin/tools/communities/{c['id']}/approve" style="display:inline;">
-              <button class="btn" style="padding:6px 14px;font-size:13px;">Approve</button>
+              <button class="btn btn-pair" style="padding:6px 14px;font-size:13px;">Approve</button>
             </form>
             <form method="post" action="/admin/tools/communities/{c['id']}/reject" style="display:inline;margin-left:6px;"
                   onsubmit="return confirm('Reject and delete this submission?');">
-              <button class="btn btn-ghost" style="padding:5px 12px;font-size:13px;color:#b91c1c;border-color:#fca5a5;">Reject</button>
+              <button class="btn btn-ghost btn-pair" style="padding:5px 12px;font-size:13px;color:#b91c1c;border-color:#fca5a5;">Reject</button>
             </form>
           </td>
         </tr>"""
@@ -36355,7 +36355,7 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_e
     body = f"""<style>{_VOCAB_CSS}</style>{datalist}<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Question vocabulary</h1>
-<div style="max-width:900px;">
+<div>
 <p style="color:var(--muted);margin:-6px 0 20px;">Phrases in questions that no detector used, grouped across turns. Approve one as a variant of a metric, a population, a cue, an expense line, or another name for a metric, and the detectors read it from the next turn on. Reject one and it stays rejected. Every decision records who made it and when.</p>
 {err}
 </div>
@@ -39072,7 +39072,7 @@ def admin_library_bulk_delete(request: Request, msg: str = "", error: str = ""):
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Bulk delete articles</h1>
-<p style="color:var(--muted);margin:0 0 18px;max-width:70ch;">For a specific list of articles you've already decided
+<p style="color:var(--muted);margin:0 0 18px;">For a specific list of articles you've already decided
 aren't needed&mdash;permanently removes them by URL. Different from the Purge tool under
 <a href="/admin/reader/backfill-content">Reader content backfill</a>, which only ever targets articles with
 essentially nothing saved for them; this tool has no scan of its own and only acts on URLs you provide. Removing a
@@ -39398,7 +39398,7 @@ def _digests_form_page(*, bundle: str = "", error: str = "", status: int = 200) 
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Benchmark digests</h1>
-<p style="color:var(--muted);margin:0 0 18px;max-width:70ch;">Loads digests of third-party benchmark reports into the Archive so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs: each digest is stored exactly as written in the bundle.</p>
+<p style="color:var(--muted);margin:0 0 18px;">Loads digests of third-party benchmark reports into the Archive so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs: each digest is stored exactly as written in the bundle.</p>
 {notice}
 <form method="post" action="/admin/fpa-buddy/digests/preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
@@ -39413,7 +39413,7 @@ def _digests_form_page(*, bundle: str = "", error: str = "", status: int = 200) 
 </form>
 
 <h2 style="font-size:16px;margin:32px 0 10px;">Bundle format</h2>
-<p style="font-size:13.5px;color:var(--muted);margin:0 0 10px;max-width:900px;">Digests are separated by a line holding only <code>=====</code>. The headers come first, one line each, then <code>CONTENT:</code> on its own line and the markdown, which runs to the next separator or the end of the file. The publisher in the example is invented.</p>
+<p style="font-size:13.5px;color:var(--muted);margin:0 0 10px;">Digests are separated by a line holding only <code>=====</code>. The headers come first, one line each, then <code>CONTENT:</code> on its own line and the markdown, which runs to the next separator or the end of the file. The publisher in the example is invented.</p>
 <pre style="max-width:900px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:12.5px;line-height:1.5;overflow-x:auto;margin:0 0 14px;">{_esc(_DIGEST_FORMAT_EXAMPLE)}</pre>
 <ul style="max-width:900px;font-size:13.5px;color:var(--ink-soft);line-height:1.65;padding-left:20px;margin:0 0 14px;">
   <li><strong>URL</strong> is the report landing page plus <code>?digest=&lt;slug&gt;</code>. The slug keeps two digests of one report as two rows. A <code>#fragment</code> is dropped, as are <code>source</code>, <code>ref</code>, <code>amp</code> and <code>utm_*</code> parameters.</li>
@@ -40028,7 +40028,7 @@ def _figures_page(*, error: str = "", notice: str = "", status: int = 200) -> HT
             for d in _deletes)
         deletes_section = (
             '<h2 style="font-size:16px;margin:32px 0 10px;">Recent deletes</h2>'
-            '<p style="font-size:13px;color:var(--muted);margin:0 0 10px;max-width:900px;">The last 25 reports deleted from the edit page. '
+            '<p style="font-size:13px;color:var(--muted);margin:0 0 10px;">The last 25 reports deleted from the edit page. '
             'A restore to an older backup drops newer rows here; the audit line in <code>figures-audit.jsonl</code> beside the database stays.</p>'
             f'<div class="table-frame" style="overflow-x:auto;overflow-y:hidden;"><table style="width:100%;min-width:{_TABLE_FLOOR_MEDIUM}px;">'
             f'<thead><tr style="background:var(--accent-light);"><th style="{_FIGURES_TH}width:{_COL_WIDTH_DATE + 40}px;">Deleted (UTC)</th>'
@@ -40052,7 +40052,7 @@ def _figures_page(*, error: str = "", notice: str = "", status: int = 200) -> HT
                     "datalist": "fg-series-list" if k == "series_override" else ""}
                    for k in ("series_override", "landing_url", "source", "report", "report_year", "cited_source", "cited_source_metric")]
     reports_table = (f"""{_FIGURES_STACK_CSS}{link_summary}
-<p style="font-size:13px;color:var(--muted);margin:0 0 12px;max-width:80ch;">Edit changes a row in place. Source, title and year changes alter what Buddy prints in citations and which reports count as editions of one series; they are kept when the figures zip is loaded again, and the stored figures are never rewritten. The slug, Figures and Loaded can&rsquo;t be edited.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 12px;">Edit changes a row in place. Source, title and year changes alter what Buddy prints in citations and which reports count as editions of one series; they are kept when the figures zip is loaded again, and the stored figures are never rewritten. The slug, Figures and Loaded can&rsquo;t be edited.</p>
 {_admin_sort_filter_toolbar_html("figures",
     [("order", "Source, then newest year"), ("title", "Title"), ("source", "Source"), ("yearnew", "Year, newest first"),
      ("figures", "Figures, most first"), ("loadednew", "Loaded, newest first")],
@@ -40110,7 +40110,7 @@ applySortFilter('figures');
             f'<option value="relative"{" selected" if custom and m["shift_kind"] == "relative" else ""}>percent relative</option></select>'
             f'<button type="submit" class="btn btn-ghost" style="font-size:12px;padding:5px 10px;">Save</button></form></td></tr>')
     shift_section = (
-        '<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;max-width:900px;">A change between two editions is '
+        '<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;">A change between two editions is '
         'reported on an answer only above this size. Blank uses the default: more than 3 points for a percent metric, more '
         'than 10 percent relative change for everything else. Smaller moves are left out silently. &ldquo;In effect&rdquo; '
         'is what applies to each metric now.</p>'
@@ -40155,7 +40155,7 @@ applySortFilter('figures');
             + f'</td><td style="padding:8px 12px;white-space:nowrap;vertical-align:top;"><button type="submit" form="{_fid}" class="btn btn-ghost">Save</button></td></tr>')
     _rel_lib.close()
     related_section = (
-        '<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;max-width:900px;">A related measure is shown beside the '
+        '<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;">A related measure is shown beside the '
         'metric as a labelled, separate block, never merged with it (ARR growth and revenue growth are related, not the same). '
         'Separate several with a vertical bar. Saving writes both directions: each related measure lists this metric back with the '
         'same text, and removing one removes it from both. The &ldquo;How they differ&rdquo; text is used word for word in the '
@@ -40178,7 +40178,7 @@ applySortFilter('figures');
     finally:
         _lib_c.close()
     corroborate_section = (
-        '<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;max-width:900px;">When two groups in one report differ by more than '
+        '<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;">When two groups in one report differ by more than '
         'this share (the larger over the smaller), FP&amp;A Buddy checks whether other reports order the groups the same way before it '
         'calls the gap a finding. A percent figure under 5 also needs a 3-point gap, so 2% against 3% never counts. Default '
         f'{_corr.DEFAULT_GAP_PCT:g}.</p>'
@@ -40190,7 +40190,7 @@ applySortFilter('figures');
         f'{f" ({_n_recheck} unchecked)" if _n_recheck else ""}</p>')
     _fg_groups = "".join([
         _disclosure_group("Reports on file", f"""<h2 id="reports-on-file" style="font-size:16px;margin:8px 0 10px;scroll-margin-top:16px;">What is loaded</h2>
-<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;max-width:900px;">{summary["reports"]:,} reports, {summary["figures"]:,} figures, {summary["metrics"]:,} distinct metric names. {summary["null_value_num"]:,} {"figure has" if summary["null_value_num"] == 1 else "figures have"} a value that is not a plain number. Metric registry: {summary["registry"]:,} metrics, {summary["aliases"]:,} aliases. Metric name map: {"empty" if not summary["name_map"] else format(summary["name_map"], ",") + " rows"} (only <code>safe</code> rows resolve a name).</p>
+<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;">{summary["reports"]:,} reports, {summary["figures"]:,} figures, {summary["metrics"]:,} distinct metric names. {summary["null_value_num"]:,} {"figure has" if summary["null_value_num"] == 1 else "figures have"} a value that is not a plain number. Metric registry: {summary["registry"]:,} metrics, {summary["aliases"]:,} aliases. Metric name map: {"empty" if not summary["name_map"] else format(summary["name_map"], ",") + " rows"} (only <code>safe</code> rows resolve a name).</p>
 {reports_table}
 {deletes_section}
 """, count_label=f'{summary["reports"]:,} reports, {summary["figures"]:,} figures', group_id="grp-reports"),
@@ -40216,7 +40216,7 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>report_slug</code>, <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, tab-separated (optional: <code>reprint_urls</code>, <code>short_name</code>, the name chart rows use); other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Buddy cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">Header line required: <code>report_slug</code>, <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, tab-separated (optional: <code>reprint_urls</code>, <code>short_name</code>, the name chart rows use); other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Buddy cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
 
 <h2 id="landing-urls" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Landing URLs</h2>
 <form method="post" action="/admin/fpa-buddy/figures/landing-preview" enctype="multipart/form-data"
@@ -40231,7 +40231,7 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Two tab-separated columns, <code>report_slug</code> and <code>landing_url</code> (a header line is optional). The URL goes in the same place as the Landing URL field on a report&rsquo;s edit page. A value already set, which may have been typed by hand, is kept unless you tick &ldquo;Replace existing values&rdquo;. A short link (for example bit.ly) is allowed but flagged.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">Two tab-separated columns, <code>report_slug</code> and <code>landing_url</code> (a header line is optional). The URL goes in the same place as the Landing URL field on a report&rsquo;s edit page. A value already set, which may have been typed by hand, is kept unless you tick &ldquo;Replace existing values&rdquo;. A short link (for example bit.ly) is allowed but flagged.</p>
 
 <h2 id="zip-format" style="font-size:16px;margin:8px 0 10px;scroll-margin-top:16px;">Zip format</h2>
 <ul style="max-width:900px;font-size:13.5px;color:var(--ink-soft);line-height:1.65;padding-left:20px;margin:0 0 14px;">
@@ -40266,7 +40266,7 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>raw_name</code>, <code>canonical_metric</code>, <code>status</code>, tab-separated. Status is <code>safe</code> (needs a canonical metric from the registry), <code>keep_separate</code> or <code>decision</code> (canonical left empty). Only <code>safe</code> rows change how a name resolves; the other two are kept for review. A change takes effect on the next lookup. Optional columns after those three, in any order: <code>variant</code> (short text, 40 characters at most), <code>form</code> (<code>retention</code> or <code>churn</code>), <code>statistic_std</code> (<code>median</code>, <code>mean</code>, <code>top_quartile</code>, <code>bottom_quartile</code>, <code>p90</code>, <code>p10</code>, <code>other_percentile</code>, <code>target</code>) and <code>cohort</code> (<code>all</code>, <code>s1_ipo</code>, <code>public</code>, <code>performance_tier</code>); only on <code>safe</code> rows. One more optional column, <code>report_slug</code>, scopes a row to one loaded report: it applies to that report's rows only, beats the global row for the same name there, and may map a generic name (such as &ldquo;growth rate&rdquo;) that another report uses differently. A file without these columns leaves the stored values alone. The map lives in the database, so a restore to an older backup drops newer rows. Export before restoring an older backup; load it again after.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">Header line required: <code>raw_name</code>, <code>canonical_metric</code>, <code>status</code>, tab-separated. Status is <code>safe</code> (needs a canonical metric from the registry), <code>keep_separate</code> or <code>decision</code> (canonical left empty). Only <code>safe</code> rows change how a name resolves; the other two are kept for review. A change takes effect on the next lookup. Optional columns after those three, in any order: <code>variant</code> (short text, 40 characters at most), <code>form</code> (<code>retention</code> or <code>churn</code>), <code>statistic_std</code> (<code>median</code>, <code>mean</code>, <code>top_quartile</code>, <code>bottom_quartile</code>, <code>p90</code>, <code>p10</code>, <code>other_percentile</code>, <code>target</code>) and <code>cohort</code> (<code>all</code>, <code>s1_ipo</code>, <code>public</code>, <code>performance_tier</code>); only on <code>safe</code> rows. One more optional column, <code>report_slug</code>, scopes a row to one loaded report: it applies to that report's rows only, beats the global row for the same name there, and may map a generic name (such as &ldquo;growth rate&rdquo;) that another report uses differently. A file without these columns leaves the stored values alone. The map lives in the database, so a restore to an older backup drops newer rows. Export before restoring an older backup; load it again after.</p>
 
 <h2 id="slice-map" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Slice map</h2>
 <form method="post" action="/admin/fpa-buddy/figures/slice-map-preview" enctype="multipart/form-data"
@@ -40281,7 +40281,7 @@ applySortFilter('figures');
   </div>
 </form>
 {_ownership_migration_html(_own_mig)}
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>dimension</code>, <code>raw_name</code>, <code>std_value</code>, <code>status</code>, tab-separated, then optionally <code>report_slug</code> (empty means global; a report's own row beats the global one for that report only). Dimensions and values: <code>market</code> (b2b_saas, b2c, non_saas, infrastructure), <code>pricing</code> (subscription, per_seat, usage, hybrid, outcome), <code>employees</code> (1-50, 51-200, 201-500, 501-1000, 1000+), <code>stage</code> (early, growth, late: lifecycle only), <code>ownership</code> (bootstrapped, equity_backed, public; &ldquo;independent&rdquo; is bootstrapped), <code>ownership_detail</code> (vc, pe; tagging a detail also stamps ownership equity_backed, and a pooled &ldquo;Equity-backed&rdquo; or &ldquo;Minority / Growth&rdquo; row takes <code>ownership</code> equity_backed with no detail), <code>cohort</code> (all, s1_ipo, public, performance_tier), <code>rate_period</code> (monthly, quarterly, annual), <code>deal_size</code> (&lt;$10k, $10-50k, $50-100k, $100k+), <code>ai_role</code> (core, supporting, none = non-AI) and <code>entity</code> (single_company, illustrative), <code>motion</code> (slg, plg, hybrid; &ldquo;both&rdquo; in a report means hybrid), <code>business_type</code> (horizontal, vertical, security, data_dev_tools, gtm, fintech, cloud_infra, marketplace_consumer; read from the stored segment) and <code>denominator</code> (pct_prior_arr, pct_prior_mrr, pct_prior_revenue, pct_revenue, pct_arr, pct_headcount, months, ratio, dollars, dollars_per_fte, count, points; and the variants that never pair with their plain form: months_gm_adjusted = CAC payback adjusted for gross margin, pct_subscription_revenue = a share of subscription revenue only, pct_prior_revenue_forward = forward (NTM) revenue growth, revenue_per_fte = revenue per employee where dollars_per_fte is ARR per employee, points_fcf, points_ebitda and points_fcf_or_ebitda = a sum such as Rule of 40 by the margin term the report prints, points when it does not say). <code>cohort</code> single_company is deprecated: it still works, but a new load must use <code>entity</code>. An illustrative company is never shown. Every pricing value, infrastructure, an AI role and a single company are left out of a plain answer unless the question names them. A raw name is a stored segment (all but rate_period and deal_size), a non-size band (employees, deal_size) or a denominator (rate_period and denominator). A <code>denominator</code> row says what a printed denominator divides by, and only decides which rows may pair into a shift: two rows pair when both carry the same value, a row without one pairs as before, and no figure is ever converted. <strong>Report profile:</strong> a row whose <code>raw_name</code> is <code>@report</code>, with a <code>report_slug</code>, tags every row of that report on that dimension (any dimension except rate_period and denominator, status safe). It is where a whole-report population goes: the Nasdaq Emerging Cloud Index is all public companies, so <code>cohort, @report, public, safe, bvp-nasdaq-emerging-cloud</code>. A row&rsquo;s own tag always wins over its report&rsquo;s profile. A profile on cohort, entity, market or ai_role leaves the report out of a plain answer like a row tag does, and a question that names the population brings it back; a profile on ownership or ownership_detail does the same; a profile on motion, pricing, employees, stage or deal_size only describes the sample and never leaves it out. Status is <code>safe</code>, <code>keep_separate</code> or <code>decision</code> (value left empty); only <code>safe</code> rows are read. Nothing stored is rewritten and a change takes effect on the next lookup. The map lives in the database, so export it before restoring an older backup and load it again after.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">Header line required: <code>dimension</code>, <code>raw_name</code>, <code>std_value</code>, <code>status</code>, tab-separated, then optionally <code>report_slug</code> (empty means global; a report's own row beats the global one for that report only). Dimensions and values: <code>market</code> (b2b_saas, b2c, non_saas, infrastructure), <code>pricing</code> (subscription, per_seat, usage, hybrid, outcome), <code>employees</code> (1-50, 51-200, 201-500, 501-1000, 1000+), <code>stage</code> (early, growth, late: lifecycle only), <code>ownership</code> (bootstrapped, equity_backed, public; &ldquo;independent&rdquo; is bootstrapped), <code>ownership_detail</code> (vc, pe; tagging a detail also stamps ownership equity_backed, and a pooled &ldquo;Equity-backed&rdquo; or &ldquo;Minority / Growth&rdquo; row takes <code>ownership</code> equity_backed with no detail), <code>cohort</code> (all, s1_ipo, public, performance_tier), <code>rate_period</code> (monthly, quarterly, annual), <code>deal_size</code> (&lt;$10k, $10-50k, $50-100k, $100k+), <code>ai_role</code> (core, supporting, none = non-AI) and <code>entity</code> (single_company, illustrative), <code>motion</code> (slg, plg, hybrid; &ldquo;both&rdquo; in a report means hybrid), <code>business_type</code> (horizontal, vertical, security, data_dev_tools, gtm, fintech, cloud_infra, marketplace_consumer; read from the stored segment) and <code>denominator</code> (pct_prior_arr, pct_prior_mrr, pct_prior_revenue, pct_revenue, pct_arr, pct_headcount, months, ratio, dollars, dollars_per_fte, count, points; and the variants that never pair with their plain form: months_gm_adjusted = CAC payback adjusted for gross margin, pct_subscription_revenue = a share of subscription revenue only, pct_prior_revenue_forward = forward (NTM) revenue growth, revenue_per_fte = revenue per employee where dollars_per_fte is ARR per employee, points_fcf, points_ebitda and points_fcf_or_ebitda = a sum such as Rule of 40 by the margin term the report prints, points when it does not say). <code>cohort</code> single_company is deprecated: it still works, but a new load must use <code>entity</code>. An illustrative company is never shown. Every pricing value, infrastructure, an AI role and a single company are left out of a plain answer unless the question names them. A raw name is a stored segment (all but rate_period and deal_size), a non-size band (employees, deal_size) or a denominator (rate_period and denominator). A <code>denominator</code> row says what a printed denominator divides by, and only decides which rows may pair into a shift: two rows pair when both carry the same value, a row without one pairs as before, and no figure is ever converted. <strong>Report profile:</strong> a row whose <code>raw_name</code> is <code>@report</code>, with a <code>report_slug</code>, tags every row of that report on that dimension (any dimension except rate_period and denominator, status safe). It is where a whole-report population goes: the Nasdaq Emerging Cloud Index is all public companies, so <code>cohort, @report, public, safe, bvp-nasdaq-emerging-cloud</code>. A row&rsquo;s own tag always wins over its report&rsquo;s profile. A profile on cohort, entity, market or ai_role leaves the report out of a plain answer like a row tag does, and a question that names the population brings it back; a profile on ownership or ownership_detail does the same; a profile on motion, pricing, employees, stage or deal_size only describes the sample and never leaves it out. Status is <code>safe</code>, <code>keep_separate</code> or <code>decision</code> (value left empty); only <code>safe</code> rows are read. Nothing stored is rewritten and a change takes effect on the next lookup. The map lives in the database, so export it before restoring an older backup and load it again after.</p>
 
 <h2 id="metric-folds" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Metric folds</h2>
 <form method="post" action="/admin/fpa-buddy/figures/folds-preview" enctype="multipart/form-data"
@@ -40294,7 +40294,7 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>from_metric</code>, <code>to_metric</code>, <code>form</code>, <code>variant</code>, tab-separated. Both names are registry canonical metrics. A fold says one canonical is a form (retention or churn) or a variant (short text) of another standard metric; it needs one of the two, never changes the registry entry, and does not chain. No value is converted.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">Header line required: <code>from_metric</code>, <code>to_metric</code>, <code>form</code>, <code>variant</code>, tab-separated. Both names are registry canonical metrics. A fold says one canonical is a form (retention or churn) or a variant (short text) of another standard metric; it needs one of the two, never changes the registry entry, and does not chain. No value is converted.</p>
 
 <h2 id="metric-drivers" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Metric drivers</h2>
 <form method="post" action="/admin/fpa-buddy/figures/drivers-preview" enctype="multipart/form-data"
@@ -40307,7 +40307,7 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>metric</code>, <code>dimension</code>, <code>rank</code>, tab-separated. The metric is a registry canonical. The dimension is one of <code>business_type</code>, <code>size</code> (the printed company-size band), <code>deal_size</code>, <code>motion</code>, <code>pricing</code>, <code>ai_role</code>, <code>stage</code>, <code>market</code> or <code>employees</code>. Rank 1 is looked at first. An answer draws &ldquo;What moves it&rdquo; only from a split one report prints for the metric on that dimension, never from a number the code works out; a dimension with no stored split draws nothing. The map is started once from a built-in list and then lives in the database, so a restore to an older backup drops newer edits: export before restoring, load again after.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">Header line required: <code>metric</code>, <code>dimension</code>, <code>rank</code>, tab-separated. The metric is a registry canonical. The dimension is one of <code>business_type</code>, <code>size</code> (the printed company-size band), <code>deal_size</code>, <code>motion</code>, <code>pricing</code>, <code>ai_role</code>, <code>stage</code>, <code>market</code> or <code>employees</code>. Rank 1 is looked at first. An answer draws &ldquo;What moves it&rdquo; only from a split one report prints for the metric on that dimension, never from a number the code works out; a dimension with no stored split draws nothing. The map is started once from a built-in list and then lives in the database, so a restore to an older backup drops newer edits: export before restoring, load again after.</p>
 
 """, count_label="registry, name map, slices, folds, drivers", group_id="grp-mapping"),
         _disclosure_group("Answer settings", f"""<h2 id="shift-thresholds" style="font-size:16px;margin:8px 0 10px;scroll-margin-top:16px;">Shift thresholds</h2>
@@ -40325,7 +40325,7 @@ applySortFilter('figures');
 <div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Benchmark figures</h1>
-<p style="color:var(--muted);margin:0 0 18px;max-width:70ch;">Stores every figure extracted from a benchmark report, exactly as written, so FP&amp;A Buddy can later look a number up instead of reading it out of digest text. FP&amp;A Buddy looks benchmark numbers up here and cites the report.</p>
+<p style="color:var(--muted);margin:0 0 18px;">Stores every figure extracted from a benchmark report, exactly as written, so FP&amp;A Buddy can later look a number up instead of reading it out of digest text. FP&amp;A Buddy looks benchmark numbers up here and cites the report.</p>
 {msg}
 <nav aria-label="Jump to" style="display:flex;gap:6px 18px;flex-wrap:wrap;font-size:13.5px;margin:0 0 16px;">
   <span style="color:var(--muted);">Jump to:</span>
@@ -40456,7 +40456,7 @@ def _definitions_page(error: str = "", notice: str = "", status: int = 200) -> H
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>Metric definitions</h1>
-<p style="color:var(--muted);max-width:760px;">When a metric is stored under more than one definition, an answer shows each apart and adds a
+<p style="color:var(--muted);">When a metric is stored under more than one definition, an answer shows each apart and adds a
 &ldquo;How these differ&rdquo; note built from the approved text below. A draft never shows. Any edit puts a note back to draft, so
 approval always refers to the words you see. Limits: label {_DEF_LABEL_MAX}, calculation {_DEF_HOW_MAX}, use {_DEF_WHEN_MAX} characters.</p>
 {msg}{"".join(rows) or '<p>No notes yet.</p>'}
@@ -41371,7 +41371,7 @@ def _recheck_page(notice: str = "") -> HTMLResponse:
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
 <h1>Figures to recheck</h1>
-<p style="color:var(--muted);max-width:760px;">A stored figure lands here when a big gap between groups, or a large move between editions, was
+<p style="color:var(--muted);">A stored figure lands here when a big gap between groups, or a large move between editions, was
 not seen in any other report (or no other report prints it). Open the report at the page shown and mark the figure checked when it
 matches. A checked figure stays checked until its stored value or page changes. The Admin badge counts unchecked figures.</p>
 {clean_note}{msg}{table}
@@ -41875,6 +41875,7 @@ def admin_backup(request: Request, started: str = "", busy: str = ""):
                     'padding:10px 16px;font-size:14px;margin:0 0 16px;">A backup or restore is already running.</p>')
     body = f"""<div class="page page-standard">
 <style>
+.bk-act{{display:inline-flex;align-items:center;justify-content:center;width:202px;max-width:100%;box-sizing:border-box;padding:0 20px;font-size:14px;text-decoration:none;}}
 .backup-actions{{display:grid;grid-template-columns:1fr;gap:24px;}}
 .backup-actions .backup-action-divider{{border-left:none;border-top:1px solid var(--line);padding-left:0;padding-top:20px;}}
 @media(min-width:700px){{
@@ -41923,13 +41924,13 @@ def admin_backup(request: Request, started: str = "", busy: str = ""):
     <div>
       <p style="font-weight:600;font-size:15px;margin:0 0 6px;">Download backup</p>
       <p style="font-size:13px;color:var(--muted);margin:0 0 14px;">Saves a snapshot of the live database to your computer. Do this before any restore. It may hold saves newer than the latest Drive backup.</p>
-      <a href="/admin/library-backup/download-db" class="btn" style="font-size:14px;padding:9px 20px;display:inline-block;text-decoration:none;width:202px;text-align:center;box-sizing:border-box;">Download library.db</a>
+      <a href="/admin/library-backup/download-db" class="btn bk-act">Download library.db</a>
     </div>
     <div class="backup-action-divider">
       <p style="font-weight:600;font-size:15px;margin:0 0 6px;">Back up to Drive now</p>
       <p style="font-size:13px;color:var(--muted);margin:0 0 14px;">Runs the integrity check, then uploads a snapshot to Google Drive. It takes a few minutes and you can leave this page. The daily backup keeps running either way.</p>
       <form method="post" action="/admin/library-backup/run">
-        <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;width:202px;text-align:center;box-sizing:border-box;"{' disabled' if (running or restore_active) else ''}>{'Backup running' if running else ('Restore running' if restore_active else 'Back up to Drive now')}</button>
+        <button type="submit" class="btn bk-act"{' disabled' if (running or restore_active) else ''}>{'Backup running' if running else ('Restore running' if restore_active else 'Back up to Drive now')}</button>
         {'<p style="font-size:13px;color:var(--muted);margin:8px 0 0;">A restore is running, so backups wait until it ends.</p>' if restore_active else ''}
       </form>
     </div>
@@ -43611,7 +43612,7 @@ async def admin_voice_review_queue(request: Request, error: str = ""):
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1 style="margin:0 0 4px;">Voice review queue</h1>
-<p style="color:var(--muted);margin:4px 0 22px;max-width:900px;font-size:14px;line-height:1.5;">Every voice-rule finding and automatic fix lands
+<p style="color:var(--muted);margin:4px 0 22px;font-size:14px;line-height:1.5;">Every voice-rule finding and automatic fix lands
 here. Fixes apply right away, and none happen without a record here. Rules and allowed terms are on
 <a href="/admin/voice">/admin/voice</a>.</p>
 {error_banner}
