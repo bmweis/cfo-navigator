@@ -2892,13 +2892,18 @@ def stack_break(a: dict, b: dict, totals: list[dict]) -> dict:
     return {"state": "break", "breaks": breaks, "after": [t["report_slug"] for t in chain if t["order"] >= last]}
 
 
+def _band_prose(band: str) -> str:
+    from . import table_render as _tr
+    return _tr.band_display(band or "") or "no band"
+
+
 def _break_shift(brk: tuple, series_label: str, band: str, denom: str) -> dict:
     x, y = brk
     ra, rb = x["row"], y["row"]
     pages = [p for p in dict.fromkeys(str(r.get("page") or "").strip() for r in (ra, rb)) if p]
     pg = f" ({' and '.join(pages)})" if pages else ""
     unit = " percent of revenue" if "revenue" in _lc(denom) else " percent"
-    line = (f"{series_label}: summed spend lines (the six function lines the report prints, added together) for the {band or 'no band'} band moved from "
+    line = (f"{series_label}: summed spend lines (the six function lines the report prints, added together) for the {_band_prose(band)} band moved from "
             f"{_num(x['total'])} to {_num(y['total'])}{unit} between the {_edition_label(ra)} and {_edition_label(rb)} "
             f"editions{pg}. Line changes are not computed across these editions; derived from stored reports")
     ends = lambda r: {"report_slug": r.get("report_slug", ""), "source": r.get("source", ""), "report": r.get("report", ""),
@@ -3186,17 +3191,22 @@ def intermediate_guard(a: dict, b: dict, series_rows: list[dict], size: float, t
     earlier = sorted(by_rep.values(), key=_edition_order)
     vals = [r["value_num"] for r in earlier]
     lo, hi = min(vals), max(vals)
-    fmt = lambda x: _num(x) + ("%" if _is_percent(b["unit"]) else (f" {b['unit']}" if b["unit"] else ""))
+    fmt = lambda x: _num(x) + ("%" if _is_percent(b["unit"]) else ("x" if str(b["unit"]).strip().lower() == "x" else (f" {b['unit']}" if b["unit"] else "")))
     dept = dept_spend_key(b.get("metric"))
-    label = (f"{_DEPT_PRETTY.get(dept, dept)} spend" if dept else str(b.get("metric") or "").strip().lower()) if dept else str(b.get("metric") or "").strip()
+    # Round 18, item 5: the metric is named as the composed sentences name it (the K11 prose map: "CAC payback", not "CAC Payback"), and
+    # the band is spelled as they spell it ("$25-50M", not "$25M-$50M").
+    from . import figure_tokens as _ft, table_render as _tr
+    label = f"{_DEPT_PRETTY.get(dept, dept)} spend" if dept else (_ft.metric_prose(b) or str(b.get("metric") or "").strip())
+    band_txt = _tr.band_display(b.get("band") or "") or "no band"
     n = len(earlier)
     nw = _N_WORDS.get(n, str(n))
     src = str(b.get("series") or b.get("source") or "")
     poss = src + ("'" if src.endswith("s") else "'s")
     rng = fmt(lo) if lo == hi else f"{fmt(lo)} to {fmt(hi)}"
-    line = (f"{poss} {_edition_name(b)} edition prints {fmt(b['value_num'])} for {label} at {b['band'] or 'no band'}, "
+    line = (f"{poss} {_edition_name(b)} edition prints {fmt(b['value_num'])} for {label} at {band_txt}, "
             f"against {rng} in its {nw} earlier edition{'s' if n != 1 else ''}.")
     return {"series": src, "source": b.get("source", ""), "report_slug": sb, "report": b.get("report", ""), "edition": _edition_name(b),
+            "report_year": b.get("report_year", ""), "report_named": bool(b.get("report_named")),
             "period": b["data_period"], "value": b["value"], "metric": b["metric"], "band": b["band"], "segment": b.get("segment", ""),
             "earlier": [{"report_slug": r.get("report_slug", ""), "period": r["data_period"], "value": r["value"],
                          "figure_key": r.get("figure_key", "")} for r in earlier],
@@ -4926,8 +4936,18 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
                              r["source"], r["report"], r["band_basis"],
                              (parse_band(r["band"]) or {"lo": 0})["lo"], r["statistic"]))
     ctx_rows = [r for r in rows if r["band_context"]]
-    if len(ctx_rows) > ALL_SIZES_CAP:
-        drop = {id(r) for r in ctx_rows[ALL_SIZES_CAP:]}
+    # Round 18, item 3: the cap counts CELLS (one report, period, segment, band and metric), not rows. A cell's weak, typical and good
+    # figures are one figure's three ends; cutting by row kept the medians and the weak-end quartile and dropped the other quartile of
+    # the same group (turn 327's CAC ratio block lost its Weak column). Rows come sorted, so the first ALL_SIZES_CAP cells are kept whole.
+    cell_of = lambda r: (r.get("report_slug"), _lc(r.get("data_period")), _lc(r.get("segment")), _lc(r.get("band")), _lc(r.get("metric")))
+    cells: list = []
+    for r in ctx_rows:
+        c = cell_of(r)
+        if c not in cells:
+            cells.append(c)
+    if len(cells) > ALL_SIZES_CAP:
+        keep = set(cells[:ALL_SIZES_CAP])
+        drop = {id(r) for r in ctx_rows if cell_of(r) not in keep}
         rows = [r for r in rows if id(r) not in drop]
         notes.append(f"{len(drop)} further all-sizes figure(s) were not sent (cap {ALL_SIZES_CAP}).")
     total = len(rows)

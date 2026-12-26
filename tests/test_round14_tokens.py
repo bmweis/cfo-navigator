@@ -490,7 +490,7 @@ def test_k14_admin_page_shows_the_mode_and_saves_it_through_the_existing_route(a
     html = page.text
     assert "Show when data is thin" in html and "Pair: CAC Payback and CAC Ratio" in html
     sec = html[html.index("Related measures</h2>"):]
-    sec = sec[:sec.index("Landing URLs")]
+    sec = sec[:sec.index("<h2", 10)] if "<h2" in sec[10:] else sec
     assert "<th style=\"padding:10px 12px;text-align:left;font-size:13px;\">Actions</th>" in sec or ">Actions</th>" in sec
     r = c.post("/admin/fpa-buddy/figures/related-measures", data={"canonical_metric": "CAC Payback", "pair": "CAC Ratio", "mode": "always",
                                                               "difference": "Edited text."})

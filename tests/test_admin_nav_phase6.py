@@ -62,7 +62,7 @@ def test_features_section_no_longer_exists(env):
 
 def test_fpa_buddy_is_a_top_level_admin_group_again(env):
     """Superseded twice. Phase 6 made FP&A Buddy a sub-group of CFO Toolbox; the Admin Buddy regroup (PR 1, 2026-12) made
-    it a top-level group again, with four children (Answers, Benchmark reports, Metrics and mapping, Settings) built in
+    it a top-level group again, with four children (Answers, Benchmark figures, Benchmark tools, Settings) built in
     admin_page(), so its static items list in _ADMIN_GROUPS is empty. test_admin_buddy_regroup.py has the full coverage."""
     entries = {gname: items for gname, _, items in env._ADMIN_GROUPS}
     assert "FP&A Buddy" in entries and entries["FP&A Buddy"] == []

@@ -143,7 +143,10 @@ def _compute_failing_checks_count() -> int:
     # "Live + CI" is the only label a failing row can carry (CI-only rows are
     # ok=None). This filter said "In-app" from the badge's first commit, three
     # days after that label was renamed, so no failing check ever counted.
-    return sum(1 for r in _checks.run_all() if r["where"] == "Live + CI" and r["ok"] is False)
+    # badge=False marks a row whose problem already has its own badge (the
+    # backup and email rows), so one problem is not counted twice.
+    return sum(1 for r in _checks.run_all()
+               if r["where"] == "Live + CI" and r["ok"] is False and r.get("badge", True))
 
 
 def _failing_checks_count() -> int:
@@ -623,6 +626,35 @@ def _backup_stale_count(lib: Library) -> int:
     if not _backup.is_configured():
         return 0
     return int(_backup.backup_is_stale(lib.most_recent_successful_backup_at()))
+
+
+# Failures that must not stay quiet. One rule, read by the warning line on
+# /admin and by the two /admin/checks rows, so the three can't disagree.
+EMAIL_WARNING_DAYS = 7
+
+
+def backup_warning(lib: Library) -> str:
+    """"" when backups are fine or not configured, else one sentence."""
+    if not _backup_stale_count(lib):
+        return ""
+    last = lib.most_recent_successful_backup_at()
+    when = f"last: {last[:16].replace('T', ' ')} UTC" if last else "none on record"
+    return f"No successful backup in over {_backup.BACKUP_STALE_HOURS} hours ({when})."
+
+
+def email_warning(lib: Library) -> str:
+    """"" when no undismissed email failure in the window, else one sentence."""
+    n = lib.count_recent_email_failures(EMAIL_WARNING_DAYS)
+    if not n:
+        return ""
+    return f"{n} email{'s' if n != 1 else ''} failed to send in the last {EMAIL_WARNING_DAYS} days."
+
+
+def health_warnings(lib: Library) -> list[tuple[str, str]]:
+    """(sentence, admin href) for each failure currently worth a warning."""
+    found = [(backup_warning(lib), "/admin/library-backup"),
+             (email_warning(lib), "/admin/inbox/email-failures")]
+    return [(text, href) for text, href in found if text]
 
 
 def open_task_counts(lib: Library) -> dict[str, int]:

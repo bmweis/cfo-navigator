@@ -140,6 +140,32 @@ def states_threshold(sentence: str) -> bool:
 
 NO_ROWS_MAX_CONTEXT = 3     # round 17, item 6: with no figure rows for the asked metric the answer rests on these sentences
 
+# Round 18, item 2: a context sentence that opens by pointing back at the sentence before it ("That last point matters: ...") reads
+# wrong once that sentence is gone. It is dropped unless the sentence just before it was also kept; a bare "{that} matters:" lead-in is
+# cut instead when what is left stands alone.
+_BACKREF_RX = re.compile(r"^(?:(?:that|this|these|those)\b|as (?:noted|mentioned|stated|above)\b)", re.I)
+_BACKREF_CLAUSE_RX = re.compile(
+    r"^(?:that|this|these|those)(?:\s+(?:last|final|previous|first|second|other))?(?:\s+(?:points?|ones?|findings?|results?|figures?|numbers?|caveats?))?"
+    r"\s+(?:matters?|(?:is|are)\s+(?:important|key|worth noting))\s*[:\u2014,-]\s*", re.I)
+_DANGLING_START_RX = re.compile(r"^(?:it|its|they|their|that|this|these|those|such|both|here|he|she|there)\b", re.I)
+
+
+def is_backref(sentence: str) -> bool:
+    return bool(_BACKREF_RX.match((sentence or "").strip()))
+
+
+def cut_backref_clause(sentence: str) -> str:
+    """The sentence without a leading "That last point matters:" clause, when what is left stands alone (a subject of its own, no
+    pointer back, at least six words); else "" (nothing is cut)."""
+    s = (sentence or "").strip()
+    m = _BACKREF_CLAUSE_RX.match(s)
+    if not m:
+        return ""
+    rest = s[m.end():].strip()
+    if len(rest.split()) < 6 or _DANGLING_START_RX.match(rest):
+        return ""
+    return rest[:1].upper() + rest[1:]
+
 
 def filter_context(text: str, *, question: str, asked_band: str, source_texts: dict, report_markers: set,
                    max_keep: int = MAX_CONTEXT, metric_name: str = "", related: tuple = (),
@@ -153,11 +179,19 @@ def filter_context(text: str, *, question: str, asked_band: str, source_texts: d
     q = question or ""
     asked_bp = fg.parse_band(asked_band) if asked_band else None
     ok_metrics = metric_groups(q, metric_name, *list(related or ()))
+    prev_kept = False
+    linked: list[bool] = []         # parallel to `passed`: this sentence opens with a back-reference to the one before it
     for sent in split_sentences(text):
         s = sent.strip()
         why = ""
+        cut_from = ""
+        cut = cut_backref_clause(s)
+        if cut:
+            cut_from, s = s, cut
         marks = [int(m) for m in _MARKER_RX.findall(s)]
-        if _INTERNAL_RX.search(s):
+        if is_backref(s) and not prev_kept:
+            why = "opens with a back-reference and the sentence before it was not kept"
+        elif _INTERNAL_RX.search(s):
             why = "internal wording: " + _INTERNAL_RX.search(s).group(0).lower()
         elif _CAUSAL_RX.search(s):
             why = "causal claim: " + _CAUSAL_RX.search(s).group(0).lower()
@@ -194,10 +228,22 @@ def filter_context(text: str, *, question: str, asked_band: str, source_texts: d
             dropped.append({"sentence": s[:240], "reason": why})
         else:
             passed.append(s)
+            linked.append(is_backref(s))
+            if cut_from:
+                dropped.append({"sentence": cut_from[:240], "reason": "leading back-reference clause cut; the rest kept"})
+        prev_kept = not why
     if rank_thresholds:
         # every other filter has run; the sentences that state a threshold (their number is already checked against the cited text)
-        # come first, the rest keep their order
-        passed = sorted(passed, key=lambda x: -threshold_score(x))          # stable: equal scores keep their order
+        # come first, the rest keep their order. A sentence that points back at the one before it stays right behind it (a group
+        # ranks by its best sentence), so a back-reference never leads.
+        groups: list[list[str]] = []
+        for sent_, link_ in zip(passed, linked):
+            if link_ and groups:
+                groups[-1].append(sent_)
+            else:
+                groups.append([sent_])
+        groups.sort(key=lambda g: -max(threshold_score(x) for x in g))      # stable: equal scores keep their order
+        passed = [x for g in groups for x in g]
     for s in passed:
         if len(kept) < max_keep:
             kept.append(s)
@@ -331,6 +377,29 @@ def period_text(per: str) -> str:
     return re.sub(r"\s*\(([^()]*)\)", r", \1", t).strip(" ,")
 
 
+# Round 18, item 6: "in" goes only before a plain calendar period: a year, a quarter, a half, a calendar year (CY) or a fiscal year (FY).
+# Any other period ("LTM through May 2026", "12 months ending Mar 2023", a range) goes in parentheses after the figure, as the
+# definition sentences already put it.
+_PLAIN_PERIOD_RX = re.compile(
+    r"^(?:(?:19|20)\d{2}[AEFP]?"                                           # 2025, 2025A, 2026E
+    r"|(?:CY|FY)[\s-]?(?:\d{2}|(?:19|20)\d{2})[AEFP]?"                      # CY-24, CY25, FY2024
+    r"|Q[1-4][\s-]?(?:(?:CY|FY)[\s-]?)?(?:\d{2}|(?:19|20)\d{2})[AEFP]?"    # Q2 2026, Q4 2025, Q1 FY26
+    r"|(?:(?:19|20)\d{2}|(?:CY|FY)[\s-]?\d{2,4})[\s-]?(?:Q[1-4]|H[12]|[12]H)"  # 2026 Q2, 2025 H1
+    r"|(?:H[12]|[12]H)[\s-]?(?:(?:CY|FY)[\s-]?)?(?:\d{2}|(?:19|20)\d{2})[AEFP]?)$", re.I)
+
+
+def is_plain_period(per: str) -> bool:
+    return bool(_PLAIN_PERIOD_RX.match(period_text(per).strip()))
+
+
+def period_clause(per: str) -> str:
+    """The period as it follows a figure: " in Q2 2026" for a plain calendar period, " (LTM through May 2026)" for any other, "" for none."""
+    t = period_text(per)
+    if not t:
+        return ""
+    return f" in {t}" if is_plain_period(t) else f" ({t})"
+
+
 def _seg_label(r: dict) -> str:
     seg = (r.get("segment") or "").strip()
     if not seg or fg.segment_is_all(seg) or seg.lower() in fg._PRIVATE_ALL_SEGMENTS:
@@ -377,7 +446,7 @@ def group_sentence(g: dict, tier: int, asked_band: str, cite, *, prefix: str = "
             head += f" {band}"
         if seg:
             head += f" ({seg})"
-        s = f"{head} was {tr.value_text(r)}" + (f" in {per}" if per else "")
+        s = f"{head} was {tr.value_text(r)}" + period_clause(per)
     ends = []
     if fg.metric_direction(r) == "neutral":
         # A spend line has no good end: "top quartile" would read as praise. Its ends are the low and high percentiles, as stored.
@@ -577,10 +646,10 @@ def comparison_sentences(spec: dict, metric: str, cite_slug) -> list[str]:
         if spec.get("kind") == "pair":
             # Round 16, item 6: the AI spread reads "<Report>'s <metric> in <period>, at <band>, was 107% for AI-native companies and 102% for ...".
             per_, _, band_ = per.partition(" \u00b7 ")
-            when = (f" in {per_}" if per_ else "") + (f" at {band_} ARR" if band_ else "")
+            when = period_clause(per_) + (f" at {band_} ARR" if band_ else "")
             out.append(f"{rep}'s {metric}{when} was {joined}." + (f"[{n}]" if n else ""))
         else:
-            out.append(f"{rep} puts {metric} at {joined}" + (f" in {per}" if per else "") + "." + (f"[{n}]" if n else ""))
+            out.append(f"{rep} puts {metric} at {joined}" + period_clause(per) + "." + (f"[{n}]" if n else ""))
     return out
 
 
@@ -692,8 +761,12 @@ def apply(text: str, rec: dict, *, question: str, asked_band: str, source_texts:
         out["skipped"] = "no sentences composed"
         return text, out
     lead_i = idx[0] if idx else None
-    context_src = " ".join(paras[i] for i in idx[1:])
     no_rows = "no rows" in (rec.get("rules") or [])
+    # Round 18, item 1: with no figure row for the asked metric the code lead says so and nothing else, and the model's own first
+    # paragraph is where it states what a good figure is (turn 326: "3x is the minimum, over 5x is good"). Its sentences join the
+    # context candidates, ahead of the rest, and pass the same filters, the threshold ranking and the three-sentence cap.
+    first_para = [paras[lead_i]] if (no_rows and lead_i is not None) else []
+    context_src = " ".join(first_para + [paras[i] for i in idx[1:]])
     kept, dropped = filter_context(context_src, question=question, asked_band=asked_band, source_texts=source_texts,
                                    report_markers=report_markers, metric_name=metric_name, related=related,
                                    max_keep=NO_ROWS_MAX_CONTEXT if no_rows else MAX_CONTEXT, rank_thresholds=no_rows)

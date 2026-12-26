@@ -389,6 +389,28 @@ def homepage_status_check(now=None) -> dict:
             "detail": hs.check_detail(age)}
 
 
+def delivery_health_checks() -> list[dict]:
+    """Backup recency and recent email failures. Same rule as the warning line
+    on /admin (webapp.tasks); read live, not cached. badge=False because each
+    already counts on its own admin card."""
+    from webapp import tasks as _tasks
+    from webapp.app import _lib
+    lib = _lib()
+    try:
+        backup_text = _tasks.backup_warning(lib)
+        email_text = _tasks.email_warning(lib)
+    finally:
+        lib.close()
+    return [
+        {"name": "Backup is recent", "where": "Live + CI", "ok": not backup_text, "badge": False,
+         "what": "A backup to Google Drive succeeded in the last 26 hours.",
+         "detail": backup_text or "No stale backup."},
+        {"name": "No recent email failures", "where": "Live + CI", "ok": not email_text, "badge": False,
+         "what": "No undismissed email failure in the last 7 days.",
+         "detail": email_text or "No recent failures."},
+    ]
+
+
 def voice_review_queue_status() -> dict:
     from webapp.app import _lib
     lib = _lib()
@@ -799,6 +821,7 @@ def run_all() -> list[dict]:
 
     results.append(voice_review_queue_status())
     results.append(homepage_status_check())
+    results.extend(delivery_health_checks())
 
     cm = coral_moment_problems()
     results.append({
