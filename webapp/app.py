@@ -26190,6 +26190,8 @@ function doneThread() {{
     }}
   }}
   window.scrollTo({{top: 0, behavior: 'auto'}});
+  // Again next frame: an instant scroll does not stop a smooth scroll still running toward a new answer.
+  requestAnimationFrame(function() {{ window.scrollTo({{top: 0, behavior: 'auto'}}); }});
 }}
 
 // --- Resume: recent conversations -------------------------------------------
