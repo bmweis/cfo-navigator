@@ -192,14 +192,12 @@ def test_bulk_bar_gating_module_constants_match_app_module(env):
 
 def test_lede_uses_the_standard_admin_lede_treatment(env):
     """The lede's font-size/color/margin already matched the sitewide
-    pattern (e.g. /admin/ai-surfaces' own lede) before this fix; what it was
-    missing was max-width:900px, so it stretched the full page-standard
-    container width instead of wrapping at a readable measure like every
-    other lede of this shape."""
+    pattern (e.g. /admin/ai-surfaces' own lede) before this fix; PR 4 (2026-12) then removed the max-width: admin ledes run the page's full
+    width, so this pins the lede without one."""
     c = _login_admin(env)
     r = c.get("/admin/voice/review-queue")
     assert r.status_code == 200
-    assert ('<p style="color:var(--muted);margin:4px 0 22px;max-width:900px;'
+    assert ('<p style="color:var(--muted);margin:4px 0 22px;'
             'font-size:14px;line-height:1.5;">Every voice-rule finding and '
             "automatic fix lands") in r.text
     assert '<a href="/admin/voice">/admin/voice</a>' in r.text

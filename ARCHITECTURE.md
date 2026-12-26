@@ -13229,3 +13229,9 @@ order from the rendered page's `<h2 id>` order.
   submission gets the normal thank-you page, no row and no email, and is
   counted in `contact_spam_blocks`; Contact submissions shows the 30-day
   total. Rotating `LINKLIB_SECRET_KEY` drops forms opened before the change.
+
+### Admin widths and intro text (PR 4, 2026-12)
+
+- **#854:** the pending Approve and Reject pairs on `/admin/tools/software` and `/admin/tools/communities`, and Approve and Deny on the Feature review queue, carry the shared `.btn-pair` class (`--pair-btn-w`, 96px), so each pair renders at one width (measured 96px each at 1280px and 390px; before, 83 and 65, 83 and 65, 87 and 66). Their red ghost styling, confirm dialogs and forms are unchanged. `_approve_reject_cell` (the vocabulary cell) was not reused: it carries a meaning picker and one form, and these pages have separate forms.
+- **Intro text** on admin pages has no `max-width`. Removed from the intro and section-help paragraphs of AI surfaces new, Bulk delete, Benchmark digests, Benchmark figures (and its section notes and TSV format notes), Metric definitions, Figures to recheck and the Voice review queue, and from the 900px wrapper around the Question vocabulary intro.
+- **`/admin/library-backup`:** Download library.db and Back up to Drive now share `.bk-act` (inline-flex, centered, 202px, 28px). The Download link was `display:inline-block`, so its label sat at the top of the forced 28px height.
