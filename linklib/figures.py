@@ -1880,15 +1880,21 @@ def period_core(period) -> str:
     1. a leading "<year> edition;" prefix is dropped (the edition year is not a data period);
     2. an explicit "to YYYY-MM-DD" end date wins, and is returned alone;
     3. parenthesised survey, fielding or "about" dates and a trailing "market data <date>" are dropped;
-    4. in "A vs B" only A (the newer endpoint) is kept, with its own quarter or month.
+    4. in "A vs B" the LATER endpoint is kept, with its own quarter or month ("Q2 2026 vs Q4 2025" keeps the first,
+       "2025 vs 2026" the second); a tie keeps the first.
     A string that names no year once reduced falls back to the text after step 1. Idempotent."""
     text = _EDITION_PREFIX.sub("", str(period or ""), count=1)
     ends = _EXPLICIT_END.findall(text)
     if ends:
         return ends[-1]
     core = _MARKET_DATA.sub("", _NOISE_PAREN.sub("", text)).strip()
-    parts = _VS.split(core, maxsplit=1)
-    core = parts[0].strip()
+    parts = [x.strip() for x in _VS.split(core) if x.strip()] or [core]
+    if len(parts) > 1:
+        keyed = [(period_end_month(x), -i, x) for i, x in enumerate(parts)]
+        dated = [k for k in keyed if k[0] is not None]
+        core = max(dated)[2] if dated else parts[0]
+    else:
+        core = parts[0]
     if not (_PE_YEAR4.search(core) or _PE_YEAR2.search(core)):
         return text.strip()
     return core

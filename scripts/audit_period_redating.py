@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sqlite3
 import sys
 from urllib.parse import quote
@@ -37,15 +38,30 @@ def label(ym: int | None) -> str:
     return "none" if ym is None else f"{ym // 12}-{ym % 12 or 12:02d}" if ym % 12 else f"{ym // 12 - 1}-12"
 
 
-def redated(periods) -> list[tuple[str, str, str]]:
+# The plan/estimate reading of a data period before the second dating pass (#875): no CY/FY prefix on "2024E", and no
+# "forward-looking" or "priorities". Frozen here so the audit can show whether the plan flag moved.
+_OLD_PLAN = re.compile(r"\b(?:estimates?|estimated|forecasts?|forecasted|targets?|plans?|planned|budgets?|projected|projections?|guidance|outlook)\b"
+                       r"|\b(?:19|20)\d{2}\s?[ep]\b|\b[ep]\s?(?:19|20)\d{2}\b", re.I)
+
+
+def plan_flags(period) -> tuple[bool, bool]:
+    """(old, new) plan flag of a data period string alone."""
+    return bool(_OLD_PLAN.search(str(period or ""))), fg.is_estimate({"data_period": period})
+
+
+def redated(periods) -> list[tuple[str, str, str, str]]:
+    """(period, old date, new date, plan flag change) for every string whose DATE changed. A string whose old and new
+    labels read the same (including "none" to "none", an edition prefix that named the only year) is not listed; the
+    plan column reads "same", or "old to new" (for example "no to yes") when only that flag moved with it."""
     out = []
     for p in sorted(set(periods)):
         oy, ny = old_end_year(p), fg.period_end_year(p)
-        if oy == ny:
-            continue
         nm = fg.period_end_month(p)
-        om = None if oy is None else (nm - (ny - oy) * 12 if nm is not None else None)
-        out.append((p, label(om), label(nm)))
+        om = None if oy is None else (nm - (ny - oy) * 12 if nm is not None and ny is not None else None)
+        if label(om) == label(nm):
+            continue
+        o, n = plan_flags(p)
+        out.append((p, label(om), label(nm), "same" if o == n else f"{'yes' if o else 'no'} to {'yes' if n else 'no'}"))
     return out
 
 
@@ -62,8 +78,11 @@ def main(argv=None) -> int:
     info = {p: (n, s) for p, n, s in rows}
     ch = redated(info)
     print(f"{len(info)} distinct data_period strings; {len(ch)} re-dated")
-    for p, o, n in ch:
-        print(f"{p!r}\told {o}\tnew {n}\t{info[p][0]} rows\t{info[p][1]}")
+    for p, o, n, pl in ch:
+        print(f"{p!r}\told {o}\tnew {n}\tplan {pl}\t{info[p][0]} rows\t{info[p][1]}")
+    listed = {c[0] for c in ch}
+    plan_only = [p for p in sorted(info) if p not in listed and len(set(plan_flags(p))) > 1]
+    print(f"{len(plan_only)} further strings changed only their plan flag (date unchanged)")
     return 0
 
 

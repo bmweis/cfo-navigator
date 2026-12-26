@@ -13127,14 +13127,20 @@ The "numerically latest year" rule above read text that is not the period: an ed
 2023-03), the older side of a comparison, a survey or market-data date, and an explicit end date. `figures.period_core` reduces a
 `data_period` to the text that dates it, in order, stopping at the first that applies: (1) a leading "<year> edition;" is dropped;
 (2) an explicit "to YYYY-MM-DD" end date is the period ("2026 YTD to 2026-10-13 (from 2025-12-31)" is October 2026); (3)
-parenthesised survey, fielding and "about" dates and a trailing "market data <date>" are dropped; (4) in "A vs B" only A is kept,
-with its own quarter or month ("Q2 2026 vs Q4 2025" is June 2026, "2021 vs 2020" is December 2021). A string that names no year
+parenthesised survey, fielding and "about" dates and a trailing "market data <date>" are dropped; (4) in "A vs B" the LATER endpoint is
+kept, with its own quarter or month ("Q2 2026 vs Q4 2025" is June 2026, "2021 vs 2020" is December 2021; since the audit of #875
+"2025 vs 2026" is December 2026 and "FY 2022 vs FY 2023" is December 2023, a tie keeps the first). A string that names no year
 once reduced falls back to the text after step 1. `period_end_year` and `period_end_part` (so `period_end_month`,
 `period_is_precise`, the 9-month floor and the windows) all read it; `_year_num` is unchanged. The plan flag (`is_estimate`) now also
 reads "CY2024E" and "FY2027E" and, on the data period only, "forward-looking" and "priorities", so a plan year never enters the actuals
 window. Unchanged and reported: "2023 edition; marker (about mid-2020s)" reads March 2020 (the "mar" in "marker" is read as a month),
 and "2023 edition; 2022 (actual/estimate)" is flagged an estimate because it says so. `tests/test_period_core_after_audit.py` holds the
 whole audit table and 19 strings #872 did not re-date.
+Third pass (2026-12-26, after the production audit of #875): the comparison rule read the first side, which is the older one in
+"2025 vs 2026" (12 rows, `cfo-tech-guide-2026`) and "FY 2022 vs FY 2023" (8 rows, `maxio-institute-2024`); it now compares each
+side's own end month and keeps the later. `scripts/audit_period_redating` lists a string only when its date label changes (13
+Battery strings had listed as "none to none"), and its new Plan column reads "same" or "old to new" with the pre-#875 plan detector
+frozen in the script; a final line counts strings whose only change is the plan flag.
 
 ### Round 16 fixes (2026-12-20, after test run 5, turns 291 to 302)
 

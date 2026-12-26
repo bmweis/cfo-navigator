@@ -180,9 +180,49 @@ def test_period_core_is_idempotent():
 
 
 def test_audit_script_logic_over_the_82_strings():
-    got = {p: n for p, _o, n in redated([r[0] for r in AUDIT])}
+    got = {p: n for p, _o, n, _pl in redated([r[0] for r in AUDIT])}
     for period, old, v872, expected, plan in AUDIT:
         if period in got:
             assert got[period] == expected, period
         else:
             assert old == expected, period       # not listed: the end year did not change
+
+
+# --- after the production audit of #875 (2026-12-25): "A vs B" keeps the LATER endpoint, whichever side it is on -----
+@pytest.mark.parametrize("period,expected", [
+    ("2025 vs 2026", "2026-12"),            # cfo-tech-guide-2026, 12 rows (#875 read 2025-12)
+    ("FY 2022 vs FY 2023", "2023-12"),      # maxio-institute-2024, 8 rows (#875 read 2022-12)
+    ("Q4 2025 vs Q2 2026", "2026-06"),
+    ("Q4 2023 vs Q1 2024", "2024-03"),
+    ("Q2 2026 vs Q4 2025", "2026-06"),      # already right: the first side is the later one
+    ("2021 vs 2020", "2021-12"),
+    ("2025 vs 2026 vs 2024", "2026-12"),
+    ("Q1 2025 vs 2025", "2025-12"),         # same year: the bare year (December) is the later end
+    ("Q3 2025 vs Q3 2025", "2025-09"),      # a tie keeps the first
+])
+def test_comparison_keeps_the_later_endpoint(period, expected):
+    assert _lab(period) == expected
+
+
+def test_comparison_later_endpoint_keeps_plan_flag():
+    assert fg.is_estimate({"data_period": "FY2026E vs FY2025"})
+    assert fg.is_estimate({"data_period": "FY2025 vs FY2026E"})
+    assert not fg.is_estimate({"data_period": "2025 vs 2026"})
+
+
+def test_audit_lists_only_strings_whose_date_changes():
+    out = redated(["2023 edition; BLS (year not stated)", "2025 vs 2026", "Q2 2026 vs Q4 2025", "CY2024E"])
+    assert [r[0] for r in out] == ["Q2 2026 vs Q4 2025"]
+
+
+def test_audit_never_lists_none_to_none():
+    for p in ("2023 edition; BLS (year not stated)", "2023 edition; marker (year not stated)"):
+        assert redated([p]) == []
+
+
+def test_audit_shows_a_changed_plan_flag_in_its_own_column():
+    out = redated(["2026 (forward-looking, from 2025 survey) vs Q1 2025", "Q2 2026 vs Q4 2025"])
+    cols = {r[0]: r[3] for r in out}
+    assert cols["Q2 2026 vs Q4 2025"] == "same"
+    for p, v in cols.items():
+        assert v == "same" or " to " in v
