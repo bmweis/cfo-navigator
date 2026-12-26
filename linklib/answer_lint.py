@@ -892,11 +892,18 @@ def unprinted_statistic_problems(text: str, rows: list | None) -> list[dict]:
 _ANY_NUMBER = re.compile(r"(?<![\w.\-])(\d+(?:\.\d+)?)")
 
 
-def spread_lead_problems(text: str, rows: list | None) -> list[dict]:
+_AI_WORDING = re.compile(r"\bai\b|\bai[- ](?:native|enabled|first|led)|artificial intelligence|\bllm\b|\bgenai\b", re.I)
+
+
+def spread_lead_problems(text: str, rows: list | None, question: str | None = None) -> list[dict]:
     """Flag-only: the AI spread is in this turn's rows (two or more rows in a same-report split or pair) and the first
     paragraph of the answer names none of its values. Known false positive: a lead that names the groups in words and
     puts every figure in the table."""
     if not rows:
+        return []
+    # Round 19 (turn 331): the question must be about AI. A driver lookup's AI-native/AI-enabled rows sit in the turn's rows on any
+    # metric, so "What's typical ARR growth?" has an AI split in its rows and no AI spread in its answer.
+    if question is not None and not _AI_WORDING.search(question):
         return []
     from . import ai_spread as sp
     try:
@@ -1252,7 +1259,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
                          + left_out_cell_problems(text) + table_order_problems(text) + function_share_problems(text, rows) + mix_prose_problems(text, rows) + inference_problems(text) + draft_leak_problems(text) + no_change_claim_problems(text, shifts)
-                         + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question) + plan_in_lead_problems(text, rows) + unprinted_statistic_problems(text, rows) + spread_lead_problems(text, rows)
+                         + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question) + plan_in_lead_problems(text, rows) + unprinted_statistic_problems(text, rows) + spread_lead_problems(text, rows, question)
                          + (lead_without_figure_problems(text) if rows else []) + mix_lead_problems(text, rows) + scope_range_problems(text, rows) + older_fallback_lead_problems(text, rows) + bottom_line_problems(text, rows, shifts)
                          + statistic_shorthand_problems(text) + article_lead_problems(text, report_numbers) + basis_word_problems(text, rows) + ranking_lead_problems(text, ranking) + held_claim_problems(text, shifts)
                          + _drv.driver_dimension_problems(text, driver_dims) + _drv.lower_quartile_problems(text, rows)

@@ -147,12 +147,29 @@ def cheapest_model(lib) -> tuple[str, float] | None:
     return best
 
 
-def triggering(flags: list[dict]) -> list[dict]:
-    return [f for f in flags or [] if f.get("phrase") in TRIGGER_PHRASES]
+# Round 19, item 3. Flags that concern only the bottom-line paragraph. With the code-written lead on, code replaces that paragraph
+# whatever the model wrote, so a repair call or a full second draft for one of these buys nothing (turns 330 and 331 paid $0.19 and $0.20
+# against about $0.09 for similar turns). They stay recorded on the turn; they only stop triggering a repair or a retry.
+LEAD_ONLY = frozenset({
+    "first sentence has no figure", "opens without the AI spread", "lead opens on a report name", LEAD_NUMBER,
+    "ranking question lead does not open on the largest computed change",
+    "range in the lead needs both ends named and current",
+    "lead names a band other than the one asked", "lead range leaves out a chart figure", "range ends are subgroup figures",
+    "lead quotes a plan or estimate figure", "lead direction contradicts a report's own comparison",
+})
 
 
-def structural(flags: list[dict]) -> list[dict]:
-    return [f for f in flags or [] if f.get("phrase") in STRUCTURAL]
+def triggering(flags: list[dict], lead_replaced: bool = False) -> list[dict]:
+    return [f for f in flags or [] if f.get("phrase") in TRIGGER_PHRASES and not (lead_replaced and f.get("phrase") in LEAD_ONLY)]
+
+
+def structural(flags: list[dict], lead_replaced: bool = False) -> list[dict]:
+    return [f for f in flags or [] if f.get("phrase") in STRUCTURAL and not (lead_replaced and f.get("phrase") in LEAD_ONLY)]
+
+
+def lead_only_skipped(flags: list[dict]) -> list[str]:
+    """The distinct lead-only flag phrases on a draft (recorded when the code lead makes them moot)."""
+    return sorted({f.get("phrase") for f in flags or [] if f.get("phrase") in LEAD_ONLY})
 
 
 # --- step 1: code fixes ---------------------------------------------------------------------------------------
