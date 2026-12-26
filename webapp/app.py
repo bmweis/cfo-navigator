@@ -28540,7 +28540,7 @@ _TABLE_GROUPS: list[tuple[str, list[str]]] = [
                            "metric_registry", "metric_aliases", "metric_name_map", "slice_map", "metric_fold", "metric_drivers", "metric_definition_notes",
                            "question_phrase_map"]),
     ("Site utilities and system", ["settings", "contacts", "contact_audit_log", "archive_audit_log",
-                                  "email_failures", "backup_log", "integrity_check_log", "job_run_log",
+                                  "email_failures", "contact_spam_blocks", "backup_log", "integrity_check_log", "job_run_log",
                                   "enrichment_cost", "manual_overhead", "field_reviews",
                                   "model_pricing", "model_catalog", "model_roles", "model_role_log",
                                   "narrative_review_log", "entity_citations", "matchmaker_questions",
