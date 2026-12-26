@@ -66,9 +66,10 @@ def _configure_email(monkeypatch, fake_notification=None, fake_welcome=None,
 
 
 def _past_ts() -> str:
-    """A `ts` value old enough to clear /contact's time-trap, simulating a
+    """A signed /contact stamp old enough to clear the time-trap, simulating a
     form that was rendered a while before this submission."""
-    return str(time.time() - 10)
+    import webapp.app
+    return webapp.app._sign(f"contact-form:{time.time() - 10:.3f}")
 
 
 # --- contact form -------------------------------------------------------------

@@ -60,7 +60,7 @@ def test_no_old_path_is_left_anywhere_in_the_repo():
 def test_fpa_buddy_is_top_level_with_four_children(env):
     html = _admin_client(env).get("/admin").text
     top = _open_group(html, "FP&amp;A Buddy")
-    for child in ("Answers", "Benchmark reports", "Metrics and mapping"):
+    for child in ("Answers", "Benchmark figures", "Benchmark tools"):
         assert _open_group(top, child)
     assert 'href="/admin/system/ai#buddy-settings"' in top          # the one Settings card
     # not a child of CFO Toolbox any more
@@ -83,11 +83,42 @@ def test_every_listed_card_is_one_of_the_named_ones(env):
     answers = [h for h, _, _ in env._FPA_BUDDY_TOOLS]
     assert answers == ["/tools/fpa-buddy/how-it-works", "/admin/fpa-buddy/report", "/admin/fpa-buddy/feedback",
                        "/admin/fpa-buddy/vocabulary"]
-    reports = [t for _, t, _ in env._FPA_BUDDY_REPORT_TOOLS]
-    assert reports == ["Benchmark figures", "Report names", "Benchmark digests", "Figures to recheck"]
-    metrics = [t for _, t, _ in env._FPA_BUDDY_METRIC_TOOLS]
-    assert metrics == ["Metric registry", "Related measures", "Shift thresholds", "Metric definitions", "Metric name map",
-                       "Slice map", "Metric folds", "Metric drivers", "Gap check", "Landing URLs"]
+    assert env._FPA_BUDDY_FIGURES_TOOLS[0][0] == "/admin/fpa-buddy/figures"       # the page itself comes first
+    tools = [h for h, _, _ in env._FPA_BUDDY_TOOL_PAGES]
+    assert tools == ["/admin/fpa-buddy/digests", "/admin/fpa-buddy/figures/recheck", "/admin/fpa-buddy/figures/definitions"]
+
+
+def _page_section_ids(html: str) -> list[str]:
+    """Section ids in the order they appear in the figures page's markup: every <h2 id=...>."""
+    return re.findall(r'<h2 id="([a-z-]+)"', html)
+
+
+def test_section_cards_follow_the_order_of_the_sections_on_the_page(env):
+    page = _admin_client(env).get("/admin/fpa-buddy/figures").text
+    on_page = _page_section_ids(page)
+    cards = [h.split("#", 1)[1] for h, _t, _d in env._FPA_BUDDY_FIGURES_TOOLS if "#" in h]
+    assert cards == on_page, (cards, on_page)
+    assert len(set(on_page)) == len(on_page)
+
+
+def test_page_has_four_collapsed_groups_in_order_and_a_jump_list(env):
+    page = _admin_client(env).get("/admin/fpa-buddy/figures").text
+    groups = re.findall(r'<details class="admin-group"( open)? id="(grp-[a-z]+)"', page)
+    assert [g for _o, g in groups] == ["grp-reports", "grp-load", "grp-mapping", "grp-settings"]
+    assert all(o == "" for o, _g in groups)                       # every group loads collapsed
+    for g in ("grp-reports", "grp-load", "grp-mapping", "grp-settings"):
+        assert f'href="#{g}"' in page                             # the jump list
+    # each section sits inside its own group
+    def group_of(sec):
+        i = page.index(f'<h2 id="{sec}"')
+        return re.findall(r'id="(grp-[a-z]+)"', page[:i])[-1]
+    assert group_of("reports-on-file") == "grp-reports"
+    for s in ("load-figures", "report-names", "landing-urls", "zip-format"):
+        assert group_of(s) == "grp-load"
+    for s in ("metric-registry", "name-map", "slice-map", "metric-folds", "metric-drivers"):
+        assert group_of(s) == "grp-mapping"
+    for s in ("shift-thresholds", "related-measures", "gap-check"):
+        assert group_of(s) == "grp-settings"
 
 
 def test_every_anchor_card_points_at_an_id_that_exists_on_its_page(env):
@@ -95,15 +126,14 @@ def test_every_anchor_card_points_at_an_id_that_exists_on_its_page(env):
     pages = {"/admin/fpa-buddy/figures": client.get("/admin/fpa-buddy/figures").text,
              "/admin/system/ai": client.get("/admin/system/ai").text}
     seen = 0
-    for lst in (env._FPA_BUDDY_REPORT_TOOLS, env._FPA_BUDDY_METRIC_TOOLS, env._FPA_BUDDY_SETTINGS_TOOLS):
+    for lst in (env._FPA_BUDDY_FIGURES_TOOLS, env._FPA_BUDDY_TOOL_PAGES, env._FPA_BUDDY_SETTINGS_TOOLS):
         for href, _t, _d in lst:
             if "#" not in href:
                 continue
             path, frag = href.split("#", 1)
             seen += 1
             assert f'id="{frag}"' in pages[path], href
-    assert seen == 11
-    # the anchors are unique on the figures page
+    assert seen == 14
     for frag in re.findall(r'<h2 id="([a-z-]+)"', pages["/admin/fpa-buddy/figures"]):
         assert pages["/admin/fpa-buddy/figures"].count(f'id="{frag}"') == 1
 
@@ -143,7 +173,7 @@ def test_recheck_badge_shows_on_its_card_and_the_collapsed_groups_aggregate_it(e
         lib.close()
     html = _admin_client(env).get("/admin").text
     top = _open_group(html, "FP&amp;A Buddy")
-    reports = _open_group(top, "Benchmark reports")
+    reports = _open_group(top, "Benchmark tools")
     answers = _open_group(top, "Answers")
     assert _group_badge(reports) == 2
     assert _group_badge(answers) == 1                                    # the unreviewed feedback row
@@ -160,3 +190,36 @@ def test_the_cfo_toolbox_and_reader_badges_no_longer_include_buddy_counts(env):
     html = _admin_client(env).get("/admin").text
     assert _group_badge(_open_group(html, "Reader")) == 0
     assert _group_badge(_open_group(html, "CFO Toolbox")) == 0
+
+
+def test_jump_list_and_deep_links_open_their_group_in_chromium(env):
+    """The groups load collapsed, so a hub card with a #fragment (or a jump link) must open the group it points into."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        pytest.skip("no playwright")
+    page_html = _admin_client(env).get("/admin/fpa-buddy/figures").text
+    pw = sync_playwright().start()
+    try:
+        browser = None
+        for kw in ({}, {"executable_path": "/opt/pw-browsers/chromium"}):
+            try:
+                browser = pw.chromium.launch(**kw)
+                break
+            except Exception:
+                continue
+        if browser is None:
+            pytest.skip("no chromium")
+        pg = browser.new_page(viewport={"width": 1280, "height": 900})
+        pg.set_content(page_html)
+        assert pg.evaluate("[...document.querySelectorAll('details.admin-group')].filter(d=>d.open).length") == 0
+        pg.evaluate("location.hash='#grp-mapping'")
+        pg.wait_for_function("document.getElementById('grp-mapping').open")
+        assert pg.evaluate("document.getElementById('grp-load').open") is False
+        pg.evaluate("location.hash='#gap-check'")
+        pg.wait_for_function("document.getElementById('grp-settings').open")
+        pg.evaluate("location.hash='#report-names'")
+        pg.wait_for_function("document.getElementById('grp-load').open")
+        browser.close()
+    finally:
+        pw.stop()

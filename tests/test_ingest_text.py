@@ -533,7 +533,7 @@ def test_a_failure_mid_load_stops_and_says_so(env, monkeypatch):
 
 
 def test_the_hub_card_is_in_the_reader_group_and_the_menu_loads_collapsed(env):
-    assert "/admin/fpa-buddy/digests" in {h for h, _, _ in env._FPA_BUDDY_REPORT_TOOLS}
+    assert "/admin/fpa-buddy/digests" in {h for h, _, _ in env._FPA_BUDDY_TOOL_PAGES}
     assert env.hub_nav_orphans() == []
     with _client(env) as c:
         html = c.get("/admin").text

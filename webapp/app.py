@@ -2537,7 +2537,7 @@ def _badge_for_href(href: str, n: int) -> str:
 
 def _disclosure_group(name: str, body_html: str, *, count_label: str = "",
                       badge_html: str = "", open: bool = False,
-                      nested: bool = False, extra_class: str = "") -> str:
+                      nested: bool = False, extra_class: str = "", group_id: str = "") -> str:
     """The group-level disclosure row used across the admin surface.
 
     A bordered box whose summary is a bold all-caps label plus an optional
@@ -2558,7 +2558,7 @@ def _disclosure_group(name: str, body_html: str, *, count_label: str = "",
     count_span = (f'<span style="font-size:12px;color:var(--muted);">{count_label}</span>'
                   if count_label else "")
     return (
-        f'<details class="{classes}"{" open" if open else ""} '
+        f'<details class="{classes}"{" open" if open else ""}{(" id=" + chr(34) + group_id + chr(34)) if group_id else ""} '
         f'style="margin-bottom:{"0" if nested else "14px"};background:{"var(--bg)" if nested else "transparent"};'
         f'border:1px solid var(--line);border-radius:14px;overflow:hidden;">'
         f'<summary style="list-style:none;cursor:pointer;padding:{summary_pad};display:flex;align-items:center;justify-content:space-between;gap:12px;">'
@@ -2613,6 +2613,17 @@ def _password_change_nudge_html(lib: Library, request: Request) -> str:
 <button type="button" onclick="try{{localStorage.setItem('{key}','1');}}catch(e){{}}var b=document.getElementById('pw-nudge-banner');if(b)b.style.display='none';" class="btn btn-ghost" style="font-size:13px;">Dismiss</button>
 </div>
 <script>(function(){{try{{if(localStorage.getItem('{key}')){{var b=document.getElementById('pw-nudge-banner');if(b)b.style.display='none';}}}}catch(e){{}}}})();</script>"""
+
+
+def _admin_health_warning_html(warnings: list[tuple[str, str]]) -> str:
+    """The one warning line above the /admin groups. Empty when all is well."""
+    if not warnings:
+        return ""
+    links = " ".join(f'<a href="{href}" style="color:inherit;text-decoration:underline;">{_esc(text)}</a>'
+                     for text, href in warnings)
+    return (f'<div id="admin-health-warning" role="alert" style="background:#fef3c7;border:1px solid #fde68a;'
+            f'color:#92400e;border-radius:10px;padding:12px 18px;margin:0 0 20px;font-size:14px;'
+            f'line-height:1.5;">{links}</div>')
 
 
 def _has_open_admin_tasks() -> bool:
@@ -8844,6 +8855,47 @@ _CONTACT_CONTEXT_PREFIXES = {
 }
 
 
+def _contact_form_stamp() -> str:
+    """Signed render time for the /contact form. The prefix keeps it from ever
+    reading as a session cookie, which is signed with the same key."""
+    return _sign(f"contact-form:{time.time():.3f}")
+
+
+def _contact_timing_problem(stamp: str) -> str:
+    """"" for a believable human submission, else why it is dropped:
+    'bad_timestamp' (missing or altered) or 'too_fast'."""
+    value, _, sig = (stamp or "").rpartition(".")
+    if not value.startswith("contact-form:") or not hmac.compare_digest(_sign(value).encode(), stamp.encode()):
+        return "bad_timestamp"
+    try:
+        rendered_at = float(value.partition(":")[2])
+    except ValueError:
+        return "bad_timestamp"
+    return "too_fast" if time.time() - rendered_at < CONTACT_TIME_TRAP_SECONDS else ""
+
+
+def _drop_contact_spam(reason: str) -> RedirectResponse:
+    """Count the drop (no content kept) and answer exactly like a success."""
+    lib = _lib()
+    try:
+        lib.record_spam_block(reason)
+    finally:
+        lib.close()
+    return RedirectResponse("/contact?submitted=1", status_code=303)
+
+
+_SPAM_REASON_LABELS = (("honeypot", "hidden field"), ("too_fast", "too fast"),
+                       ("bad_timestamp", "bad timestamp"), ("keyword", "spam wording"))
+
+
+def _spam_blocked_line(counts: dict[str, int]) -> str:
+    total = sum(counts.values())
+    parts = ", ".join(f"{label} {counts[key]}" for key, label in _SPAM_REASON_LABELS if counts.get(key))
+    detail = f" ({parts}). No message text is kept." if parts else "."
+    return (f'<p style="color:var(--muted);font-size:14px;margin:8px 0 0;">{total} spam '
+            f'submission{"" if total == 1 else "s"} blocked in the last 30 days{detail}</p>')
+
+
 @app.get("/contact", response_class=HTMLResponse)
 def contact_page(request: Request, submitted: str = "", message: str = "", context: str = ""):
     if submitted == "1":
@@ -8875,7 +8927,7 @@ def contact_page(request: Request, submitted: str = "", message: str = "", conte
   </div>
   <input type="text" name="website" tabindex="-1" autocomplete="off"
     style="position:absolute;left:-9999px;width:1px;height:1px;" aria-hidden="true">
-  <input type="hidden" name="ts" value="{time.time()}">
+  <input type="hidden" name="ts" value="{_contact_form_stamp()}">
   <div>
     <button type="submit" class="btn">Send message</button>
   </div>
@@ -8893,20 +8945,15 @@ async def contact_submit(request: Request):
     if _contact_rate_limited(_client_ip(request)):
         raise HTTPException(status_code=400, detail="Something went wrong submitting that message. Please try again in a few minutes.")
 
-    # Honeypot: bots fill the hidden "website" field. Pretend success, drop silently.
+    # Honeypot: bots fill the hidden "website" field. Pretend success, drop.
     if (form.get("website") or "").strip():
-        return RedirectResponse("/contact?submitted=1", status_code=303)
+        return _drop_contact_spam("honeypot")
 
-    # Time-trap: real visitors take at least a few seconds to fill the form.
-    # Missing/unparseable `ts` (e.g. a direct POST bypassing the page) also
-    # fails this — defaulting to "now" makes the elapsed time 0, not a
-    # false-pass from `time.time() - 0` looking like an eternity has passed.
-    try:
-        rendered_at = float(form.get("ts") or "")
-    except ValueError:
-        rendered_at = time.time()
-    if time.time() - rendered_at < CONTACT_TIME_TRAP_SECONDS:
-        return RedirectResponse("/contact?submitted=1", status_code=303)
+    # Minimum fill time, from the signed stamp in the form. A direct POST, an
+    # edited stamp and a submit within CONTACT_TIME_TRAP_SECONDS all drop.
+    problem = _contact_timing_problem(form.get("ts") or "")
+    if problem:
+        return _drop_contact_spam(problem)
 
     name = (form.get("name") or "").strip()
     email = (form.get("email") or "").strip()
@@ -8916,7 +8963,7 @@ async def contact_submit(request: Request):
 
     # Keyword-based auto-reject: common SEO/marketing pitch phrasing.
     if _is_contact_spam(message):
-        return RedirectResponse("/contact?submitted=1", status_code=303)
+        return _drop_contact_spam("keyword")
 
     from linklib.email_utils import send_notification_email, send_contact_confirmation_email, default_notify_email
     lib = _lib()
@@ -13756,6 +13803,7 @@ def admin_contacts(request: Request):
     try:
         contacts = lib.list_contacts()
         audit_rows = lib.list_contact_audit_log(limit=100)
+        spam_counts = lib.spam_blocks_since(30)
         # Viewing the page clears the Inbox badge — the next badge count is
         # only submissions newer than this visit.
         lib.set_setting("admin_viewed_contacts", datetime.now(timezone.utc).isoformat())
@@ -13816,6 +13864,7 @@ def admin_contacts(request: Request):
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Contact submissions</h1>
 {email_status}
+{_spam_blocked_line(spam_counts)}
 <form method="post" action="/admin/inbox/contact-submissions/delete">
 <div style="display:flex;align-items:center;gap:12px;margin:24px 0 12px;">
   <button type="submit" class="btn btn-ghost" style="font-size:13px;padding:6px 16px;"
@@ -13880,12 +13929,13 @@ async def admin_contacts_delete(request: Request):
 
 
 @app.get("/admin/inbox/email-failures", response_class=HTMLResponse)
-def admin_email_failures(request: Request):
+def admin_email_failures(request: Request, test: str = ""):
     if not _is_authed(request):
         return _login_redirect(request)
     lib = _lib()
     try:
         failures = lib.list_email_failures(pending_only=False)
+        test_to = _test_email_recipient(lib, request)
     finally:
         lib.close()
     rows = "".join(
@@ -13906,6 +13956,10 @@ def admin_email_failures(request: Request):
 <h1>Email delivery failures</h1>
 <p style="color:var(--muted);margin:-6px 0 6px;">Every outbound email is best-effort—contact form, tool submissions, welcome emails, password resets, warm intros. The underlying record always saves even if the send fails.</p>
 <p style="color:var(--muted);margin:0 0 18px;">A failure lands here instead of just a server log, so it never goes unnoticed.</p>
+{_test_email_result(test, test_to, failures)}
+<form method="post" action="/admin/inbox/email-failures/test" style="margin:0 0 18px;">
+  <button type="submit" class="btn btn-ghost">Send a test email to me</button>
+</form>
 <div class="table-frame" style="overflow-x:auto;overflow-y:hidden;">
 <table style="width:100%;min-width:{_TABLE_FLOOR_MEDIUM}px;">
 <thead><tr style="background:var(--accent-light);">
@@ -13919,6 +13973,60 @@ def admin_email_failures(request: Request):
 </div>
 </div>"""
     return HTMLResponse(_page("Email failures—Admin", "Admin", body, authed=True))
+
+
+def _test_email_recipient(lib: Library, request: Request) -> str:
+    """The signed-in admin's own address, else the site's notify address."""
+    from linklib.email_utils import default_notify_email
+    claims = _current_claims(request)
+    user = lib.get_user(claims["username"]) if claims and claims.get("username") else None
+    return ((user or {}).get("email") or "").strip() or default_notify_email()
+
+
+def _test_email_result(test: str, to: str, failures: list[dict]) -> str:
+    if test == "sent":
+        text, bg, border = f"Test email sent to {_esc(to)}.", "var(--seafoam-wash)", "var(--seafoam)"
+    elif test == "failed":
+        latest = next((f for f in failures if f["context"] == "test_email"), None)
+        why = f" {_esc(latest['detail'])}" if latest else ""
+        text, bg, border = f"Test email failed.{why}", "#fef3c7", "#fde68a"
+    elif test == "unconfigured":
+        text, bg, border = ("Nothing was sent: the <code>GOOGLE_OAUTH_*</code> variables are not set.",
+                            "#fef3c7", "#fde68a")
+    elif test == "noaddress":
+        text, bg, border = ("Nothing was sent: your user has no email address. Add one on the Users page.",
+                            "#fef3c7", "#fde68a")
+    else:
+        return ""
+    return (f'<div style="background:{bg};border:1px solid {border};border-radius:10px;padding:14px 18px;'
+            f'margin:0 0 16px;font-size:14px;line-height:1.5;overflow-wrap:anywhere;">{text}</div>')
+
+
+@app.post("/admin/inbox/email-failures/test")
+def admin_email_test(request: Request):
+    """Admin session only: sends one message to the admin's own address and
+    records a failure the same way every other send does."""
+    if not _is_authed(request):
+        return _login_redirect(request)
+    from linklib.email_utils import is_configured, send_notification_email
+    lib = _lib()
+    try:
+        to = _test_email_recipient(lib, request)
+        if not is_configured():
+            result = "unconfigured"
+        elif not to:
+            result = "noaddress"
+        else:
+            sent = _send_email_safely(
+                lib, "test_email", send_notification_email, to,
+                subject="Test email from bmweis.com",
+                body="This is a test from the Email delivery page. If you can read it, sending works.",
+                notification_type="test_email",
+            )
+            result = "sent" if sent else "failed"
+    finally:
+        lib.close()
+    return RedirectResponse(f"/admin/inbox/email-failures?test={result}", status_code=303)
 
 
 @app.post("/admin/inbox/email-failures/{failure_id}/dismiss")
@@ -27293,29 +27401,36 @@ _FPA_BUDDY_TOOLS = [
 # FP&A Buddy is its own top-level hub group (PR 1 of the Admin Buddy regroup, 2026-12), no longer a sub-group of CFO
 # Toolbox, and it now holds the benchmark work that used to sit in Reader's Manage archive. Four children:
 #   Answers            = _FPA_BUDDY_TOOLS above (the questions asked, their ratings, the vocabulary)
-#   Benchmark reports  = _FPA_BUDDY_REPORT_TOOLS
-#   Metrics and mapping = _FPA_BUDDY_METRIC_TOOLS
+#   Benchmark figures  = _FPA_BUDDY_FIGURES_TOOLS (the figures page, then one card per section in page order)
+#   Benchmark tools    = _FPA_BUDDY_TOOL_PAGES (digests, recheck, definitions: separate pages)
 #   Settings           = _FPA_BUDDY_SETTINGS_TOOLS (one card: the AI-config guard keeps every Buddy setting on /admin/system/ai)
 # A card for one section of the figures page links to that section's anchor (`#related-measures` and so on); the page
 # itself is one page. `_hub_nav_all_hrefs()` strips the fragment, so the orphans check still sees the route.
 _FPA_FIG = "/admin/fpa-buddy/figures"
-_FPA_BUDDY_REPORT_TOOLS = [
-    ("/admin/fpa-buddy/figures",      "Benchmark figures",   "The reports table and the loader: load the figures extracted from benchmark reports (a zip of CSVs with a manifest), stored exactly as written and checked against the manifest. Each report has an edit page and a delete."),
+# Benchmark figures: the first card is the figures page itself, then one card per section of it, in the order the
+# sections appear on the page (reports on file, load, mapping, answer settings). tests/test_admin_buddy_regroup.py
+# derives that order from the rendered page, so a section added to the page without a card here fails.
+_FPA_BUDDY_FIGURES_TOOLS = [
+    (_FPA_FIG, "Benchmark figures", "The one page for report data: reports on file, loading, mapping and the answer settings. Every group loads collapsed."),
+    (_FPA_FIG + "#reports-on-file", "Reports on file", "Every loaded report with its source, year, series and link. Edit a report in place, open its edit page, or delete it."),
+    (_FPA_FIG + "#load-figures", "Load figures", "Load the figures extracted from benchmark reports (a zip of CSVs with a manifest), stored exactly as written and checked against the manifest."),
     (_FPA_FIG + "#report-names", "Report names", "Display names, short names, years and series for every loaded report, as a TSV you export, edit and load again."),
-    ("/admin/fpa-buddy/digests",      "Benchmark digests",   "Load digests of third-party benchmark reports into the Archive from a text bundle, so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs; each digest is stored as written and skipped by every automatic rewrite."),
-    ("/admin/fpa-buddy/figures/recheck", "Figures to recheck", "Stored figures that FP&amp;A Buddy could not confirm in another report: a big gap between groups, or a large move between editions, seen nowhere else. Mark one checked once you have opened the report at the page shown."),
-]
-_FPA_BUDDY_METRIC_TOOLS = [
+    (_FPA_FIG + "#landing-urls", "Landing URLs", "The page each report is cited at, loaded as a TSV."),
+    (_FPA_FIG + "#zip-format", "Zip format", "What the figures zip and the registry seed must look like, and what is rejected."),
     (_FPA_FIG + "#metric-registry", "Metric registry", "The canonical metrics and their aliases, loaded from a TSV. Every lookup resolves a name through it."),
-    (_FPA_FIG + "#related-measures", "Related measures", "Pairs of measures that look alike but differ, such as ARR growth and revenue growth, shown together in an answer with your note on how they differ."),
-    (_FPA_FIG + "#shift-thresholds", "Shift thresholds", "How big a move between two editions has to be before an answer prints it, per metric."),
-    ("/admin/fpa-buddy/figures/definitions", "Metric definitions", "The &ldquo;How these differ&rdquo; notes shown when a metric is stored under more than one definition (gross and net magic number, Rule of 40 on free cash flow or EBITDA). Draft until you approve; only approved text is shown in an answer."),
     (_FPA_FIG + "#name-map", "Metric name map", "Which stored metric name means which registry metric, with its variant and form."),
     (_FPA_FIG + "#slice-map", "Slice map", "Which stored segment or band label means which population, such as bootstrapped, public or product-led."),
     (_FPA_FIG + "#metric-folds", "Metric folds", "Metrics that fold into one another for a lookup, each with a form or variant."),
     (_FPA_FIG + "#metric-drivers", "Metric drivers", "Which splits an answer may draw as &ldquo;what moves it&rdquo; for each metric."),
+    (_FPA_FIG + "#shift-thresholds", "Shift thresholds", "How big a move between two editions has to be before an answer prints it, per metric."),
+    (_FPA_FIG + "#related-measures", "Related measures", "Pairs of measures that look alike but differ, such as ARR growth and revenue growth, shown together in an answer with your note on how they differ."),
     (_FPA_FIG + "#gap-check", "Gap check", "How large a gap between groups must be before an answer checks it against other reports."),
-    (_FPA_FIG + "#landing-urls", "Landing URLs", "The page each report is cited at, loaded as a TSV."),
+]
+# Benchmark tools: separate pages that are not sections of the figures page.
+_FPA_BUDDY_TOOL_PAGES = [
+    ("/admin/fpa-buddy/digests",      "Benchmark digests",   "Load digests of third-party benchmark reports into the Archive from a text bundle, so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs; each digest is stored as written and skipped by every automatic rewrite."),
+    ("/admin/fpa-buddy/figures/recheck", "Figures to recheck", "Stored figures that FP&amp;A Buddy could not confirm in another report: a big gap between groups, or a large move between editions, seen nowhere else. Mark one checked once you have opened the report at the page shown."),
+    ("/admin/fpa-buddy/figures/definitions", "Metric definitions", "The &ldquo;How these differ&rdquo; notes shown when a metric is stored under more than one definition (gross and net magic number, Rule of 40 on free cash flow or EBITDA). Draft until you approve; only approved text is shown in an answer."),
 ]
 _FPA_BUDDY_SETTINGS_TOOLS = [
     ("/admin/system/ai#buddy-settings", "Buddy settings", "Depth tiers and their models, the question splitter, answer repair, figure tokens and the 2020 to 2022 data note. They stay on AI configuration and usage."),
@@ -27424,7 +27539,7 @@ _ADMIN_GROUPS = [
 # tools are folded into CFO Toolbox on the live page (see admin_page()), not
 # in this static list, so they're added explicitly here to keep this view
 # genuinely complete.
-_ADMIN_SECTIONS = (_LIBRARY_TOOLS + _FPA_BUDDY_TOOLS + _FPA_BUDDY_REPORT_TOOLS + _FPA_BUDDY_METRIC_TOOLS
+_ADMIN_SECTIONS = (_LIBRARY_TOOLS + _FPA_BUDDY_TOOLS + _FPA_BUDDY_FIGURES_TOOLS + _FPA_BUDDY_TOOL_PAGES
                    + _FPA_BUDDY_SETTINGS_TOOLS + [s for _, _, items in _ADMIN_GROUPS for s in items])
 
 
@@ -27591,6 +27706,13 @@ def admin_open_source(request: Request):
 # Each entry: (name, module path, bucket, purpose, cadence, env vars, invocation lines).
 # bucket is "Recurring & actively useful" or "Reusable diagnostic".
 _SCRIPT_REGISTRY = [
+    ("check_google_oauth.py", "scripts.check_google_oauth", "Reusable diagnostic",
+     "Read-only check of the Google refresh token used by the Drive backup and outbound email: "
+     "prints the granted scopes, whether gmail.send is among them, and the configured From "
+     "address. Never prints a token or secret, and sends nothing.",
+     "When email sends fail, and after re-minting the refresh token.",
+     ["GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_OAUTH_REFRESH_TOKEN"],
+     ["python -m scripts.check_google_oauth"]),
     ("backfill_tool_primary.py", "scripts.backfill_tool_primary", "Reusable diagnostic",
      "Primary use backfill (issue #624): a Software vendor with exactly one category and no "
      "Primary use takes that category. Vendors with two or more categories are never touched; "
@@ -28425,7 +28547,7 @@ _TABLE_GROUPS: list[tuple[str, list[str]]] = [
                            "metric_registry", "metric_aliases", "metric_name_map", "slice_map", "metric_fold", "metric_drivers", "metric_definition_notes",
                            "question_phrase_map"]),
     ("Site utilities and system", ["settings", "contacts", "contact_audit_log", "archive_audit_log",
-                                  "email_failures", "backup_log", "integrity_check_log", "job_run_log",
+                                  "email_failures", "contact_spam_blocks", "backup_log", "integrity_check_log", "job_run_log",
                                   "enrichment_cost", "manual_overhead", "field_reviews",
                                   "model_pricing", "model_catalog", "model_roles", "model_role_log",
                                   "narrative_review_log", "entity_citations", "matchmaker_questions",
@@ -28689,7 +28811,7 @@ def _hub_nav_all_hrefs() -> set[str]:
     hrefs |= {href for href, _, _ in _COMMUNITIES_TOOLS}
     hrefs |= {href for href, _, _ in _FPA_BUDDY_TOOLS if href.startswith("/admin")}
     # The three new FP&A Buddy lists carry #fragment links to sections of one page; the route is what counts.
-    for _lst in (_FPA_BUDDY_REPORT_TOOLS, _FPA_BUDDY_METRIC_TOOLS, _FPA_BUDDY_SETTINGS_TOOLS):
+    for _lst in (_FPA_BUDDY_FIGURES_TOOLS, _FPA_BUDDY_TOOL_PAGES, _FPA_BUDDY_SETTINGS_TOOLS):
         hrefs |= {href.split("#", 1)[0] for href, _, _ in _lst if href.startswith("/admin")}
     hrefs |= {href for href, _, _ in _SOFTWARE_TOOLS}
     hrefs |= {href for href, _, _ in _CONTENT_TOOLS}
@@ -30923,6 +31045,8 @@ _LIVE_CHECK_THEMES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "Original content mirrored for retrieval",
         "Every live piece has a share card",
         "Figures loaded match their manifests",
+        "Backup is recent",
+        "No recent email failures",
     )),
     ("Code and repo health", (
         "Dead code / unused imports",
@@ -32096,6 +32220,7 @@ def admin_page(request: Request):
     try:
         task_counts = _tasks.open_task_counts(lib)
         password_nudge_html = _password_change_nudge_html(lib, request)
+        health_html = _admin_health_warning_html(_tasks.health_warnings(lib))
     finally:
         lib.close()
 
@@ -32220,26 +32345,26 @@ def admin_page(request: Request):
         _badge_for_href("/admin/compare-summary-feedback", task_counts.get("/admin/compare-summary-feedback", 0)),
     )
 
-    # FP&A Buddy is a top-level group of its own with four children (Admin Buddy regroup, PR 1): Answers, Benchmark reports,
-    # Metrics and mapping (three nested sub-groups) and one Settings card. A card whose href carries a #fragment links to a
+    # FP&A Buddy is a top-level group of its own with four children (Admin Buddy regroup, PR 1): Answers, Benchmark figures,
+    # Benchmark tools (three nested sub-groups) and one Settings card. A card whose href carries a #fragment links to a
     # section of the figures page; its task count is read from the route without the fragment.
     def _base(href: str) -> str:
         return href.split("#", 1)[0]
 
     fpa_answers_hrefs = [_base(h) for h, _, _ in _FPA_BUDDY_TOOLS]
-    fpa_reports_hrefs = [_base(h) for h, _, _ in _FPA_BUDDY_REPORT_TOOLS]
-    fpa_metrics_hrefs = [_base(h) for h, _, _ in _FPA_BUDDY_METRIC_TOOLS]
-    fpa_hrefs = list(dict.fromkeys(fpa_answers_hrefs + fpa_reports_hrefs + fpa_metrics_hrefs
+    fpa_figures_hrefs = [_base(h) for h, _, _ in _FPA_BUDDY_FIGURES_TOOLS]
+    fpa_tools_hrefs = [_base(h) for h, _, _ in _FPA_BUDDY_TOOL_PAGES]
+    fpa_hrefs = list(dict.fromkeys(fpa_answers_hrefs + fpa_figures_hrefs + fpa_tools_hrefs
                                    + [_base(h) for h, _, _ in _FPA_BUDDY_SETTINGS_TOOLS]))
     fpa_answers_html = _group_html(
         "Answers", "What Buddy was asked, how it was rated, and the words it did not recognise.",
         _FPA_BUDDY_TOOLS, badge_hrefs=fpa_answers_hrefs, nested=True)
-    fpa_reports_html = _group_html(
-        "Benchmark reports", "Loading reports and digests, naming them, and the figures waiting for a recheck.",
-        _FPA_BUDDY_REPORT_TOOLS, badge_hrefs=fpa_reports_hrefs, nested=True)
-    fpa_metrics_html = _group_html(
-        "Metrics and mapping", "How metrics, populations and definitions are mapped, and when an answer prints a move.",
-        _FPA_BUDDY_METRIC_TOOLS, badge_hrefs=fpa_metrics_hrefs, nested=True)
+    fpa_figures_html = _group_html(
+        "Benchmark figures", "One page for report data: reports on file, loading, mapping and answer settings. A card per section.",
+        _FPA_BUDDY_FIGURES_TOOLS, badge_hrefs=fpa_figures_hrefs, nested=True)
+    fpa_tools_html = _group_html(
+        "Benchmark tools", "Digests, the figures waiting for a recheck, and metric definitions, each on its own page.",
+        _FPA_BUDDY_TOOL_PAGES, badge_hrefs=fpa_tools_hrefs, nested=True)
     fpa_settings_cards = [_card(h, t, d, "") for h, t, d in _FPA_BUDDY_SETTINGS_TOOLS]
 
     # Software nests the same way (Phase 1c) — the four software-directory
@@ -32297,8 +32422,8 @@ def admin_page(request: Request):
                                badge_hrefs=toolbox_hrefs)
         elif gname == "FP&A Buddy":
             html = _group_html(gname, gdesc,
-                               [fpa_answers_html, fpa_reports_html, fpa_metrics_html] + fpa_settings_cards,
-                               badge_hrefs=fpa_hrefs, count_label=f'{len(_FPA_BUDDY_TOOLS) + len(_FPA_BUDDY_REPORT_TOOLS) + len(_FPA_BUDDY_METRIC_TOOLS) + len(_FPA_BUDDY_SETTINGS_TOOLS)} tools')
+                               [fpa_answers_html, fpa_figures_html, fpa_tools_html] + fpa_settings_cards,
+                               badge_hrefs=fpa_hrefs, count_label=f'{len(_FPA_BUDDY_TOOLS) + len(_FPA_BUDDY_FIGURES_TOOLS) + len(_FPA_BUDDY_TOOL_PAGES) + len(_FPA_BUDDY_SETTINGS_TOOLS)} tools')
         elif gname == "Brand, voice, and content":
             brand_hrefs = [href for href, _, _ in items] + content_hrefs
             html = _group_html(gname, gdesc, [content_subgroup_html] + list(items),
@@ -32312,6 +32437,7 @@ def admin_page(request: Request):
 
     body = f"""<div class="page page-standard">
 {password_nudge_html}
+{health_html}
 <style>
 .admin-group summary:hover{{background:var(--surface);}}
 .admin-group[open] > summary .group-badge{{display:none;}}
@@ -39855,6 +39981,23 @@ def _ownership_migration_html(rec: dict) -> str:
         + '</details>')
 
 
+_FG_OPEN_HASH_JS = """
+(function(){
+  function openFor(el){
+    if(!el)return;
+    for(var d=el.closest?el.closest('details'):null; d; d=d.parentElement?d.parentElement.closest('details'):null){d.open=true;}
+    if(el.tagName==='DETAILS')el.open=true;
+  }
+  function go(){
+    var h=location.hash; if(h.length<2)return;
+    var el=document.getElementById(decodeURIComponent(h.slice(1)));
+    openFor(el); if(el)el.scrollIntoView();
+  }
+  window.addEventListener('hashchange',go); go();
+})();
+"""
+
+
 def _figures_page(*, error: str = "", notice: str = "", status: int = 200) -> HTMLResponse:
     from linklib import figures as _fg
     lib = _lib()
@@ -40043,12 +40186,13 @@ applySortFilter('figures');
         '<button type="submit" class="btn btn-ghost" style="font-size:12px;padding:5px 10px;">Save</button></form>'
         f'<p style="font-size:13.5px;margin:0;"><a href="/admin/fpa-buddy/figures/recheck">Figures to recheck</a>'
         f'{f" ({_n_recheck} unchecked)" if _n_recheck else ""}</p>')
-    body = f"""<script>{_ADMIN_BULK_EDIT_JS}{_ADMIN_SORT_FILTER_JS}{_FIGURES_ADMIN_JS}</script>
-<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
-<h1>Benchmark figures</h1>
-<p style="color:var(--muted);margin:0 0 18px;max-width:70ch;">Stores every figure extracted from a benchmark report, exactly as written, so FP&amp;A Buddy can later look a number up instead of reading it out of digest text. FP&amp;A Buddy looks benchmark numbers up here and cites the report.</p>
-{msg}
+    _fg_groups = "".join([
+        _disclosure_group("Reports on file", f"""<h2 id="reports-on-file" style="font-size:16px;margin:8px 0 10px;scroll-margin-top:16px;">What is loaded</h2>
+<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;max-width:900px;">{summary["reports"]:,} reports, {summary["figures"]:,} figures, {summary["metrics"]:,} distinct metric names. {summary["null_value_num"]:,} {"figure has" if summary["null_value_num"] == 1 else "figures have"} a value that is not a plain number. Metric registry: {summary["registry"]:,} metrics, {summary["aliases"]:,} aliases. Metric name map: {"empty" if not summary["name_map"] else format(summary["name_map"], ",") + " rows"} (only <code>safe</code> rows resolve a name).</p>
+{reports_table}
+{deletes_section}
+""", count_label=f'{summary["reports"]:,} reports, {summary["figures"]:,} figures', group_id="grp-reports"),
+        _disclosure_group("Load a report", f"""<h2 id="load-figures" style="font-size:16px;margin:8px 0 10px;scroll-margin-top:16px;">Load figures</h2>
 <form method="post" action="/admin/fpa-buddy/figures/preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
   <label for="figures-zip" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Figures zip</label>
@@ -40058,10 +40202,6 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
-
-<h2 id="loaded" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">What is loaded</h2>
-<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;max-width:900px;">{summary["reports"]:,} reports, {summary["figures"]:,} figures, {summary["metrics"]:,} distinct metric names. {summary["null_value_num"]:,} {"figure has" if summary["null_value_num"] == 1 else "figures have"} a value that is not a plain number. Metric registry: {summary["registry"]:,} metrics, {summary["aliases"]:,} aliases. Metric name map: {"empty" if not summary["name_map"] else format(summary["name_map"], ",") + " rows"} (only <code>safe</code> rows resolve a name).</p>
-{reports_table}
 
 <h2 id="report-names" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Report names</h2>
 <form method="post" action="/admin/fpa-buddy/figures/report-meta-preview" enctype="multipart/form-data"
@@ -40076,12 +40216,6 @@ applySortFilter('figures');
 </form>
 <p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>report_slug</code>, <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, tab-separated (optional: <code>reprint_urls</code>, <code>short_name</code>, the name chart rows use); other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Buddy cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
 
-<h2 id="shift-thresholds" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Shift thresholds</h2>
-{shift_section}
-<h2 id="gap-check" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Gap check against other reports</h2>
-{corroborate_section}
-<h2 id="related-measures" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Related measures</h2>
-{related_section}
 <h2 id="landing-urls" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Landing URLs</h2>
 <form method="post" action="/admin/fpa-buddy/figures/landing-preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
@@ -40097,7 +40231,18 @@ applySortFilter('figures');
 </form>
 <p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Two tab-separated columns, <code>report_slug</code> and <code>landing_url</code> (a header line is optional). The URL goes in the same place as the Landing URL field on a report&rsquo;s edit page. A value already set, which may have been typed by hand, is kept unless you tick &ldquo;Replace existing values&rdquo;. A short link (for example bit.ly) is allowed but flagged.</p>
 
-<h2 id="metric-registry" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Metric registry</h2>
+<h2 id="zip-format" style="font-size:16px;margin:8px 0 10px;scroll-margin-top:16px;">Zip format</h2>
+<ul style="max-width:900px;font-size:13.5px;color:var(--ink-soft);line-height:1.65;padding-left:20px;margin:0 0 14px;">
+  <li><strong>MANIFEST.tsv</strong> at the top of the zip, tab-separated, header exactly <code>report_slug</code>, <code>file</code>, <code>rows</code>, <code>bytes</code>, <code>sha256</code>. One line per CSV. <code>report_slug</code> is the file name without <code>.csv</code>.</li>
+  <li><strong>Each CSV</strong> is UTF-8 with this header, in this order: {cols}. Every row has exactly 16 fields.</li>
+  <li><strong>Rejected, never fixed up:</strong> a wrong header, a row with the wrong number of fields, a row count, byte count or sha256 that differs from the manifest, a file the manifest lists but the zip lacks, a file in the zip the manifest does not list, and text that is not UTF-8. A bad file is refused on its own; the other files can still load.</li>
+  <li><strong>Loading a report again replaces it.</strong> Its old rows are deleted and the new ones inserted in one step, so a failure leaves the old rows in place.</li>
+  <li><strong>Values are stored as written.</strong> A numeric copy is kept only when the value is one plain number (a leading <code>$</code>, a trailing <code>%</code>, <code>x</code> or <code>M</code>, comma thousands and parentheses for negative are allowed). Anything else, such as a range or <code>N/A</code>, has no numeric copy.</li>
+  <li><strong>Registry seed:</strong> three tab-separated columns per line: the canonical metric, its card URL, and a <code>Contains:</code> line whose comma-separated terms become aliases (anything from <code>sources:</code> on is dropped).</li>
+  <li>The check &ldquo;Figures loaded match their manifests&rdquo; on <a href="/admin/checks">Checks</a> fails if a report is short or missing, for example after a restore to an older backup. Load the zip again to fix it.</li>
+</ul>
+""", count_label="figures zip, names, landing URLs", group_id="grp-load"),
+        _disclosure_group("Mapping", f"""<h2 id="metric-registry" style="font-size:16px;margin:8px 0 10px;scroll-margin-top:16px;">Metric registry</h2>
 <form method="post" action="/admin/fpa-buddy/figures/registry" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
   <label for="registry-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Registry seed (TSV)</label>
@@ -40162,18 +40307,30 @@ applySortFilter('figures');
 </form>
 <p style="font-size:13px;color:var(--muted);margin:0 0 8px;max-width:900px;">Header line required: <code>metric</code>, <code>dimension</code>, <code>rank</code>, tab-separated. The metric is a registry canonical. The dimension is one of <code>business_type</code>, <code>size</code> (the printed company-size band), <code>deal_size</code>, <code>motion</code>, <code>pricing</code>, <code>ai_role</code>, <code>stage</code>, <code>market</code> or <code>employees</code>. Rank 1 is looked at first. An answer draws &ldquo;What moves it&rdquo; only from a split one report prints for the metric on that dimension, never from a number the code works out; a dimension with no stored split draws nothing. The map is started once from a built-in list and then lives in the database, so a restore to an older backup drops newer edits: export before restoring, load again after.</p>
 
-<h2 id="zip-format" style="font-size:16px;margin:32px 0 10px;scroll-margin-top:16px;">Zip format</h2>
-<ul style="max-width:900px;font-size:13.5px;color:var(--ink-soft);line-height:1.65;padding-left:20px;margin:0 0 14px;">
-  <li><strong>MANIFEST.tsv</strong> at the top of the zip, tab-separated, header exactly <code>report_slug</code>, <code>file</code>, <code>rows</code>, <code>bytes</code>, <code>sha256</code>. One line per CSV. <code>report_slug</code> is the file name without <code>.csv</code>.</li>
-  <li><strong>Each CSV</strong> is UTF-8 with this header, in this order: {cols}. Every row has exactly 16 fields.</li>
-  <li><strong>Rejected, never fixed up:</strong> a wrong header, a row with the wrong number of fields, a row count, byte count or sha256 that differs from the manifest, a file the manifest lists but the zip lacks, a file in the zip the manifest does not list, and text that is not UTF-8. A bad file is refused on its own; the other files can still load.</li>
-  <li><strong>Loading a report again replaces it.</strong> Its old rows are deleted and the new ones inserted in one step, so a failure leaves the old rows in place.</li>
-  <li><strong>Values are stored as written.</strong> A numeric copy is kept only when the value is one plain number (a leading <code>$</code>, a trailing <code>%</code>, <code>x</code> or <code>M</code>, comma thousands and parentheses for negative are allowed). Anything else, such as a range or <code>N/A</code>, has no numeric copy.</li>
-  <li><strong>Registry seed:</strong> three tab-separated columns per line: the canonical metric, its card URL, and a <code>Contains:</code> line whose comma-separated terms become aliases (anything from <code>sources:</code> on is dropped).</li>
-  <li>The check &ldquo;Figures loaded match their manifests&rdquo; on <a href="/admin/checks">Checks</a> fails if a report is short or missing, for example after a restore to an older backup. Load the zip again to fix it.</li>
-</ul>
-{deletes_section}
-</div>"""
+""", count_label="registry, name map, slices, folds, drivers", group_id="grp-mapping"),
+        _disclosure_group("Answer settings", f"""<h2 id="shift-thresholds" style="font-size:16px;margin:8px 0 10px;scroll-margin-top:16px;">Shift thresholds</h2>
+{shift_section}
+
+<h2 id="related-measures" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Related measures</h2>
+{related_section}
+
+<h2 id="gap-check" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Gap check against other reports</h2>
+{corroborate_section}
+
+""", count_label="shift thresholds, related measures, gap check", group_id="grp-settings"),
+    ])
+    body = f"""<script>{_ADMIN_BULK_EDIT_JS}{_ADMIN_SORT_FILTER_JS}{_FIGURES_ADMIN_JS}</script>
+<div class="page page-standard">
+<p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
+<h1>Benchmark figures</h1>
+<p style="color:var(--muted);margin:0 0 18px;max-width:70ch;">Stores every figure extracted from a benchmark report, exactly as written, so FP&amp;A Buddy can later look a number up instead of reading it out of digest text. FP&amp;A Buddy looks benchmark numbers up here and cites the report.</p>
+{msg}
+<nav aria-label="Jump to" style="display:flex;gap:6px 18px;flex-wrap:wrap;font-size:13.5px;margin:0 0 16px;">
+  <span style="color:var(--muted);">Jump to:</span>
+  <a href="#grp-reports">Reports on file</a><a href="#grp-load">Load a report</a><a href="#grp-mapping">Mapping</a><a href="#grp-settings">Answer settings</a>
+</nav>
+{_fg_groups}
+</div><script>{_FG_OPEN_HASH_JS}</script>"""
     return HTMLResponse(_page("Benchmark figures—Admin", "Admin", body, authed=True), status_code=status)
 
 
@@ -41615,6 +41772,11 @@ def _backup_status_banner(backup_rows: list[dict]) -> str:
     elif not last:
         bg, border, color = amber_wash, amber_border, amber_text
         html = 'Backups are configured, but none have run yet.'
+    elif backup.backup_is_stale(last["created_at"]):
+        bg, border, color = amber_wash, amber_border, amber_text
+        when = _esc(last["created_at"][:16].replace("T", " "))
+        html = (f'The last successful backup was {when} UTC, <strong>over {backup.BACKUP_STALE_HOURS} hours ago</strong>. '
+                f'Check the cron service&rsquo;s run log in Railway.')
     else:
         bg, border, color = seafoam_wash, seafoam, "inherit"
         when = _esc(last["created_at"][:16].replace("T", " "))
@@ -44962,17 +45124,26 @@ def backup_now_route(request: Request, token: str | None = None):
     outage silently stopped that schedule firing) — the status code below
     is not decorative: it's how the cron service (and any future
     monitoring) tells success from failure, since a browser click used to
-    get 200 either way and only the rendered message differed."""
+    get 200 either way and only the rendered message differed.
+
+    A call with the save token and no session (the cron) gets one line of
+    plain text, so the run log stays readable. A signed-in admin gets the
+    page. The backup runs before the reply, so it says complete, not
+    started."""
     _require_api(request, token)
+    token_call = (_current_claims(request) is None
+                  and bool(token or request.headers.get("X-Save-Token")))
     try:
         result = backup.backup_now(DB_PATH)
-        msg = (f"Uploaded <strong>{result['name']}</strong> ({result['bytes']:,} bytes, "
-               f"{result['row_count']:,} articles) to Google Drive.")
+        summary = (f"({result['bytes']:,} bytes, "
+                   f"{result['row_count']:,} articles)")
+        text = f"Backup complete: {result['name']} {summary}."
+        msg = f"Uploaded <strong>{result['name']}</strong> {summary} to Google Drive."
         status_code = 200
     except backup.BackupBusy:
         # 200, not 409: Railway shows a non-2xx cron run as failed, and a
         # backup already in progress is not a failure.
-        msg = "A backup or restore is already running, so this request did nothing."
+        msg = text = "A backup or restore is already running, so this request did nothing."
         status_code = 200
     except Exception as e:
         # backup.backup_now() logs every failure to backup_log before it
@@ -44983,10 +45154,14 @@ def backup_now_route(request: Request, token: str | None = None):
             msg = ("Backup not configured. Set <code>GOOGLE_OAUTH_CLIENT_ID</code>, "
                    "<code>GOOGLE_OAUTH_CLIENT_SECRET</code>, and "
                    "<code>GOOGLE_OAUTH_REFRESH_TOKEN</code> to enable Google Drive backups.")
+            text = ("Backup not configured. Set GOOGLE_OAUTH_CLIENT_ID, "
+                    "GOOGLE_OAUTH_CLIENT_SECRET and GOOGLE_OAUTH_REFRESH_TOKEN.")
             status_code = 503
         else:
-            msg = f"Backup failed: {e}"
+            msg = text = f"Backup failed: {e}"
             status_code = 502
+    if token_call:
+        return PlainTextResponse(text + "\n", status_code=status_code)
     body = f"""<div class="page page-standard"><h1>Backup</h1><p>{msg}</p>
   <p style="margin-top:1rem;"><a href="/read?view=saved">Back to Archive →</a></p></div>"""
     return HTMLResponse(_page("Backup", "", body, authed=True), status_code=status_code)

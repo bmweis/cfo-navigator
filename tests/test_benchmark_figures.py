@@ -430,5 +430,5 @@ def test_check_row_reports_a_short_report(env):
 
 def test_hub_card_is_present(env):
     appmod, _ = env
-    assert "/admin/fpa-buddy/figures" in {h for h, _, _ in appmod._FPA_BUDDY_REPORT_TOOLS}
+    assert "/admin/fpa-buddy/figures" in {h for h, _, _ in appmod._FPA_BUDDY_FIGURES_TOOLS}
     assert appmod.hub_nav_orphans() == []

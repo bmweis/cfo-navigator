@@ -161,7 +161,7 @@ Every table in the file, grouped by feature area:
 | Accounts | `users`, `password_reset_requests`, `api_tokens` |
 | CFO Toolbox | `tools`, `tool_categories`, `tool_audit_log`, `benchmarks`, `tool_leads`, `communities`, `community_categories`, `community_audit_log`, `community_profiles`, `community_gap_submissions`, `community_profile_views`, `field_reviews`, `narrative_review_log` |
 | Thought Leadership | `thought_leadership`, `original_content` |
-| Site operations | `settings`, `contacts`, `email_failures`, `archive_audit_log`, `contact_audit_log`, `backup_log`, `integrity_check_log`, `job_run_log` |
+| Site operations | `settings`, `contacts`, `email_failures`, `contact_spam_blocks`, `archive_audit_log`, `contact_audit_log`, `backup_log`, `integrity_check_log`, `job_run_log` |
 | "Sail, Don't Row" (`/play`) | `game_rank_settings`, `game_runs` |
 
 `linklib/db.py` defines and migrates all of it — the `Library` class is the
@@ -4013,6 +4013,7 @@ from the public page. Not editable via the admin CRUD.
 | `settings` | Generic key/value store (global Ask cap default, `matchmaker_default_cap_usd`, editable email copy, tag-style guide, `voice_core`/`voice_fpa_buddy`/`voice_matchmaker` voice guide — plus `voice_prompts_seeded`, the 2026-08 one-time seeding gate for those three, see CLAUDE.md's "voice_core/voice_fpa_buddy/voice_matchmaker visibility" bullet — `backup_drive_folder_id` — the self-created Drive backup folder's id, Phase O, `exa_enabled` — Phase 7 web-search kill switch, `enrich_model` — the live AI model selection for `linklib.enrich`'s generation calls, 2026-08, see CLAUDE.md's "AI model selection", …). | `key`/`value` |
 | `contacts` | Contact-form submissions. | `deleted_at` (`''` = live — soft delete for spam, never hard delete) |
 | `email_failures` | Durable record of failed outbound-email attempts, so "best-effort" email never means "silent". | `context` (which send path), `resolved_at` |
+| `contact_spam_blocks` | Count of `/contact` submissions dropped as spam, per UTC day and reason (`honeypot`, `too_fast`, `bad_timestamp`, `keyword`). No content, name, email or IP. | `(day, reason)`, `n` |
 | `archive_audit_log` | Who did what to the archive: one row per admin add/edit/delete. | `admin_id` (nullable — token-only access has no `users` row; the shared-secret login that also had none was retired, #627), `item_id` (an `articles.id`; `NULL` = bulk operation with a summary in `detail`) |
 | `contact_audit_log` | Same shape for contact deletions — kept separate so `item_id` is never ambiguous about which table it references. | as above, `item_id` → `contacts.id` |
 | `backup_log` | Off-site Drive backup audit trail (Phase O) — one row per `linklib.backup.backup_now()` attempt, success or failure, written from inside `backup.py` itself so it's one code path regardless of which trigger fired (the daily Railway Cron Service, a manual `/admin/backup-now` click, or one of the ~18 debounced `maybe_backup()` call sites in `webapp/app.py`). No `admin_id`/FK — a scheduled cron run isn't attributable to a person the way an admin edit is. Read by the status banner + history table on `/admin/library-backup`. A backup skipped because the pre-backup integrity check failed (durability audit item 2, see `integrity_check_log` below) also logs a `'failure'` row here, `error` prefixed `"Backup skipped — integrity check failed: ..."`, so the existing status banner surfaces it without a second banner-reading code path. **Failure-logging completeness audit (2026-08, post-Railway-Cron-migration):** the "Drive not configured" path used to be the one exception to "every attempt is logged" — `backup_now()` raised immediately on `not is_configured()` with no `_log_attempt` call, and `backup_now_route()` in `webapp/app.py` had its own separate pre-check that returned a `503` without ever calling `backup_now()` at all, so this specific failure never left a `backup_log` row from either code path. A pre-existing test explicitly asserted this was intentional ("not being configured isn't a real attempt"), reasoning that the status banner's own live `is_configured()` check already surfaces it — true for the banner, but it left the history table below it completely silent for the entire span of a misconfiguration (e.g. a lapsed OAuth grant that keeps the daily cron pinging a broken instance for days with no trace anywhere but Railway's own run log). Reversed: `backup_now()` now logs this path too, matching its own docstring's contract, and `backup_now_route()` was simplified to always call `backup_now()` (removing its separate pre-check) so there's one logging code path instead of two divergent ones — the route now infers its 503-vs-502 response purely from re-checking `is_configured()` in the `except` block, after the failure is already logged. | `status` (`'success'`\|`'failure'`), `drive_file_id` (success only — powers the "Open in Drive" link), `row_count` (`SELECT COUNT(*) FROM articles` on the snapshot at backup time — the sanity check the restore path already runs on upload), `error` (failure only) |
@@ -4281,7 +4282,7 @@ erDiagram
 ```
 
 (Diagram shows key columns and conventional relationships only; `settings`,
-`contacts`, `email_failures`, `benchmarks`, `thought_leadership`, `dedupe_decisions`,
+`contacts`, `email_failures`, `contact_spam_blocks`, `benchmarks`, `thought_leadership`, `dedupe_decisions`,
 `read_later`, `tool_categories`, `community_categories`, `articles_vec`, and the audit
 tables carry no columns beyond what the tables above describe.)
 
@@ -10974,20 +10975,15 @@ recorded anywhere, it's flagged rather than invented.
   Cron Service instead — a minimal service in the same project with no
   application code, configured with a daily cron schedule (set in the Railway Cron
   Service, not in this repo) and one command:
-  ```
-  response=$(curl -sS -w '\n%{http_code}' -X POST \
-    "https://cfo-navigator-production.up.railway.app/admin/backup-now" \
-    -H "X-Save-Token: $LINKLIB_SAVE_TOKEN")
-  status="${response##*$'\n'}"
-  echo "${response%$'\n'*}"
-  [ "$status" -ge 200 ] && [ "$status" -lt 300 ] || { echo "HTTP $status"; exit 1; }
-  ```
+  `curl` with `--fail-with-body` (the exact command is in RUNBOOK §7.1).
+  A reference variable resolves when the cron service is deployed, so a token
+  change needs a cron redeploy.
   `LINKLIB_SAVE_TOKEN` is a shared/referenced Railway project variable, not
   a second copy of the secret. `/admin/backup-now`'s non-2xx-on-failure
-  contract (`503` not configured, `502` upload failed) is unchanged and is
-  exactly what lets this shell check — not `curl -f`, since a Railway cron
-  service's own run log is the failure-visibility layer now, in place of
-  the GitHub Actions tab — tell success from failure without parsing HTML.
+  contract (`503` not configured, `502` upload failed) is what makes curl fail
+  the run, and the run log is the failure-visibility layer. A call with the
+  token and no session gets one line of plain text; a signed-in admin gets
+  the page.
   **Still targets the Railway origin, not `bmweis.com`** — see the
   "publicly reachable Railway origin" bullet above for why; the same
   Cloudflare Bot Fight Mode `403` that blocked the original GitHub Action
@@ -13183,3 +13179,36 @@ is dropped ("other metric"). (14) `answer_shape.companion_md` heads print the pr
 - **Item 4, one Sources entry for a report (325).** The break lines (`shift_guards`) built their citation row without the report's year or display name, so `_doc_title` spelled the report one way for the computed shift lines ("Mostly Metrics Benchmarking Club, May 2026") and another for the break lines ("Mostly Metrics, Mostly Metrics Benchmarking Club, May 2026"), and the title-and-URL match built a second entry ([6] and [10]). The guard record now carries `report_year` and `report_named`, and `table_cite` remembers the entry it built through `extra` per `report_slug` (a slug names one edition), so no spelling can build a second one. When more than one sent document shares a slug it also takes the document whose printed source and report match the row, else the first.
 - **Item 5, guard-line wording (327).** `figures.intermediate_guard` names the metric through `figure_tokens.metric_prose` ("CAC payback") and the band through `table_render.band_display` ("$25-50M"), the way the composed sentences do; a multiple prints "1.5x", never "1.5 x". The chart-total break line (`_break_shift`) takes the same band spelling.
 - **Item 6, period phrasing (317).** `code_lead.period_clause`: " in {period}" only for a plain calendar period (a year with an optional A, E, F or P, CY or FY years, a quarter, a half), any other period in parentheses after the figure ("was 77% (LTM through May 2026), with ..."). It covers the three templates that put a period after a figure.
+### Admin Buddy regroup, PR 3: one figures page in four groups (2026-12)
+
+`/admin/fpa-buddy/figures` is one page in four collapsed `_disclosure_group`s with a jump list: **Reports on file** (`grp-reports`;
+the reports table, recent deletes), **Load a report** (`grp-load`; figures zip, report names, landing URLs, zip format),
+**Mapping** (`grp-mapping`; registry, name map, slice map, folds, drivers), **Answer settings** (`grp-settings`; shift thresholds,
+related measures, gap check). Every section keeps its own `<h2 id>`; `_FG_OPEN_HASH_JS` opens the enclosing groups for a
+`#fragment` on load and on `hashchange`, so hub deep links work against collapsed groups. Report names sits in Load (it is a loader,
+in ingest order) rather than in Reports on file. The hub's FP&A Buddy group is now Answers, **Benchmark figures**
+(`_FPA_BUDDY_FIGURES_TOOLS`: the page, then one card per section in page order) and **Benchmark tools** (`_FPA_BUDDY_TOOL_PAGES`:
+digests, figures to recheck, metric definitions, separate pages), plus the Settings card. The old `_FPA_BUDDY_REPORT_TOOLS` and
+`_FPA_BUDDY_METRIC_TOOLS` lists are gone; badge keys and counts are unchanged. `tests/test_admin_buddy_regroup.py` derives the card
+order from the rendered page's `<h2 id>` order.
+
+## Delivery health and contact spam
+
+- **One rule, three readers.** `webapp.tasks.backup_warning` (Drive
+  configured and no successful backup in 26 hours) and `email_warning` (any
+  undismissed `email_failures` row from the last 7 days) drive the warning
+  line above the groups on `/admin` and the "Backup is recent" and "No recent
+  email failures" rows on `/admin/checks`. Both rows carry `badge: False`,
+  because each problem already counts on its own admin card.
+- **Google errors keep their reason.** `email_utils.GoogleAPIError` stores
+  status, reason and message from Google's error body in
+  `email_failures.detail`, with configured secrets and the access token
+  removed. `scripts/check_google_oauth.py` reports the token's scopes.
+- **Test email.** `POST /admin/inbox/email-failures/test` (admin session
+  only) sends to the signed-in admin's address.
+- **`/contact` spam.** Rate limit, then a hidden `website` field, then a
+  minimum fill time read from a stamp signed with the session key (prefixed
+  `contact-form:` so it can't act as a cookie), then spam phrases. A dropped
+  submission gets the normal thank-you page, no row and no email, and is
+  counted in `contact_spam_blocks`; Contact submissions shows the 30-day
+  total. Rotating `LINKLIB_SECRET_KEY` drops forms opened before the change.

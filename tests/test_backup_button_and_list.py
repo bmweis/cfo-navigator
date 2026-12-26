@@ -283,8 +283,7 @@ def test_failure_inside_the_streamed_upload_is_logged_and_raised(env, monkeypatc
 
 
 def test_cron_path_success_response_shape_through_the_real_backup_now(env, monkeypatch):
-    """Same status code and message shape the cron has always received, with
-    only Drive mocked (this test also passes against the pre-streaming code)."""
+    """The cron's status code and one-line reply, with only Drive mocked."""
     appmod, _, anon, db = env
     _configure(monkeypatch)
     Library(db).close()
@@ -304,4 +303,4 @@ def test_cron_path_success_response_shape_through_the_real_backup_now(env, monke
     r = anon.post("/admin/backup-now", headers={"X-Save-Token": TOKEN})
     assert r.status_code == 200
     import re
-    assert re.search(r"Uploaded <strong>library-\d{8}-\d{6}\.db</strong> \([\d,]+ bytes, [\d,]+ articles\) to Google Drive\.", r.text)
+    assert re.fullmatch(r"Backup complete: library-\d{8}-\d{6}\.db \([\d,]+ bytes, [\d,]+ articles\)\.\n", r.text)
