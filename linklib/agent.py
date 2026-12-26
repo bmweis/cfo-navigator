@@ -1663,6 +1663,36 @@ def answer_question(
             return txt, stripped, lint, cc_changes
 
         text, stripped, lint, cc_changes = _post(text, draft=True)
+        def _compose_code_lead():
+            """Round 19: the code-written lead for this turn (code_lead.compose reads only rows, so it can run before the retry decision).
+            Returns (record, metric name used in the lead, asked band). Called once ahead of the retry step, to know whether code will replace the
+            lead, and again on the final text, so the record always matches the answer's own citations."""
+            from . import code_lead as _cl
+            from .figure_source import ident_for_name as _ifn2, row_ident as _rid2
+            _seen_k, _all_rows = set(), []
+            for r_ in lint_rows + render_rows:
+                k_ = r_.get("figure_key")
+                if k_ is not None and k_ not in _seen_k:
+                    _seen_k.add(k_)
+                    _all_rows.append(r_)
+            _subs = getattr(prestep, "subs", []) or []
+            _asked2 = {_ifn2(lib, m_) for sb_ in _subs for m_ in (sb_.metrics or [])} - {""}
+            _comp_rows2 = [r for c in (getattr(prestep, "companions", None) or []) for r in (c.get("rows") or [])]
+            _comp2 = {_rid2(r) for r in _comp_rows2} - {""} - _asked2
+            _pop2 = bool(getattr(prestep, "asked_groups", None) or getattr(prestep, "pop_groups", None))
+            _main = [r for r in _all_rows if not _asked2 or _rid2(r) in _asked2]
+            _elig2 = _ftk.lead_eligible(_all_rows, _asked2, _comp2, set(), _rid2, _pop2)
+            _cite2 = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
+            _bands2 = {b for b in ((sb.band or "").strip() for sb in _subs) if b}
+            _band2 = next(iter(_bands2)) if len(_bands2) == 1 else ""
+            _chart2 = getattr(prestep, "chart", None)
+            _gspec = _chart2 if isinstance(_chart2, dict) and _chart2.get("kind") in ("pop", "pair") else None
+            _slug_row = {r.get("report_slug"): r for r in _all_rows}
+            _mname = (_ftk.metric_prose(_main[0]) if _main else "") or (str((_subs[0].metrics or [""])[0]).lower() if _subs else "this metric")
+            _rec2 = _cl.compose(_main, _elig2, asked_band=_band2, question=question, metric_name=_mname, cite=_cite2,
+                                group_spec=_gspec, cite_slug=(lambda sl: _cite2(_slug_row[sl]) if sl in _slug_row else None))
+            return _rec2, _mname, _band2
+
         first_structural: list = []
         retry_rec: dict | None = None
         if figures_turn:
@@ -1673,7 +1703,19 @@ def answer_question(
                 if cc_changes:
                     retry_rec["code_fixes"] += [dict(c, kind="citation") for c in cc_changes]
                 # A full retry is only for a first draft that itself failed the lead rules (never for a lead a repair broke).
-                first_structural = _ar.structural(lint)
+                # Round 19, item 3: with the code-written lead on, a flag that concerns only the lead paragraph (which code replaces) triggers
+                # neither a repair nor a full retry. It stays on the turn's flags and is named in the record.
+                _lead_repl = False
+                if code_lead and prestep.active:
+                    try:
+                        _lead_repl = bool(_compose_code_lead()[0].get("sentences"))      # only when code actually composed a lead
+                    except Exception:
+                        _log.exception("code-written lead could not be composed ahead of the retry step")
+                if _lead_repl:
+                    _lo = _ar.lead_only_skipped(lint)
+                    if _lo:
+                        retry_rec["lead_only_skipped"] = _lo
+                first_structural = _ar.structural(lint, _lead_repl)
                 # Step 1: code fixes, no model call, always on.
                 _cite_fix = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
                 text, fixes = _ar.code_fixes(text, lint, lint_rows, list(shifts_all), cite=_cite_fix,
@@ -1688,7 +1730,7 @@ def answer_question(
                     retry_rec["code_fixes"] += fixes
                     text, stripped, lint, cc2 = _post(text)
                     retry_rec["code_fixes"] += [dict(c, kind="citation") for c in cc2]
-                trig = _ar.triggering(lint)
+                trig = _ar.triggering(lint, _lead_repl)
                 spent = common["cost_usd"] + cost
                 if trig:
                     elapsed_first = _t_first
@@ -1755,7 +1797,7 @@ def answer_question(
                                 _log.exception("sentence repair failed; draft kept")
                                 why = f"repair error: {type(e).__name__}"
                     # Step 3: a full retry only for a structural failure that repair left.
-                    sflags = _ar.structural(lint) if first_structural else []
+                    sflags = _ar.structural(lint, _lead_repl) if first_structural else []
                     if sflags and not why.startswith(("retry off", "skipped: time", "skipped: cap")):
                         est_full = cost
                         if budget_usd is not None and spent + est_full > budget_usd:
@@ -1973,34 +2015,13 @@ def answer_question(
         if code_lead and prestep.active:
             try:
                 from . import code_lead as _cl
-                from .figure_source import ident_for_name as _ifn2, row_ident as _rid2
-                _seen_k, _all_rows = set(), []
-                for r_ in lint_rows + render_rows:
-                    k_ = r_.get("figure_key")
-                    if k_ is not None and k_ not in _seen_k:
-                        _seen_k.add(k_)
-                        _all_rows.append(r_)
-                _subs = getattr(prestep, "subs", []) or []
-                _asked2 = {_ifn2(lib, m_) for sb_ in _subs for m_ in (sb_.metrics or [])} - {""}
-                _comp_rows2 = [r for c in (getattr(prestep, "companions", None) or []) for r in (c.get("rows") or [])]
-                _comp2 = {_rid2(r) for r in _comp_rows2} - {""} - _asked2
-                _pop2 = bool(getattr(prestep, "asked_groups", None) or getattr(prestep, "pop_groups", None))
-                _main = [r for r in _all_rows if not _asked2 or _rid2(r) in _asked2]
-                _elig2 = _ftk.lead_eligible(_all_rows, _asked2, _comp2, set(), _rid2, _pop2)
-                _cite2 = _bp.table_cite(citations, sent_docs, extra=_bp.unsent_report_source(lib))
-                _bands2 = {b for b in ((sb.band or "").strip() for sb in _subs) if b}
-                _band2 = next(iter(_bands2)) if len(_bands2) == 1 else ""
-                _chart2 = getattr(prestep, "chart", None)
-                _gspec = _chart2 if isinstance(_chart2, dict) and _chart2.get("kind") in ("pop", "pair") else None
-                _slug_row = {r.get("report_slug"): r for r in _all_rows}
-                _mname = (_ftk.metric_prose(_main[0]) if _main else "") or (str((_subs[0].metrics or [""])[0]).lower() if _subs else "this metric")
-                _rec2 = _cl.compose(_main, _elig2, asked_band=_band2, question=question, metric_name=_mname, cite=_cite2,
-                                    group_spec=_gspec, cite_slug=(lambda sl: _cite2(_slug_row[sl]) if sl in _slug_row else None))
+                _rec2, _mname, _band2 = _compose_code_lead()
                 _src_text = _cl.retrieved_texts(citations, sent_docs, doc_blocks)
                 _rep_marks = {c.get("n") for c in citations if c.get("figures")}
                 _rel_names = [str(c_.get("metric") or "") for c_ in (getattr(prestep, "companions", None) or [])]
+                _full_text = _cl.retrieved_full_texts(citations, sent_docs, lambda aid_: (lib.get_article(aid_) or {}).get("content") or "")
                 text, _crec = _cl.apply(text, _rec2, question=question, asked_band=_band2, source_texts=_src_text, report_markers=_rep_marks,
-                                        metric_name=_mname, related=_rel_names)
+                                        metric_name=_mname, related=_rel_names, full_texts=_full_text)
                 if isinstance(done.get("prestep"), dict):
                     done["prestep"] = dict(done["prestep"], code_lead=_crec)
             except Exception:

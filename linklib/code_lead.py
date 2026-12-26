@@ -65,9 +65,24 @@ out over own same she should some such than that the their them then there these
 were what when where which while who whom why will with would you your""".split())
 
 
+def _stem(w: str) -> str:
+    """A light plural fold so "ratios" meets "ratio" and "investments" meets "investment" (the fit check compares a paraphrase to its source)."""
+    return w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w
+
+
+def _word_parts(text: str) -> list[str]:
+    """Lower-case words of 3+ letters, a hyphenated word split into its parts ("double-digit" is "double" and "digit"), plurals folded."""
+    out = []
+    for w in re.findall(r"[a-z][a-z'-]{2,}", text):
+        for part in w.split("-"):
+            if len(part) >= 3:
+                out.append(_stem(part))
+    return out
+
+
 def _content_words(text: str) -> list[str]:
     t = _MARKER_RX.sub(" ", text or "").lower()
-    return [w for w in re.findall(r"[a-z][a-z'-]{2,}", t) if w not in _STOP]
+    return [w for w in _word_parts(t) if w not in _STOP]
 
 
 def _norm_num(s: str) -> str:
@@ -79,7 +94,7 @@ def fit_score(sentence: str, source_text: str) -> float:
     words = _content_words(sentence)
     if not words:
         return 0.0
-    hay = set(re.findall(r"[a-z][a-z'-]{2,}", (source_text or "").lower()))
+    hay = set(_word_parts((source_text or "").lower()))
     return sum(1 for w in words if w in hay) / len(words)
 
 
@@ -167,9 +182,31 @@ def cut_backref_clause(sentence: str) -> str:
     return rest[:1].upper() + rest[1:]
 
 
+def sentences_with_inherited_markers(text: str) -> list[tuple[str, int | None]]:
+    """Round 19, item 1a. (sentence, inherited marker) per sentence, in order. A sentence with no marker takes the marker of the next
+    marked sentence in the same paragraph, when that sentence carries exactly one distinct marker (the model often cites a paragraph once,
+    at its last sentence). A sentence with no marked sentence after it in its paragraph, or one whose next marked sentence cites more
+    than one source, keeps no marker (and is dropped later for needing exactly one)."""
+    out: list[tuple[str, int | None]] = []
+    for para in re.split(r"\n\s*\n", text or ""):
+        sents = [x for x in split_sentences(para) if x.strip()]
+        res: list[tuple[str, int | None]] = []
+        nxt = None
+        for x in reversed(sents):
+            ms = set(_MARKER_RX.findall(x))
+            if ms:
+                nxt = int(next(iter(ms))) if len(ms) == 1 else None
+                res.append((x, None))
+            else:
+                res.append((x, nxt))
+        out.extend(reversed(res))
+    return out
+
+
 def filter_context(text: str, *, question: str, asked_band: str, source_texts: dict, report_markers: set,
                    max_keep: int = MAX_CONTEXT, metric_name: str = "", related: tuple = (),
-                   rank_thresholds: bool = False) -> tuple[list[str], list[dict]]:
+                   rank_thresholds: bool = False, full_texts: dict | None = None,
+                   inherited_out: list | None = None) -> tuple[list[str], list[dict]]:
     """The model's context sentences: at most `max_keep` pass. `source_texts` maps a Sources number to the retrieved text held in memory
     (articles and web pages only; a report's figures belong in a code-written sentence). `report_markers` are the numbers of cited
     benchmark reports. Returns (kept sentences, one record per dropped sentence with its reason)."""
@@ -181,10 +218,12 @@ def filter_context(text: str, *, question: str, asked_band: str, source_texts: d
     ok_metrics = metric_groups(q, metric_name, *list(related or ()))
     prev_kept = False
     linked: list[bool] = []         # parallel to `passed`: this sentence opens with a back-reference to the one before it
-    for sent in split_sentences(text):
+    for sent, inh in sentences_with_inherited_markers(text):
         s = sent.strip()
         why = ""
         cut_from = ""
+        if inh is not None:
+            s = f"{s}[{inh}]"       # round 19, item 1a: it takes the marker of the next marked sentence in its paragraph
         cut = cut_backref_clause(s)
         if cut:
             cut_from, s = s, cut
@@ -217,6 +256,8 @@ def filter_context(text: str, *, question: str, asked_band: str, source_texts: d
                 if not src:
                     why = "no retrieved text to check against"
                 else:
+                    # round 19, item 1b: the number check reads the cited article's full stored text as well as the sent chunk
+                    src = src + "\n" + str((full_texts or {}).get(marks[0]) or "")       # the fit score below reads the same text
                     miss = numbers_in_source(s, src)
                     if miss:
                         why = "number not in the cited source: " + miss[0]
@@ -224,8 +265,10 @@ def filter_context(text: str, *, question: str, asked_band: str, source_texts: d
                         sc = fit_score(s, src)
                         if sc < FIT_MIN:
                             why = f"citation does not fit (score {sc:.2f})"
+        if inh is not None and inherited_out is not None:
+            inherited_out.append({"sentence": s[:240], "marker": inh, "outcome": "dropped: " + why if why else "kept"})
         if why:
-            dropped.append({"sentence": s[:240], "reason": why})
+            dropped.append({"sentence": s[:240], "reason": why, **({"inherited_marker": inh} if inh is not None else {})})
         else:
             passed.append(s)
             linked.append(is_backref(s))
@@ -751,7 +794,7 @@ def model_paragraph_indexes(paras: list[str]) -> list[int]:
 
 
 def apply(text: str, rec: dict, *, question: str, asked_band: str, source_texts: dict, report_markers: set,
-          metric_name: str = "", related: tuple = ()) -> tuple[str, dict]:
+          metric_name: str = "", related: tuple = (), full_texts: dict | None = None) -> tuple[str, dict]:
     """Replace the first plain paragraph with the code-written bottom line; the model's other plain paragraphs are filtered to at most
     two context sentences placed after the first chart block (or after the bottom line when there is none). Blocks are untouched."""
     paras = _paragraphs(text)
@@ -766,15 +809,20 @@ def apply(text: str, rec: dict, *, question: str, asked_band: str, source_texts:
     # paragraph is where it states what a good figure is (turn 326: "3x is the minimum, over 5x is good"). Its sentences join the
     # context candidates, ahead of the rest, and pass the same filters, the threshold ranking and the three-sentence cap.
     first_para = [paras[lead_i]] if (no_rows and lead_i is not None) else []
-    context_src = " ".join(first_para + [paras[i] for i in idx[1:]])
+    context_src = "\n\n".join(first_para + [paras[i] for i in idx[1:]])
+    inherited: list = []
     kept, dropped = filter_context(context_src, question=question, asked_band=asked_band, source_texts=source_texts,
                                    report_markers=report_markers, metric_name=metric_name, related=related,
-                                   max_keep=NO_ROWS_MAX_CONTEXT if no_rows else MAX_CONTEXT, rank_thresholds=no_rows)
+                                   max_keep=NO_ROWS_MAX_CONTEXT if no_rows else MAX_CONTEXT, rank_thresholds=no_rows,
+                                   full_texts=full_texts, inherited_out=inherited)
     out["context_kept"], out["context_dropped"] = kept, dropped
+    if inherited:
+        out["context_inherited"] = inherited
     out["context_scores"] = []
     for k in kept:
         m = _MARKER_RX.search(k)
-        out["context_scores"].append(round(fit_score(k, source_texts.get(int(m.group(1)), "")) if m else 0.0, 2))
+        out["context_scores"].append(round(fit_score(k, (source_texts.get(int(m.group(1)), "") + "\n" + str((full_texts or {}).get(int(m.group(1))) or "")))
+                                           if m else 0.0, 2))
     lead = " ".join(rec["sentences"])
     rest = [p for i, p in enumerate(paras) if i != lead_i and i not in idx[1:]]
     after = list(rec.get("after_chart") or []) + kept
@@ -808,4 +856,26 @@ def retrieved_texts(citations: list, sent_docs: list, doc_blocks: list) -> dict:
         t = by_title.get(c.get("title") or "")
         if t and c.get("n") is not None:
             out[int(c["n"])] = t
+    return out
+
+
+def retrieved_full_texts(citations: list, sent_docs: list, get_content) -> dict:
+    """Round 19, item 1b. Sources number -> the cited library article's full stored text (`get_content(article_id)`), for the number
+    check only. The sent chunk is capped per source, so a number deeper in the article (a threshold in the middle of it) looked missing.
+    Held in memory for this turn's check; never stored."""
+    by_title = {}
+    for meta in sent_docs or []:
+        if meta.get("article_id") is not None and (meta.get("title") or ""):
+            by_title[meta["title"]] = meta["article_id"]
+    out = {}
+    for c in citations or []:
+        aid = c.get("article_id") if c.get("article_id") is not None else by_title.get(c.get("title") or "")
+        if aid is None or c.get("n") is None:
+            continue
+        try:
+            t = get_content(int(aid))
+        except Exception:
+            t = ""
+        if t:
+            out[int(c["n"])] = str(t)
     return out

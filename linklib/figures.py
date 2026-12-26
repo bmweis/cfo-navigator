@@ -3159,12 +3159,19 @@ def _edition_name(r: dict) -> str:
 
 def intermediate_guard(a: dict, b: dict, series_rows: list[dict], size: float, thr: float, kind: str) -> dict | None:
     """Round 16. A shift between two editions of one series, with one or more editions of the SAME series between them, whose whole move
-    happens in the last step: the edition just before the newer endpoint sits within the shift threshold of the older end. That is one
-    edition's break, not a trend, so the line is blocked and this record is written instead. None when the pair is not such a case.
+    happens in the last step: the edition just before the newer endpoint sits within the shift threshold of the older end, AND the newer value
+    lies outside the range of the earlier editions (round 19). That is one edition's break, not a trend, so the line is blocked and this
+    record is written instead. None when the pair is not such a case.
     {series, source, report_slug, report, edition, period, value, metric, band, earlier: [{report_slug, period, value}], lo, hi, n, line}.
     Never states a cause."""
     sa, sb = a.get("report_slug"), b.get("report_slug")
     if not sa or not sb or sa == sb:
+        return None
+    # Round 19, item 2: a guard line states a typical figure only (median, mean, or a single printed value). A bottom-quartile 20% beside
+    # a table that shows the report's median 37% read as the typical (turn 334). A quartile, decile, extreme or target series prints none.
+    # (A series whose statistic is not printed, stored "other", still guards: its line names no statistic. Its pairs are not quartiles.)
+    _st0 = stat_of(b)
+    if statistic_rank(_st0) > 3 or statistic_rank(_st0) == 3 and _lc(_st0) != "other":
         return None
     # Editions are ordered by their own edition date (report year and month), not by the data period: a period such as "LTM to Jan-Feb
     # 2026 submission (about CY2025)" has no single end month that period_end_month reads correctly.
@@ -3191,6 +3198,10 @@ def intermediate_guard(a: dict, b: dict, series_rows: list[dict], size: float, t
     earlier = sorted(by_rep.values(), key=_edition_order)
     vals = [r["value_num"] for r in earlier]
     lo, hi = min(vals), max(vals)
+    # Round 19 (Brian's call): a guard also needs the newest value OUTSIDE the earlier editions' range. A newest figure inside it (23%
+    # against 17% to 28%) shows no break from what the series already printed, so no guard line is written for it.
+    if lo <= b["value_num"] <= hi:
+        return None
     fmt = lambda x: _num(x) + ("%" if _is_percent(b["unit"]) else ("x" if str(b["unit"]).strip().lower() == "x" else (f" {b['unit']}" if b["unit"] else "")))
     dept = dept_spend_key(b.get("metric"))
     # Round 18, item 5: the metric is named as the composed sentences name it (the K11 prose map: "CAC payback", not "CAC Payback"), and
@@ -3203,14 +3214,22 @@ def intermediate_guard(a: dict, b: dict, series_rows: list[dict], size: float, t
     src = str(b.get("series") or b.get("source") or "")
     poss = src + ("'" if src.endswith("s") else "'s")
     rng = fmt(lo) if lo == hi else f"{fmt(lo)} to {fmt(hi)}"
-    line = (f"{poss} {_edition_name(b)} edition prints {fmt(b['value_num'])} for {label} at {band_txt}, "
-            f"against {rng} in its {nw} earlier edition{'s' if n != 1 else ''}.")
+    st = _lc(stat_of(b))
+    st = {"average": "mean", "avg": "mean", "p50": "median", "50th percentile": "median", "50th": "median"}.get(st, st)
+    if st in ("median", "mean"):
+        # round 19, item 2: the line names its statistic ("a median of 23% ... against medians of 17% to 28%")
+        now_txt = f"a {st} of {fmt(b['value_num'])}"
+        then_txt = f"a {st} of {rng}" if lo == hi else f"{st}s of {rng}"
+    else:
+        now_txt, then_txt = fmt(b["value_num"]), rng
+    line = (f"{poss} {_edition_name(b)} edition prints {now_txt} for {label} at {band_txt}, "
+            f"against {then_txt} in its {nw} earlier edition{'s' if n != 1 else ''}.")
     return {"series": src, "source": b.get("source", ""), "report_slug": sb, "report": b.get("report", ""), "edition": _edition_name(b),
             "report_year": b.get("report_year", ""), "report_named": bool(b.get("report_named")),
             "period": b["data_period"], "value": b["value"], "metric": b["metric"], "band": b["band"], "segment": b.get("segment", ""),
             "earlier": [{"report_slug": r.get("report_slug", ""), "period": r["data_period"], "value": r["value"],
                          "figure_key": r.get("figure_key", "")} for r in earlier],
-            "lo": lo, "hi": hi, "n": n, "figure_key": b.get("figure_key", ""), "line": line}
+            "lo": lo, "hi": hi, "n": n, "figure_key": b.get("figure_key", ""), "statistic": st, "line": line}
 
 
 def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list[dict] | None = None) -> dict:
