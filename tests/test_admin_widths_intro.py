@@ -2,7 +2,6 @@
 Download and Back up buttons on /admin/library-backup."""
 import re
 
-import pytest
 
 from tests.test_admin_reader_box import _admin_client, env  # noqa: F401
 
