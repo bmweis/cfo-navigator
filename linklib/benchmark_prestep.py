@@ -2829,6 +2829,7 @@ def table_cite(citations: list, sent_docs: list[dict], extra=None):
     entry shape extract_citations builds, next number), so every table row's marker resolves to a Sources entry."""
     by_ident = {tuple(d["identity"]): d for d in sent_docs if d.get("identity")}
     by_slug: dict = {}
+    built: dict = {}
     for d_ in sent_docs:
         if d_.get("identity"):
             by_slug.setdefault(d_["identity"][0], []).append(d_)
@@ -2839,14 +2840,27 @@ def table_cite(citations: list, sent_docs: list[dict], extra=None):
             # Round 17, item 9: a row of a report that WAS sent but prints its source or year differently (the identity keys on the
             # printed source, report and year) takes the report's own Sources entry, never a second one built from the stored record.
             same = by_slug.get(row.get("report_slug"), [])
-            if len(same) == 1:
+            if len(same) > 1:
+                # Round 18, item 4: one report can be sent as more than one document (its rows print the year or the source two ways).
+                # A row of that report takes the document whose printed source and report match its own, else the first one sent, so the
+                # report keeps the one Sources entry the model already cited (turn 325's Mostly Metrics break lines were [10], not [6]).
+                match = [x for x in same if _norm(x["identity"][1]) == _norm(row.get("source")) and _norm(x["identity"][2]) == _norm(row.get("report"))]
+                same = match or same
+            if same:
                 d = same[0]
+        if d is None:
+            # Round 18, item 4: a report that took a Sources entry through `extra` keeps that one entry (a report slug names one edition).
+            # Two rows of it that spell the title two ways (a computed shift line carries the report's display name, a break line did
+            # not) used to build two entries, turn 325's [6] and [10].
+            d = built.get(row.get("report_slug") or "")
         if d is None and extra is not None:
             # A report that was not sent but a computed shift line reads from: its Sources entry is built from the stored
             # report record, once. `extra(row)` returns {title, url, type, label?} or None.
             d = extra(row)
             if d:
                 by_ident[_row_identity(row)] = d
+                if row.get("report_slug"):
+                    built[row["report_slug"]] = d
         if d is None:
             return None
         for c in citations:
