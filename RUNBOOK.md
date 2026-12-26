@@ -728,9 +728,11 @@ one-time setup procedure.
    when the token is rotated, and every run after that is rejected.
    **Railway resolves a reference when the service is deployed.** After
    changing `LINKLIB_SAVE_TOKEN` on the web service, redeploy the cron
-   service, or it keeps sending the old value (this caused the 401s from
-   2026-10-24). Then press **Run now** and confirm a new row on
-   `/admin/library-backup`.
+   service, or it keeps sending the old value. Then press **Run now** and
+   confirm a new row on `/admin/library-backup`. The 401s from 2026-10-24
+   were a stale cron deployment: the variable was already a reference, not a
+   pasted copy, but the service hadn't been redeployed since the token
+   changed.
 6. **Trigger one run manually** ("Run now" / the equivalent one-off trigger
    in the service's Deployments tab) to confirm it actually works before
    trusting the schedule:
