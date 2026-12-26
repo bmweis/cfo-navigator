@@ -261,20 +261,17 @@ passwords are their own (scrypt, in the DB).
      Revoke and re-mint any token you don't have a specific reason to
      trust; a signed-in `/mcp` client just needs its config updated with
      the new value, same as any other credential rotation.
-   - The daily backup Railway Cron Service's `LINKLIB_SAVE_TOKEN` (§7,
-     Phase O) — if it's set up as a direct Railway variable reference to
-     the main web service's own `LINKLIB_SAVE_TOKEN` (as §7.1 recommends),
-     this updates automatically with step 2 above and needs no separate
-     action; only check this if it was ever set as a standalone copy
-     instead. Miss it and the cron service starts failing with `401` on
-     the next scheduled run, silently, until someone checks that service's
-     Railway run history or `/admin/library-backup`'s status banner shows
-     a stale "last successful backup."
+   - The daily backup Railway Cron Service's `LINKLIB_SAVE_TOKEN` (§7.1
+     step 5): confirm it is the reference `${{<web service>.LINKLIB_SAVE_TOKEN}}`,
+     not a pasted copy.
    - Any personal shell exports / scripts that call `/save`, `/api/search`,
      or `/ask` with `X-Save-Token` or `?token=`.
 
 5. Verify: old token gets `401` on `POST /save`; new token saves fine
    (click the new bookmarklet on any article page).
+6. **The next morning, after rotating:** open the cron service's run log in
+   Railway and confirm the night's run ended in `200`, then check
+   `/admin/library-backup` for a new row.
 
 ---
 
@@ -711,28 +708,28 @@ one-time setup procedure.
    - **Deploy → Custom Start Command** (this is the only thing the service
      ever runs, since it has no build/source):
      ```
-     response=$(curl -sS -w '\n%{http_code}' -X POST "https://cfo-navigator-production.up.railway.app/admin/backup-now" -H "X-Save-Token: $LINKLIB_SAVE_TOKEN"); status="${response##*$'\n'}"; echo "${response%$'\n'*}"; echo "HTTP status: $status"; [ "$status" -ge 200 ] && [ "$status" -lt 300 ]
+     sh -c 'curl -sS --fail-with-body -w "\n%{http_code}" -X POST https://cfo-navigator-production.up.railway.app/admin/backup-now -H "X-Save-Token: $LINKLIB_SAVE_TOKEN"'
      ```
-     A non-2xx status makes the command's own exit code non-zero (the final
-     `[ ... ] && [ ... ]` expression *is* the command's exit status), so a
-     failed backup shows up as a failed run in this service's Railway run
-     history — the same signal the old Action's `curl -f` gave in the
-     GitHub Actions tab.
+     Both parts matter. An image service's start command runs without a
+     shell, so `sh -c` is what expands `$LINKLIB_SAVE_TOKEN`.
+     `--fail-with-body` makes curl exit non-zero on a 4xx or 5xx and still
+     print the reply, so a rejected backup shows as a failed run. Without it
+     curl exits 0 on a 401 and Railway shows the run as succeeded, which is
+     how nightly backups stopped unnoticed after 2026-10-23.
    - Confirm the **Restart Policy** is `Never` (or leave it at the Railway
      default for a cron service) — this service should run once per
      schedule tick and exit, not stay resident or auto-restart after a
      normal exit.
-5. On the **Variables** tab, add a **Shared Variable reference** to the
-   main web service's `LINKLIB_SAVE_TOKEN` (Railway's "reference a variable
-   from another service" mechanism), rather than pasting a second copy of
-   the token — one source of truth for the secret, and a future token
-   rotation only has to happen in one place.
+5. On the **Variables** tab, `LINKLIB_SAVE_TOKEN` must be a reference to
+   the web service's variable, `${{<web service>.LINKLIB_SAVE_TOKEN}}`
+   (with the web service's own name), never a pasted copy. A copy goes stale
+   when the token is rotated, and every run after that is rejected.
 6. **Trigger one run manually** ("Run now" / the equivalent one-off trigger
    in the service's Deployments tab) to confirm it actually works before
    trusting the schedule:
-   - A successful run's log should show the JSON body from
+   - A successful run's log should show the reply page from
      `/admin/backup-now` (`Uploaded <name> (...) to Google Drive.`) and
-     `HTTP status: 200`, and the run itself should show as succeeded.
+     `200`, and the run itself should show as succeeded.
    - Then confirm the backup actually landed: check `/admin/library-backup`
      for a fresh green banner entry and a new row at the top of **Backups in Drive**
      with a Made time matching the run, and spot-check the Drive folder link on
@@ -760,9 +757,17 @@ verification run from step 6.
 
 ### 7.3 If a scheduled run fails
 
+A stale or failing backup also shows as a warning line at the top of `/admin`
+and a failed "Backup is recent" row on `/admin/checks`.
+
 Same triage as any other backup failure — this cron service is a trigger,
 not a new failure mode of its own:
 
+- **Reading a run's log:** the reply body is printed, then the status code
+  on its own line. `{"detail":"unauthorized"}` and `401` means the token the
+  cron sent does not match the web service's `LINKLIB_SAVE_TOKEN`: check the
+  variable is the reference in §7.1 step 5. A run that says "succeeded" with
+  a `401` in its log means `--fail-with-body` is missing from the command.
 - **A non-2xx status printed in the run log**: read the response body the
   command echoed — `503` means `GOOGLE_OAUTH_*` isn't configured, `502`
   means the upload itself failed (check the message for the underlying
@@ -780,6 +785,35 @@ not a new failure mode of its own:
   Cloudflare, not redirect, but is still the wrong target for the same
   underlying "don't go through the CDN for this call" reason), and confirm
   `/admin/backup-now` isn't returning a 3xx anywhere in the chain.
+
+---
+
+### 7.4 Outbound email is failing (Google OAuth)
+
+Email and the Drive backup share one refresh token. Backups can work while
+every email fails, because the two need different scopes.
+
+1. Open `/admin/inbox/email-failures`. Each failure since this check was
+   added shows Google's own reason, for example `insufficientPermissions`
+   (the token lacks the scope) or `accessNotConfigured` (the Gmail API is
+   disabled in the Google Cloud project).
+2. Check what the token can do, on the container (read-only, sends nothing,
+   prints no secrets):
+   ```bash
+   railway ssh
+   python -m scripts.check_google_oauth
+   ```
+3. If `gmail.send granted: NO`, mint a new refresh token **with both scopes**
+   (leaving out `drive.file` would break backups):
+   `https://www.googleapis.com/auth/drive.file` and
+   `https://www.googleapis.com/auth/gmail.send`. Use the same OAuth client, so
+   the app can still see the Drive folder it created. One way is Google's
+   OAuth 2.0 Playground (settings gear, "Use your own OAuth credentials",
+   which needs the Playground's redirect URI added to the client), signing in
+   as the mailbox named by `LINKLIB_FROM_EMAIL`. Put the result in Railway's
+   `GOOGLE_OAUTH_REFRESH_TOKEN` and let the service redeploy.
+4. Press **Send a test email to me** on the Email delivery page, then run
+   "Back up to Drive now" once to confirm Drive still works.
 
 ---
 
