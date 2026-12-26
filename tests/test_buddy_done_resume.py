@@ -186,6 +186,20 @@ def test_done_clears_the_thread_and_puts_it_at_the_top_of_recent(view):
     assert pg.is_visible("#ask-q") and pg.is_enabled("#ask-q")
 
 
+def test_done_during_the_scroll_to_a_new_answer_still_ends_at_the_top(own_html):
+    """Done pressed while the smooth scroll to a new answer is still running."""
+    pw, browser, pg, site = _open(own_html.get("/tools/fpa-buddy").text, 390)
+    try:
+        _ask(pg)
+        pg.wait_for_function("window.scrollY > 40", polling="raf")     # mid-scroll
+        pg.evaluate("doneThread()")
+        pg.wait_for_timeout(800)                                        # any leftover scroll has finished
+        assert pg.evaluate("window.scrollY") == 0
+    finally:
+        browser.close()
+        pw.stop()
+
+
 def test_done_while_a_follow_up_loads_drops_the_late_answer_but_it_lands_in_recent(view):
     pg, site, w = view
     _ask(pg, "First question")

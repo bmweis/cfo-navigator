@@ -24,6 +24,7 @@ import pytest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from linklib.db import Library
+from tests.test_buddy_phone_fixes import _open_past, _wait_recent
 
 
 @pytest.fixture
@@ -246,8 +247,10 @@ def test_model_text_links_stay_inert_on_the_live_page(live):
     pg.wait_for_selector("#fu-q")
     assert pg.locator("a[href^='https://evil.example']").count() == 0
     assert "[the memo](https://evil.example/x)" in pg.inner_text("#ask-thread .ask-answer")
-    # A resolved [n] marker still links, to the citation snapshot's own URL.
-    assert pg.locator("#ask-thread sup.cite a[href='https://example.com/a']").count() == 1
+    # A resolved [n] marker jumps to its row in Sources, which links to the citation's own URL.
+    pg.click("#ask-thread sup.cite a[data-cite]")
+    link = pg.locator("#ask-thread li.ask-src-row a[href='https://example.com/a']")
+    assert link.is_visible() and link.get_attribute("target") == "_blank"
 
 
 # --- visibility rules: own conversations only --------------------------------
@@ -275,7 +278,7 @@ RESUME_STUB = """() => {
 def _open_recent(pg):
     pg.evaluate(RESUME_STUB)
     pg.evaluate("loadRecent()")
-    pg.wait_for_selector(".ask-recent-item")
+    _wait_recent(pg)
     pg.click(".ask-recent-item")
     pg.wait_for_selector("#ask-thread #fu")
 
@@ -304,7 +307,7 @@ def test_opening_a_conversation_at_its_limit_shows_the_limit_state(live):
     pg.evaluate(RESUME_STUB)
     pg.evaluate("window.__capped = true")
     pg.evaluate("loadRecent()")
-    pg.wait_for_selector(".ask-recent-item")
+    _wait_recent(pg)
     pg.click(".ask-recent-item")
     pg.wait_for_selector("#fu .fu-limit")
     assert pg.is_disabled("#fu-q") and pg.is_disabled("#fu-btn")
@@ -349,8 +352,10 @@ def test_other_members_past_answers_never_bring_the_bubble(past_question_page):
     the bubble, which continues a conversation, must not appear on them."""
     html, f = past_question_page
     assert "How do peers size FP&amp;A?" in html          # the row renders
-    section = html[html.index('id="past-questions"'):html.index('id="ask-recent"')]
-    assert "onclick" not in section and "data-cid" not in section and "conversation" not in section
+    start = html.index('id="past-questions"')
+    section = html[start:html.index("</section>", start)]
+    assert 'class="ask-pq-row"' in section                 # the slice really holds the row
+    assert "data-cid" not in section and "resumeConvo" not in section and ">Resume<" not in section
     launched = _launch()
     if launched is None:
         pytest.skip("no Chromium available")
@@ -359,6 +364,7 @@ def test_other_members_past_answers_never_bring_the_bubble(past_question_page):
         pg = browser.new_page(viewport={"width": 1280, "height": 900})
         pg.add_init_script(STUB)
         pg.goto(f.as_uri())
+        _open_past(pg)
         pg.click("#past-questions .ask-pq-toggle")
         pg.click("#past-questions .ask-hist-answer")
         assert pg.locator("#fu, .fu").count() == 0
