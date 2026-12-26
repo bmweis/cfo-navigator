@@ -2015,7 +2015,6 @@ def answer_question(
         if code_lead and prestep.active:
             try:
                 from . import code_lead as _cl
-                from .figure_source import ident_for_name as _ifn2, row_ident as _rid2
                 _rec2, _mname, _band2 = _compose_code_lead()
                 _src_text = _cl.retrieved_texts(citations, sent_docs, doc_blocks)
                 _rep_marks = {c.get("n") for c in citations if c.get("figures")}
