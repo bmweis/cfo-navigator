@@ -3159,8 +3159,9 @@ def _edition_name(r: dict) -> str:
 
 def intermediate_guard(a: dict, b: dict, series_rows: list[dict], size: float, thr: float, kind: str) -> dict | None:
     """Round 16. A shift between two editions of one series, with one or more editions of the SAME series between them, whose whole move
-    happens in the last step: the edition just before the newer endpoint sits within the shift threshold of the older end. That is one
-    edition's break, not a trend, so the line is blocked and this record is written instead. None when the pair is not such a case.
+    happens in the last step: the edition just before the newer endpoint sits within the shift threshold of the older end, AND the newer value
+    lies outside the range of the earlier editions (round 19). That is one edition's break, not a trend, so the line is blocked and this
+    record is written instead. None when the pair is not such a case.
     {series, source, report_slug, report, edition, period, value, metric, band, earlier: [{report_slug, period, value}], lo, hi, n, line}.
     Never states a cause."""
     sa, sb = a.get("report_slug"), b.get("report_slug")
@@ -3197,6 +3198,10 @@ def intermediate_guard(a: dict, b: dict, series_rows: list[dict], size: float, t
     earlier = sorted(by_rep.values(), key=_edition_order)
     vals = [r["value_num"] for r in earlier]
     lo, hi = min(vals), max(vals)
+    # Round 19 (Brian's call): a guard also needs the newest value OUTSIDE the earlier editions' range. A newest figure inside it (23%
+    # against 17% to 28%) shows no break from what the series already printed, so no guard line is written for it.
+    if lo <= b["value_num"] <= hi:
+        return None
     fmt = lambda x: _num(x) + ("%" if _is_percent(b["unit"]) else ("x" if str(b["unit"]).strip().lower() == "x" else (f" {b['unit']}" if b["unit"] else "")))
     dept = dept_spend_key(b.get("metric"))
     # Round 18, item 5: the metric is named as the composed sentences name it (the K11 prose map: "CAC payback", not "CAC Payback"), and

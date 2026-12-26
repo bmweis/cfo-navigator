@@ -191,11 +191,10 @@ def test_334_a_bottom_quartile_series_prints_no_guard_line():
 
 
 def test_334_a_median_guard_line_names_its_statistic():
-    g = _g("Revenue Growth", "$50M+", 23, [17, 28, 17], "%", "median")
+    g = _g("Revenue Growth", "$50M+", 31, [17, 28, 17], "%", "median")           # 31% is outside the earlier 17% to 28%: a line
     assert g is not None
     print(g["line"])
-    assert "prints a median of 23% for revenue growth at $50M+" in g["line"].lower() or "prints a median of 23% for Revenue Growth" in g["line"] or \
-        "prints a median of 23%" in g["line"], g["line"]
+    assert "prints a median of 31% for revenue growth at $50M+" in g["line"], g["line"]
     assert "against medians of 17% to 28%" in g["line"]
     assert g["statistic"] == "median"
 
@@ -214,11 +213,16 @@ def test_guard_line_templates_over_328_339_336_337():
     assert g is not None and "prints 14%" in g["line"] and "median" not in g["line"] and "against 38% to 40%" in g["line"]
 
 
-def test_the_guard_rule_fires_on_the_last_step_not_on_the_range():
-    # report only: the rule is "an edition between the endpoints holds the older value (within the shift threshold) and the newer edition moved
-    # by more than the threshold"; it does not test the newer value against the earlier range, so 23% inside 17% to 28% can still print.
-    g = _g("Revenue Growth", "$50M+", 23, [17, 28, 17], "%", "median")
-    assert g is not None and g["lo"] <= 23 <= g["hi"]
+def test_the_guard_rule_needs_the_last_step_and_a_newest_value_outside_the_earlier_range():
+    # 334's $50M+ medians: the newest 23% sits inside the earlier 17% to 28%, so it shows no break: no guard line
+    assert _g("Revenue Growth", "$50M+", 23, [17, 28, 17], "%", "median") is None
+    for inside in (20, 28):                                  # inside the range, and the top end counts as inside
+        assert _g("Revenue Growth", "$50M+", inside, [17, 28, 17], "%", "median") is None
+    # outside the range (above the top or below the bottom), and the last-step condition holds: still a line
+    assert _g("Revenue Growth", "$50M+", 31, [17, 28, 17], "%", "median") is not None
+    assert _g("CAC Payback", "$25M-$50M", 37, [21, 24, 22], "months", "median") is not None        # 328, 339
+    # outside the range but the move began before the last step (the middle edition already moved): no guard, a real trend
+    assert _g("Revenue Growth", "$50M+", 31, [17, 28, 29], "%", "median") is None
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -329,3 +333,42 @@ def test_334_e2e_no_unlabeled_quartile_guard_line_in_see_the_numbers(monkeypatch
     assert (ans.prestep or {}).get("outcome") == "ran", ans.prestep
     assert not any("20%" in g.get("line", "") for g in guards)
     assert "prints 20%" not in ans.text and "prints a median of 20%" not in ans.text
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------
+# 3 (revised): lead-only flags skip the retry only when the code lead actually composed a lead
+# ---------------------------------------------------------------------------------------------------------------------------------------------
+def test_3_composed_lead_skips_the_retry_and_names_the_flag(monkeypatch, tmp_path):
+    lib = rr.load(tmp_path, T331)
+    calls = _counting_client(monkeypatch, [BAD_LEAD])
+    ans = _run(lib, Q331, True)
+    rec = (ans.prestep or {}).get("retry") or {}
+    print(calls, rec.get("lead_only_skipped"))
+    assert (ans.prestep or {}).get("code_lead", {}).get("composed"), ans.prestep      # code did compose a lead
+    assert calls["n"] == 1, calls
+    assert "first sentence has no figure" in rec.get("lead_only_skipped", [])
+
+
+def test_3_when_compose_yields_nothing_the_lead_only_flags_still_trigger_the_retry(monkeypatch, tmp_path):
+    from linklib import code_lead as cl_
+    lib = rr.load(tmp_path, T331)
+    monkeypatch.setattr(cl_, "compose", lambda *a, **k: {"sentences": [], "after_chart": [], "ids": [], "rules": []})
+    calls = _counting_client(monkeypatch, [BAD_LEAD])
+    ans = _run(lib, Q331, True)
+    rec = (ans.prestep or {}).get("retry") or {}
+    print(calls, rec)
+    assert not (ans.prestep or {}).get("code_lead", {}).get("composed")
+    assert calls["n"] >= 2, calls                                  # as before: a repair or a full second draft
+    assert "lead_only_skipped" not in rec
+
+
+def test_3_a_compose_that_raises_keeps_the_retry_too(monkeypatch, tmp_path):
+    from linklib import code_lead as cl_
+    lib = rr.load(tmp_path, T331)
+
+    def boom(*a, **k):
+        raise RuntimeError("compose failed")
+    monkeypatch.setattr(cl_, "compose", boom)
+    calls = _counting_client(monkeypatch, [BAD_LEAD])
+    _run(lib, Q331, True)
+    assert calls["n"] >= 2, calls
