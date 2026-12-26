@@ -10977,7 +10977,9 @@ recorded anywhere, it's flagged rather than invented.
   Service, not in this repo) and one command:
   `curl` with `--fail-with-body` (the exact command is in RUNBOOK §7.1).
   A reference variable resolves when the cron service is deployed, so a token
-  change needs a cron redeploy.
+  change needs a cron redeploy. The 401s from 2026-10-24 were exactly that, a
+  stale cron deployment: the variable was already a reference, not a pasted
+  copy.
   `LINKLIB_SAVE_TOKEN` is a shared/referenced Railway project variable, not
   a second copy of the secret. `/admin/backup-now`'s non-2xx-on-failure
   contract (`503` not configured, `502` upload failed) is what makes curl fail
