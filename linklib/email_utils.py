@@ -238,6 +238,46 @@ def _build_templated_message(
     return msg
 
 
+class GoogleAPIError(requests.HTTPError):
+    """A failed Google call whose message carries Google's own reason, since
+    "403 Client Error: Forbidden for url" alone says nothing about why."""
+
+
+def _describe_google_error(r, what: str, secrets: tuple[str, ...]) -> str:
+    """"403 Forbidden from Gmail send: insufficientPermissions: <message>".
+    Handles both error shapes Google uses (API: {"error": {...}}; token
+    endpoint: {"error": "...", "error_description": "..."}). Any configured
+    secret or access token that shows up in the text is removed."""
+    head = f"{r.status_code} {r.reason} from {what}"
+    try:
+        body = r.json()
+        err = body.get("error")
+        if isinstance(err, dict):
+            reasons = [e.get("reason") for e in err.get("errors") or []]
+            reasons += [d.get("reason") for d in err.get("details") or []]
+            reasons = list(dict.fromkeys(x for x in reasons if x)) or [err.get("status") or ""]
+            parts = [", ".join(x for x in reasons if x), err.get("message") or ""]
+        else:
+            parts = [str(err or ""), str(body.get("error_description") or "")]
+    except Exception:
+        parts = []
+    text = ": ".join([head, *[p for p in parts if p]])
+    for secret in secrets:
+        if len(secret) >= 8:  # a shorter string would blank ordinary words
+            text = text.replace(secret, "[removed]")
+    return text[:600]
+
+
+def _raise_with_reason(r, what: str, token: str = "") -> None:
+    try:
+        r.raise_for_status()
+    except requests.HTTPError as e:
+        secrets = (token, os.environ.get("GOOGLE_OAUTH_REFRESH_TOKEN", ""),
+                   os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", ""),
+                   os.environ.get("GOOGLE_OAUTH_CLIENT_ID", ""))
+        raise GoogleAPIError(_describe_google_error(r, what, secrets), response=r) from e
+
+
 def _access_token() -> str:
     # Same refresh-token exchange as linklib/backup.py — kept local so each
     # module stays self-contained (the repo's convention for this plumbing).
@@ -251,7 +291,7 @@ def _access_token() -> str:
         },
         timeout=30,
     )
-    r.raise_for_status()
+    _raise_with_reason(r, "Google token refresh")
     return r.json()["access_token"]
 
 
@@ -259,13 +299,14 @@ def _send(msg: MIMEMultipart) -> None:
     """Send a fully-built MIME message via the Gmail API. Recipients are
     taken from the message's To/Cc headers. Raises on HTTP errors."""
     raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
+    token = _access_token()
     r = requests.post(
         _SEND_URL,
-        headers={"Authorization": f"Bearer {_access_token()}"},
+        headers={"Authorization": f"Bearer {token}"},
         json={"raw": raw},
         timeout=30,
     )
-    r.raise_for_status()
+    _raise_with_reason(r, "Gmail send", token)
 
 
 # Human-readable subject tags for the internal notifications below, keyed by
@@ -279,6 +320,7 @@ NOTIFICATION_TYPE_LABELS = {
     "community_submission": "Community Submission",
     "library_submission": "Library Submission",
     "password_reset_no_email": "Password Reset",
+    "test_email": "Test Email",
 }
 
 

@@ -17,7 +17,7 @@ import sqlite3
 import sys
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Iterator, Optional
 
 from .voice_mechanics import normalize_voice_mechanics as _voice_fix
@@ -636,6 +636,15 @@ CREATE TABLE IF NOT EXISTS email_failures (
 );
 
 CREATE INDEX IF NOT EXISTS idx_email_failures_resolved ON email_failures(resolved_at);
+
+-- Public-form spam that was silently dropped: a count per UTC day and reason,
+-- so nothing disappears unrecorded. No message, name, email or IP is stored.
+CREATE TABLE IF NOT EXISTS contact_spam_blocks (
+    day    TEXT NOT NULL,           -- YYYY-MM-DD (UTC)
+    reason TEXT NOT NULL,           -- honeypot | too_fast | bad_timestamp | keyword
+    n      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, reason)
+);
 
 -- RETIRED, frozen not dropped (2026-09, PR 3) — the "Library Queue" staging
 -- mechanism (linklib/queue.py: an ongoing feed scan + a one-time historical
@@ -10542,6 +10551,34 @@ class Library:
         return self.conn.execute(
             "SELECT COUNT(*) FROM email_failures WHERE resolved_at=''"
         ).fetchone()[0]
+
+    def count_recent_email_failures(self, days: int) -> int:
+        """Undismissed failures created in the last `days` days."""
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        return self.conn.execute(
+            "SELECT COUNT(*) FROM email_failures WHERE resolved_at='' AND created_at>=?",
+            (since,),
+        ).fetchone()[0]
+
+    # -- public-form spam counts ---------------------------------------------
+
+    def record_spam_block(self, reason: str, day: str | None = None) -> None:
+        day = day or datetime.now(timezone.utc).date().isoformat()
+        self.conn.execute(
+            "INSERT INTO contact_spam_blocks (day, reason, n) VALUES (?,?,1) "
+            "ON CONFLICT(day, reason) DO UPDATE SET n = n + 1",
+            (day, reason),
+        )
+        self.conn.commit()
+
+    def spam_blocks_since(self, days: int) -> dict[str, int]:
+        """{reason: count} over the last `days` UTC days, today included."""
+        first = (datetime.now(timezone.utc).date() - timedelta(days=days - 1)).isoformat()
+        rows = self.conn.execute(
+            "SELECT reason, SUM(n) FROM contact_spam_blocks WHERE day>=? GROUP BY reason",
+            (first,),
+        ).fetchall()
+        return {r[0]: r[1] for r in rows}
 
     def dismiss_email_failure(self, failure_id: int) -> None:
         self.conn.execute(
