@@ -162,7 +162,8 @@ def test_apply_replaces_the_lead_and_moves_context_after_the_chart():
     parts = out.split("\n\n")
     assert parts[0] == "No report on file prints X figures."
     assert parts[1].startswith(":::chart") and parts[2].startswith("Coverage of 3.0x")
-    assert info["context_kept"] and info["context_dropped"][0]["reason"].startswith("names an unasked group")
+    # round 18, item 1: with "no rows" the model's own first paragraph is a context candidate too, so its (uncited) sentence is the first drop
+    assert info["context_kept"] and any(d["reason"].startswith("names an unasked group") for d in info["context_dropped"])
 
 
 def test_290_real_motion_rows_list_the_printed_groups_and_never_pick_one():
