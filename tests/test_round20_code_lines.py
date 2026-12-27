@@ -382,3 +382,26 @@ def test_a_page_cell_is_one_line_at_1767px_and_the_frame_does_not_scroll_at_1280
     finally:
         br.close()
         pw.stop()
+
+
+# --- turn 372 (burn multiple, Benchmarkit 2026): an "all companies" lead still tags its all-companies row ------------------------------
+BK26 = ("benchmarkit-saas-performance-2026", "Benchmarkit", "Benchmarkit SaaS Performance Benchmarks 2026", "2026")
+# the real stored row (figure 47347, read through find_figures 2026-12-28): segment "total population", no band, p. 95
+ROW_372 = row(47347, *BK26, "CY-25", "", "Burn multiple", "$ net burn per $1 net new ARR", "median", 1.0, "95", unit="x", segment="total population", n="62")
+LEAD_372 = "For all companies, Benchmarkit's median burn multiple was 1.0x in CY-25, with the top quartile at 0.4x and the bottom quartile at 2.0x.[1]"
+
+
+def test_372_an_all_companies_lead_still_tags_its_all_companies_row():
+    cites, cite = _cites([ROW_372])
+    cite(ROW_372)
+    pt.used_pages(LEAD_372, [ROW_372], cite)
+    pt.finalize(cites, LEAD_372, [ROW_372], table_cite(cites, []))
+    assert cites[0]["pages"] == ["95"], cites
+
+
+def test_372_a_lead_naming_a_group_still_skips_the_all_companies_row_but_not_a_row_of_that_group():
+    vc = row(90021, *BK26, "CY-25", "", "Burn multiple", "$ net burn per $1 net new ARR", "median", 1.0, "p. 97", unit="x", segment="VC")
+    cites, cite = _cites([ROW_372, vc])
+    cite(ROW_372)
+    pt.used_pages("VC-backed companies had a median burn multiple of 1.0x.[1]", [ROW_372, vc], cite)
+    assert [p for p in cites[0]["_pg"]] == ["97"], cites[0]["_pg"]          # the VC row, never the total-population row (p. 95)
