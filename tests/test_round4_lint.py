@@ -98,18 +98,15 @@ def test_a_spend_table_whose_bands_run_out_of_size_order_is_still_flagged():
     assert [f["phrase"] for f in al.table_order_problems(SPEND_OUT_OF_ORDER)] == ["table rows out of size order"]
 
 
-# --- Part 5: the closing "Left out" line only where a figures table is shown ---------------------------
+# --- Part 5: the "Left out (not sent)" line is pipeline wording, never shown (polish PR, item 8) ----------
 
-def test_the_left_out_line_is_removed_from_an_answer_with_no_figures_table_and_the_removal_is_recorded():
-    from linklib.answer_strip import drop_left_out_without_table
+def test_the_left_out_line_is_removed_with_or_without_a_figures_table_and_the_removal_is_recorded():
+    from linklib.answer_strip import drop_left_out_line
     text = ("CAC payback is the months of gross profit it takes to earn back the cost of winning a customer [1].\n\n"
             "Left out (not sent): Example Benchmarks 2099 4 rows, Sample Survey 2099 2 rows.")
-    clean, rec = drop_left_out_without_table(text)
+    clean, rec = drop_left_out_line(text)
     assert "Left out" not in clean and clean.startswith("CAC payback")
-    assert rec and rec[0]["pattern"] == "left-out line with no figures table" and rec[0]["action"] == "removed"
-
-
-def test_the_left_out_line_stays_when_the_answer_has_a_figures_table():
-    from linklib.answer_strip import drop_left_out_without_table
-    text = "| a | b |\n|---|---|\n| 1 | 2 |\n\nLeft out (not sent): Example Benchmarks 2099 4 rows."
-    assert drop_left_out_without_table(text) == (text, [])
+    assert rec and rec[0]["pattern"] == "left-out line (pipeline wording)" and rec[0]["action"] == "removed"
+    with_table = "| a | b |\n|---|---|\n| 1 | 2 |\n\nLeft out (not sent): Example Benchmarks 2099 4 rows."
+    clean2, rec2 = drop_left_out_line(with_table)
+    assert "Left out" not in clean2 and clean2.startswith("| a | b |") and rec2

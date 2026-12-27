@@ -127,22 +127,22 @@ def test_2d_two_means_from_one_report_band_and_period_are_added_and_labelled_our
     lb.close()
 
 
-@pytest.mark.parametrize("stat", ["median", "p75", "other", "top quartile"])
-def test_2d_anything_but_means_is_never_summed(tmp_path, stat):
+@pytest.mark.parametrize("stat,word", [("median", "medians"), ("p75", "figures"), ("other", "figures"), ("top quartile", "figures")])
+def test_2d_anything_but_means_is_never_summed(tmp_path, stat, word):
     from linklib import sm_sum
     lb = Library(str(tmp_path / "n.db"))
     _load(lb, _mean_spec(), statistic=stat)
     rows = fg.find_figures(lb, "S&M", band="$50M+", all_editions=True, limit=50)["rows"]
     got = sm_sum.pairs(rows)
     assert got and not got[0]["added"] and got[0]["value"] is None
-    assert sm_sum.see_lines(rows) == ["Sales and marketing are printed separately; their medians can't be added."]
+    assert sm_sum.see_lines(rows) == [f"Sales and marketing are printed separately; their {word} can't be added."]
     lb.close()
 
 
 def test_2d_a_mean_and_a_median_are_not_added_and_the_stored_mostly_metrics_lines_are_not_added(lib):
     from linklib import sm_sum
     rows = [r for r in _rows(lib) if r["figure_key"] in (34598, 34599)]
-    assert sm_sum.see_lines(rows) == [sm_sum.NOT_ADDED]
+    assert sm_sum.see_lines(rows) == [sm_sum.NOT_ADDED]          # statistic "other": "figures", never "medians"
     mixed = [dict(rows[0], std=dict(rows[0].get("std") or {}, statistic="mean")), rows[1]]
     assert sm_sum.see_lines(mixed) == [sm_sum.NOT_ADDED]
 

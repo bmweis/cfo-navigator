@@ -1875,15 +1875,23 @@ _MARKET_DATA = re.compile(r"[,;]?\s*market data\b.*$", re.I)
 _VS = re.compile(r"\s+vs\.?\s+", re.I)
 
 
+_SURVEY_DATA_PAREN = re.compile(r"^\s*(?:19|20)\d{2}\s+survey\s*\(([^)]*(?:19|20)\d{2}[^)]*)\)\s*$", re.I)
+
+
 def period_core(period) -> str:
     """The part of a data_period string that dates it. In order, stopping at the first that applies:
     1. a leading "<year> edition;" prefix is dropped (the edition year is not a data period);
     2. an explicit "to YYYY-MM-DD" end date wins, and is returned alone;
     3. parenthesised survey, fielding or "about" dates and a trailing "market data <date>" are dropped;
+    0. "<year> survey (<what the data covers>)": the survey year only says when it was fielded, so the parenthesis dates the
+       row ("2026 survey (growth 2024 to 2025)" ends in 2025, as "2024 (from 2025 survey)" ends in 2024);
     4. in "A vs B" the LATER endpoint is kept, with its own quarter or month ("Q2 2026 vs Q4 2025" keeps the first,
        "2025 vs 2026" the second); a tie keeps the first.
     A string that names no year once reduced falls back to the text after step 1. Idempotent."""
     text = _EDITION_PREFIX.sub("", str(period or ""), count=1)
+    m = _SURVEY_DATA_PAREN.match(text)
+    if m:                                       # "2026 survey (growth 2024 to 2025)": the survey year is not the data; the parenthesis is
+        text = m.group(1).strip()
     ends = _EXPLICIT_END.findall(text)
     if ends:
         return ends[-1]
@@ -4285,6 +4293,54 @@ def reprint_article_ids(lib) -> set[int]:
             if art:
                 out.add(art["id"] if isinstance(art, dict) else art.id)
     return out
+
+
+def web_result_matches(lib) -> dict[str, dict]:
+    """{normalized address: {"action": "fold"|"drop", "slug", "report"}} for the web results Buddy must not list as their own
+    source on a turn where the figures layer ran. "fold": the address is a loaded report's own landing page (landing_url or
+    landing_url_manual), so the result is the same document as the report's source entry and never a second one. "drop": the
+    address is in a report's reprint_urls (a newsletter that republished its figures), the same rule saved articles follow.
+    Addresses are normalized as Library.get_article_by_url does (http or https, www or not, trailing slash, tracking
+    parameters), so every spelling of one address matches."""
+    from .db import normalize_url
+    try:
+        rows = lib.conn.execute("SELECT report_slug, report, landing_url, landing_url_manual, reprint_urls "
+                                "FROM benchmark_reports").fetchall()
+    except Exception:
+        return {}
+    out: dict[str, dict] = {}
+    for r in rows:
+        for url in ((r["landing_url_manual"] or "").strip(), (r["landing_url"] or "").strip()):
+            n = normalize_url(url) if url else ""
+            if n:
+                out.setdefault(n, {"action": "fold", "slug": r["report_slug"], "report": r["report"] or r["report_slug"]})
+    for r in rows:
+        for url in (r["reprint_urls"] or "").split("|"):
+            n = normalize_url(url.strip()) if url.strip() else ""
+            if n and n not in out:
+                out[n] = {"action": "drop", "slug": r["report_slug"], "report": r["report"] or r["report_slug"]}
+    return out
+
+
+def filter_web_hits(lib, hits: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(kept hits, record) for web results on a figures turn: a result whose address is a loaded report's own page is folded
+    into that report's source entry (left out as a second entry), one listed in any report's reprint_urls is dropped. The
+    record names each one: {url, title, action, report_slug, report}."""
+    if not hits:
+        return list(hits or []), []
+    from .db import normalize_url
+    m = web_result_matches(lib)
+    if not m:
+        return list(hits), []
+    kept, rec = [], []
+    for h in hits:
+        hit = m.get(normalize_url(str(h.get("url") or "").strip()))
+        if hit:
+            rec.append({"url": h.get("url", ""), "title": h.get("title", ""), "action": hit["action"],
+                        "report_slug": hit["slug"], "report": hit["report"]})
+        else:
+            kept.append(h)
+    return kept, rec
 
 
 def digest_report_map(lib) -> dict[int, dict]:

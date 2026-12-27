@@ -670,9 +670,8 @@ def comparable_rows(lib, sh: dict, text: str) -> list[dict]:
                               population_text=text)
     except Exception:
         return []
-    anchor = fg.period_year(sh["to"].get("period"))
-    out, seen_src = [], set()
-    for r in sorted(res.get("rows") or [], key=lambda r: (-fg.period_year(r.get("data_period")), -fg._year_num(r.get("report_year")))):
+    cands: list[dict] = []
+    for r in res.get("rows") or []:
         if r.get("report_slug") in ends or str(r.get("source") or "").strip().lower() in own:
             continue
         if r.get("match") not in ("exact", "adjacent_band") or r.get("match") == "related_metric":
@@ -697,9 +696,33 @@ def comparable_rows(lib, sh: dict, text: str) -> list[dict]:
         if (sg and not fg.segment_is_all(sg) and sg.lower() not in cr._ALL_COMPANY_SEGMENTS and sg.lower() != msg.lower()
                 and not any(std.get(d_) for d_ in fg.SELECT_DIMS) and not std.get("cohort")):
             continue                                              # an industry or other cut the move is not about
-        y = fg.period_year(r.get("data_period"))
-        if anchor >= 0 and y >= 0 and y < anchor - WINDOW_YEARS:
-            continue
+        cands.append(r)
+    # Polish PR, item 7: the same window and older-edition rule as every other figure the answer shows. This lookup asks for
+    # every edition (all_editions=True) and used to bound only by WINDOW_YEARS before the move's own newer period, so a 2023
+    # figure from a 2024 edition reached "other reports print different figures" beside "Older data (before 2025) left out".
+    # Now: a report's NEWEST edition counts while its period ends within the grace of the move's newer period; an older edition
+    # counts only as the immediately prior edition, with an exact band, when the newest edition prints no exact figure
+    # (fg.older_edition_exact_rows, the E7 rule), and is marked older_edition so the line says "(older edition)".
+    ed = fg.report_editions(cands)
+    newest: dict = {}
+    for r in cands:
+        f = fg._family(r)
+        e = ed[r.get("report_slug") or r.get("report")]
+        if f not in newest or e > newest[f]:
+            newest[f] = e
+    newest_rows = [r for r in cands if ed[r.get("report_slug") or r.get("report")] == newest[fg._family(r)]]
+    anchor_m = fg.period_end_month(sh["to"].get("period"))
+    if anchor_m is not None:
+        recent = []
+        for r in newest_rows:
+            m = fg.period_end_month(r.get("data_period"))
+            if m is None or anchor_m - m <= fg.NEWEST_EDITION_GRACE_MONTHS:
+                recent.append(r)
+        newest_rows = recent
+    older = fg.older_edition_exact_rows(cands, newest_rows, ed, newest, move_band if move_band and not is_all_band(move_band) else "",
+                                        list(lib.list_benchmark_reports()))
+    out, seen_src = [], set()
+    for r in sorted(newest_rows + older, key=lambda r: (-fg.period_year(r.get("data_period")), -fg._year_num(r.get("report_year")))):
         pub = str(r.get("source") or "")
         if pub in seen_src:
             continue
@@ -711,7 +734,7 @@ def comparable_rows(lib, sh: dict, text: str) -> list[dict]:
 def _other_text(r: dict) -> str:
     b = tr._cell(r.get("band"))
     bd = tr.band_display(b) if b and not is_all_band(b) else "all sizes"
-    adj = ", nearest printed band" if r.get("match") == "adjacent_band" else ""
+    adj = (", nearest printed band" if r.get("match") == "adjacent_band" else "") + (", older edition" if r.get("older_edition") else "")
     u = cr.unit_suffix(fg.unit_of(r)) or ""
     per = tr._cell(r.get("data_period"))
     return f"{report_name(r)} ({', '.join(x for x in (per, bd + adj, cr.fmt(cr._num(r)) + u) if x)})".replace("  ", " ")

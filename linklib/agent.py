@@ -1151,6 +1151,15 @@ def answer_question(
             retrieval_question, opml_path, max_results=settings["max_web"],
             restrict=not use_web)
         _tag_trusted(exa_hits, opml_path)
+        if prestep.active and exa_hits:
+            # Polish PR, item 6: on a figures turn a web result that IS a loaded report's page folds into that report's source
+            # entry, and one that reprints a report is dropped, like a saved reprint. Each is recorded on the turn.
+            try:
+                from .figures import filter_web_hits
+                exa_hits, _web_rec = filter_web_hits(lib, exa_hits)
+                prestep.web_filtered = _web_rec
+            except Exception:
+                _log.exception("web result filter failed; results left as retrieved")
 
     prestep_cost = prestep.cost_usd
     prestep_log = prestep.log()   # always: "ran", "skipped: <reason>" or "error: <class>"
@@ -1502,8 +1511,8 @@ def answer_question(
                 from .answer_strip import strip_answer
                 txt, stripped = strip_answer(txt)
                 stripped = tok_dropped + list(stripped) + abm        # the token render's drops come first, never overwritten
-                from .answer_strip import drop_left_out_without_table
-                txt, no_table = drop_left_out_without_table(txt)
+                from .answer_strip import drop_left_out_line
+                txt, no_table = drop_left_out_line(txt)
                 stripped = list(stripped) + no_table
                 from .answer_strip import normalize_spaced_em_dashes
                 txt, dashes = normalize_spaced_em_dashes(txt)

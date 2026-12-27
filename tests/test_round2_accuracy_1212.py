@@ -242,10 +242,10 @@ def test_the_pair_chart_prints_ratios_as_stored_puts_the_label_above_and_uses_th
 
 def test_a_chart_whose_ratios_print_one_decimal_keeps_one_decimal():
     r1 = row("a", "Ex", value="2.5", metric="Pipeline coverage", unit="x", denom="ratio")
-    assert cr._num_text(2.5, "x") == "2.5x" and cr.fmt_u(2.0, "x") == "2"
+    assert cr._num_text(2.5, "x") == "2.5x" and cr.fmt_u(2.0, "x") == "2.0"
     spec = {"kind": "driver", "unit": "x", "rows": [{"label": "a", "v": 2.0}, {"label": "b", "v": 2.5}]}
     cr._set_x_decimals(spec)
-    assert cr.fmt_u(2.0, "x") == "2"
+    assert cr.fmt_u(2.0, "x") == "2.0"
     cr._set_x_decimals({"kind": "driver", "unit": "x", "rows": [{"v": 1.63}]})
     assert cr.fmt_u(0.8, "x") == "0.80"
     cr._set_x_decimals({"unit": "%", "rows": []})

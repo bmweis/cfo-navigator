@@ -209,6 +209,8 @@ class Prestep:
     outcome: str = ""
     figure_documents: list = field(default_factory=list)     # merged documents: [{"title","rows","parts"}]
     left_out_detail: dict = field(default_factory=dict)      # {report title: stored rows not sent}, whole turn
+    web_filtered: list = field(default_factory=list)         # web results folded into a loaded report's source or dropped as its reprint
+    left_out_line: str = ""                                  # the same, as one sentence: record only, never shown to a reader
     table_rows_shaped: int = 0                               # rows the org/spend table shaping left out (shape_for_tables); named in the closing line
     shifts: list = field(default_factory=list)               # computed shift lines sent to the model (figures.compute_shifts)
     shifts_suppressed: int = 0                               # shifts below the threshold, left out silently
@@ -299,6 +301,8 @@ class Prestep:
                         **({"dims": self.drivers.get("dims"), "none": self.drivers.get("none"),
                             "drawn": [d["dim"] for d in self.drivers.get("drawn", []) if d.get("spec")]} if self.drivers else {})},
             "left_out_detail": dict(sorted(self.left_out_detail.items(), key=lambda kv: -kv[1])),
+            "left_out_line": self.left_out_line,
+            **({"web_filtered": list(self.web_filtered)} if self.web_filtered else {}),
             "extra_cost_usd": round(self.cost_usd, 6), "est_extra_usd": round(self.est_extra_usd, 6),
             "remaining_usd": None if self.remaining_usd is None else round(self.remaining_usd, 4),
         }
@@ -1451,7 +1455,7 @@ def status_notes(candidates: list[dict], also_stored: list[dict], sent: set) -> 
     row cap, the document length or the less-close filter) or not printed (no stored row for that
     report, line item and size). Only the left-out and not-printed cells are listed; a part where
     every cell is shown adds nothing. A cell says only "left out" or "not printed": counts and the
-    detail are never written inside a table (the one closing line carries them, see left_out_line)."""
+    detail are never written inside a table (the turn's record carries them, see left_out_line)."""
     reports: dict[str, str] = {}
     items: dict[tuple, str] = {}
     stored: dict[tuple, int] = {}
@@ -2401,7 +2405,9 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         if ps.rest_of_question:
             plan.append(f"Not covered by a lookup: {ps.rest_of_question}")
         plan.append("Answer every part, then the rest of the question.")
-    closing = left_out_line([ps.left_out_detail]) if ps.left_out_detail else ""
+    # The "Left out (not sent)" line names the pipeline, not the data, so a visitor never sees it: it is kept on the turn's record
+    # (prestep_json.left_out_line, with the structured left_out_detail) and nowhere in the answer.
+    ps.left_out_line = left_out_line([ps.left_out_detail]) if ps.left_out_detail else ""
     older = older_data_clause(todo, ps.table_rows)
     shown_by_driver: dict[str, int] = {}
     for d in (ps.drivers or {}).get("drawn", []):
@@ -2419,7 +2425,7 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     if ps.chart or ps.table_rows:
         # Code puts these lines at the end of "See the numbers" (the shape runs whenever rows were sent, chart or not); the
         # model is not asked to copy them, so the clause never lands in the prose.
-        ps.see_clauses = [x for x in (older, pop_clause, closing) if x]
+        ps.see_clauses = [x for x in (older, pop_clause) if x]
     else:
         if pop_clause:
             plan.append("Population clause (one short sentence, copy it as written, once, at the very end after any closing line; "
@@ -2427,9 +2433,6 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
         if older:
             plan.append("Older-data clause (one short sentence, copy it as written, once, at the very end after any closing line; "
                         "do not list the older reports and do not mention it anywhere else):\n" + older)
-        if closing:
-            plan.append("Closing line for the end of the answer (never inside a table; copy it as written, once, after the last "
-                        "table or paragraph, and add nothing about left-out rows anywhere else):\n" + closing)
     shape_used = any(m in fg.SHAPE_LABELS for s in ps.subs for m in s.metrics)
     if ps.chart:
         plan.append(ANSWER_SHAPE + CHART_NOTE)

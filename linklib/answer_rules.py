@@ -111,12 +111,11 @@ ANSWER_RULES = (
     "Say plainly when a figure's basis is not stated.\n"
     "- \"Not printed\" means the report has no stored row for that line item at that size. When the lookup notes say a line "
     "item was left out (rows stored, not sent), leave that row out of the table. A table never has a row or a cell that says "
-    "\"left out\", and never a count or a note about left-out rows; the one closing line names what was left out. A matrix cell "
+    "\"left out\", and never a count or a note about left-out rows or reports. A matrix cell "
     "with nothing to show stays empty. Good: the S&M row for that report is simply absent. Bad: \"S&M expense | $20M-$50M ARR "
     "| Median | left out | % of revenue | Example Benchmarks 2025\".\n"
     "- A table row label names one line item and nothing else. Good: \"S&M expense\". Bad: \"S&M expense (R&D left out)\".\n"
-    "- When the lookup notes give a \"Closing line\", end the answer with that one line exactly as written, after the last table "
-    "or paragraph. Do not list left-out rows, reports or counts anywhere else in the answer.\n"
+    "- Never list left-out rows, reports or counts anywhere in the answer, and never write a \"Left out\" line.\n"
     "- Citation markers in a table go inside a cell, in a Source cell or at the end of a cell's text, or in a sentence after the "
     "table. Never after a row's closing pipe. Good: \"| >$100M | 72% | FY2025 [1] |\". Bad: \"| >$100M | 72% | FY2025 |[1]\".\n"
     "- Cite every row of a table the same way: a marker in each row's Source cell, or one sentence after the table naming "
@@ -267,8 +266,7 @@ MIX_PROSE_RULE = (" The headcount mix table carries every function's share and, 
                   "report for $25M-$50M [1].\" Bad: a lead that gives only the total headcount). Apart from that one sentence, write "
                   "no function share or count in a sentence (no \"20% sales\"), and never say the table cannot show a "
                   "figure it shows. Never describe the mix table's columns, editions, statistics or sources in a sentence (the system "
-                  "writes a Column details line under it), and never write a \"left out\" sentence about rows or reports (the system "
-                  "writes the closing Left out line).")
+                  "writes a Column details line under it), and never write a \"left out\" sentence about rows or reports.")
 
 
 LEVEL_COLUMNS_RULE = (" The tables show each report's figures in level columns (Weak, Typical, Good, Better, Best in class); a cell "

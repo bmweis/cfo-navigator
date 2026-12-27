@@ -3,7 +3,8 @@
 The rule: both lines are MEANS, from the same report, band, period and population (and the same denominator and unit). Then the sum is
 a real figure and is labelled "Sales plus marketing, added from two lines {Report} prints separately", marked as ours, never the
 report's. Anything else (a median, a quartile, an unlabelled or "other" statistic) is shown side by side and never summed: the line
-says "Sales and marketing are printed separately; their medians can't be added."
+says "Sales and marketing are printed separately; their medians can't be added." (the word "medians" only when every figure is a median,
+"means" when every one is a mean, "figures" for anything else, since an unlabelled statistic is not a median).
 
 No loaded report prints separate mean Sales and Marketing lines today (Mostly Metrics' lines carry the stored statistic "other", and the
 report's own text treats them as medians), so in production only the "can't be added" sentence appears. The addition path is built and
@@ -13,7 +14,22 @@ from __future__ import annotations
 from . import figures as fg
 from . import table_render as tr
 
-NOT_ADDED = "Sales and marketing are printed separately; their medians can't be added."
+def not_added(word: str = "figures") -> str:
+    return f"Sales and marketing are printed separately; their {word} can't be added."
+
+
+NOT_ADDED = not_added()          # the generic wording; pairs() names the statistic when both lines print the same one
+
+
+def _stat_word(rows: list[dict]) -> str:
+    """"medians" only when every row is a median, "means" when every row is a mean, else "figures" (a "not printed" or "other"
+    statistic is not a median, and Mostly Metrics' spend rows store exactly that)."""
+    stats = {str(fg.stat_of(r) or "").strip().lower() for r in rows}
+    if stats == {"median"}:
+        return "medians"
+    if stats == {"mean"}:
+        return "means"
+    return "figures"
 
 
 def _dept(r: dict) -> str:
@@ -51,7 +67,8 @@ def pairs(rows: list[dict]) -> list[dict]:
         one_each = len(s_rows) == 1 and len(m_rows) == 1
         unit = "%" if tr._cell(s.get("unit")) in ("%", "percent") else (tr._cell(s.get("unit")) or "")
         rec = {"report": fg.report_cite_name(s), "report_slug": s.get("report_slug"), "band": s.get("band") or "", "period": s.get("data_period") or "",
-               "sales": s.get("figure_key"), "marketing": m.get("figure_key"), "added": False, "value": None, "line": NOT_ADDED}
+               "sales": s.get("figure_key"), "marketing": m.get("figure_key"), "added": False, "value": None,
+               "line": not_added(_stat_word(s_rows + m_rows))}
         if means and one_each:
             total = s["value_num"] + m["value_num"]
             v = lambda x: fg._num(x) + unit
@@ -67,6 +84,7 @@ def see_lines(rows: list[dict]) -> list[str]:
     """The lines for "See the numbers": each combined figure, then the can't-be-added sentence once when any pair could not be added."""
     ps = pairs(rows)
     lines = [p["line"] for p in ps if p["added"]]
-    if any(not p["added"] for p in ps):
-        lines.append(NOT_ADDED)
+    for p in ps:
+        if not p["added"] and p["line"] not in lines:
+            lines.append(p["line"])           # one sentence per distinct wording, so mixed pairs name no statistic they lack
     return lines
