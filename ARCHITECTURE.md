@@ -13196,6 +13196,35 @@ is dropped ("other metric"). (14) `answer_shape.companion_md` heads print the pr
 
 Tests: `tests/test_round19.py`.
 
+#### Polish PR: every nit left after the finish line (2026-12-27; turns 340 to 363)
+
+- **Charts (items 1 to 3).** `_sec_heading` wraps a definition section's heading to the chart width (range, dot pair, bar pair) and
+  puts a formula denominator on its own "Measured as ..." line (`measured_as`, `section_titles` and `clean_section_label` return the heading
+  and the formula joined by a newline; the layout splits it; `ai_spread` basis text flattens it). Range row labels use `_row_label`, the stack
+  label and the shift change line wrap, a bar chart's group names wrap in their column (`_name_lines`, a wrapped row gets a 30px pitch) and the
+  bar end label has 16px of room (the 10px estimate let "25%" cross the card edge in real DM Sans). A multiple prints one decimal at least
+  (`fmt_u`). The not-charted note is built by `_basis_clause` and `_join_and`. Measured with Chromium on the stored answer: no `svg text` crosses
+  its card at 390px or 1280px (it did on `origin/main`: two headings, the change line and "25%").
+- **Item 4.** The three answer disclosures share `.ask-src-disc>summary::before` (the chevron); the old triangle rule for that selector is gone.
+  Inventory of expandable controls on `/tools/fpa-buddy` and `/ask/history` is in the PR body.
+- **Item 5.** `sm_sum.not_added(word)`: "medians" only when every row is a median, "means" for means, "figures" otherwise ("other" is not a median).
+- **Item 6.** `figures.web_result_matches` / `filter_web_hits`: on a figures turn an Exa result whose address is a loaded report's
+  `landing_url` or `landing_url_manual` is folded into that report's source entry (never a second one), one in any `reprint_urls` is dropped; both
+  are recorded as `prestep_json.web_filtered`. Addresses normalize like `get_article_by_url` (`db.normalize_url`). The native web-search fallback
+  is not filtered: its results arrive with the model's answer, after the sources are fixed.
+- **Item 7.** The "other reports print different figures" line reads `corroborate.comparable_rows`, which asked for every edition and bounded
+  only by `WINDOW_YEARS` (5) before the move's newer period, so a 2023 figure from a 2024 edition sat beside "Older data (before 2025) left
+  out". It now keeps a report's newest edition while its period ends within `NEWEST_EDITION_GRACE_MONTHS` of the move's newer period, and an
+  older edition only as `older_edition_exact_rows` allows (the immediately prior edition, exact band, only when the newest edition prints none),
+  labelled "older edition". Two round 8 fixtures were moved inside the window on purpose.
+- **Item 8.** "Left out (not sent): ..." is no longer written to the answer or asked of the model; it is `prestep_json.left_out_line` beside
+  `left_out_detail`. `answer_strip.drop_left_out_line` removes one the model writes anyway, with or without a table.
+- **Item 9.** `period_core` reads "<year> survey (<data>)" as the data in the parenthesis ("2026 survey (growth 2024 to 2025)" ends in 2025).
+  "2026 survey vs Q1 2025" (`tbg-saas-ae-metrics-2026`, 14 rows, p. 41) is respondents' share saying a measure changed since Q1 2025, asked in
+  the 2026 survey: it stays dated 2026.
+- **Riders.** `LICENSE` is the unmodified AGPL-3.0 text; the copyright line is in `README.md`. The retired login comment and the Brandfetch
+  notes are marked.
+
 ### Admin Buddy regroup, PR 3: one figures page in four groups (2026-12)
 
 `/admin/fpa-buddy/figures` is one page in four collapsed `_disclosure_group`s with a jump list: **Reports on file** (`grp-reports`;

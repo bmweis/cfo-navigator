@@ -710,6 +710,19 @@ sales-led, hybrid, product-led): one row per report that prints at least two, on
 group names and values stacked under the row (never beside the dots, so four labels cannot collide at 390px). A group a report does not print
 reads "not printed"; values from two reports are never paired on one row.
 
+**Polish rules (2026-12-27).** (1) No chart text is wider than its card at any width: section headings, row labels, the stack and
+shift labels, a bar chart's group names (wrapped inside the name column, at most two lines) and a shift's change line all wrap in the
+Python layout, which is the only place text is placed (`chart_render._sec_heading`, `_row_label`, `_name_lines`, `_wrap`); the title,
+subtitle and key are HTML and wrap with `overflow-wrap:anywhere`. A definition that is a formula goes on its own line under the metric
+name, "Measured as (beginning ARR \u2212 churn \u2212 downsell) / beginning ARR", never after a comma. (2) One precision per chart: a
+multiple always carries a decimal ("2.0x", "1.0x", "0.4x"; two decimals when any ratio on the chart needs two); a percent shows a decimal
+only where the figure has one ("53.7%", "40%"). Charts may round for display; prose and tables print the stored value. (3) The key's
+not-charted note reads "Not charted: High Alpha, which prints this as a percent of ARR (in See the numbers)."; several reports are
+listed with each one's basis, joined with semicolons. (4) The three disclosures of an answer card, "See the numbers", "About these
+reports" and "Go deeper: sources (n)", use the same small chevron (a 6px rotated corner, `.ask-src-disc>summary::before`), on the live
+page and on `/ask/history`. The filled triangle stays on the other expandable boxes (All questions, Recent conversations, the
+past-question and earlier-turn toggles); Depth and Sources keep the down chevron.
+
 ### Status chips
 
 A status is a **non-interactive chip**: a plain glyph plus a word, 18px tall, rounded pill, no border, one neutral fill (`--line`) with `--ink-soft` text, 12px. It is never a button shape. Only actions get a border or a fill of their own.
