@@ -559,7 +559,7 @@ def _layout_range(spec: dict) -> None:
             y = _sec_heading(ops, y, sec)
         if WIDE:
             cy, rowh = y + 26, 56.0
-            extra = _row_label(ops, r["label"], y, cy)
+            extra = _row_label(ops, r["label"], y, cy, wide_maxw=LBL_W - 4)      # a label that fits the column stays on one line
             rowh += extra
         else:
             cy, rowh = y + 40, 68.0
@@ -864,11 +864,11 @@ def _sec_heading(ops: list, y: float, sec: str) -> float:
     return y + 10
 
 
-def _row_label(ops: list, label: str, y: float, cy: float) -> float:
+def _row_label(ops: list, label: str, y: float, cy: float, wide_maxw: float | None = None) -> float:
     """Draw a row label: narrow layouts put it above the row (wrapped to the chart width), wide layouts in the left column beside
     the row's line. Returns the extra height the label's extra lines need."""
     if WIDE:
-        lines = _wrap(label, 12, LBL_W - 12)
+        lines = _wrap(label, 12, wide_maxw if wide_maxw else LBL_W - 12)
         top = cy + 4 - 7.5 * (len(lines) - 1)
         for i, ln in enumerate(lines):
             ops.append(_T(0, top + 15 * i, ln, 12, 0, "ink"))

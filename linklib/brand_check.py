@@ -703,6 +703,9 @@ SELECT_CARET_ALLOWLIST: dict[str, str] = {
     ".ask-sh details.ask-about>summary::before": "The new answer shape's footer links (\"See the numbers\", \"About these reports\") use a "
                                                  "right chevron that turns down when open, at Brian's direction (BRAND.md, Charts in Buddy answers).",
     ".ask-sh details.ask-about[open]>summary::before": "Open state of the footer chevron above.",
+    ".ask-src-disc>summary::before": "The same chevron on the third answer disclosure, \"Go deeper: sources (n)\", so all three disclosures "
+                                     "of an answer card match (polish PR, item 4; BRAND.md, Charts in Buddy answers).",
+    ".ask-src-disc[open]>summary::before": "Open state of the chevron above.",
 }
 
 _SEL_CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)

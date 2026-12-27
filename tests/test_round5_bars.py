@@ -160,7 +160,10 @@ def test_r4_section_headings_are_a_metric_plus_a_short_phrase_never_the_raw_stor
     assert secs == ["Net revenue retention, annualized from monthly MRR", "Net revenue retention, percent of beginning ARR"]
     long_raw = {"std": {}, "denominator": "(beginning ARR - churn - downsell + expansion) / beginning ARR, trailing twelve months"}
     label, src = cr.clean_section_label(long_raw, "Net dollar retention")
-    assert src == "denominator" and label.endswith("…") and not label.rstrip("…").endswith(" A") and len(label) <= len("Net dollar retention, ") + cr.SEC_WORDS_MAX + 1
+    # polish PR, item 1: a formula denominator is its own "Measured as" line under the metric name, cut at a word boundary
+    head, _, formula = label.partition("\n")
+    assert src == "denominator" and head == "Net dollar retention" and formula.startswith("Measured as (beginning ARR \u2212 churn")
+    assert formula.endswith("…") and not formula.rstrip("…").endswith(" A")
     assert cr.clean_section_label({"std": {"denominator": "pct_prior_arr"}}, "NRR") == ("NRR, percent of beginning ARR", "std.denominator")
 
 

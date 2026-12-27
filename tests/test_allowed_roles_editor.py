@@ -377,7 +377,9 @@ def test_pricing_row_keeps_id_status_chip_used_by_and_notes_disclosure(env):
     seg = _pricing_html(env)
     assert ">claude-fable-5</div>" in seg and "claude-fable-5 &middot;" not in seg
     assert ">Notes <span class=\"disclosure-caret\"" in seg
-    assert "Unverified</span>" in seg and "Verified 2026-09-28" in seg
+    # The chip is "Unverified" while the row is incomplete and turns "Stale" once its date is over 90 days old (2026-12-27 on):
+    # a time-dependent assertion went red on main that day, so either chip is accepted; the date text is what this pins.
+    assert ("Unverified</span>" in seg or "Stale</span>" in seg) and "Verified 2026-09-28" in seg
     assert "from cached API reference 2026-09-25, not confirmed against the live page" in seg   # source text
     assert "<em style=\"color:var(--muted);\">empty</em>" in seg   # empty rates stay empty, not zero
     assert ">Opus 4.8</div>" in seg and ">claude-opus-4-8</div>" in seg
