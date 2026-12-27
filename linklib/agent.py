@@ -1941,6 +1941,7 @@ def answer_question(
             except Exception:
                 _log.exception("model table strip failed; answer left as written")
         shaped = bool(prestep.active and getattr(prestep, "table_rows", None))
+        _code_paras: list = []
         if shaped:
             # The shape for every benchmark answer: prose, a chart when one plots, "See the numbers", "About these reports"
             # and a source line, all by code. No benchmark table sits outside the collapse.
@@ -1955,6 +1956,7 @@ def answer_question(
                     max_shift_lines=_bp.MAX_MERGED_SHIFT_LINES if carried else _tr.SHIFT_LINES, note=_pn.note_text(lib),
                     citations=citations, report_names=_names,
                     digest_names={a: _names[m["slug"]] for a, m in _fg.digest_report_map(lib).items() if m["slug"] in _names})
+                _code_paras = list(tinfo.pop("_code_paras", None) or [])     # code-built plain paragraphs the code lead must not filter
                 prestep.tables = tinfo
                 if isinstance(done.get("prestep"), dict):
                     done["prestep"] = dict(done["prestep"], tables=tinfo, period_note=getattr(prestep, "period_note", {}))
@@ -2030,7 +2032,7 @@ def answer_question(
                 _rel_names = [str(c_.get("metric") or "") for c_ in (getattr(prestep, "companions", None) or [])]
                 _full_text = _cl.retrieved_full_texts(citations, sent_docs, lambda aid_: (lib.get_article(aid_) or {}).get("content") or "")
                 text, _crec = _cl.apply(text, _rec2, question=question, asked_band=_band2, source_texts=_src_text, report_markers=_rep_marks,
-                                        metric_name=_mname, related=_rel_names, full_texts=_full_text)
+                                        metric_name=_mname, related=_rel_names, full_texts=_full_text, code_paras=_code_paras)
                 if isinstance(done.get("prestep"), dict):
                     done["prestep"] = dict(done["prestep"], code_lead=_crec)
             except Exception:
@@ -2046,6 +2048,9 @@ def answer_question(
                         done["prestep"]["tokens"]["guard"] = [dict(d_) for d_ in _gdrop]
             except Exception:
                 _log.exception("figure token guard failed; answer left as written")
+        # A line of only citation markers (no words) is never shown; its markers belong on the line they came from.
+        if re.search(r"(?m)^[ \t]*(?:\[\d{1,3}\][ \t]*)+$", text):
+            text = re.sub(r"\n{3,}", "\n\n", re.sub(r"(?m)^[ \t]*(?:\[\d{1,3}\][ \t]*)+$\n?", "", text))
         try:
             # Page tags: each report's Sources entry lists the pages of the rows this final answer used.
             from . import page_tags as _pt

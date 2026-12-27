@@ -28,6 +28,36 @@ _UNIT_AFTER = {
 }
 
 
+class Line:
+    """A code-built line that records the rows it prints (pages) before it is known to survive. `text` is set once the line is
+    built; `finalize` keeps its pages only when that text is in the final answer (2026-12-28: a line the code lead dropped used to
+    leave its pages on the Sources entry)."""
+    __slots__ = ("text",)
+
+    def __init__(self):
+        self.text = ""
+
+
+def line_scope(cite):
+    """(use, set_text) for one code-built line. `use(row)` is cite.use(row) tied to this line, `set_text(line)` names the line once
+    built. A plain cite (no page tags) behaves as before."""
+    use = getattr(cite, "use", None)
+    if use is None:
+        return (lambda r: cite(r) if cite else None), (lambda t: None)
+    ln = Line()
+
+    def _set(t):
+        ln.text = t or ""
+    return (lambda r: use(r, ln)), _set
+
+
+def _flat(t: str) -> str:
+    return re.sub(r"\s+", " ", _MARK.sub("", t or "")).strip()
+
+
+_OWNER_RX = re.compile(r"(?<![\w-])(?:vc|pe|bootstrapped|control)(?![\w-])", re.I)
+
+
 def prose(text: str) -> str:
     """The answer's own sentences: everything outside a ::: block (charts, See the numbers, About these reports)."""
     return _BLOCK.sub("", text or "")
@@ -72,10 +102,35 @@ def used_pages(text: str, rows: list[dict], cite) -> int:
         if not marks:
             continue
         for n, pat, r in cands:
-            if n in marks and pat.search(sent):
+            if n in marks and pat.search(sent) and _names_row(sent, r):
                 use(r)
                 noted += 1
     return noted
+
+
+def _names_row(sent: str, row: dict) -> bool:
+    """A prose sentence matches a row only when it names that row's group or band, not on the value alone. A sentence that names no
+    group and no band keeps the old rule (the value). A sentence that names a group or band matches only a row that carries it:
+    "24% for Bootstrapped" is the Bootstrapped row, never the all-companies row that also prints 24 (turn 370, p. 12)."""
+    from . import code_lead as cl
+    pops = {m.group(0).lower() for m in cl._POP_RX.finditer(sent)} | {m.group(0).lower() for m in _OWNER_RX.finditer(sent)}
+    bands = [m.group(0) for m in cl._BAND_RX.finditer(sent)]
+    if not pops and not bands:
+        return True
+    seg = str(row.get("segment") or "").lower()
+    seg_words = set(re.findall(r"[a-z0-9]+", seg))
+    ok = True
+    if pops:
+        pop_words = {w for p in pops for w in re.findall(r"[a-z0-9]+", p)}
+        ok = (not fg.segment_is_all(seg)) and bool(seg) and bool(seg_words & pop_words)
+    if ok and bands:
+        rb = fg.parse_band(row.get("band") or "") if row.get("band") else None
+        ok = False
+        for b in bands:
+            bp = fg.parse_band(b)
+            if rb and bp and bp.get("lo") == rb.get("lo") and bp.get("hi") == rb.get("hi"):
+                ok = True
+    return ok
 
 
 def finalize(citations: list, text: str, rows: list[dict], cite) -> None:
@@ -83,10 +138,14 @@ def finalize(citations: list, text: str, rows: list[dict], cite) -> None:
     try:
         used_pages(text, rows, cite)
     finally:
+        final = _flat(text)
         for c in citations or []:
             pg = c.pop("_pg", None)
             if pg:
-                lst = fg.pages_list(pg)
+                # a page recorded by a line that is not in the final answer is not kept
+                kept = [p if isinstance(p, str) else p[0] for p in pg
+                        if isinstance(p, str) or (p[1].text and _flat(p[1].text) in final)]
+                lst = fg.pages_list(kept)
                 if lst:
                     c["pages"] = lst
 

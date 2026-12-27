@@ -834,24 +834,31 @@ def render_line(rec: dict, cite, rows: list[dict], only: set | None = None, skip
     MAX_MOVES), each with the markers of the reports it names, on its own line."""
     if not rec or not rec.get("line"):
         return ""
+    from . import page_tags as _pt
     if rec.get("trigger") == "move" and rec.get("moves"):
         out = []
         for mv in rec["moves"][:MAX_MOVES]:
             if (only is not None and mv.get("verdict") not in only) or (skip and mv.get("verdict") in skip):
                 continue
+            use, set_text = _pt.line_scope(cite)
             marks = []
             for r in mv.get("cite_rows") or []:
-                n = (getattr(cite, "use", cite))(r) if cite else None
+                n = use(r) if cite else None
                 if n and f"[{n}]" not in marks:
                     marks.append(f"[{n}]")
-            out.append(mv["line"] + ((" " + " ".join(marks)) if marks else ""))
+            line_ = mv["line"] + ((" " + " ".join(marks)) if marks else "")
+            set_text(line_)
+            out.append(line_)
         return "\n\n".join(out)
+    use, set_text = _pt.line_scope(cite)
     marks = []
     for r in list(rec.get("cited_rows") or []) + list(rec.get("cite_rows") or []):
-        n = (getattr(cite, "use", cite))(r) if cite else None
+        n = use(r) if cite else None
         if n and f"[{n}]" not in marks:
             marks.append(f"[{n}]")
-    return rec["line"] + ((" " + " ".join(marks)) if marks else "")
+    line_ = rec["line"] + ((" " + " ".join(marks)) if marks else "")
+    set_text(line_)
+    return line_
 
 
 def companion_pattern(lib, metric: str, groups: list, text: str, band: str = "") -> dict | None:
