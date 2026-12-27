@@ -2175,7 +2175,7 @@ p{margin:0 0 16px;color:var(--ink-soft);}
 input:focus,textarea:focus,select:focus{outline:none;border-color:var(--navy);box-shadow:0 0 0 3px rgba(163,229,212,.55);}
 
 /* Two arrow indicators, one size (BRAND.md section 5). --indicator-size is the only number to change.
-   (1) Disclosure triangle: solid navy, east when closed, south when open (rotate 90deg), for anything
+   (1) Disclosure chevron: navy stroke, right when closed, down when open (rotate 90deg), for anything
    the user expands and collapses. Its size is the measured admin hub triangle (ink about 12x13 in a
    14px box). (2) Dropdown chevron: always down, no open or closed variant, on every <select> and the
    Buddy Depth and Sources buttons. Every <select> stays a native element drawn with appearance:none;
@@ -2186,7 +2186,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--navy);bo
    page's own. Navy is #002975, muted #6F6A60, written %23-escaped inside the data URI.
    webapp/checks.py "Select caret is the shared style" fails on any other glyph, CSS triangle, SVG
    chevron or select rule that draws its own indicator. */
-:root{--indicator-triangle-img:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpolygon points='1.5,0.5 13,7 1.5,13.5' fill='%23002975'/%3E%3C/svg%3E");
+:root{--indicator-disclosure-img:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23002975' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 1.75L9.75 7L4.5 12.25'/%3E%3C/svg%3E");
   --indicator-chevron-img:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23002975' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.75 4.5L7 9.75L12.25 4.5'/%3E%3C/svg%3E");
   --indicator-chevron-img-muted:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%236F6A60' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.75 4.5L7 9.75L12.25 4.5'/%3E%3C/svg%3E");}
 select{-webkit-appearance:none!important;appearance:none!important;
@@ -2198,7 +2198,9 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
   background:var(--indicator-chevron-img) no-repeat center/contain;}
 .disclosure-caret,.ask-pq-rc,.ask-pq-caret,.rr-cat-chev{content:"";display:inline-block;flex:none;
   width:var(--indicator-size)!important;height:var(--indicator-size)!important;font-size:0!important;line-height:0;
-  background:var(--indicator-triangle-img) no-repeat center/contain;transition:transform .15s;vertical-align:middle;}
+  background:var(--indicator-disclosure-img) no-repeat center/contain;transition:transform .15s;vertical-align:middle;}
+.ask-src-disc>summary::before,.ask-sh details.ask-about>summary::before{content:"";flex:none;width:var(--indicator-size);height:var(--indicator-size);margin:3px 0 0;background:var(--indicator-disclosure-img) no-repeat center/contain;transition:transform .15s;}
+.ask-src-disc[open]>summary::before,.ask-sh details.ask-about[open]>summary::before{transform:rotate(90deg);}
 
 /* Footer — navy background sitewide (BRAND.md §4) */
 .site-footer{padding:24px 28px;display:flex;align-items:center;gap:14px;font-size:13px;background:var(--navy);color:rgba(255,255,255,.55);}
@@ -2319,9 +2321,7 @@ details[open] > summary .disclosure-caret{transform:rotate(90deg);}
 .ask-src-disc>summary{cursor:pointer;display:flex;align-items:flex-start;gap:6px;min-height:0;padding:12px 0;font-size:13px;font-weight:600;line-height:1.5;color:var(--navy);list-style:none;}
 .ask-src-disc>summary::-webkit-details-marker{display:none;}
 /* One chevron for every answer disclosure (See the numbers, About these reports, Go deeper): the same box, size and alignment
-   in the live card and on /ask/history. Not the filled triangle other expandable boxes use (BRAND.md "Charts in Buddy answers"). */
-.ask-src-disc>summary::before{content:"";flex:none;box-sizing:content-box;width:6px;height:6px;margin:4px 5px 0 2px;background:none;border-right:1.5px solid var(--navy);border-bottom:1.5px solid var(--navy);transform:rotate(-45deg);transition:transform .15s;}
-.ask-src-disc[open]>summary::before{transform:rotate(45deg);margin-top:1px;}
+   in the live card and on /ask/history. The same shared chevron as every disclosure (BRAND.md section 5). */
 /* New answer shape (chart or "See the numbers"): BRAND.md "Charts in Buddy answers". The whole answer sits in .ask-sh, so
    none of this touches an older stored answer. */
 .ask-sh p{font-size:14px;font-weight:400;line-height:1.6;margin:0 0 12px;}
@@ -2330,8 +2330,6 @@ details[open] > summary .disclosure-caret{transform:rotate(90deg);}
 .ask-sh details.ask-about{margin:0 0 8px;border-top:0;padding-top:0;}
 .ask-sh :not(.ask-about)+details.ask-about{margin-top:14px;border-top:.5px solid var(--line);padding-top:10px;}
 .ask-sh details.ask-about>summary{min-height:0;padding:2px 0;font-size:13px;font-weight:400;color:var(--navy);gap:6px;align-items:flex-start;line-height:1.5;}
-.ask-sh details.ask-about>summary::before{box-sizing:content-box;width:6px!important;height:6px!important;margin:4px 5px 0 2px;background:none;border-right:1.5px solid var(--navy);border-bottom:1.5px solid var(--navy);transform:rotate(-45deg);}
-.ask-sh details.ask-about[open]>summary::before{transform:rotate(45deg);margin-top:1px;}
 .ask-sh p.ask-srcline{font-size:12px;color:var(--ink-soft);line-height:1.5;margin:2px 0 0;}
 /* The chart rules (narrow and wide layout switch included) are appended from linklib.chart_render.CSS below: one copy. */
 .ask-src-list{list-style:none;margin:0;padding:4px 0 2px;display:flex;flex-direction:column;gap:9px;}
@@ -24787,7 +24785,7 @@ _ASK_PQ_CSS = (
     # only the toggle button (lower right of the card) opens the answer, like .ask-turn-row.
     '.ask-pq-row{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--surface);margin-bottom:8px;}\n'
     '.ask-pq-row.open{border-color:var(--navy);}\n'
-    '.ask-pq-sum{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 10px;padding:11px 52px 11px 14px;min-height:44px;box-sizing:border-box;}\n'
+    '.ask-pq-sum{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 10px;padding:11px 14px;min-height:44px;box-sizing:border-box;}\n'
     '.ask-pq-toggle{position:absolute;right:0;bottom:0;width:44px;height:44px;padding:0;border:0;border-radius:8px;background:transparent;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;}\n'
     '@media(hover:hover){.ask-pq-toggle:hover{background:var(--accent-light);}}\n'
     '.ask-pq-toggle[aria-expanded="true"] .ask-pq-rc{transform:rotate(90deg);}\n'
@@ -24796,14 +24794,15 @@ _ASK_PQ_CSS = (
     '  user-select:text;-webkit-user-select:text;cursor:text;\n'
     '  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}\n'
     '.ask-pq-row.open .ask-pq-q{display:block;overflow:visible;}\n'
-    '.ask-pq-meta{flex:0 0 100%;order:3;display:flex;align-items:baseline;gap:2px 10px;font-size:12px;color:var(--muted);}\n'
+    '.ask-pq-meta{flex:0 0 100%;order:3;box-sizing:border-box;padding-right:30px;display:flex;align-items:baseline;gap:2px 10px;font-size:12px;color:var(--muted);}\n'
     '.ask-pq-ml{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;justify-content:flex-end;flex:1 1 auto;min-width:0;}\n'
     '.ask-pq-seg{white-space:nowrap;}\n'
     '@media(min-width:700px){.ask-pq-meta{flex:0 1 auto;order:0;margin-left:auto;max-width:50%;}.ask-pq-ml{flex:0 1 auto;justify-content:flex-end;}}\n'
-    '.ask-pq-body{padding:2px 52px 14px 14px;}\n'
+    '.ask-pq-body{padding:2px 14px 14px;}\n'
+    '.ask-pq-zone{height:30px;}\n'  # the toggle sits bottom right (44px): the body keeps that corner clear without a wider right padding
     '.ask-pq-heading{margin:0 0 8px;font:600 12px var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);}\n'
     + _ASK_CHIP_CSS
-    + ".ask-pq-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;margin-top:12px;}"
+    + ".ask-pq-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;margin-top:12px;padding-right:30px;}"
     # The list under the search box: one disclosure with the newest few rows and a link to the rest.
     ".ask-pq-listsum{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 0;margin-bottom:6px;}"
     ".ask-pq-listsum::-webkit-details-marker{display:none;}"
@@ -24930,7 +24929,7 @@ def _pq_row_html(r: dict, usage_user_id, authed: bool) -> str:
     # One footer row for every control, admin Hide first (leftmost, and first when the row wraps),
     # then Make private and Resume. Hide shows for any row to an admin; the other two only on the
     # reader's own rows.
-    foot_html = f'<div class="ask-pq-foot">{admin_controls}{resume_html}</div>' if (admin_controls or resume_html) else ""
+    foot_html = f'<div class="ask-pq-foot">{admin_controls}{resume_html}</div>' if (admin_controls or resume_html) else '<div class="ask-pq-zone" aria-hidden="true"></div>'
     # A plain container, closed on every load: the header is the question (selectable text) and the
     # byline; the answer, sources and buttons are the body (hidden). Only the button at the lower
     # right toggles it, kept in step with aria-expanded and its label. The handler is inline so the
@@ -31039,6 +31038,7 @@ _LIVE_CHECK_THEMES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "Reading column holds its tables and grids",
         "Table actions column is headed Actions",
         "Select caret is the shared style",
+        "Disclosure indicator is the shared chevron",
         "Button height is the shared standard",
         "One table format",
     )),

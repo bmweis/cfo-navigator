@@ -323,8 +323,8 @@ def test_browser_4_all_three_answer_disclosures_share_one_chevron(history_html):
         info = pg.evaluate("""()=>[...document.querySelectorAll('details.ask-src-disc > summary')].map(s=>{const c=getComputedStyle(s,'::before');
           return [s.textContent.trim().slice(0,10),c.width,c.height,c.borderBottomWidth,c.backgroundImage,c.marginTop,c.transform]})""")
         assert {i[0] for i in info} >= {"See the nu", "About thes", "Go deeper:"}
-        assert len({tuple(i[1:]) for i in info}) == 1, info          # identical box, border, no triangle image, same offset and rotation
-        assert info[0][4] == "none"
+        assert len({tuple(i[1:]) for i in info}) == 1, info          # identical box, image, offset and rotation
+        assert info[0][1] == "14px" and "svg" in info[0][4]   # the shared chevron image at --indicator-size
     finally:
         browser.close()
         pw.stop()

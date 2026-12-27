@@ -12,7 +12,7 @@ APP_SRC = pathlib.Path(__file__).resolve().parents[1].joinpath("webapp", "app.py
 
 # A source snippet that contains the shared rule, so planted-violation tests isolate the planted part.
 SHARED = ("select{appearance:none!important;background-image:var(--indicator-chevron-img)!important;}"
-          ".disclosure-caret,.ask-pq-rc{width:var(--indicator-size)!important;background:var(--indicator-triangle-img);}"
+          ".disclosure-caret,.ask-pq-rc{width:var(--indicator-size)!important;background:var(--indicator-disclosure-img);}"
           ":root{--indicator-size:14px;}")
 
 
@@ -90,10 +90,8 @@ def test_planted_rogue_indicator_is_flagged(planted, needle):
 
 
 def test_documented_exceptions_are_the_only_allowed_indicators():
-    # The two sort arrows, and the footer chevron of the new answer shape (BRAND.md, Charts in Buddy answers).
-    assert set(brand_check.SELECT_CARET_ALLOWLIST) == {"u25b2", "u25bc", ".ask-sh details.ask-about>summary::before",
-                                                       ".ask-sh details.ask-about[open]>summary::before",
-                                                       ".ask-src-disc>summary::before", ".ask-src-disc[open]>summary::before"}
+    # Only the two sort arrows: every disclosure, answer footers included, uses the shared chevron.
+    assert set(brand_check.SELECT_CARET_ALLOWLIST) == {"u25b2", "u25bc"}
     assert all(v.strip() for v in brand_check.SELECT_CARET_ALLOWLIST.values())
     assert brand_check.select_caret_problems(SHARED + "\nx = '\\u25B2'") == []
 

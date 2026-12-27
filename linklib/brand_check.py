@@ -700,12 +700,6 @@ SELECT_CARET_ALLOWLIST: dict[str, str] = {
     "u25b2": "Sort direction in the Reader feeds table header (ascending). It marks a sorted column, "
              "not an expandable box or a dropdown, so neither shared shape fits.",
     "u25bc": "Sort direction in the Reader feeds table header (descending). Same reason as u25b2.",
-    ".ask-sh details.ask-about>summary::before": "The new answer shape's footer links (\"See the numbers\", \"About these reports\") use a "
-                                                 "right chevron that turns down when open, at Brian's direction (BRAND.md, Charts in Buddy answers).",
-    ".ask-sh details.ask-about[open]>summary::before": "Open state of the footer chevron above.",
-    ".ask-src-disc>summary::before": "The same chevron on the third answer disclosure, \"Go deeper: sources (n)\", so all three disclosures "
-                                     "of an answer card match (polish PR, item 4; BRAND.md, Charts in Buddy answers).",
-    ".ask-src-disc[open]>summary::before": "Open state of the chevron above.",
 }
 
 _SEL_CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
@@ -770,7 +764,7 @@ def select_caret_problems(src: str) -> list[str]:
         if sel in SELECT_CARET_ALLOWLIST:
             continue
         if any(c in sel for c in _IND_CARET_SELECTORS) or "summary::before" in sel:
-            if "--indicator-triangle-img" in body and "--indicator-size" in body:
+            if "--indicator-disclosure-img" in body and "--indicator-size" in body:
                 if sel.startswith(".disclosure-caret"):
                     shared_disc = True
                 continue
@@ -816,6 +810,55 @@ def select_caret_problems(src: str) -> list[str]:
                 problems.append(f"text glyph indicator {h} (near line {i}); use the shared triangle or chevron")
     return problems
 
+
+
+_DISC_TOKEN_RE = re.compile(r"--indicator-disclosure-img\s*:\s*url\(([^)]*)\)")
+_DISC_TRIANGLE_RE = re.compile(r"<polygon|%3Cpolygon|<path[^>]*fill=['\"]?(?!none)", re.I)
+_DISC_MARKER_RE = re.compile(r"::marker|list-style(?:-type)?\s*:\s*(?!none\b)[a-z-]+", re.I)
+
+
+def disclosure_indicator_problems(src: str) -> list[str]:
+    """Every expandable box draws the one shared chevron (BRAND.md section 5, "Disclosure indicator").
+
+    Flags: the shared `--indicator-disclosure-img` token missing or drawn as a filled shape (a polygon, or a
+    path with a fill) instead of a stroked chevron; a three-point inline SVG polygon (a triangle) anywhere in page markup;
+    a `::marker` rule or a `list-style` other than `none` on a `<summary>` or `details` rule (the browser's
+    native filled triangle); a text-glyph triangle (entity, character or `\\uXXXX` escape) not in
+    `SELECT_CARET_ALLOWLIST`; and a missing global `details > summary{list-style:none}` that hides the native
+    marker. The border-drawn and select-caret shapes are `select_caret_problems()`'s job.
+
+    **Not caught:** an indicator made by JavaScript from pieces that never sit in one string, an image file or
+    icon font, and a text label that opens a box ("Details", "More"), which is not an indicator.
+    """
+    problems: list[str] = []
+    text = src.replace("{{", "{").replace("}}", "}")
+    css = _SEL_CSS_COMMENT_RE.sub("", text)
+    m = _DISC_TOKEN_RE.search(css)
+    if not m:
+        problems.append("the shared --indicator-disclosure-img token is missing")
+    elif _DISC_TRIANGLE_RE.search(m.group(1)):
+        problems.append("the shared disclosure image is a filled shape; it must be a stroked chevron")
+    for pm in re.finditer(r"<polygon\b[^>]*points=['\"]\s*-?[\d.]+[, ]-?[\d.]+\s+-?[\d.]+[, ]-?[\d.]+\s+-?[\d.]+[, ]-?[\d.]+\s*['\"]", css, re.I):
+        line = css[:pm.start()].count("\n") + 1
+        problems.append(f"inline SVG polygon triangle (line {line}); use the shared chevron")
+    if not re.search(r"details\s*>\s*summary\s*\{\s*list-style\s*:\s*none", css):
+        problems.append("the global rule that hides the native summary marker is missing")
+    for rm in _SEL_RULE_RE.finditer(css):
+        sel = " ".join(l.strip() for l in rm.group(1).split("\n") if l.strip() and "<" not in l).strip()
+        if ("summary" in sel or "details" in sel) and _DISC_MARKER_RE.search(rm.group(1) + "{" + rm.group(2)):
+            line = css[:rm.start()].count("\n") + 1
+            problems.append(f"rule '...{sel[-50:]}' shows the browser's own marker (near line {line})")
+    for i, l in enumerate(css.split("\n"), 1):
+        if l.lstrip().startswith("#"):
+            continue
+        hits = [("&#%s;" % e).lower() for e in _IND_ENTITY_RE.findall(l)]
+        hits += ["u" + e.lower() for e in _IND_ESCAPE_RE.findall(l)]
+        hits += ["u" + e.lower() for e in _IND_CSS_ESCAPE_RE.findall(l)]
+        hits += ["u%04x" % ord(c) for c in _IND_CHAR_RE.findall(l)]
+        for h in hits:
+            if h not in SELECT_CARET_ALLOWLIST:
+                problems.append(f"text glyph triangle {h} (near line {i}); use the shared chevron")
+    return problems
 
 
 # One button height (BRAND.md section 5, "One button height"): every button-like control renders at --control-h,

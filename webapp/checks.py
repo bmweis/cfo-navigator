@@ -750,6 +750,13 @@ def run_all() -> list[dict]:
         "detail": "; ".join(sc[:6]) if sc
                   else "No select rule or inline style draws its own arrow."})
 
+    di = _tasks.cached_static_check("disclosure_indicator", lambda: brand_check.disclosure_indicator_problems(src))
+    results.append({
+        "name": "Disclosure indicator is the shared chevron", "where": "Live + CI", "ok": not di,
+        "what": "Every expandable box uses the one shared chevron; no filled triangle or one-off marker.",
+        "detail": "; ".join(di[:6]) if di
+                  else "The shared disclosure image is a chevron and no filled triangle or native marker is drawn."})
+
     bh = _tasks.cached_static_check("button_height", lambda: brand_check.button_height_problems(src))
     results.append({
         "name": "Button height is the shared standard", "where": "Live + CI", "ok": not bh,
