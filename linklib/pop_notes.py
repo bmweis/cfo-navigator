@@ -9,6 +9,7 @@ from __future__ import annotations
 
 
 from . import figures as fg
+from . import page_tags as _pt
 
 SMALL_N = 10
 SIZE_NAME_KEYS = (frozenset({"arr"}), frozenset({"median", "arr"}), frozenset({"annual", "recurring", "revenue"}),
@@ -83,6 +84,7 @@ def build(lib, chart: dict | None, text: str) -> list[dict]:
                 rec["size_label"] = f"{stat} {fam}"
                 rec["size"] = [(d.get("base") or d["name"], money_text(rows[keys[d["gi"]]])) for d in dots]
                 rec["size_row"] = rows[have[0]]
+                rec["size_rows"] = [rows[keys[d["gi"]]] for d in dots]
         if rec["size"] or rec["small"]:
             out.append(rec)
     return out
@@ -96,11 +98,21 @@ def render(notes: list[dict], cite, rows: list[dict]) -> str:
     many = len(notes) > 1
     for rec in notes:
         row = next((r for r in rows if r.get("report_slug") == rec["slug"]), None) or rec.get("size_row")
-        n = (getattr(cite, "use", cite))(row) if (row is not None and cite is not None) else None
+        use, set_text = _pt.line_scope(cite)
+        # the size line prints the group size rows' medians, so those rows' pages are the ones it uses (turn 370 listed p. 12, the
+        # all-companies row, for a line that prints p. 16 figures). Without a size line only the report is named: no page.
+        size_rows = list(rec.get("size_rows") or []) if rec["size"] else []
+        n = None
+        if row is not None and cite is not None:
+            n = (use(size_rows[0]) if size_rows else cite(row))
+            for r_ in size_rows[1:]:
+                use(r_)
         mark = f"[{n}]" if n else ""
         where = f"in {rec['label'].split(chr(183))[0].strip()}" if many else "in this report"
         if rec["size"] and mark:
-            lines.append(f"{rec['size_label']} {where}: " + ", ".join(f"{a} {b}" for a, b in rec["size"]) + f".{mark}")
+            ln_ = f"{rec['size_label']} {where}: " + ", ".join(f"{a} {b}" for a, b in rec["size"]) + f".{mark}"
+            lines.append(ln_)
+            set_text(ln_)
         for name, nl in rec["small"]:
             lines.append(f"{name} is a small group {where} ({nl}).{mark}")
     return "\n\n".join(lines)

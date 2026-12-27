@@ -12640,7 +12640,7 @@ filled from another report); a report printing one group goes to "See the number
   `group_keys` and per-block `slug`/`period`. `linklib/pop_notes.py` (new) builds, from stored rows and in code, one cited line
   ("Median ARR in this report: Bootstrapped $24M, VC $19M, PE / Control $71M.") when the same report prints a median (else mean) ARR
   or revenue for EVERY charted group, and one sentence per group whose n lower bound is under 10; `answer_shape.assemble_chart_answer`
-  places them right under the chart. Size lookups use `find_figures` on the report's own stored ARR or revenue metric name with the
+  places them in "See the numbers" (round 20, 2026-12-28; they were plain paragraphs under the chart until the code lead's filter dropped them). Size lookups use `find_figures` on the report's own stored ARR or revenue metric name with the
   question's population text; a metric that does not cover every group is not used. Nothing is computed and no cause is claimed.
   `Prestep.pop_notes` is on `prestep_json`. (B5) `chart_render.across_reports` adds ONE block of bars from other reports below the
   same-report blocks, only when no single report prints every asked group (gap: each missing group from the best other report that
@@ -13206,6 +13206,33 @@ Every stored benchmark figure has the page it was read from (`benchmark_figures.
 - **Stored.** `pages` is a list on the `figures: true` citation entry in `citations_json`; no schema change. Old answers have none and render as before.
 - **Rendering.** `answer_render.sources_disclosure_html` and the live JS `srcListHtml` (twins; parity tested through node) union the pages of the citations that share a source row, print `<span class="ask-src-pg">, p. N</span>` after the link (or after the name for a report with no landing URL, before its "no link on file" tag), and `page_tags.pdf_page_url`/`srcPageUrl` add `#page=N` to a PDF landing URL for exactly one numeric page. The marker regexes are unchanged: sentences keep a plain [n].
 - **Tests.** `tests/test_page_tags.py` (rows of production turns 352 and 361, a stubbed model through the real pipeline).
+
+
+#### Code-built comparison lines and page provenance (2026-12-28, round 20)
+
+Test run 11 (turns 365 to 376) found three defects after #887. Where the lines render, and where pages come from, changed.
+
+- **Code-built comparison lines render in "See the numbers".** `answer_shape.assemble_chart_answer` used to put the population notes
+  (`pop_notes.render`: the median-size line and the small-group sentences) and the gap's pattern line (`corroborate.render_line`) as plain
+  paragraphs under the main chart. With the code lead on (`code_lead.apply`), every plain paragraph is read as model prose, so the
+  context filter dropped them as "needs exactly one citation" or "a benchmark report's figures belong in a code-written sentence"
+  (turns 354, 357, 367, 370), and the tail of a dropped line (" [9] [10] [11] [1] [12]") read as a sentence of its own. Now those lines go in
+  the collapse, after the tables, the plans line and the related-measure block and before the shift-guard, "Older data" and "left out"
+  lines (order: tables, changes between editions, drivers, companion block, population notes, pattern line, guard lines, clauses). Each
+  line carries its own markers; a "VC above PE in 5 of 5" or "Reports disagree" line keeps its "mixing company sizes" wording as built.
+  A move's sentences stay under the shift chart they describe (round 9, D3); they are listed in `tinfo["_code_paras"]`, which the agent
+  pops and passes to `code_lead.apply(code_paras=...)` so the filter skips them. A line made only of citation markers is removed from the
+  final text (agent, before the page tags run).
+- **Pages come only from lines that printed.** `cite.use(row, line=None)` records a row's page on the report's Sources entry; a code-built
+  line now builds its markers through `page_tags.line_scope(cite)`, which ties the recorded pages to that line and sets the line's text once
+  built. `page_tags.finalize` keeps a tied page only when the line's text (markers and whitespace stripped) is in the final answer. The
+  population size line records the pages of the size rows it prints, not the first row of the report. A prose sentence matches a row only
+  when it names that row's group or band; a sentence that names none keeps the old value match (turn 370: "24%" for Bootstrapped matched the
+  all-companies 24% row on p. 12).
+- **Page cells never wrap.** A Page cell (the Page column, and the Page row of a mix table) gets `class="ask-pg"` in both renderers
+  (`answer_render._table`, the JS `tryTable`), and `.ask-table td.ask-pg{white-space:nowrap;}`.
+
+Tests: `tests/test_round20_code_lines.py` (real stored rows of turns 367 and 370 through `answer_question` with the model stubbed).
 
 #### Polish PR: every nit left after the finish line (2026-12-27; turns 340 to 363)
 

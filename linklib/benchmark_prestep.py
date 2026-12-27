@@ -2883,7 +2883,7 @@ def table_cite(citations: list, sent_docs: list[dict], extra=None):
                 return c
         return None
 
-    def use(row: dict):
+    def use(row: dict, line=None):
         """Page tags (2026-12): `row` is printed in this answer (a table row, a computed line's endpoint, a plans line). Its page,
         if the row recorded one, joins its report's Sources entry through a scratch list that linklib.page_tags.finalize
         turns into the entry's `pages`. Returns the [n] like cite(). Only the `page` column is read, never a note."""
@@ -2892,7 +2892,7 @@ def table_cite(citations: list, sent_docs: list[dict], extra=None):
         if pg:
             e = _entry(n)
             if e is not None:
-                e.setdefault("_pg", []).append(pg)
+                e.setdefault("_pg", []).append((pg, line) if line is not None else pg)
         return n
 
     def peek(row: dict):

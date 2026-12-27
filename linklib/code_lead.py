@@ -769,7 +769,7 @@ def _paragraphs(text: str) -> list[str]:
     return re.split(r"\n\s*\n", text or "")
 
 
-def model_paragraph_indexes(paras: list[str]) -> list[int]:
+def model_paragraph_indexes(paras: list[str], code_paras=None) -> list[int]:
     """Indexes of the paragraphs the model wrote as plain prose. Every paragraph inside a `:::` block (a chart, "See the numbers",
     "About these reports", the related block, notes and difference text) is code-written and never filtered, even when a blank line
     splits the block into several paragraphs. A block runs from a paragraph starting `:::` until one whose last line is `:::`."""
@@ -789,16 +789,18 @@ def model_paragraph_indexes(paras: list[str]) -> list[int]:
             continue
         if st.startswith(_BLOCK_START):
             continue
+        if code_paras and st in code_paras:       # a line code wrote (a move sentence under the shift chart), never filtered
+            continue
         idx.append(i)
     return idx
 
 
 def apply(text: str, rec: dict, *, question: str, asked_band: str, source_texts: dict, report_markers: set,
-          metric_name: str = "", related: tuple = (), full_texts: dict | None = None) -> tuple[str, dict]:
+          metric_name: str = "", related: tuple = (), full_texts: dict | None = None, code_paras=None) -> tuple[str, dict]:
     """Replace the first plain paragraph with the code-written bottom line; the model's other plain paragraphs are filtered to at most
     two context sentences placed after the first chart block (or after the bottom line when there is none). Blocks are untouched."""
     paras = _paragraphs(text)
-    idx = model_paragraph_indexes(paras)
+    idx = model_paragraph_indexes(paras, {x.strip() for x in (code_paras or [])})
     out = {"composed": rec.get("sentences"), "ids": rec.get("ids"), "rules": rec.get("rules"), "context_kept": [], "context_dropped": []}
     if not rec.get("sentences"):
         out["skipped"] = "no sentences composed"

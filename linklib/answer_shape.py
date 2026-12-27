@@ -213,6 +213,14 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     corr = getattr(ps, "corroboration", None) or {}
     recs_ = [x for x in (corr, corr.get("move")) if x]
     move_lines = []
+    # Round 20 (2026-12-28): the code-built comparison lines (the population notes and the pattern line) go in "See the numbers", never
+    # as plain paragraphs under the chart. A plain paragraph reaches the code lead's context filter, which treats it as model prose
+    # and dropped it (turns 354, 357, 367, 370), and a bare marker line was the tail of one.
+    if chart and getattr(ps, "pop_notes", None):
+        pn_md = pop_notes_mod.render(ps.pop_notes, cite, rows)      # round 6, B4: code-built, cited
+        if pn_md:
+            body.append(pn_md)
+            tinfo["pop_notes"] = len(ps.pop_notes)
     for rec_ in recs_:
         cl = corroborate_mod.render_line(rec_, cite, rows)
         if cl and rec_.get("trigger") == "move":
@@ -224,7 +232,7 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
             if cl:
                 move_lines.append(cl)
             tinfo["corroboration"] = {"trigger": corr.get("trigger"), "verdict": corr.get("verdict")}
-        elif cl and not chart:
+        elif cl:
             body.append(cl)
             tinfo["corroboration"] = {"trigger": rec_.get("trigger"), "verdict": rec_.get("verdict")}
     if move_lines and not shift_chart:
@@ -252,20 +260,6 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     parts = [lead]
     if chart:
         parts.append(chart_render.block(chart))
-        if getattr(ps, "pop_notes", None):
-            pn_md = pop_notes_mod.render(ps.pop_notes, cite, rows)      # round 6, B4: code-built, cited, under the comparison chart
-            if pn_md:
-                parts.append(pn_md)
-                tinfo["pop_notes"] = len(ps.pop_notes)
-    # Round 7: the code-built, cited pattern line under the chart (a big gap between groups checked against other reports).
-    if chart and corr:
-        for rec_ in recs_:
-            if rec_.get("trigger") == "move":
-                continue
-            cl = corroborate_mod.render_line(rec_, cite, rows)
-            if cl:
-                parts.append(cl)
-                tinfo["corroboration"] = {"trigger": corr.get("trigger"), "verdict": corr.get("verdict")}
     if rest.strip():
         parts.append(rest.strip())
     for espec in extra_specs:
@@ -278,6 +272,8 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     if shift_chart:
         parts.append(chart_render.block(shift_chart))
         parts.extend(move_lines)
+        if move_lines:
+            tinfo["_code_paras"] = [m for ml in move_lines for m in ml.split("\n\n")]    # the code lead must not filter these
     if see.strip():
         parts.append(f"::: {title}\n{see}\n:::")
     if about:

@@ -95,12 +95,14 @@ def test_nothing_is_computed_no_adjusted_figure_no_cause(tmp_path):
         assert w not in md
 
 
-def test_the_notes_are_placed_under_the_chart_in_the_final_answer(tmp_path):
+def test_the_notes_are_placed_in_see_the_numbers_in_the_final_answer(tmp_path):
+    """Round 20 (2026-12-28): they were plain paragraphs under the chart, which the code lead's context filter read as model prose and
+    dropped (turns 354, 357, 367, 370). Code wrote them, so they print inside "See the numbers"."""
     ps = plan(build(tmp_path))
     ps.see_clauses = []
     text, _ = ash.assemble_chart_answer("Bootstrapped 24% and VC 25% [1].", ps, [], lambda row: 1)
-    i_chart, i_note = text.index(":::chart"), text.index("Median ARR in this report")
-    assert i_chart < i_note < text.index("::: See the numbers")
+    i_chart, i_note, i_see = text.index(":::chart"), text.index("Median ARR in this report"), text.index("::: See the numbers")
+    assert i_chart < i_see < i_note < text.index("\n:::", i_see)
 
 
 # --- size-row units as stored in production (read through the MCP on 2026-12-14) ---------------------------------------------

@@ -2257,6 +2257,7 @@ details[open] > summary .disclosure-caret{transform:rotate(90deg);}
 .ask-table{margin:0 0 14px;}
 .ask-table>table{width:100%;min-width:560px;margin:0;}
 .ask-table th,.ask-table td{font-size:13px;line-height:1.45;vertical-align:top;text-align:left;padding:8px 12px;}
+.ask-table td.ask-pg{white-space:nowrap;}
 /* On a phone every column must be reachable, so each row becomes a labelled card
    (the column name comes from the cell's data-label). The header row is hidden. */
 @media(max-width:600px){
@@ -25766,7 +25767,13 @@ function tryTable(lines, i) {{
   out += '</tr></thead><tbody>';
   body.forEach(function(r) {{
     out += '<tr>';
-    r.forEach(function(c, k) {{ out += '<td data-label="' + escapeHtml(heads[k]) + '"' + (c.trim() === '\\u2014' ? ' class="ask-nil"' : '') + '>' + mdInline(c) + '</td>'; }});
+    var pageRow = r[0].trim() === 'Page';
+    r.forEach(function(c, k) {{
+      var cl = [];
+      if (c.trim() === '\\u2014') cl.push('ask-nil');
+      if (heads[k].trim() === 'Page' || (pageRow && k)) cl.push('ask-pg');
+      out += '<td data-label="' + escapeHtml(heads[k]) + '"' + (cl.length ? ' class="' + cl.join(' ') + '"' : '') + '>' + mdInline(c) + '</td>';
+    }});
     out += '</tr>';
   }});
   return {{html: out + '</tbody></table></div>', next: j}};

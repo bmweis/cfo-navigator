@@ -140,7 +140,12 @@ def _try_table(lines: list[str], i: int, cites: list[dict], scope: str = "") -> 
     for row in body:
         # data-label carries the column name for the stacked phone layout (CSS ::before).
         # A cell that is exactly "—" (no figure for that level) carries ask-nil, so the stacked phone layout can hide it.
-        out.append("<tr>" + "".join(f'<td data-label="{_esc(heads[k])}"{NIL_ATTR if c.strip() == NIL_CELL else ""}>{_inline(c, cites, scope)}</td>'
+        # A Page cell never wraps ("pp. 15 and 21" broke over three lines at 1767px): the Page column, and the Page row of a mix table.
+        page_row = row[0].strip() == "Page"
+        def _cls(k, c):
+            cl = (["ask-nil"] if c.strip() == NIL_CELL else []) + (["ask-pg"] if (heads[k].strip() == "Page" or (page_row and k)) else [])
+            return f' class="{" ".join(cl)}"' if cl else ""
+        out.append("<tr>" + "".join(f'<td data-label="{_esc(heads[k])}"{_cls(k, c)}>{_inline(c, cites, scope)}</td>'
                                     for k, c in enumerate(row)) + "</tr>")
     out.append("</tbody></table></div>")
     return "".join(out), j
