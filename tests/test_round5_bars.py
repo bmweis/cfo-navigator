@@ -163,7 +163,8 @@ def test_r4_section_headings_are_a_metric_plus_a_short_phrase_never_the_raw_stor
     # polish PR, item 1: a formula denominator is its own "Measured as" line under the metric name, cut at a word boundary
     head, _, formula = label.partition("\n")
     assert src == "denominator" and head == "Net dollar retention" and formula.startswith("Measured as (beginning ARR \u2212 churn")
-    assert formula.endswith("…") and not formula.rstrip("…").endswith(" A")
+    assert formula == "Measured as (beginning ARR \u2212 churn \u2212 downsell + expansion) / beginning ARR, trailing twelve months"
+    assert cr.clean_section_label({"std": {}, "denominator": "(" + "x" * 200 + ") / ARR"}, "NRR")[0].endswith("…")
     assert cr.clean_section_label({"std": {"denominator": "pct_prior_arr"}}, "NRR") == ("NRR, percent of beginning ARR", "std.denominator")
 
 

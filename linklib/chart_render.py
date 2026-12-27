@@ -559,7 +559,7 @@ def _layout_range(spec: dict) -> None:
             y = _sec_heading(ops, y, sec)
         if WIDE:
             cy, rowh = y + 26, 56.0
-            extra = _row_label(ops, r["label"], y, cy, wide_maxw=LBL_W - 4)      # a label that fits the column stays on one line
+            extra = _row_label(ops, r["label"], y, cy, wide_maxw=LBL_W + 8)      # the plot starts 14px past the column: a label that fits stays on one line
             rowh += extra
         else:
             cy, rowh = y + 40, 68.0
