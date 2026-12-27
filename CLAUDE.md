@@ -517,7 +517,7 @@ library.db            # NOT in git (personal data, large). Lives beside the code
   `tool_audit_log`/`community_audit_log` — snapshotting name/url/categories immediately
   before the hard `DELETE`, since that's the only record of what was removed once the row
   is gone. See `ARCHITECTURE.md`'s CFO Toolbox table for the full shape.
-- **CFO Toolbox logos (Phase D) come from Brandfetch's Brand API, not its free CDN Logo
+- **Historical (2026-12): this bullet describes Brandfetch, which Logo.dev replaced in 2026-09 (see the Logo.dev bullet below). `BRANDFETCH_API_KEY` and `BRANDFETCH_CLIENT_ID` are no longer set or read by the app; only `scripts/archive/report_brandfetch_coverage.py` reads a Brandfetch variable. Kept for the incident write-up.** **CFO Toolbox logos (Phase D) come from Brandfetch's Brand API, not its free CDN Logo
   API, and are stored beside `library.db`, not under `webapp/static/`.** The original
   investigation assumed `cdn.brandfetch.io?c={client_id}` (500K free requests/month) —
   that turned out to be browser-embed-only and explicitly disallows programmatic/backend
@@ -584,7 +584,7 @@ library.db            # NOT in git (personal data, large). Lives beside the code
   either `api.brandfetch.io` or `getaleph.com` to check directly. Worth a quick manual
   check (or a session with broader network access) if it matters to pin down exactly;
   the fix above doesn't depend on the answer.
-- **Manual logo override, "Revert & re-fetch from Brandfetch" (2026-08 follow-up)** —
+- **Historical (2026-12): this bullet describes the Brandfetch live re-fetch, which Logo.dev replaced in 2026-09 (see the Logo.dev bullet below). `BRANDFETCH_API_KEY` and `BRANDFETCH_CLIENT_ID` are no longer set or read by the app; only `scripts/archive/report_brandfetch_coverage.py` reads a Brandfetch variable. Kept for the incident write-up.** **Manual logo override, "Revert & re-fetch from Brandfetch" (2026-08 follow-up)** —
   confirmed live by Brian (Aleph's logo corrected, badge showing "Manual override"), then
   asked for one more thing: "Revert to automatic" used to only reset the row for the *next*
   monthly `scripts/backfill_logos.py` run — no button anywhere actually called the Brand

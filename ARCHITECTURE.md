@@ -10098,7 +10098,7 @@ Implemented with the stdlib only (`hmac`/`hashlib`/scrypt) — deliberately no
     `/tools/software/logo/{filename}` above, serving from its own
     `_COMMUNITY_LOGO_DIR` rather than sharing `_LOGO_DIR`, for the same
     slug-collision reason as the screenshot route),
-    **manual logo override (2026-08)** — Aleph's public profile was found
+    **manual logo override (2026-08; historical: Logo.dev replaced Brandfetch in 2026-09, so `BRANDFETCH_API_KEY` and `BRANDFETCH_CLIENT_ID` are no longer read by the app, and the Brandfetch write-up below is kept as the incident record)** — Aleph's public profile was found
     showing Zapier's logo (live screenshot evidence). Investigation confirmed
     `scripts/backfill_logos.py` is the only logo writer (a manual monthly
     batch script, never triggered on tool add or by any periodic/background

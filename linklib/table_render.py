@@ -1285,8 +1285,8 @@ def render_shifts(text: str, shifts: list[dict], cite, max_lines: int = SHIFT_LI
     """Put the computed shift lines into the answer in code, so the model never retypes a computed number.
     The lines go at the {{shifts}} placeholder. Fallbacks, recorded in info["fallback"]: no placeholder and a
     "What shifted" section: the model's lines that carry a number are replaced by the computed ones (a sentence of cause
-    with no number stays); no placeholder and no section: one section is appended before the closing "Left out"
-    line; a placeholder with no computed shifts is removed. Returns (text, info)."""
+    with no number stays); no placeholder and no section: one section is appended at the end;
+    a placeholder with no computed shifts is removed. Returns (text, info)."""
     info: dict = {"fallback": [], "lines": 0}
     text = text or ""
     lines_md = [shift_line(sh, cite) for sh in (shifts or [])[:max_lines]]

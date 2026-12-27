@@ -2196,7 +2196,7 @@ select{-webkit-appearance:none!important;appearance:none!important;
 select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 .ask-dd-caret{display:inline-block;width:var(--indicator-size);height:var(--indicator-size);
   background:var(--indicator-chevron-img) no-repeat center/contain;}
-.disclosure-caret,.ask-pq-rc,.ask-pq-caret,.rr-cat-chev,.ask-src-disc>summary::before{content:"";display:inline-block;flex:none;
+.disclosure-caret,.ask-pq-rc,.ask-pq-caret,.rr-cat-chev{content:"";display:inline-block;flex:none;
   width:var(--indicator-size)!important;height:var(--indicator-size)!important;font-size:0!important;line-height:0;
   background:var(--indicator-triangle-img) no-repeat center/contain;transition:transform .15s;vertical-align:middle;}
 
@@ -2316,10 +2316,12 @@ details[open] > summary .disclosure-caret{transform:rotate(90deg);}
    grid every row: [n], a fixed-width type icon, then the label, so a long label wraps under the
    label and never under the number. Shared by the live page and every server-rendered answer. */
 .ask-src-disc{margin:16px 0 0;border-top:1px solid var(--line);padding-top:4px;}
-.ask-src-disc>summary{cursor:pointer;display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;font-weight:600;color:var(--navy);list-style:none;}
+.ask-src-disc>summary{cursor:pointer;display:flex;align-items:flex-start;gap:6px;min-height:0;padding:12px 0;font-size:13px;font-weight:600;line-height:1.5;color:var(--navy);list-style:none;}
 .ask-src-disc>summary::-webkit-details-marker{display:none;}
-.ask-src-disc>summary::before{margin:0 3px 0 2px;}
-.ask-src-disc[open]>summary::before{transform:rotate(90deg);}
+/* One chevron for every answer disclosure (See the numbers, About these reports, Go deeper): the same box, size and alignment
+   in the live card and on /ask/history. Not the filled triangle other expandable boxes use (BRAND.md "Charts in Buddy answers"). */
+.ask-src-disc>summary::before{content:"";flex:none;box-sizing:content-box;width:6px;height:6px;margin:4px 5px 0 2px;background:none;border-right:1.5px solid var(--navy);border-bottom:1.5px solid var(--navy);transform:rotate(-45deg);transition:transform .15s;}
+.ask-src-disc[open]>summary::before{transform:rotate(45deg);margin-top:1px;}
 /* New answer shape (chart or "See the numbers"): BRAND.md "Charts in Buddy answers". The whole answer sits in .ask-sh, so
    none of this touches an older stored answer. */
 .ask-sh p{font-size:14px;font-weight:400;line-height:1.6;margin:0 0 12px;}
@@ -8754,7 +8756,7 @@ async def play_submit_score(request: Request):
     try:
         user_id = _current_user_id(lib, request)
         if user_id is None:
-            # Break-glass admin login with no matching `users` row — same
+            # A session with no matching `users` row (open-auth mode, or a token-only call) — same
             # "skip recording" edge case documented on _current_user_id.
             return JSONResponse({"ok": False, "reason": "no_user_row"})
         rank_settings = lib.get_game_rank_settings(rank)

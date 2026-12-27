@@ -289,7 +289,10 @@ def test_shape_rules_swap_the_spend_instructions_for_placeholders():
     assert ar.shape_rules([]) == ar.SHAPE_RULES
 
 
-def test_the_left_out_line_survives_when_the_only_table_is_a_placeholder():
-    from linklib.answer_strip import drop_left_out_without_table
+def test_the_left_out_line_is_always_removed_and_recorded():
+    from linklib.answer_strip import drop_left_out_line
     t = "Intro.\n\n{{table:spend}}\n\nLeft out (not sent): Example 2024 (3)."
-    assert drop_left_out_without_table(t) == (t, [])
+    clean, rec = drop_left_out_line(t)
+    assert "Left out" not in clean and clean.endswith("{{table:spend}}")
+    assert rec and rec[0]["action"] == "removed" and "Left out (not sent)" in rec[0]["sentence"]
+    assert drop_left_out_line("No such line.") == ("No such line.", [])

@@ -216,7 +216,9 @@ in `.env.example`).
 
 ## License
 
-[AGPL-3.0](LICENSE). You're free to use, study, modify, and redistribute this
+CFO Navigator, Copyright (C) 2026 Brian Weisberg.
+
+[AGPL-3.0](LICENSE) (the unmodified license text, so GitHub detects it). You're free to use, study, modify, and redistribute this
 code, including commercially. The one real obligation: if you run a modified
 version of this app as a network service, you have to offer that modified
 source to the people using it, not just to whoever you hand a copy to

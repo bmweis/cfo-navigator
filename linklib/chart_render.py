@@ -268,6 +268,18 @@ def _cut_words(text: str, limit: int = SEC_WORDS_MAX) -> str:
     return cut + "\u2026"
 
 
+_FORMULA = re.compile(r"[()]|\s[-\u2212\u2013+/*\u00d7\u00f7]\s")
+
+
+def measured_as(den: str) -> str | None:
+    """A printed denominator that is a formula ("(beginning ARR - churn - downsell) / beginning ARR") reads as its own line,
+    "Measured as ... ", with a real minus sign, never glued to the metric name after a comma. None for a plain phrase."""
+    den = " ".join(str(den or "").split())
+    if not den or not _FORMULA.search(den):
+        return None
+    return "Measured as " + _cut_words(den.replace(" - ", " \u2212 "), 140)
+
+
 def clean_section_label(row: dict, metric: str) -> tuple[str, str]:
     """The heading of one definition section on the AI spread: the metric name plus a short plain phrase for the definition,
     and the stored field it came from. The phrase is the standard denominator's (`std.denominator`, "percent of beginning
@@ -278,6 +290,9 @@ def clean_section_label(row: dict, metric: str) -> tuple[str, str]:
         return f"{metric}, {_DENOM_PHRASE[std]}", "std.denominator"
     den = tr._cell(str(row.get("denominator") or ""))
     if den:
+        f = measured_as(den)
+        if f:
+            return f"{metric}\n{f}", "denominator"
         return f"{metric}, {_cut_words(den)}", "denominator"
     return metric, ""
 
@@ -300,6 +315,10 @@ def section_titles(groups: list[tuple], metric: str, clean: bool = False) -> lis
                 out.append(clean_section_label(rows[0], metric)[0])
                 continue
             den = tr._cell(str(rows[0].get("denominator") or "")) or str((rows[0].get("std") or {}).get("denominator") or "")
+            f = measured_as(den)
+            if f:
+                out.append(f"{metric}\n{f}")
+                continue
             den = den[:60].rstrip()
             out.append(f"{metric}, {den}" if den else metric)
     return out
@@ -480,10 +499,14 @@ def _reset_x_decimals() -> None:
 
 def fmt_u(v: float, unit: str) -> str:
     """A value as the chart prints it. A ratio (unit "x") on a chart where any ratio has two decimals prints every ratio on
-    that chart with two, as the reports print them: 1.63x and 0.80x, never 1.6x and 1x (turn 192). Otherwise one trimmed
-    decimal ("2x", "3.6x"). Percent, months and weeks keep one trimmed decimal."""
-    if str(unit or "").strip() == "x" and _X_DECIMALS == 2:
-        return f"{float(v):.2f}"
+    that chart with two, as the reports print them: 1.63x and 0.80x, never 1.6x and 1x (turn 192). Otherwise one decimal
+    ("2.0x", "3.6x"), never a bare whole multiple beside a decimal one. Percent, months and weeks keep one trimmed decimal
+    (a percent shows a decimal only where the figure has one, "53.7%" and "40%")."""
+    if str(unit or "").strip() == "x":
+        if _X_DECIMALS == 2:
+            return f"{float(v):.2f}"
+        t = fmt(v)
+        return t if "." in t else t + ".0"       # a multiple always shows a decimal ("2.0x", "1.0x", "0.4x"), one precision per chart
     return fmt(v)
 
 
@@ -533,14 +556,16 @@ def _layout_range(spec: dict) -> None:
         if r.get("sec") and r["sec"] != sec:                  # a labelled section of a two-definition chart; one shared scale
             sec = r["sec"]
             y += 6 if y else 0
-            ops.append(_T(0, y + 14, sec, 13, 600, "ink"))
-            y += 26
+            y = _sec_heading(ops, y, sec)
         if WIDE:
             cy, rowh = y + 26, 56.0
-            ops.append(_T(0, cy + 4, r["label"], 12, 0, "ink"))
+            extra = _row_label(ops, r["label"], y, cy)
+            rowh += extra
         else:
             cy, rowh = y + 40, 68.0
-            ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
+            extra = _row_label(ops, r["label"], y, cy)
+            cy += extra
+            rowh += extra
         known = [r[k] for k in ("lo", "mid", "hi") if r.get(k) is not None]
         mid, go = r.get("mid"), r.get("good_only")
         cb, cd = (NAVY, NAVY) if r.get("hl") else (GRAY_BAR, GRAY_DOT)
@@ -600,8 +625,7 @@ def _layout_dotpair(spec: dict) -> None:
         if r.get("sec") and r["sec"] != sec:                  # a labelled definition section; one shared scale (as the range chart)
             sec = r["sec"]
             y += 6 if y else 0
-            ops.append(_T(0, y + 14, sec, 13, 600, "ink"))
-            y += 26
+            y = _sec_heading(ops, y, sec)
         a, b = r["a"], r["b"]
         xa, xb = X(a["v"]), X(b["v"])
         lo_side, hi_side = (a, b) if xa <= xb else (b, a)
@@ -643,6 +667,15 @@ BAR_H = 14                # bar thickness
 BAR_PITCH = 22.0          # one bar row
 
 
+def _name_lines(name: str, maxw: float) -> list[str]:
+    """A bar's group name wrapped to its name column, at most two lines (the second cut with an ellipsis), so it never runs into the
+    bar. A name that fits is one line, as before."""
+    lines = _wrap(name, 11, max(maxw, 24.0))
+    if len(lines) > 2:
+        lines = [lines[0], lines[1].rstrip(" ,;:") + "\u2026"]
+    return lines
+
+
 def _bar_ctx(names: list[str], vals: list[float], unit: str) -> dict:
     """The geometry every block of one bar chart shares: the name column, the zero line and the scale. One zero and one scale
     for the whole chart, so equal figures are equal bars across blocks and sections."""
@@ -670,7 +703,8 @@ def _bar_block(ops: list, y: float, label: str, items: list[dict], unit: str, ct
     cy = top
     for it in items:
         mid = cy + BAR_H / 2
-        ops.append(_T(0, mid + 4, it["name"], 11, 0, "soft"))
+        for i, ln in enumerate(_name_lines(it["name"], ctx["bx"] - 8)):
+            ops.append(_T(0, mid + 4 + 12 * (i - 0.5 * (len(_name_lines(it["name"], ctx["bx"] - 8)) - 1)), ln, 11, 0, "soft"))
         if it["v"] is None:
             ops.append(_T(bx + 4, mid + 4, "not printed", 11, 0, "soft"))
         else:
@@ -702,10 +736,7 @@ def _layout_barpair(spec: dict) -> None:
         if r.get("sec") and r["sec"] != sec:
             sec = r["sec"]
             y += 6 if y else 0
-            for ln in _wrap(sec, 13, W - 2):
-                ops.append(_T(0, y + 14, ln, 13, 600, "ink"))
-                y += 16
-            y += 8
+            y = _sec_heading(ops, y, sec) - 2
         items = [{"name": r["a"]["name"], "v": r["a"]["v"], "hollow": r["a"].get("hollow")},
                  {"name": r["b"]["name"], "v": r["b"]["v"], "hollow": r["b"].get("hollow")}]
         y = _bar_block(ops, y, r["label"], items, unit, ctx)
@@ -773,7 +804,10 @@ def _layout_stack(spec: dict) -> None:
     ops: list = []
     y = 0.0
     for r in rows:
-        ops.append(_T(0, y + 14, r["label"], 12, 0, "ink"))
+        lab = _wrap(r["label"], 12, W - 2)
+        for i, ln in enumerate(lab):
+            ops.append(_T(0, y + 14 + 15 * i, ln, 12, 0, "ink"))
+        y += 15.0 * (len(lab) - 1)
         x, by, bh = float(X0), y + 22, 26
         under = []
         for i, sg in enumerate(r["segs"]):
@@ -812,6 +846,20 @@ def _wrap(text: str, size: float, maxw: float) -> list[str]:
     if cur:
         lines.append(cur)
     return lines or [""]
+
+
+def _sec_heading(ops: list, y: float, sec: str) -> float:
+    """A definition section's heading, wrapped inside the chart at every width. Its first line is the metric, a second
+    "Measured as ..." line (a formula) is a lighter line under it. Returns the y below the heading."""
+    head, _, formula = str(sec).partition("\n")
+    for ln in _wrap(head, 13, W - 2):
+        ops.append(_T(0, y + 14, ln, 13, 600, "ink"))
+        y += 16
+    if formula:
+        for ln in _wrap(formula, 12, W - 2):
+            ops.append(_T(0, y + 14, ln, 12, 0, "soft"))
+            y += 15
+    return y + 10
 
 
 def _row_label(ops: list, label: str, y: float, cy: float) -> float:
@@ -890,8 +938,10 @@ def _layout_shift(spec: dict) -> None:
             ops.append(_T(ax, cy + 13, e["period"], 11, 0, "soft", an))
         h_row = 22.0
         if r.get("change"):
-            ops.append(_T(left0, cy + 34, r["change"], 11, 500, "ink"))
-            h_row = 46.0
+            cl = _wrap(r["change"], 11, W - left0 - 2)
+            for i, ln in enumerate(cl):
+                ops.append(_T(left0, cy + 34 + 14 * i, ln, 11, 500, "ink"))
+            h_row = 46.0 + 14 * (len(cl) - 1)
         y = cy + h_row + 12
     spec["ops"], spec["h"] = ops, int(math.ceil(y - 12))
 
@@ -1197,7 +1247,7 @@ def range_spec(rows: list[dict], band: str = "", allow_context: bool = False, al
     # Round 17, item 4: the main chart draws the asked basis only; a row on the other basis stays in "See the numbers", labelled there.
     basis_dropped: list[str] = []
     if any(r.get("other_basis") for r in live) and any(not r.get("other_basis") for r in live):
-        basis_dropped = sorted({f"{_short(r)} ({fg.BASIS_LABELS.get(r.get('basis_group'), 'another basis')})" for r in live if r.get("other_basis")})
+        basis_dropped = sorted({_basis_clause(r) for r in live if r.get("other_basis")})
         live = [r for r in live if not r.get("other_basis")]
     live, f_dropped = one_form(live)
     if not live or len({chart_metric_id(r) for r in live}) > 1 or len({unit_suffix(fg.unit_of(r)) for r in live}) > 1:
@@ -1245,10 +1295,25 @@ def range_spec(rows: list[dict], band: str = "", allow_context: bool = False, al
     if f_dropped:
         key += " Not charted, another form of the metric: " + ", ".join(f_dropped) + " (see the numbers)."
     if basis_dropped:
-        key += " Not charted, a different basis: " + ", ".join(basis_dropped) + " (see the numbers)."
+        key += " Not charted: " + _join_and(basis_dropped) + " (in See the numbers)."
     return layout({"kind": "range", "title": f"{metric}{' at ' + bt if bt else ''}{asked_title_suffix(rows)}", "unit": unit, "dir": direction,
                    "subtitle": "Each report's typical figure, with its weak and good ends where it prints them",
                    "key": key, "rows": flat, "slugs": slugs, "bands": sorted({b for b in drawn_bands if b}), "by": "report"})
+
+
+def _basis_clause(r: dict) -> str:
+    """"High Alpha, which prints this as a percent of ARR": a report left off the chart for its basis, with that basis."""
+    g = r.get("basis_group")
+    if g == "unstated":
+        return f"{_short(r)}, which does not state its basis"
+    return f"{_short(r)}, which prints this " + fg.BASIS_LABELS.get(g, "on another basis")
+
+
+def _join_and(items: list[str]) -> str:
+    """One item as is; two or more joined with semicolons (each clause carries its own comma), the last after "and"."""
+    if len(items) <= 1:
+        return "".join(items)
+    return "; ".join(items[:-1]) + "; and " + items[-1]
 
 
 def metrics_spec(rows: list[dict], band: str = "") -> dict | None:
@@ -2619,9 +2684,9 @@ def chart_html(spec: dict) -> str:
 
 
 CSS = """.ask-chart{margin:14px 0 0;text-align:left;}
-.ask-chart-title{font-size:13px;font-weight:500;color:var(--ink);line-height:1.4;}
-.ask-chart-sub{font-size:12px;color:var(--ink-soft);line-height:1.4;margin-top:2px;}
-.ask-chart-key{font-size:12px;color:var(--ink-soft);line-height:1.4;margin:8px 0 10px;}
+.ask-chart-title{font-size:13px;font-weight:500;color:var(--ink);line-height:1.4;overflow-wrap:anywhere;}
+.ask-chart-sub{font-size:12px;color:var(--ink-soft);line-height:1.4;margin-top:2px;overflow-wrap:anywhere;}
+.ask-chart-key{font-size:12px;color:var(--ink-soft);line-height:1.4;margin:8px 0 10px;overflow-wrap:anywhere;}
 .ask-chart svg{overflow:visible;max-width:330px;}   /* 1:1, so text never scales up */
 .ask-chart-w{display:none;}
 .ask-chart-w svg{max-width:660px;}

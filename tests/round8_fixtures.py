@@ -81,7 +81,9 @@ def rows_222():
                 metric="LTM revenue growth", band="$25M-$50M", basis="ARR")]
     mm_may = [g("Mostly Metrics", "Mostly Metrics Benchmarking Club, May 2026", "2026", "LTM 2026-05", "private", "24", "30", "percent of prior-year revenue",
                 metric="LTM revenue growth", band="$25M-$50M", basis="ARR")]
-    ov = [g("OpenView", "OpenView SaaS Benchmarks 2023", "2023", "2022", "All", "24", "300", "percent of prior-year revenue",
+    # The data period is Q2 2025, inside the 24-month grace of Mostly Metrics' May 2026 move: since the polish PR (item 7) another
+    # report corroborates a move only inside the same recency window as every other figure ("2022" would now be left out).
+    ov = [g("OpenView", "OpenView SaaS Benchmarks 2023", "2023", "Q2 2025", "All", "24", "300", "percent of prior-year revenue",
             metric="Revenue growth", band="$20-50M", basis="ARR")]
     return {"sc-2026": sc, "mm-2025-07": mm_jul, "mm-2026-05": mm_may, "ov-2023": ov}
 

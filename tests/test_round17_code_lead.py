@@ -154,7 +154,7 @@ def test_312_a_row_on_the_other_basis_stays_out_of_the_main_chart():
     labels = [r["label"] for r in spec["rows"]]
     print(labels, spec["key"])
     assert not any("High Alpha" in l for l in labels)
-    assert "different basis" in spec["key"] and "High Alpha" in spec["key"]
+    assert "Not charted: High Alpha, which prints this as a percent of ARR (in See the numbers)." in spec["key"]
 
 
 # 313: no rows for the asked metric
