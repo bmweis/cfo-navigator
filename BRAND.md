@@ -623,11 +623,17 @@ graffiti marks on admin tables, forms, or the chat UI.
 The site has exactly two arrow indicators, both drawn at one size, `--indicator-size` (14px, the measured size
 of the admin hub triangle it was matched to: ink about 12 by 13px; §7). No page sets its own size.
 
-1. **Disclosure triangle.** Only for a box the user or admin expands and collapses (admin hub groups, every
+1. **Disclosure chevron.** Only for a box the user or admin expands and collapses (admin hub groups, every
    `<details>`, the Buddy past-question and turn rows, the Reader category rows, the Sources disclosure, the
-   thought-leadership "More" toggle). A solid navy triangle: **east (right) when closed, south (down) when
-   open**, turned 90 degrees by CSS, never swapped for another glyph. Classes: `.disclosure-caret` (and
-   `.ask-pq-rc`, `.ask-pq-caret`, `.rr-cat-chev`, `.ask-src-disc > summary::before`), all one shared rule.
+   answer footers, the thought-leadership "More" toggle). A navy stroked chevron (`--indicator-disclosure-img`,
+   the same shape as the dropdown chevron turned a quarter): **right when closed, down when open**, turned 90
+   degrees by CSS, never swapped for another glyph and never a filled triangle (Brian, 2026-12-27: "Let's use
+   the › instead"). Classes: `.disclosure-caret` (and `.ask-pq-rc`, `.ask-pq-caret`, `.rr-cat-chev`,
+   `.ask-src-disc > summary::before`, `.ask-sh details.ask-about > summary::before`), all one shared image and
+   size. A box whose toggle is a text label ("Details", "More") has no indicator and is not an indicator
+   exception. **"Disclosure indicator is the shared chevron"** on `/admin/checks`
+   (`brand_check.disclosure_indicator_problems()`) fails on a filled shared image, a triangle glyph or three-point
+   inline SVG, a native `::marker` or `list-style` on a summary, or a missing marker-hiding rule.
 2. **Dropdown chevron.** Every `<select>` and the Buddy Depth and Sources buttons (`.ask-dd-caret`) use the
    same thin navy chevron, **always pointing down**, with no open or closed variant. A `<select>` stays a
    native element with `appearance:none` (never a JS widget), so the system picker still opens on a phone.
@@ -637,7 +643,7 @@ of the admin hub triangle it was matched to: ink about 12 by 13px; §7). No page
    **A dropdown panel overlays the page; a disclosure group pushes it.** The panel under a Buddy Depth or
    Sources button is absolutely positioned under its own button at that button's width (`z-index` above later
    content), so opening it moves nothing below. It closes on a tap outside, Escape, or a second tap on the
-   button, and stays inside the viewport (it flips above the button, or scrolls inside itself). A triangle
+   button, and stays inside the viewport (it flips above the button, or scrolls inside itself). A disclosure
    group (the first indicator above) opens in the page flow and pushes content down, as always. The one
    exception is the sticky follow-up bubble's own Depth and Sources panels, which stay in flow: an overlay
    there would have to open upward over the follow-up input and Ask button.
@@ -720,8 +726,7 @@ only where the figure has one ("53.7%", "40%"). Charts may round for display; pr
 not-charted note reads "Not charted: High Alpha, which prints this as a percent of ARR (in See the numbers)."; several reports are
 listed with each one's basis, joined with semicolons. (4) The three disclosures of an answer card, "See the numbers", "About these
 reports" and "Go deeper: sources (n)", use the same small chevron (a 6px rotated corner, `.ask-src-disc>summary::before`), on the live
-page and on `/ask/history`. The filled triangle stays on the other expandable boxes (All questions, Recent conversations, the
-past-question and earlier-turn toggles); Depth and Sources keep the down chevron.
+page and on `/ask/history`. Every other expandable box now uses the same shared chevron (2026-12-27); Depth and Sources keep the down chevron.
 
 ### Status chips
 
@@ -1480,10 +1485,13 @@ charts, and JS-built markup) and fails if new content drifts off-brand:
     below, which already puts more than one coral element on an admin screen.
 - **Select caret is the shared style (2026-11)** — §5's "Two arrow indicators, one size", enforced by
   `brand_check.select_caret_problems()` (both families: selects and the Buddy buttons, and the disclosure
-  triangle). Flags a rule or inline style that draws its own select arrow, any text-glyph triangle or chevron,
+  chevron). Flags a rule or inline style that draws its own select arrow, any text-glyph triangle or chevron,
   a CSS-border triangle or chevron, a hand-drawn SVG chevron, an indicator with its own size or a turn other
   than 90 degrees (a dropdown chevron never turns), and a missing shared rule or token. Documented exceptions
   only, each with a reason in `SELECT_CARET_ALLOWLIST` (today: the two feeds-table sort arrows).
+- **Disclosure indicator is the shared chevron (2026-12)** — §5's "Disclosure chevron", enforced by
+  `brand_check.disclosure_indicator_problems()`. Fails when the shared image is a filled shape, on a glyph triangle or
+  three-point SVG polygon, a native `::marker` or non-`none` `list-style` on a summary, or a missing marker-hiding rule.
 - **Button height is the shared standard (2026-11)** — §5's "One button height", enforced by
   `brand_check.button_height_problems()`. Flags a CSS rule for a button class that sets its own `height`,
   `min-height` or `max-height` or a non-zero vertical `padding`, an inline `style` on a button that sets a
