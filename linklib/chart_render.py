@@ -683,7 +683,7 @@ def _bar_ctx(names: list[str], vals: list[float], unit: str) -> dict:
     bx = nw + 4
     vals = list(vals) or [0.0]
     lo, hi = min(0.0, min(vals)), max(0.0, max(vals))
-    room = max(tw(_num_text(v, unit), 12) for v in vals) + 10
+    room = max(tw(_num_text(v, unit), 12) for v in vals) + 16     # real DM Sans runs wider than the estimate: keep the end label inside the card
     x0 = bx + (room if lo < 0 else 0)
     scale = (W - bx - room - (room if lo < 0 else 0)) / ((hi - lo) or 1.0)
     return {"bx": bx, "zero": x0 + (0.0 - lo) * scale, "x0": x0, "lo": lo, "scale": scale}
@@ -703,8 +703,10 @@ def _bar_block(ops: list, y: float, label: str, items: list[dict], unit: str, ct
     cy = top
     for it in items:
         mid = cy + BAR_H / 2
-        for i, ln in enumerate(_name_lines(it["name"], ctx["bx"] - 8)):
-            ops.append(_T(0, mid + 4 + 12 * (i - 0.5 * (len(_name_lines(it["name"], ctx["bx"] - 8)) - 1)), ln, 11, 0, "soft"))
+        nl = _name_lines(it["name"], ctx["bx"] - 8)
+        for i, ln in enumerate(nl):
+            ops.append(_T(0, mid + 4 + 13 * (i - 0.5 * (len(nl) - 1)), ln, 11, 0, "soft"))
+        pitch = BAR_PITCH if len(nl) < 2 else 30.0            # a wrapped name gets the room it needs, so rows never crowd
         if it["v"] is None:
             ops.append(_T(bx + 4, mid + 4, "not printed", 11, 0, "soft"))
         else:
@@ -717,8 +719,8 @@ def _bar_block(ops: list, y: float, label: str, items: list[dict], unit: str, ct
                 ops.append(_T(xl + w + 6, mid + 4, txt, 12, 500, "ink"))
             else:
                 ops.append(_T(xl - 6, mid + 4, txt, 12, 500, "ink", "end"))
-        cy += BAR_PITCH
-    bottom = cy - (BAR_PITCH - BAR_H)
+        cy += pitch
+    bottom = cy - (pitch - BAR_H)
     ops.append(_L(zero, top - 3, zero, bottom + 3, GRAY_LINE, 1))
     return bottom + 18
 
