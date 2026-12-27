@@ -95,7 +95,7 @@ def _spend_row(**kw):
 def test_columns_are_fixed_and_there_is_no_match_note_column(lib, monkeypatch):
     ans, _ = run_turn(lib, monkeypatch, PROSE)
     head = next(l for l in table_lines(ans.text) if l.startswith("| Line item |"))
-    assert [c.strip() for c in head.strip("|").split("|")] == ["Line item", "Band", "Typical", "Basis", "Report and period"]
+    assert [c.strip() for c in head.strip("|").split("|")] == ["Line item", "Band", "Typical", "Basis", "Report and period", "Page"]
     assert "match" not in ans.text.lower().replace("matched", "")
 
 

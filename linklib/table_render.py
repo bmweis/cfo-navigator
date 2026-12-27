@@ -260,6 +260,37 @@ def _report_text(r: dict, n: int | None) -> str:
     return t + (f" [{n}]" if n else "")
 
 
+NO_PAGE = "page not recorded"
+
+
+def _use(cite, r: dict):
+    """cite(r), and when cite can, note that this row is printed so its page joins its report's Sources entry."""
+    if cite is None:
+        return None
+    u = getattr(cite, "use", None)
+    return u(r) if u else cite(r)
+
+
+def _plain(cite):
+    """A fresh callable around `cite` (a builder never changes the caller's), keeping `use` so a printed row's page still reaches
+    its Sources entry."""
+    if cite is None:
+        return None
+    f = lambda r, _c=cite: _c(r)
+    if getattr(cite, "use", None):
+        f.use = cite.use
+        f.peek = getattr(cite, "peek", None)
+    return f
+
+
+def page_cell(rows: list[dict], cite) -> str:
+    """The Page cell of a table row built from `rows`: their pages, ascending ("p. 16", "pp. 16 and 26"), or "page not
+    recorded" when none of them stored one. Each row is noted as used so its page reaches the Sources entry."""
+    for r in rows:
+        _use(cite, r)
+    return fg.pages_text(r.get("page") for r in rows) or NO_PAGE
+
+
 def _table(head: list[str], body: list[list[str]]) -> str:
     out = ["| " + " | ".join(head) + " |", "|" + "|".join("---" for _ in head) + "|"]
     out += ["| " + " | ".join(row) + " |" for row in body]
@@ -461,9 +492,10 @@ def level_grid(shown: list[dict], lead, tail):
                     g = cand
                     break
             if g is None:
-                g = {"r": r, "cells": [None] * 5, "other": []}
+                g = {"r": r, "cells": [None] * 5, "other": [], "rows": []}
                 groups.append(g)
                 index.setdefault(k, []).append(g)
+            g["rows"].append(r)
             if i is None:
                 g["other"].append(_level_cell(r, label))
             else:
@@ -473,9 +505,10 @@ def level_grid(shown: list[dict], lead, tail):
         k = key_of(dict(r, segment="", _orig=r))
         g = next((c for c in index.get(k, []) if c["cells"][_BEST] is None), None)
         if g is None:
-            g = {"r": r, "cells": [None] * 5, "other": []}
+            g = {"r": r, "cells": [None] * 5, "other": [], "rows": []}
             groups.append(g)
             index.setdefault(key_of(r), []).append(g)
+        g.setdefault("rows", []).append(r)
         g["cells"][_BEST] = _level_cell(r, _cell(r.get("segment")))
     return groups, not_printed
 
@@ -514,6 +547,9 @@ def level_table(shown: list[dict], lead_head: list[str], tail_head: list[str], l
                         head.pop(ci)
                         for b in body:
                             b.pop(ci)
+        head.append("Page")
+        for b, g in zip(body, groups):
+            b.append(page_cell(g.get("rows") or [g["r"]], cite))
         if caption:
             out.append("*" + ". ".join(caption) + ".*")
         out.append(_table(head, body))
@@ -521,7 +557,7 @@ def level_table(shown: list[dict], lead_head: list[str], tail_head: list[str], l
         if note:
             out.append(note)
     if not_printed:
-        parts = [f"{_band_text(r)}, {value_text(r)} in {_report_text(r, cite(r))}" for r in not_printed]
+        parts = [f"{_band_text(r)}, {value_text(r)} in {_report_text(r, _use(cite, r))}" for r in not_printed]
         out.append("Statistic not printed (not placed in a level column): " + "; ".join(parts) + ".")
     return "\n\n".join(out), not_printed
 
@@ -715,6 +751,8 @@ def plans_line(plans: list[dict], cite) -> str:
     shown = sorted(plans, key=lambda r: (_item_of(r)[0], -fg.period_year(r.get("data_period")), str(r.get("figure_key"))))[:PLANS_CAP]
     parts = [f"{_item_of(r)[1]}{', ' + _band_text(r) if _band_text(r) else ''}, {statistic_text(r)} {value_text(r)}, {_report_text(r, cite(r))}"
              for r in shown]
+    for r in shown:
+        _use(cite, r)
     more = len(plans) - len(shown)
     return "Plans and expectations (not actuals): " + "; ".join(parts) + (f"; {more} more not shown" if more > 0 else "") + "."
 
@@ -956,6 +994,13 @@ def build_mix(rows: list[dict], cite) -> tuple[str, dict]:
                 allowed_extra.append(str(cnt))
                 row.append(str(cnt))
         body.append(row)
+    # The mix table has a column per report, so its Page cells are one last row.
+    prow = ["Page"]
+    for hr, picked in col_data:
+        prow.append(page_cell(list(picked.values()), cite))
+    if derived_idx is not None:
+        prow.append(page_cell([derived_total], cite))
+    body.append(prow)
     md = "**Headcount mix (percent of headcount)**\n\n" + _table(head, body)
     if derived_idx is not None:
         dn = cite(derived_total)
@@ -996,8 +1041,8 @@ def build_heuristics(rows: list[dict], cite) -> tuple[str, dict]:
     Never mixed into a measured table."""
     ordered = sorted(rows, key=lambda r: (str(r.get("source") or ""), str(r.get("report_slug") or ""),
                                           _segment_text(r), str(r.get("value_num") if r.get("value_num") is not None else r.get("value"))))
-    body = [[_segment_text(r), value_text(r), _report_text(r, cite(r))] for r in ordered]
-    md = "**Planning heuristics**\n\n" + _table(["Segment", "Value", "Report and period"], body)
+    body = [[_segment_text(r), value_text(r), _report_text(r, cite(r)), page_cell([r], cite)] for r in ordered]
+    md = "**Planning heuristics**\n\n" + _table(["Segment", "Value", "Report and period", "Page"], body)
     md += "\n\n*A planning heuristic the report states. It is not a measured result.*"
     return md, {"rows": len(ordered), "capped": 0, "dropped": [], "periods": []}
 
@@ -1075,12 +1120,12 @@ def render_tables(text: str, rows: list[dict], cite, wants: dict | None = None, 
         if not use and plans:
             use, plans = plans, []              # nothing but plans: the table shows them, labelled as estimates
         if use:
-            md, meta = _builder(kind)(use, lambda r, _c=cite: _c(r))
+            md, meta = _builder(kind)(use, _plain(cite))
         else:
             md, meta = "", {"rows": 0, "capped": 0, "dropped": [], "periods": []}
         cited.extend(use)
         if heur:
-            hmd, hmeta = build_heuristics(heur, lambda r, _c=cite: _c(r))
+            hmd, hmeta = build_heuristics(heur, _plain(cite))
             md = (md + "\n\n" if md else "") + hmd
             cited.extend(heur)
             info["heuristics"] = info.get("heuristics", 0) + len(heur)
@@ -1272,8 +1317,8 @@ def shift_line(sh: dict, cite) -> str:
     for end in ("from", "to"):
         e = sh.get(end) or {}
         row = {"report_slug": e.get("report_slug", ""), "source": e.get("source", ""), "report": e.get("report", ""),
-               "report_year": e.get("year", ""), "report_named": bool(e.get("report_named"))}
-        n = cite(row) if row["report_slug"] else None
+               "report_year": e.get("year", ""), "report_named": bool(e.get("report_named")), "page": e.get("page", "")}
+        n = _use(cite, row) if row["report_slug"] else None
         if n and f"[{n}]" not in marks:
             marks.append(f"[{n}]")
     base = base[:1].upper() + base[1:]

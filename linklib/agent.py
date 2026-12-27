@@ -2046,6 +2046,15 @@ def answer_question(
                         done["prestep"]["tokens"]["guard"] = [dict(d_) for d_ in _gdrop]
             except Exception:
                 _log.exception("figure token guard failed; answer left as written")
+        try:
+            # Page tags: each report's Sources entry lists the pages of the rows this final answer used.
+            from . import page_tags as _pt
+            _pt.finalize(citations, text, list(lint_rows) + list(render_rows),
+                         _bp.table_cite(citations, sent_docs, extra=None))
+        except Exception:
+            _log.exception("page tags failed; Sources left without pages")
+            for c_ in citations or []:
+                c_.pop("_pg", None)
         return Answer(text=text, citations=citations, stripped=stripped,
                      input_tokens=in_tok, output_tokens=out_tok,
                      cache_creation_tokens=cache_w, cache_read_tokens=cache_r,

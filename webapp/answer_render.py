@@ -315,10 +315,15 @@ def sources_disclosure_html(cites: list[dict] | None, scope: str, text: str = ""
             tags += '<span class="ask-src-own">(own writing)</span>'
         if c.get("type") == "web" and c.get("trusted") is False:
             tags += '<span class="ask-src-open">Open web</span>'
+        # Page tags: the pages this answer used from the report (every citation of the row's group), after the name and outside
+        # the link. A PDF landing page with exactly one page gets #page=N on the link only. None recorded: nothing shown.
+        from linklib import figures as _fg, page_tags as _pt
+        pages = _fg.pages_list([p for g in grp for p in (g.get("pages") or [])])
+        pg = f'<span class="ask-src-pg">, {_esc(_fg.pages_text(pages))}</span>' if pages else ""
         if re.match(r"https?://", url, re.I):
-            body = f'<a href="{_esc(url)}" target="_blank" rel="noopener">{label}</a>'
+            body = f'<a href="{_esc(_pt.pdf_page_url(url, pages))}" target="_blank" rel="noopener">{label}</a>{pg}'
         else:
-            body = f'<span>{label}</span>'
+            body = f'<span>{label}</span>{pg}'
             tags += '<span class="ask-src-open">no link on file</span>'
         anchors = "".join(f'<span id="src-{scope}-{_esc(n)}"></span>' for n in nums[1:])
         rows.append(

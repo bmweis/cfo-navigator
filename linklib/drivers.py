@@ -530,15 +530,15 @@ def alt_table(plan_: dict, d: dict, cite) -> str:
     top = alt["top"]
     unit = cr.unit_suffix(fg.unit_of(top)) or ""
     den = tr._cell(str(top.get("denominator") or "")) or "another definition"
-    n = cite(top) if cite else None
+    n = tr._use(cite, top)
     mark = f" [{n}]" if n else ""
     pub = ", public companies" if alt.get("population") == "public" else ""
     head = (f"**{plan_['metric']} by {DIM_NAMES[alt['dim']]}, on a different definition**: {cr._short(top)}, "
             f"{tr._cell(top.get('data_period'))}{pub}, {den}.{mark}")
     items = _direction_sort(alt, plan_["direction"])
     name = (lambda r, v: acv_band(tr._cell(r.get("band")))) if alt["dim"] == "deal_size" else (lambda r, v: label_of(r, alt["dim"], v))
-    rows = "\n".join(f"| {name(r, v)} | {cr.fmt(cr._num(r))}{unit} |" for v, r in items)
-    return f"{head}\n\n| {DIM_NAMES[alt['dim']].capitalize()} | {fg.stat_of(top).capitalize()} |\n| --- | ---: |\n{rows}"
+    rows = "\n".join(f"| {name(r, v)} | {cr.fmt(cr._num(r))}{unit} | {tr.page_cell([r], cite)} |" for v, r in items)
+    return f"{head}\n\n| {DIM_NAMES[alt['dim']].capitalize()} | {fg.stat_of(top).capitalize()} | Page |\n| --- | ---: | --- |\n{rows}"
 
 
 def split_table(plan_: dict, d: dict, cite) -> str:
@@ -550,15 +550,15 @@ def split_table(plan_: dict, d: dict, cite) -> str:
     top = sp["top"]
     unit = cr.unit_suffix(fg.unit_of(top)) or ""
     den = tr._cell(str(top.get("denominator") or ""))
-    n = cite(top) if cite else None
+    n = tr._use(cite, top)
     mark = f" [{n}]" if n else ""
     pub = ", public companies" if sp.get("population") == "public" else ""
     head = (f"**{plan_['metric']} by {DIM_NAMES[sp['dim']]}**: {cr._short(top)}, {tr._cell(top.get('data_period'))}{pub}"
             f"{', ' + den if den else ''}.{mark}")
     items = _direction_sort(sp, plan_.get("direction", "higher"))
     name = (lambda r, v: acv_band(tr._cell(r.get("band")))) if sp["dim"] == "deal_size" else (lambda r, v: label_of(r, sp["dim"], v))
-    rows = "\n".join(f"| {name(r, v)} | {cr.fmt(cr._num(r))}{unit} |" for v, r in items)
-    return f"{head}\n\n| {DIM_NAMES[sp['dim']].capitalize()} | {fg.stat_of(top).capitalize()} |\n| --- | ---: |\n{rows}"
+    rows = "\n".join(f"| {name(r, v)} | {cr.fmt(cr._num(r))}{unit} | {tr.page_cell([r], cite)} |" for v, r in items)
+    return f"{head}\n\n| {DIM_NAMES[sp['dim']].capitalize()} | {fg.stat_of(top).capitalize()} | Page |\n| --- | ---: | --- |\n{rows}"
 
 
 def note(finalized: dict | None, asked_drivers: bool = False) -> str:

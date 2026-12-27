@@ -841,14 +841,14 @@ def render_line(rec: dict, cite, rows: list[dict], only: set | None = None, skip
                 continue
             marks = []
             for r in mv.get("cite_rows") or []:
-                n = cite(r) if cite else None
+                n = (getattr(cite, "use", cite))(r) if cite else None
                 if n and f"[{n}]" not in marks:
                     marks.append(f"[{n}]")
             out.append(mv["line"] + ((" " + " ".join(marks)) if marks else ""))
         return "\n\n".join(out)
     marks = []
     for r in list(rec.get("cited_rows") or []) + list(rec.get("cite_rows") or []):
-        n = cite(r) if cite else None
+        n = (getattr(cite, "use", cite))(r) if cite else None
         if n and f"[{n}]" not in marks:
             marks.append(f"[{n}]")
     return rec["line"] + ((" " + " ".join(marks)) if marks else "")
