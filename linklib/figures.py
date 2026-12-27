@@ -1688,6 +1688,33 @@ def page_text(page) -> str:
     return t if re.match(r"(?i)^p+\.", t) else f"p. {t}"
 
 
+def page_clean(page) -> str:
+    """A stored page as a bare page label: "p. 11", "pp. 11-12", "p11" and "47" all become "11", "11-12", "47". "" when the row
+    recorded no page. Never reads a note: only the `page` column."""
+    t = re.sub(r"(?i)^\s*pp?\.?\s*", "", str(page or "")).strip()
+    return t
+
+
+def _page_key(p: str) -> tuple:
+    m = re.match(r"\d+", p)
+    return (0, int(m.group()), p) if m else (1, 0, p)
+
+
+def pages_list(pages) -> list[str]:
+    """Cleaned, deduplicated pages, ascending (numeric order, then anything else)."""
+    return sorted({page_clean(p) for p in (pages or []) if page_clean(p)}, key=_page_key)
+
+
+def pages_text(pages) -> str:
+    """The pages a source entry lists: "p. 11", "pp. 16 and 26", "pp. 10, 16 and 26" (no cap). "" for none."""
+    ps = pages_list(pages)
+    if not ps:
+        return ""
+    if len(ps) == 1:
+        return f"p. {ps[0]}"
+    return "pp. " + ", ".join(ps[:-1]) + " and " + ps[-1]
+
+
 def stat_of(row: dict) -> str:
     """The statistic a row is ranked and shown by: the standard statistic when the standard view has one, else the stored
     text. One helper, so ranking, the statistic intent and the table column cannot read two different statistics."""

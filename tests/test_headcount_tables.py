@@ -65,10 +65,11 @@ def test_mix_table_has_every_function_labelled_with_its_own_share_and_no_match_c
     md, meta = tr.build_mix(mix_rows(), lambda r: 3)
     body = lines(md)
     assert "match" not in md.lower().split("\n")[2].lower()
-    got = {l.split("|")[1].strip(): l.split("|")[2].strip().split(" ")[0] for l in body[2:]}
+    assert body[-1].split("|")[1].strip() == "Page"                    # the mix table has a column per report, so its pages are one last row
+    got = {l.split("|")[1].strip(): l.split("|")[2].strip().split(" ")[0] for l in body[2:-1]}
     assert got == {"Engineering": "30%", "Product and design": "10%", "Sales": "13%", "Marketing": "7%",
                    "CS and support": "20%", "G&A": "11%", "Professional services": "8%"}
-    assert [l.split("|")[1].strip() for l in body[2:]] == [f for f, _ in FUNCS]        # as the report prints them
+    assert [l.split("|")[1].strip() for l in body[2:-1]] == [f for f, _ in FUNCS]        # as the report prints them
     assert tr.mix_selfcheck(md, mix_rows()) == []
 
 
@@ -100,14 +101,14 @@ def test_a_republisher_and_its_original_are_one_column_and_the_original_wins():
         r["series"] = "Example High"
     md, meta = tr.build_mix(mix_rows() + jur, lambda r: 3)
     assert meta["columns"] == 1
-    assert len(lines(md)[2:]) == len(FUNCS)
+    assert len(lines(md)[2:-1]) == len(FUNCS)                      # the last row is the Page row
 
 
 def test_rows_the_data_does_not_name_are_listed_not_added():
     odd = share("x", 100, 900)
     odd["metric"] = "Headcount mix: sum of six functions"
     md, meta = tr.build_mix(mix_rows() + [odd], lambda r: 3)
-    assert len(lines(md)[2:]) == len(FUNCS)
+    assert len(lines(md)[2:-1]) == len(FUNCS)                      # the last row is the Page row
 
 
 def test_two_editions_never_share_a_column_and_the_older_is_named_once():
@@ -124,7 +125,7 @@ def test_count_table_has_no_notes_column_and_orders_newest_first_within_a_band()
             total(150, 3, slug="c", source="C", year="2025", band="$5-25M")]
     md, _ = tr.build_headcount(rows, lambda r: None)
     head = lines(md)[0]
-    assert head == "| Report and period | Band | Typical |"       # level columns replace the Statistic column (2026-12-07); a Basis shared by every row is printed once above the table (2026-12-08)
+    assert head == "| Report and period | Band | Typical | Page |"       # level columns replace the Statistic column (2026-12-07); a Basis shared by every row is printed once above the table (2026-12-08)
     assert "*Basis: full-time employees.*" in md
     firsts = [l.split("|")[1].strip() for l in lines(md)[2:]]
     assert firsts[0].startswith("C 2025") and firsts[1].startswith("B 2026") and firsts[2].startswith("A 2024")

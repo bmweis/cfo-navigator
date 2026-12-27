@@ -2340,6 +2340,7 @@ details[open] > summary .disclosure-caret{transform:rotate(90deg);}
 .ask-src-ic{text-align:center;}
 .ask-src-body{min-width:0;overflow-wrap:anywhere;color:var(--ink);}
 .ask-src-body a{color:var(--navy);font-weight:600;}
+.ask-src-pg{color:var(--ink-soft);font-style:normal;white-space:nowrap;}
 .ask-src-own,.ask-src-open{margin-left:6px;font-size:11px;font-weight:500;color:var(--muted);white-space:nowrap;}
 .ask-src-open{font-weight:600;color:var(--ink-soft);background:var(--line);border-radius:999px;padding:1px 7px;}
 """
@@ -25935,6 +25936,34 @@ function srcEntryHtml(c) {{
   }}
   return citeLabelHtml(c) || escapeHtml(c.url || '');
 }}
+function srcPageCmp(a, b) {{
+  var na = /^[0-9]+/.exec(a), nb = /^[0-9]+/.exec(b);
+  if (na && nb) {{ var d = parseInt(na[0], 10) - parseInt(nb[0], 10); return d || (a < b ? -1 : a > b ? 1 : 0); }}
+  if (na) return -1;
+  if (nb) return 1;
+  return a < b ? -1 : a > b ? 1 : 0;
+}}
+// The pages of a group of citations that name one source: cleaned, deduplicated, ascending (twin of figures.pages_list).
+function srcPages(grp) {{
+  var seen = {{}}, out = [];
+  grp.forEach(function(g) {{ (g.pages || []).forEach(function(p) {{
+    p = String(p).replace(/^\\s*pp?[.]?\\s*/i, '').trim();
+    if (p && !seen[p]) {{ seen[p] = 1; out.push(p); }}
+  }}); }});
+  return out.sort(srcPageCmp);
+}}
+// "p. 11", "pp. 16 and 26", "pp. 10, 16 and 26" (twin of figures.pages_text).
+function srcPagesText(ps) {{
+  if (ps.length === 1) return 'p. ' + ps[0];
+  return 'pp. ' + ps.slice(0, -1).join(', ') + ' and ' + ps[ps.length - 1];
+}}
+// A PDF landing URL with exactly one numeric page: #page=N (twin of page_tags.pdf_page_url).
+function srcPageUrl(url, ps) {{
+  url = String(url || '');
+  if (ps.length !== 1 || !/^[0-9]+$/.test(ps[0]) || url.indexOf('#') >= 0) return url;
+  var path = url.split('?')[0];
+  return /[.]pdf$/i.test(path) ? url + '#page=' + ps[0] : url;
+}}
 function srcListHtml(d) {{
   var icons = {{library: '&#128218;', feed: '&#128240;', web: '&#127760;'}};
   var cites = d.citations || [];
@@ -25961,11 +25990,14 @@ function srcListHtml(d) {{
     // citation has no key and every legacy web source was a trusted one.
     if (c.type === 'web' && c.trusted === false) tags += '<span class="ask-src-open">Open web</span>';
     var body;
+    // Page tags (twin of sources_disclosure_html): the pages this answer used from the report, after the name and outside the link.
+    // A PDF landing page with exactly one numeric page gets #page=N on the link only.
+    var pgs = srcPages(grp), pgTxt = pgs.length ? '<span class="ask-src-pg">, ' + srcPagesText(pgs) + '</span>' : '';
     if (/^https?:\\/\\//i.test(c.url || '')) {{
-      body = '<a href="' + encodeURI(c.url) + '" target="_blank" rel="noopener">' + srcEntryHtml(c) + '</a>';
+      body = '<a href="' + encodeURI(srcPageUrl(c.url, pgs)) + '" target="_blank" rel="noopener">' + srcEntryHtml(c) + '</a>' + pgTxt;
     }} else {{
       // A benchmark report with no landing URL is cited by name, not as a link to this page.
-      body = '<span>' + srcEntryHtml(c) + '</span>';
+      body = '<span>' + srcEntryHtml(c) + '</span>' + pgTxt;
       tags += '<span class="ask-src-open">no link on file</span>';
     }}
     var nums = grp.map(function(g) {{ return '[' + g.n + ']'; }}).join(' ');

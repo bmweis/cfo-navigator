@@ -96,7 +96,7 @@ def render(notes: list[dict], cite, rows: list[dict]) -> str:
     many = len(notes) > 1
     for rec in notes:
         row = next((r for r in rows if r.get("report_slug") == rec["slug"]), None) or rec.get("size_row")
-        n = cite(row) if (row is not None and cite is not None) else None
+        n = (getattr(cite, "use", cite))(row) if (row is not None and cite is not None) else None
         mark = f"[{n}]" if n else ""
         where = f"in {rec['label'].split(chr(183))[0].strip()}" if many else "in this report"
         if rec["size"] and mark:

@@ -47,7 +47,7 @@ def test_statistics_fill_their_level_column():
                 row(4, stat="p90", value="150")])
     head, body = table(md)
     assert head[:5] == ["Band", "Weak", "Typical", "Good", "Better"] and "Statistic" not in head
-    assert body == [["$5-20M", "15%", "40%", "100%", "150%", "Ex Capital 2026, Q2 2026 [1]"]]
+    assert body == [["$5-20M", "15%", "40%", "100%", "150%", "Ex Capital 2026, Q2 2026 [1]", "page not recorded"]]    # Page column (2026-12): no page stored on this fixture
 
 
 def test_a_mean_sits_in_typical_and_a_p10_alone_in_weak_each_labelled():
@@ -64,7 +64,7 @@ def test_top_quartile_and_p75_are_the_same_good_level_with_no_label():
 def test_an_empty_level_column_is_dropped_and_the_note_says_only_typical():
     md = build([row(1, stat="median", value="40")])
     head, _ = table(md)
-    assert head == ["Band", "Typical", "Report and period"]
+    assert head == ["Band", "Typical", "Report and period", "Page"]
     assert "*Only typical figures in these reports.*" in md
 
 
@@ -86,7 +86,7 @@ def test_cells_with_no_figure_show_a_dash_and_two_reports_are_two_rows():
     md = build([row(1, stat="median", value="26", slug="ex-b", source="Sample Survey Co"),
                 row(2, stat="p25", value="15"), row(3, stat="median", value="40")])
     head, body = table(md)
-    other = next(b for b in body if b[-1].startswith("Sample Survey"))
+    other = next(b for b in body if b[-2].startswith("Sample Survey"))
     assert len(body) == 2 and other[1:3] == ["\u2014", "26%"]
 
 
@@ -106,16 +106,16 @@ def test_a_performance_tier_row_fills_best_in_class_in_its_own_reports_row_only(
             row(3, stat="median", value="180", slug="ex-a", segment="Pacesetters")]
     head, body = table(build(rows))
     assert head[1:3] == ["Typical", "Best in class"]
-    mine = next(b for b in body if b[-1].startswith("Ex Capital"))
-    other = next(b for b in body if b[-1].startswith("Sample Survey"))
+    mine = next(b for b in body if b[-2].startswith("Ex Capital"))
+    other = next(b for b in body if b[-2].startswith("Sample Survey"))
     assert mine[2] == "180% (Pacesetters)" and other[2] == "—"
 
 
 def test_a_performance_tier_row_with_no_all_company_row_gets_its_own_row():
     _, body = table(build([row(1, stat="median", value="26", slug="ex-b", source="Sample Survey Co"),
                            row(2, stat="median", value="180", slug="ex-a", segment="Pacesetters")]))
-    own = next(b for b in body if b[-1].startswith("Ex Capital"))
-    assert "180% (Pacesetters)" in own and not any("180" in c for c in next(b for b in body if b[-1].startswith("Sample")))
+    own = next(b for b in body if b[-2].startswith("Ex Capital"))
+    assert "180% (Pacesetters)" in own and not any("180" in c for c in next(b for b in body if b[-2].startswith("Sample")))
 
 
 def test_others_is_not_best_in_class():

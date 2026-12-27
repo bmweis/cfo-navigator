@@ -13197,6 +13197,16 @@ is dropped ("other metric"). (14) `answer_shape.companion_md` heads print the pr
 
 Tests: `tests/test_round19.py`.
 
+#### Page tags on report sources (2026-12-27)
+
+Every stored benchmark figure has the page it was read from (`benchmark_figures.page`, stored as "p. 11", "p. 32" or "47"; `figures.page_text`/`page_clean` normalise). Answers show it in two places and nowhere else: the Page column of each "See the numbers" table, and the pages listed on a report's entry under "Go deeper: sources".
+
+- **Collecting (`linklib/page_tags.py`, `benchmark_prestep.table_cite`).** `table_cite`'s `cite(row)` function gained `use(row)` (note that the row is printed here: its cleaned page goes on a scratch `_pg` list of the report's `citations` entry) and `peek(row)` (the existing entry's number or None, never adds one). Tables call `table_render.page_cell(rows, cite)` for their Page cell, which also records the rows; computed shift lines (`shift_line`, using the endpoint's stored `page`), the plans line, driver tables, the related-measure block, corroboration and population lines record through `getattr(cite, "use", cite)`. `render_tables` wraps `cite` for its builders (`_plain`), which keeps `.use`. Prose sentences are matched once, on the final text, in `page_tags.finalize` (called in `agent.answer_question` just before the `Answer` is built): a sentence outside any `:::` block that carries a report's [n] and states a sent row's value (`_value_pattern`) records that row. Doing it on the final text means a draft that was retried or repaired leaves no page behind. `finalize` turns each `_pg` into `pages` (ascending, deduplicated) and always removes `_pg`.
+- **Never a note.** Only the `page` column is read: a sample note's "(p. 26)" or a row `note` "also printed on p. 12" never becomes a page.
+- **Stored.** `pages` is a list on the `figures: true` citation entry in `citations_json`; no schema change. Old answers have none and render as before.
+- **Rendering.** `answer_render.sources_disclosure_html` and the live JS `srcListHtml` (twins; parity tested through node) union the pages of the citations that share a source row, print `<span class="ask-src-pg">, p. N</span>` after the link (or after the name for a report with no landing URL, before its "no link on file" tag), and `page_tags.pdf_page_url`/`srcPageUrl` add `#page=N` to a PDF landing URL for exactly one numeric page. The marker regexes are unchanged: sentences keep a plain [n].
+- **Tests.** `tests/test_page_tags.py` (rows of production turns 352 and 361, a stubbed model through the real pipeline).
+
 #### Polish PR: every nit left after the finish line (2026-12-27; turns 340 to 363)
 
 - **Charts (items 1 to 3).** `_sec_heading` wraps a definition section's heading to the chart width (range, dot pair, bar pair) and

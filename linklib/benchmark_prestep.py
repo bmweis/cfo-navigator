@@ -2876,6 +2876,46 @@ def table_cite(citations: list, sent_docs: list[dict], extra=None):
         entry["figures"] = True
         citations.append(entry)
         return entry["n"]
+
+    def _entry(n):
+        for c in citations:
+            if c.get("n") == n:
+                return c
+        return None
+
+    def use(row: dict):
+        """Page tags (2026-12): `row` is printed in this answer (a table row, a computed line's endpoint, a plans line). Its page,
+        if the row recorded one, joins its report's Sources entry through a scratch list that linklib.page_tags.finalize
+        turns into the entry's `pages`. Returns the [n] like cite(). Only the `page` column is read, never a note."""
+        n = cite(row)
+        pg = fg.page_clean(row.get("page")) if n else ""
+        if pg:
+            e = _entry(n)
+            if e is not None:
+                e.setdefault("_pg", []).append(pg)
+        return n
+
+    def peek(row: dict):
+        """The [n] an existing Sources entry already has for the row's report, or None. Never adds an entry."""
+        d = by_ident.get(_row_identity(row))
+        if d is None:
+            same = by_slug.get(row.get("report_slug"), [])
+            if len(same) > 1:
+                match = [x for x in same if _norm(x["identity"][1]) == _norm(row.get("source")) and _norm(x["identity"][2]) == _norm(row.get("report"))]
+                same = match or same
+            if same:
+                d = same[0]
+        if d is None:
+            d = built.get(row.get("report_slug") or "")
+        if d is None:
+            return None
+        for c in citations:
+            if c.get("figures") and c.get("title") == d["title"] and c.get("url") == d["url"]:
+                return c["n"]
+        return None
+
+    cite.use = use
+    cite.peek = peek
     return cite
 
 
