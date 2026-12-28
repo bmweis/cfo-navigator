@@ -12,3 +12,6 @@ __pycache__/
 
 # Claude Code agent isolation worktrees (ephemeral, not app code)
 .claude/worktrees/
+
+# Downloaded wheels never belong in the repo (production installs from requirements.txt)
+*.whl
