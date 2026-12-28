@@ -610,6 +610,19 @@ def _detect(lib, question: str, idx: dict) -> dict:
             **_vocabulary_signals(question, terms, canon, lib=lib, bands=bands)}
 
 
+def _followup_leftover(lib, user_question: str, turn_question: str, turn_matched: bool, idx: dict) -> list[str]:
+    """Leftover phrases from a follow-up's OWN words (detection ran on Buddy's rewrite, which drops them). Kept only when the
+    turn as a whole was a benchmark ask; the other noise rules apply to the user's text. No model call."""
+    from . import vocab_noise as vn
+    if not (turn_matched or vn.has_size_or_cue(turn_question)):
+        return []
+    sig = detect(lib, user_question, _idx=idx)
+    names = vn.report_terms(lib.report_name_rows()) if hasattr(lib, "report_name_rows") else []
+    raw = leftover_phrases(user_question, list(sig["terms"]), _cue_patterns(), blank=names,
+                           consumed=bool(fg.detect_expense_families(user_question)))
+    return vn.split_noise(raw, user_question, report_names=names)[0]
+
+
 def _vocabulary_signals(question: str, terms: list[str], canon: list[str], lib=None, bands=()) -> dict:
     """What the admin vocabulary page reads: the text no detector used, a metric-word near miss, the statistic cue that
     won, and which approved phrases fired. No model call."""
@@ -2105,7 +2118,7 @@ def sibling_group_rows(lib, rows: list[dict], group: tuple[str, str]) -> tuple[l
 def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                remaining_usd: float | None, split_model: str | None = None,
                client_factory=None, prior_band: str = "", prior_shifts: list[dict] | None = None,
-               _idx: dict | None = None) -> Prestep:
+               user_question: str = "", _idx: dict | None = None) -> Prestep:
     """Decide and prepare the pre-step for one turn. Reads the database,
     makes at most one small model call, writes nothing.
 
@@ -2119,6 +2132,15 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
     sig = detect(lib, question, _idx=_idx)
     inherit = prior_band if (prior_band and not sig["bands"]) else ""
     vocab = {k: sig[k] for k in ("leftover", "near_miss", "stat_cue", "approved_hits", "ignored") if sig.get(k)}
+    if user_question and user_question != question:
+        try:
+            own = _followup_leftover(lib, user_question, question, bool(sig["metrics"]),
+                                     _idx or fg._load_metric_index(lib))
+        except Exception:
+            _log.exception("follow-up vocabulary capture failed")
+            own = []
+        if own:
+            vocab["leftover_user"] = own
     if not sig["metrics"]:
         ps.outcome = "skipped: no benchmark metric detected"
         ps.signals = vocab        # the leftover phrases of a turn no metric matched are what the vocabulary page reads

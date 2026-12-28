@@ -316,9 +316,11 @@ DIMENSIONS = (
 
 
 def asked_dimension(question: str):
-    """(dimension key, plain label) for a stage, pricing or motion phrase in the question, else None."""
+    """(dimension key, plain label) for a stage, pricing or motion phrase in the question (built in, or a phrase approved on
+    the vocabulary page), else None."""
+    taught = {v.split(":", 1)[0] for k, v in fg.approved_hits(question) if k == "dimension"}
     for key, label, rx in DIMENSIONS:
-        if rx.search(question or ""):
+        if key in taught or rx.search(question or ""):
             return key, label
     return None
 

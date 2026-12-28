@@ -25,6 +25,7 @@ Source types, model, and effort level are all configurable at call time.
 from __future__ import annotations
 
 import logging
+import functools
 import os
 import re
 import time
@@ -1011,6 +1012,28 @@ def _collect_web_sources(content_blocks) -> list[dict]:
     return out
 
 
+def _with_approved_phrases(fn):
+    """Approved question phrases hold for the whole turn: the lookup, the lint and the code-written lead all read them.
+    (plan_turn sets them too, for its own callers, and its reset returns to this value.) functools.wraps keeps the
+    signature callers inspect."""
+    @functools.wraps(fn)
+    def run(lib, *args, **kwargs):
+        from . import figures as _fg
+        rows = []
+        if lib is not None:
+            try:
+                rows = [(r["phrase"], r["kind"], r["value"]) for r in lib.list_question_phrases("approved")]
+            except Exception:
+                _log.exception("approved question phrases could not be read")
+        token = _fg.set_approved_phrases(rows)
+        try:
+            return fn(lib, *args, **kwargs)
+        finally:
+            _fg.reset_approved_phrases(token)
+    return run
+
+
+@_with_approved_phrases
 def answer_question(
     lib: Library,
     question: str,
@@ -1112,7 +1135,8 @@ def answer_question(
                 settings=settings, model=model, remaining_usd=budget_usd,
                 split_model=lib.get_role_model("prestep"),
                 prior_band=(prior_context or {}).get("band", "") if trimmed_history else "",
-                prior_shifts=(prior_context or {}).get("shifts") if trimmed_history else None)
+                prior_shifts=(prior_context or {}).get("shifts") if trimmed_history else None,
+                **({"user_question": question} if retrieval_question != question else {}))
         except Exception as _e:
             _log.exception("benchmark pre-step failed; answering without it")
             prestep = _bp.Prestep(split_fallback="prestep_error", outcome=f"error: {type(_e).__name__}")
