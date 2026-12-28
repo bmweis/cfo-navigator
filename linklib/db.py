@@ -859,8 +859,8 @@ CREATE INDEX IF NOT EXISTS idx_game_runs_user ON game_runs(user_id);
 -- actions (bulk tag rename/merge/delete) touch many articles at once; those
 -- log a single summary row (item_id NULL, detail describing the change)
 -- rather than one row per affected article. admin_id is nullable for the
--- same reason _current_user_id can return None: the break-glass host-
--- password admin login has no matching `users` row on some installs.
+-- same reason _current_user_id can return None: an open-auth session (no
+-- password set, local dev) or a token-only call has no matching `users` row.
 CREATE TABLE IF NOT EXISTS archive_audit_log (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     admin_id   INTEGER,
@@ -5962,7 +5962,7 @@ class Library:
 
     def default_admin_user_id(self) -> Optional[int]:
         """The earliest-created admin account's id, or None if there isn't
-        one (local dev / break-glass-only setups with no real `users` row).
+        one (open-auth local dev, with no real `users` row).
 
         Same query and same "attribute it to the earliest admin" reasoning
         as _migrate_read_later_user_scope's one-time backfill — this is the
