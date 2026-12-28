@@ -74,7 +74,7 @@ def test_c2_a_generic_equity_row_is_still_pooled_context_and_a_growth_equity_row
 def test_c2_one_report_prints_no_pairwise_counts(tmp_path):
     only = {"kbcm-2026": r8.real_rows()["kbcm-2026"]}
     rec = r8.plan(r8.lib_with(tmp_path, only), r8.Q221).corroboration
-    assert rec["line"] == "No other report on file prints this split."
+    assert rec["line"] == "No other report on file prints ARR growth for bootstrapped, VC and PE companies."
     assert "1 of 1" not in rec["line"] and "Across 1 report" not in rec["line"]
 
 

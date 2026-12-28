@@ -242,7 +242,15 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
         # the row is spelled as the shift endpoints spell it (year and display name), so the report keeps one Sources entry (round 18, item 4)
         n_ = cite({"report_slug": g_["report_slug"], "source": g_.get("source", ""), "report": g_.get("report", ""),
                    "report_year": g_.get("report_year", ""), "report_named": bool(g_.get("report_named"))}) if cite else None
-        body.append(g_["line"] + (f" [{n_}]" if n_ else ""))
+        gline = g_["line"] + (f" [{n_}]" if n_ else "")
+        if cite and n_:
+            # round 21 rider: the page of the newest edition's row the line prints, tied to the line (earlier editions are other reports)
+            from . import page_tags as _pt
+            _use, _set = _pt.line_scope(cite)
+            _set(gline)
+            _use({"report_slug": g_["report_slug"], "source": g_.get("source", ""), "report": g_.get("report", ""),
+                  "report_year": g_.get("report_year", ""), "report_named": bool(g_.get("report_named")), "page": g_.get("page", "")})
+        body.append(gline)
     try:
         from . import sm_sum
         body.extend(sm_sum.see_lines(rows))          # round 16: the rule for adding Sales and Marketing (or why it cannot be added)
@@ -257,20 +265,27 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     # Round 12 (2026-12-18, Brian's pick): the main chart sits right after the bottom-line paragraph; the "who says what" paragraphs
     # follow it. Driver charts, the extra charts and the change-between-editions chart stay where they were.
     lead, _sep, rest = prose.partition("\n\n") if chart else (prose, "", "")
+    from . import page_tags as _pt
+    chart_pool = list(rows) + list(driver_rows)
+
+    def _blk(spec):
+        t = chart_render.block(spec)
+        _pt.record_chart(cite, spec, t, chart_pool)          # round 21 rider: a chart records the pages of the rows it draws
+        return t
     parts = [lead]
     if chart:
-        parts.append(chart_render.block(chart))
+        parts.append(_blk(chart))
     if rest.strip():
         parts.append(rest.strip())
     for espec in extra_specs:
-        parts.append(chart_render.block(espec))
+        parts.append(_blk(espec))
     for dspec in driver_specs:
-        parts.append(chart_render.block(dspec))
+        parts.append(_blk(dspec))
     if getattr(ps, "definition_block", ""):
         parts.append(ps.definition_block)
         tinfo["definitions"] = getattr(ps, "definition_rec", {})
     if shift_chart:
-        parts.append(chart_render.block(shift_chart))
+        parts.append(_blk(shift_chart))
         parts.extend(move_lines)
         if move_lines:
             tinfo["_code_paras"] = [m for ml in move_lines for m in ml.split("\n\n")]    # the code lead must not filter these

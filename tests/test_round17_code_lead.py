@@ -201,7 +201,7 @@ def test_301_when_the_metric_has_no_rows_threshold_sentences_come_first_and_thre
 
 def test_313_the_stored_draft_keeps_the_threshold_sentences():
     kept, dropped = _ctx([S_VAL, S_SCALE], True)
-    assert kept == [S_SCALE, S_VAL]        # the one that states a threshold (above 5x) leads; every other filter still runs
+    assert kept == [cl.keep_name_case(S_SCALE), cl.keep_name_case(S_VAL)]        # the one that states a threshold (above 5x) leads; every other filter still runs
 
 
 def test_no_rows_flag_raises_the_cap_in_apply():
