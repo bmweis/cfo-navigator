@@ -1705,10 +1705,13 @@ def section_text(label: str) -> str:
 def page_text(page) -> str:
     """A stored page as it prints: "p. 11". A page that already starts with "p." is not prefixed again, an empty page prints
     nothing, and a value that is not a page number prints as a section, never as "p. sheet Historic"."""
+    raw = str(page or "").strip()
     t = page_clean(page)
     if not t:
         return ""
-    return f"p. {t}" if is_page_number(t) else section_text(t)
+    if not is_page_number(t):
+        return section_text(t)
+    return raw if re.match(r"(?i)^p+\.", raw) else f"p. {t}"      # "P. 16" prints as stored (round 9, D11)
 
 
 def _page_key(p: str) -> tuple:
