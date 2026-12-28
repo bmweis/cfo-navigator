@@ -3264,7 +3264,7 @@ def intermediate_guard(a: dict, b: dict, series_rows: list[dict], size: float, t
             "period": b["data_period"], "value": b["value"], "metric": b["metric"], "band": b["band"], "segment": b.get("segment", ""),
             "earlier": [{"report_slug": r.get("report_slug", ""), "period": r["data_period"], "value": r["value"],
                          "figure_key": r.get("figure_key", "")} for r in earlier],
-            "lo": lo, "hi": hi, "n": n, "figure_key": b.get("figure_key", ""), "statistic": st, "line": line}
+            "lo": lo, "hi": hi, "n": n, "figure_key": b.get("figure_key", ""), "page": b.get("page", ""), "statistic": st, "line": line}
 
 
 def compute_shifts(rows: list[dict], rules: dict | None = None, stack_rows: list[dict] | None = None) -> dict:

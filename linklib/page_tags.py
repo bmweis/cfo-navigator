@@ -51,6 +51,48 @@ def line_scope(cite):
     return (lambda r: use(r, ln)), _set
 
 
+def _spec_numbers(spec: dict) -> set:
+    out = set()
+    for r in spec.get("rows") or []:
+        if isinstance(r, dict):
+            for v in r.values():
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    out.add(round(float(v), 2))
+    return out
+
+
+def chart_rows(spec: dict, pool: list[dict]) -> list[dict]:
+    """The stored rows a chart draws: a row of one of the chart's reports whose value is one of the numbers on the chart's rows.
+    (Chart specs carry labels and values, not figure keys, and the drawing itself does not change.)"""
+    slugs = {s for s in (spec.get("slugs") or []) if s}
+    nums = _spec_numbers(spec)
+    out, seen = [], set()
+    for r in pool or []:
+        v = r.get("value_num")
+        if r.get("report_slug") not in slugs or v is None:
+            continue
+        try:
+            ok = round(float(v), 2) in nums
+        except (TypeError, ValueError):
+            ok = False
+        k = (r.get("report_slug"), r.get("figure_key"))
+        if ok and k not in seen:
+            seen.add(k)
+            out.append(r)
+    return out
+
+
+def record_chart(cite, spec: dict, block_text: str, pool: list[dict]) -> None:
+    """Record, through cite.use tied to the chart block, the pages of the rows the chart draws. A chart that does not make the
+    final answer leaves no page (finalize checks the block text, the way it checks a line)."""
+    if not cite or not spec:
+        return
+    use, set_text = line_scope(cite)
+    set_text(block_text)
+    for r in chart_rows(spec, pool):
+        use(r)
+
+
 def _flat(t: str) -> str:
     return re.sub(r"\s+", " ", _MARK.sub("", t or "")).strip()
 
