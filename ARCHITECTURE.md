@@ -13302,3 +13302,18 @@ order from the rendered page's `<h2 id>` order.
 - **#854:** the pending Approve and Reject pairs on `/admin/tools/software` and `/admin/tools/communities`, and Approve and Deny on the Feature review queue, carry the shared `.btn-pair` class (`--pair-btn-w`, 96px), so each pair renders at one width (measured 96px each at 1280px and 390px; before, 83 and 65, 83 and 65, 87 and 66). Their red ghost styling, confirm dialogs and forms are unchanged. `_approve_reject_cell` (the vocabulary cell) was not reused: it carries a meaning picker and one form, and these pages have separate forms.
 - **Intro text** on admin pages has no `max-width`. Removed from the intro and section-help paragraphs of AI surfaces new, Bulk delete, Benchmark digests, Benchmark figures (and its section notes and TSV format notes), Metric definitions, Figures to recheck and the Voice review queue, and from the 900px wrapper around the Question vocabulary intro.
 - **`/admin/library-backup`:** Download library.db and Back up to Drive now share `.bk-act` (inline-flex, centered, 202px, 28px). The Download link was `display:inline-block`, so its label sat at the top of the forced 28px height.
+
+
+### Buddy polish, round 21 (2026-12-28)
+
+Three wording nits from test run 12 (turns 383, 384, 387), no new mechanism.
+- **The "no other report" line names its split.** `corroborate._no_other_split(lead_row, names)` writes "No other report on file prints
+  <metric> for <groups> companies." from the lead row's metric (prose case) and the pattern's printed group labels (the all-companies
+  group is not a split group and is left out). With no metric or groups it keeps the old "this split" wording. The admin recheck page
+  shows the same `check_line`.
+- **The no-split sentence prints once.** When the code lead's first sentence is "No report on file splits X by Y." (rule `no split`),
+  `code_lead.apply` removes a later copy of that exact sentence (the stage line "See the numbers" carries) and records
+  `code_lead.repeat_removed`. With no code lead the later copy is the only one and stays.
+- **A name keeps its own casing at a sentence start.** `code_lead.KEEP_NAME_CASE` (one list, `a16z` to start) is applied by
+  `keep_name_case` to kept model sentences and to the back-reference cut that capitalised the first letter. Code-written text and titles
+  are untouched.

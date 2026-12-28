@@ -586,7 +586,7 @@ def check_groups(lib, chart: dict, table_rows: list[dict], text: str, groups: li
         extra = ""
         rec["verdict"] = "seen"                  # nothing fired: no claim is held back
     elif rec["verdict"] == "nothing_to_check":
-        extra = "No other report on file prints this split."
+        extra = _no_other_split(lead_row, names[:n_asked])
     elif rec["verdict"] == "in_none":
         # Round 10 (E5): with one other report the line already says "Reports disagree: ..."; no dangling second sentence.
         extra = ("" if others == 1 else f"None of the {others} other reports on file shows this order.")
@@ -606,6 +606,18 @@ def check_groups(lib, chart: dict, table_rows: list[dict], text: str, groups: li
     rec["figures"] = figs
     rec["cited_rows"] = [c["row"] for c in kept]
     return rec
+
+
+def _no_other_split(lead_row: dict, names: list[str]) -> str:
+    """Round 21: the line says WHICH split no other report prints: the metric and the groups the pattern compares, by their printed
+    labels ("No other report on file prints revenue growth for bootstrapped and equity-backed companies.")."""
+    from . import figure_tokens as ft
+    metric = ft.prose_name(lead_row.get("canonical_metric") or lead_row.get("metric") or "")
+    groups = [_lc(n) for n in names if n and n.lower() != "all companies"]
+    who = (", ".join(groups[:-1]) + " and " + groups[-1]) if len(groups) > 1 else (groups[0] if groups else "")
+    if not metric or not who:
+        return "No other report on file prints this split."
+    return f"No other report on file prints {metric} for {who} companies."
 
 
 def stat_key(r: dict) -> tuple:

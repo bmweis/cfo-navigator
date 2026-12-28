@@ -323,12 +323,12 @@ def test_2_a_back_reference_whose_antecedent_was_kept_stays():
 
 
 def test_2_a_leading_matters_clause_is_cut_when_the_rest_stands_alone():
-    assert cl.cut_backref_clause(S_BACK).startswith("A16z notes that a static LTV/CAC")
+    assert cl.cut_backref_clause(S_BACK).startswith("a16z notes that a static LTV/CAC")
     assert cl.cut_backref_clause("That point matters: it.[1]") == ""                               # what is left would not stand alone
     assert cl.cut_backref_clause("That matters: they all said so, as this report puts it clearly.[1]") == ""
     assert cl.cut_backref_clause("Anything under 1x destroys value.[1]") == ""
     for lead in ("That last point matters:", "This matters:", "Those findings are important:", "These numbers are worth noting:"):
-        assert cl.cut_backref_clause(f"{lead} a16z notes that efficiency typically falls with scale at larger spend.[2]").startswith("A16z notes")
+        assert cl.cut_backref_clause(f"{lead} a16z notes that efficiency typically falls with scale at larger spend.[2]").startswith("a16z notes")
 
 
 def test_2_ranking_keeps_a_back_reference_right_behind_its_antecedent():

@@ -82,7 +82,7 @@ def test_same_report_gaps_carry_points_and_the_relative_drop(tmp_path):
 def test_a_split_no_other_report_prints_says_so(tmp_path):
     ps = plan(lib_with(tmp_path, {"kbcm-2026": four_reports()["kbcm-2026"]}), Q216)
     rec = ps.corroboration
-    assert rec["verdict"] == "nothing_to_check" and "No other report on file prints this split." in rec["line"]
+    assert rec["verdict"] == "nothing_to_check" and "No other report on file prints ARR growth for bootstrapped, VC and PE companies." in rec["line"]
     assert rec["figures"] and all(f["trigger"] == "gap" for f in rec["figures"])
 
 

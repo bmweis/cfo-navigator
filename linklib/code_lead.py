@@ -179,7 +179,7 @@ def cut_backref_clause(sentence: str) -> str:
     rest = s[m.end():].strip()
     if len(rest.split()) < 6 or _DANGLING_START_RX.match(rest):
         return ""
-    return rest[:1].upper() + rest[1:]
+    return keep_name_case(rest[:1].upper() + rest[1:])
 
 
 def sentences_with_inherited_markers(text: str) -> list[tuple[str, int | None]]:
@@ -201,6 +201,18 @@ def sentences_with_inherited_markers(text: str) -> list[tuple[str, int | None]]:
                 res.append((x, nxt))
         out.extend(reversed(res))
     return out
+
+
+# Round 21: names whose own casing survives a capital at a sentence start ("a16z also cautions", never "A16z"). One list, here; applied to
+# kept model sentences only (never to code-written text or titles). Add a real one when it turns up.
+KEEP_NAME_CASE = ("a16z",)
+
+
+def keep_name_case(s: str) -> str:
+    for name in KEEP_NAME_CASE:
+        if re.match(re.escape(name) + r"\b", s, re.I):
+            return name + s[len(name):]
+    return s
 
 
 def filter_context(text: str, *, question: str, asked_band: str, source_texts: dict, report_markers: set,
@@ -270,7 +282,7 @@ def filter_context(text: str, *, question: str, asked_band: str, source_texts: d
         if why:
             dropped.append({"sentence": s[:240], "reason": why, **({"inherited_marker": inh} if inh is not None else {})})
         else:
-            passed.append(s)
+            passed.append(keep_name_case(s))
             linked.append(is_backref(s))
             if cut_from:
                 dropped.append({"sentence": cut_from[:240], "reason": "leading back-reference clause cut; the rest kept"})
@@ -838,7 +850,21 @@ def apply(text: str, rec: dict, *, question: str, asked_band: str, source_texts:
             placed = True
     if not placed:
         new.insert(1, " ".join(after))
-    return "\n\n".join(x for x in new if x.strip()), out
+    final = "\n\n".join(x for x in new if x.strip())
+    # Round 21: the no-split sentence is printed once. When it opens the lead, a later copy (the stage line that "See the numbers"
+    # carries) is removed; with no code lead the later copy is the only one and stays.
+    for s_ in rec["sentences"]:
+        if s_.startswith("No report on file splits ") and "no split" in (rec.get("rules") or []):
+            first = final.find(s_)
+            if first >= 0:
+                head, tail = final[:first + len(s_)], final[first + len(s_):]
+                tail = re.sub(r"[ \t]*" + re.escape(s_), "", tail)
+                tail = re.sub(r"(?m)^[ \t]+$", "", tail)
+                tail = re.sub(r"\n{3,}", "\n\n", tail)
+                final = head + tail
+                out["repeat_removed"] = s_
+            break
+    return final, out
 
 
 def retrieved_texts(citations: list, sent_docs: list, doc_blocks: list) -> dict:
