@@ -231,9 +231,9 @@ def _run_ask_turn(lib, user_id, question, *, model, effort, use_library, use_fee
 
     # Follow-up turn: rebuild history from the conversation's recorded rows
     # (the server-side source of truth) — never from anything the caller
-    # supplies directly, so a fabricated history is impossible. Token-only
-    # / break-glass access (user_id None) never has recorded turns, so it
-    # can't continue any conversation — each of its questions is one-shot.
+    # supplies directly, so a fabricated history is impossible. A caller
+    # with no `users` row (user_id None: open-auth local dev, or a token-only
+    # call) never has recorded turns, so each of its questions is one-shot.
     history: list[dict] = []
     prior_questions = 0
     prior_context: dict = {}
@@ -274,9 +274,8 @@ def _run_ask_turn(lib, user_id, question, *, model, effort, use_library, use_fee
 
     # Dollar-based rate limit — real spend this calendar month vs. the
     # user's effective cap (per-user override, else the global default).
-    # Skipped for token-only access and the break-glass admin login with
-    # no matching `users` row (no user_id to attribute cost to), matching
-    # today's unrestricted behavior for those cases.
+    # Skipped for a token-only call and an open-auth session (local dev) with
+    # no matching `users` row: there is no user_id to attribute cost to.
     budget_left: float | None = None
     if user_id is not None:
         cap = lib.get_effective_ask_cap(user_id)
@@ -345,7 +344,7 @@ def _run_ask_turn(lib, user_id, question, *, model, effort, use_library, use_fee
                           "cap": round(lib.get_effective_ask_cap(user_id), 2)}
         raise AskTurnFailed(usage=usage_line)
 
-    # None for token-only / break-glass access: nothing was recorded, so
+    # None for a token-only or open-auth caller: nothing was recorded, so
     # there is no conversation to continue (the guards above already
     # reject any conversation_id those callers send).
     new_conversation_id = None
@@ -418,7 +417,7 @@ def _run_ask_turn(lib, user_id, question, *, model, effort, use_library, use_fee
         "conversation_id": new_conversation_id,
         # The recorded ask_questions row id for this turn — what the
         # feedback controls rate. None when the turn wasn't recorded
-        # (token-only or break-glass access with no users row).
+        # (a token-only or open-auth caller with no users row).
         "turn_id": turn_id,
         "usage": usage_line,
         # The metered total for this turn (ask_questions.cost_usd: answer call,
