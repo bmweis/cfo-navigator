@@ -2060,6 +2060,14 @@ def answer_question(
             _log.exception("page tags failed; Sources left without pages")
             for c_ in citations or []:
                 c_.pop("_pg", None)
+        try:
+            # Sources are numbered in the order the final answer cites them (one step, after the pages are settled).
+            from . import source_order as _so
+            text, citations, _so_map = _so.renumber(text, citations)
+            if _so_map and isinstance(done.get("prestep"), dict):
+                done["prestep"] = dict(done["prestep"], source_order={str(k): v for k, v in _so_map.items()})
+        except Exception:
+            _log.exception("source renumbering failed; answer left with its original numbers")
         return Answer(text=text, citations=citations, stripped=stripped,
                      input_tokens=in_tok, output_tokens=out_tok,
                      cache_creation_tokens=cache_w, cache_read_tokens=cache_r,
