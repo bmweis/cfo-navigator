@@ -985,7 +985,12 @@ This section is prose and UI steps only; there are no commands to run.
 
 ---
 
-## 11. Check how benchmark shift pairs moved (read-only)
+## 11. Audit scripts for benchmark data and the Archive
+
+All run over `railway ssh`. Every one is read-only except `fix_chrome_titles`,
+which writes only with `--apply`.
+
+### Check how benchmark shift pairs moved (read-only)
 
 Run this over `railway ssh` after SV4 deploys, and after any slice-map, name-map or
 metric-fold load that changes how rows resolve. It writes nothing to the database;
@@ -1025,3 +1030,69 @@ only those that name VC or PE; `stage` lists "Late stage", "Pre-IPO", "Series B"
 and a pooled group ("Equity-backed", "Minority / Growth") takes `ownership` equity_backed with no detail. After the deploy
 that introduced these dimensions, `/admin/fpa-buddy/figures` shows what the one-time stage to ownership move did (what moved and
 what stayed).
+
+### Counts the MCP can't return, after a figures load (read-only)
+
+Run after each ingest. It opens the database read-only and writes CSVs plus `summary.txt`
+(also printed) to the output folder, which must not exist yet (or be empty): raw metric
+names and how each resolves, denominators, statistics, units, bands, segments, duplicate
+and conflicting cells, editions and the standard view.
+
+```bash
+python -m scripts.audit_benchmark_alignment --db /data/library.db --out-dir /data/alignment-audit-YYYY-MM-DD
+```
+
+### Metric names that carry a variant word (read-only)
+
+Lists stored metric names with words like new, expansion, blended, net or gross that have no
+`variant` set, per report and denominator, with a suggested value for a person to confirm.
+Writes one TSV, which must not exist yet.
+
+```bash
+python -m scripts.audit_metric_variants --db /data/library.db --out /data/metric-variants-audit-YYYY-MM-DD.tsv
+```
+
+### Data periods whose year or month reading changed (read-only)
+
+Prints every stored `data_period` string that the current reading dates differently from the old
+"last year printed" rule. Writes no file.
+
+```bash
+python -m scripts.audit_period_redating --db /data/library.db
+```
+
+### Articles saved more than once (read-only)
+
+Prints groups with the same host and title and the same last URL segment or opening text.
+It deletes nothing and writes no file.
+
+```bash
+python -m scripts.audit_duplicate_articles --db /data/library.db
+```
+
+### Articles saved under a page-chrome title (previews; `--apply` writes)
+
+Titles such as "Sitemap" or "Sign up". Without `--apply` it prints the titles it would set and
+changes no article.
+
+```bash
+python -m scripts.fix_chrome_titles --db /data/library.db
+```
+
+`--apply` writes `articles.title` only, reads each row back, records an `archive_audit_log` row
+and re-embeds the article when `OPENAI_API_KEY` is set (a paid call; `--no-embed` skips it and
+leaves it to `embed_backfill`).
+
+```bash
+python -m scripts.fix_chrome_titles --db /data/library.db --apply
+```
+
+To set titles from a hand-made `id<TAB>title` file instead, preview first, then add `--apply`.
+
+```bash
+python -m scripts.fix_chrome_titles --db /data/library.db --titles /data/chrome-title-fixes-v1.tsv
+```
+
+```bash
+python -m scripts.fix_chrome_titles --db /data/library.db --titles /data/chrome-title-fixes-v1.tsv --apply
+```

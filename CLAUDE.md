@@ -4148,7 +4148,7 @@ library.db            # NOT in git (personal data, large). Lives beside the code
   would otherwise drop a fifth flagged piece silently, `/admin/thought-leadership/original`
   shows a note naming the live flagged pieces past the cap (none at four or
   fewer). See `tests/test_homepage_original_content_grid.py`.
-- **Homepage "Recent highlights" — a hand-curated 4-slot featured set,
+- **Homepage "Recent highlights" — a hand-curated 3-slot featured set,
   any mix of types, replacing the deleted per-type
   `get_thought_leadership_representative` fallback (2026-09).** The
   per-type mechanism above had a real, production-confirmed defect: its
@@ -4163,11 +4163,11 @@ library.db            # NOT in git (personal data, large). Lives beside the code
   entry could silently jump ahead of a newer dated one with no admin lever
   to move it. `get_thought_leadership_representative` is deleted outright
   (confirmed via grep as its only caller besides its own tests) and
-  replaced by `Library.list_thought_leadership_featured_home()`: up to 4
-  `featured_home=1` rows, any mix of types, `LIMIT 4` — never an assert,
-  so a theoretical 5th featured row (a direct DB write, a race between two
-  admin tabs) still renders as exactly 4 on the public homepage rather
-  than taking the page down over an admin data condition; the cap of 4 is
+  replaced by `Library.list_thought_leadership_featured_home()`: up to 3
+  (`HOME_HIGHLIGHTS_CAP`, was 4 until 2026-10) `featured_home=1` rows, any mix of types, never an assert,
+  so a theoretical 4th featured row (a direct DB write, a race between two
+  admin tabs) still renders as exactly 3 on the public homepage rather
+  than taking the page down over an admin data condition; the cap of 3 is
   enforced at the two write routes instead, via a new
   `Library.count_featured_home(exclude_id=None)`. Ordered by a new
   `_TL_FEATURED_ORDER_SQL = "sort_key DESC, display_order ASC"` —
@@ -4175,9 +4175,9 @@ library.db            # NOT in git (personal data, large). Lives beside the code
   clause that caused the defect above. **`exclude_id` is the case most
   likely to be built wrong**: an edit save that keeps an already-featured
   row's own `featured_home=1` must not count itself against the cap, or
-  every edit to any of the 4 currently-featured rows would be refused
+  every edit to any of the 3 currently-featured rows would be refused
   against itself forever — the edit route passes its own `item_id`, has
-  its own regression test. A refused save (attempting to feature a 5th
+  its own regression test. A refused save (attempting to feature a 4th
   piece) re-renders the add/edit form with the submitted values intact and
   a visible inline error via a new shared `_tl_form_page` helper — the
   same `--alert-wash`/`--alert` error-banner convention `_oc_form_page`/
@@ -4189,25 +4189,25 @@ library.db            # NOT in git (personal data, large). Lives beside the code
   the write — not worth building for a single-admin tool, per the standing
   lesson from two prior over-engineered concurrency fixes in this codebase
   (the coral-check `ContextVar` guard, `_failing_checks_count`'s
-  double-checked-locking near-miss); the `LIMIT 4` is what makes the race
+  double-checked-locking near-miss); the render `LIMIT` is what makes the race
   harmless regardless. Icon and label per tile are now derived from the
   piece's own `type` (`_TL_TYPE_ICON`/`_TL_TYPE_LABELS`), not from a fixed
-  per-column type — all 4 slots can be the same type now (and are, in
+  per-column type — all 3 slots can be the same type now (and are, in
   production), and repeated icons/labels down the grid are expected,
   deliberate, and not deduplicated, varied by position, or flagged
-  anywhere in the admin UI; which four pieces to feature is Brian's own
+  anywhere in the admin UI; which three pieces to feature is Brian's own
   curation call per occasion. Zero featured rows omits the whole
   `.home-tl-highlights-wrap` (heading + grid together, not just the
   tiles) — the "See all thought leadership →" link is a sibling of that
   wrap, not inside it, so it survives either way. The admin list at
   `/admin/thought-leadership/third-party` gained a Featured column showing
-  the homepage **render slot** (1-4, computed from the same
+  the homepage **render slot** (1-3, computed from the same
   `list_thought_leadership_featured_home()` query the homepage itself
   renders from, so it can't disagree with what's live) rather than a
   plain yes/no badge — per the standing "a control that edits/reflects an
   ordering has to show that ordering" lesson the feeds Order-arrows work
   established (see `/admin/reader/feeds` above) — plus a live "Homepage
-  highlights: N of 4 slots used" line. Deliberately **not built**: order
+  highlights: N of 3 slots used" line. Deliberately **not built**: order
   (up/down) arrows for the featured set — this PR only makes the render
   order visible (the slot column), which is the precondition for adding
   arrows cheaply later if wanted, not the arrows themselves.
@@ -11893,32 +11893,25 @@ instead, off that page — kept for git history, not meant to run again.
 Note: the migration plan document (`MIGRATION_AND_BUILD_PLAN.md`) was never
 committed to the repo — this item is tracked here as the only record of it.
 
-## Running the test suite — single-threaded is the verification standard, `-n auto` is for iteration only
+## Running the test suite: CI on the final head SHA is the gate
 
-**The single-threaded run (`python3 -m pytest -q`, never bare `pytest`) is the
-number that goes in a PR body and the only one that gates a merge.**
-`pytest-xdist`/`-n auto` is safe to use freely while iterating locally (it's
-what CI itself runs — see `.github/workflows/qa.yml`'s own "CI cost
-optimization round 2" comment, added 2026-08-22 with Brian's explicit
-sign-off), but never as the reported number for a PR.
+**CI green (`tests` and `secret-scan`) on the PR's final head SHA is the merge
+gate**, and the PR body carries that run's counts, wall time and run link. That is
+what the `main-protection` ruleset requires (see *Contributing* below). A local
+single-threaded run (`python3 -m pytest -q`, never bare `pytest`) is a bonus, not
+a gate. `pytest-xdist`/`-n auto` is what CI itself runs (see
+`.github/workflows/qa.yml`) and is fine to use locally. When CI is down,
+`RUNBOOK.md` §10's substitutes apply.
 
-**Why single-threaded specifically, not "because it's slower and therefore
-more careful":** this repo has an open, real hazard around module-level
-globals leaking between tests within one process (see #573's
-`_checks_cache`/`_checks_computing` race, and the escaped-daemon-thread bug
+**When a local single-threaded run is still worth it:** this repo has a real
+hazard around module-level globals leaking between tests within one process (see
+#573's `_checks_cache`/`_checks_computing` race, and the escaped-daemon-thread bug
 the 2026-09 test-suite-runtime PR found and fixed in
-`test_start_background_checks_refresher_force_true_still_starts`). Which
-tests share a process — and therefore which tests can leak state into which
-others — is exactly what changes between a single-threaded run and an
-`-n auto` run (xdist splits the suite across N worker *processes*, each
-running a different subset of tests in a different order than plain
-collection order). A suite that's green under `-n auto` and red
-single-threaded, or the reverse, is a live possibility here, not a
-theoretical one — it's already happened once (#573) and was found again
-while investigating suite runtime itself. The single-threaded run is the
-standard specifically because it's the one deterministic grouping: the same
-tests, in the same order, in the same process, every time, so a pass/fail
-result actually means the same thing from one run to the next.
+`test_start_background_checks_refresher_force_true_still_starts`). Which tests
+share a process changes between a single-threaded run and an `-n auto` run, so a
+suite can be green under one and red under the other (it has happened, #573). The
+single-threaded run is the one deterministic grouping: use it to chase a result
+that differs between runs.
 
 **Setup-phase cost, measured (2026-09 test-suite-runtime investigation):**
 across a full single-threaded run, the `setup` phase (pytest's per-test
@@ -14177,7 +14170,6 @@ subscription.
 
 - **A page value that is not a page number is a section (2026-12-28, second add-on, #889).** `figures.page_text` and `pages_text` prefixed "p." to anything, so `bvp-nasdaq-emerging-cloud-index` rows would print "p. sheet Historic" and `metrics-ref-*` rows "p. Using NBA Metrics". A cleaned `page` value that is not a number or a range ("11", "11-12") is a section: it prints as stored when it already names its kind (sheet, section, tab, chapter, appendix, table, chart, figure, slide, exhibit, worksheet), else as `section "Using NBA Metrics"`. A source entry lists its pages first, then its sections ("pp. 16 and 26, sheet Historic"); the Page column does the same; a section never gets `#page=`. Same rule in the live JS twin (`srcPagesText`, `srcPageUrl`). `page_clean` strips the "p" prefix only before a number or after "p."/"pp.", so a word like "pricing" is never cut. **Departure from the brief, which said "no digit":** the stored BVP value is "sheet EMCLOUD D7" (digits, but a sheet cell), so the rule is "not a page number" rather than "no digit"; it prints as stored. Real values in `tests/test_round21_sections.py` (figures 8680, 7278, 32880). Buddy page copy freshness gate (rule 6): no copy changed; stored `ai_surfaces` rows not checked.
 
-- **Sources are numbered in the order the answer cites them (2026-12-29, after test run 13).** The first marker a reader met was often [10] (392), [4] (398) or [3] (397) because sources were numbered by when they were sent, not by where the answer cites them. `linklib/source_order.renumber` runs once at the end of `answer_question`, after `page_tags.finalize`: cited sources first by first appearance reading the final text top to bottom (lead, charts, "See the numbers", "About these reports"), uncited ones after them in their old relative order; it rewrites the text markers, a `:::chart` block's strings only (never `ops` numbers or arrays), the About block, and each citations entry's `n` (with its `pages` and `label`), so `citations_json`, the source list and the renderers agree. An in-order answer is untouched; the old-to-new map goes in `prestep_json.source_order`. No migration and no renderer change: old stored answers render as before. Follow-ups replay the renumbered stored answer; their own sources start at [1]. Admin audit records that quote a marker (code_lead lines, `stripped_json`, lint snippets) keep the numbers of the draft. See ARCHITECTURE.md "Sources numbered in the order the answer cites them" and `tests/test_source_order.py`. Buddy page copy freshness gate (rule 6): no code-side Buddy page copy changed; the stored `ai_surfaces` rows (`fp-a-buddy`, `web-search`) were not checked against production. BRAND.md does not describe source numbering, so it is unchanged.
+- **Sources are numbered in the order the answer cites them (2026-12-28, after test run 13).** The first marker a reader met was often [10] (392), [4] (398) or [3] (397) because sources were numbered by when they were sent, not by where the answer cites them. `linklib/source_order.renumber` runs once at the end of `answer_question`, after `page_tags.finalize`: cited sources first by first appearance reading the final text top to bottom (lead, charts, "See the numbers", "About these reports"), uncited ones after them in their old relative order; it rewrites the text markers, a `:::chart` block's strings only (never `ops` numbers or arrays), the About block, and each citations entry's `n` (with its `pages` and `label`), so `citations_json`, the source list and the renderers agree. An in-order answer is untouched; the old-to-new map goes in `prestep_json.source_order`. No migration and no renderer change: old stored answers render as before. Follow-ups replay the renumbered stored answer; their own sources start at [1]. Admin audit records that quote a marker (code_lead lines, `stripped_json`, lint snippets) keep the numbers of the draft. See ARCHITECTURE.md "Sources numbered in the order the answer cites them" and `tests/test_source_order.py`. Buddy page copy freshness gate (rule 6): no code-side Buddy page copy changed; the stored `ai_surfaces` rows (`fp-a-buddy`, `web-search`) were not checked against production. BRAND.md does not describe source numbering, so it is unchanged.
 
 - **Vocabulary loop, PR 1 (2026-12-28, Option A).** `/admin/fpa-buddy/vocabulary` takes leftover phrases and bad ratings in one place: "Why it's here" chips (one width), rater comments, turn links into the report (`?turn=N#turn-N`), a Teach a phrase form, a second table for badly rated turns with no phrase (Dismiss marks `ask_feedback.reviewed`), and a collapsed Rejected group with Undo. Decisions: an approval never takes another metric's built-in alias and a rejection never deletes one; a turn whose only phrase was rejected is still listed as a weak answer (rejecting says the phrase isn't the problem); a shipped phrase that is un-rejected returns to Approved at once; badge = seen twice, or once if badly rated; weak turns are not counted. Approved phrases now hold for the whole turn (lint and code lead included). No schema change. Not built (PR 2): detecting and pairing corrections ("asked again"), which needs one column; see ARCHITECTURE.md. Rule 6 (Buddy page copy): no `/tools/fpa-buddy` copy changed; stored `ai_surfaces` rows not checked against production.
-
