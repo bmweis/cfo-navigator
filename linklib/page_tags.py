@@ -193,10 +193,10 @@ def finalize(citations: list, text: str, rows: list[dict], cite) -> None:
 
 
 def pdf_page_url(url: str, pages) -> str:
-    """The link for a source entry: a landing URL that is a PDF gets `#page=N` when the entry lists exactly one page and that
-    page is a plain number; any other link is unchanged."""
+    """The link for a source entry: a landing URL that is a PDF gets `#page=N` when the entry lists exactly one page number (a
+    section never gets an anchor); any other link is unchanged."""
     u = str(url or "")
-    ps = fg.pages_list(pages)
+    ps = [p for p in fg.pages_list(pages) if fg.is_page_number(p)]
     if len(ps) != 1 or not ps[0].isdigit():
         return u
     path = u.split("#", 1)[0].split("?", 1)[0]

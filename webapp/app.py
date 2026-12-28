@@ -25944,7 +25944,7 @@ function srcEntryHtml(c) {{
   return citeLabelHtml(c) || escapeHtml(c.url || '');
 }}
 function srcPageCmp(a, b) {{
-  var na = /^[0-9]+/.exec(a), nb = /^[0-9]+/.exec(b);
+  var na = srcIsPage(a) ? /^[0-9]+/.exec(a) : null, nb = srcIsPage(b) ? /^[0-9]+/.exec(b) : null;
   if (na && nb) {{ var d = parseInt(na[0], 10) - parseInt(nb[0], 10); return d || (a < b ? -1 : a > b ? 1 : 0); }}
   if (na) return -1;
   if (nb) return 1;
@@ -25954,20 +25954,24 @@ function srcPageCmp(a, b) {{
 function srcPages(grp) {{
   var seen = {{}}, out = [];
   grp.forEach(function(g) {{ (g.pages || []).forEach(function(p) {{
-    p = String(p).replace(/^\\s*pp?[.]?\\s*/i, '').trim();
+    p = String(p).trim().replace(/^pp?[.]\\s*|^pp?(?=[0-9])/i, '').trim();
     if (p && !seen[p]) {{ seen[p] = 1; out.push(p); }}
   }}); }});
   return out.sort(srcPageCmp);
 }}
-// "p. 11", "pp. 16 and 26", "pp. 10, 16 and 26" (twin of figures.pages_text).
+// "p. 11", "pp. 16 and 26", "pp. 10, 16 and 26", then sections: "pp. 16 and 26, sheet Historic" (twin of figures.pages_text).
+function srcIsPage(p) {{ return /^[0-9]+(\\s*[-\u2013]\\s*[0-9]+)?$/.test(p); }}
+function srcSectionText(p) {{ return /^(sheet|section|tab|chapter|appendix|table|chart|figure|slide|exhibit|worksheet)\\b/i.test(p) ? p : 'section "' + p + '"'; }}
 function srcPagesText(ps) {{
-  if (ps.length === 1) return 'p. ' + ps[0];
-  return 'pp. ' + ps.slice(0, -1).join(', ') + ' and ' + ps[ps.length - 1];
+  var nums = ps.filter(srcIsPage), secs = ps.filter(function(p) {{ return !srcIsPage(p); }}).map(srcSectionText);
+  var out = nums.length === 0 ? '' : nums.length === 1 ? 'p. ' + nums[0] : 'pp. ' + nums.slice(0, -1).join(', ') + ' and ' + nums[nums.length - 1];
+  return (out ? [out] : []).concat(secs).join(', ');
 }}
-// A PDF landing URL with exactly one numeric page: #page=N (twin of page_tags.pdf_page_url).
+// A PDF landing URL with exactly one numeric page: #page=N; a section never gets one (twin of page_tags.pdf_page_url).
 function srcPageUrl(url, ps) {{
   url = String(url || '');
-  if (ps.length !== 1 || !/^[0-9]+$/.test(ps[0]) || url.indexOf('#') >= 0) return url;
+  ps = ps.filter(function(p) {{ return /^[0-9]+$/.test(p); }});
+  if (ps.length !== 1 || url.indexOf('#') >= 0) return url;
   var path = url.split('?')[0];
   return /[.]pdf$/i.test(path) ? url + '#page=' + ps[0] : url;
 }}

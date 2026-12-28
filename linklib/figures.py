@@ -1679,40 +1679,61 @@ def level_words(statistic, level: str = "", direction: str = "higher") -> str:
     return raw.replace("_", " ") if noun else raw
 
 
-def page_text(page) -> str:
-    """Round 9 (D11): a stored page as it prints: "p. 11". A stored value that already starts with "p." is not prefixed again,
-    and an empty page prints nothing."""
-    t = str(page or "").strip()
-    if not t:
-        return ""
-    return t if re.match(r"(?i)^p+\.", t) else f"p. {t}"
+_PAGE_NUM = re.compile(r"^\d+(?:\s*[-\u2013]\s*\d+)?$")
+_SECTION_KINDS = re.compile(r"(?i)^(?:sheet|section|tab|chapter|appendix|table|chart|figure|slide|exhibit|worksheet)\b")
 
 
 def page_clean(page) -> str:
-    """A stored page as a bare page label: "p. 11", "pp. 11-12", "p11" and "47" all become "11", "11-12", "47". "" when the row
-    recorded no page. Never reads a note: only the `page` column."""
-    t = re.sub(r"(?i)^\s*pp?\.?\s*", "", str(page or "")).strip()
-    return t
+    """A stored page as a bare label: "p. 11", "pp. 11-12", "p11" and "47" become "11", "11-12", "47". A value that is not a
+    page number ("sheet Historic", "Using NBA Metrics") is returned as stored. "" when the row recorded no page. Never reads a
+    note: only the `page` column. The "p" prefix is removed only before a number, so a word is never cut."""
+    t = str(page or "").strip()
+    return re.sub(r"(?i)^pp?\.\s*|^pp?(?=\d)", "", t).strip()
+
+
+def is_page_number(label: str) -> bool:
+    """True for a cleaned label that is a page number or a page range ("11", "11-12"); anything else is a section."""
+    return bool(_PAGE_NUM.match(str(label or "").strip()))
+
+
+def section_text(label: str) -> str:
+    """A section as it prints: as stored when it already names its kind ("sheet Historic"), else section "Using NBA Metrics"."""
+    t = str(label or "").strip()
+    return t if _SECTION_KINDS.match(t) else f'section "{t}"'
+
+
+def page_text(page) -> str:
+    """A stored page as it prints: "p. 11". A page that already starts with "p." is not prefixed again, an empty page prints
+    nothing, and a value that is not a page number prints as a section, never as "p. sheet Historic"."""
+    t = page_clean(page)
+    if not t:
+        return ""
+    return f"p. {t}" if is_page_number(t) else section_text(t)
 
 
 def _page_key(p: str) -> tuple:
     m = re.match(r"\d+", p)
-    return (0, int(m.group()), p) if m else (1, 0, p)
+    return (0, int(m.group()), p) if m and is_page_number(p) else (1, 0, p)
 
 
 def pages_list(pages) -> list[str]:
-    """Cleaned, deduplicated pages, ascending (numeric order, then anything else)."""
+    """Cleaned, deduplicated pages, ascending (numeric order, then sections)."""
     return sorted({page_clean(p) for p in (pages or []) if page_clean(p)}, key=_page_key)
 
 
 def pages_text(pages) -> str:
-    """The pages a source entry lists: "p. 11", "pp. 16 and 26", "pp. 10, 16 and 26" (no cap). "" for none."""
+    """The pages a source entry lists: "p. 11", "pp. 16 and 26", "pp. 10, 16 and 26" (no cap), then any sections:
+    "pp. 16 and 26, sheet Historic". "" for none."""
     ps = pages_list(pages)
-    if not ps:
-        return ""
-    if len(ps) == 1:
-        return f"p. {ps[0]}"
-    return "pp. " + ", ".join(ps[:-1]) + " and " + ps[-1]
+    nums = [p for p in ps if is_page_number(p)]
+    secs = [section_text(p) for p in ps if not is_page_number(p)]
+    if not nums:
+        out = ""
+    elif len(nums) == 1:
+        out = f"p. {nums[0]}"
+    else:
+        out = "pp. " + ", ".join(nums[:-1]) + " and " + nums[-1]
+    return ", ".join(([out] if out else []) + secs)
 
 
 def stat_of(row: dict) -> str:
