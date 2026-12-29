@@ -23,7 +23,7 @@ from typing import Iterator, Optional
 from .voice_mechanics import normalize_voice_mechanics as _voice_fix
 from .voice_mechanics import correction_rule_for as _voice_fix_rule
 from .voice_mechanics import norm_for_compare
-from . import tool_labels
+from . import asked_again, tool_labels
 from .citations import strip_citation_markers
 from .community_profile import PROFILE_LIMITS, coerce_cpe_eligible as _coerce_cpe
 
@@ -2967,6 +2967,10 @@ class Library:
             # The standalone question the follow-up rewrite produced (follow-up turns only; '' on turn one,
             # when no rewrite ran, or when its output was unusable). Stored so it can be audited.
             "ALTER TABLE ask_questions ADD COLUMN rewrite_text TEXT NOT NULL DEFAULT ''",
+            # Vocabulary loop PR 2: a follow-up that corrects the turn before it ('opener' | 'repeat' | ''), decided once
+            # when the turn is written (linklib.asked_again), and whether the admin dismissed it on the vocabulary page.
+            "ALTER TABLE ask_questions ADD COLUMN asked_again TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE ask_questions ADD COLUMN vocab_reviewed INTEGER NOT NULL DEFAULT 0",
             "CREATE INDEX IF NOT EXISTS idx_ask_questions_request ON ask_questions(user_id, request_id) WHERE request_id <> ''",
             # FP&A Buddy Keep private (2026-10): 1 = the asker keeps this
             # conversation out of the member-visible past-questions list.
@@ -5565,6 +5569,7 @@ class Library:
             "SELECT id, question, prestep_json, rewrite_text FROM ask_questions WHERE prestep_json LIKE '%leftover%' "
             "ORDER BY id DESC LIMIT ?", (limit_turns,)).fetchall()
         rate = self._ratings_by_turn()
+        corrections = self.asked_again_turns()
         names = vn.report_terms(self.report_name_rows())
         out: dict[str, dict] = {}
         ignored: dict[tuple, int] = {}
@@ -5598,32 +5603,57 @@ class Library:
                     ignored[(p, why)] = ignored.get((p, why), 0) + 1
                     continue
                 covered.add(r["id"])
-                e = out.setdefault(p, {"phrase": p, "count": 0, "ratings": set(), "turns": []})
+                e = out.setdefault(p, {"phrase": p, "count": 0, "ratings": set(), "asked_again": False, "turns": []})
                 e["count"] += 1
                 fb = rate.get(r["id"]) or {}
                 if fb.get("rating") in self.BAD_RATINGS:
                     e["ratings"].add(fb["rating"])
+                corr = corrections.get(r["id"])
+                if corr:
+                    e["asked_again"] = True
                 e["turns"].append({"id": r["id"], "question": r["question"], "rating": fb.get("rating", ""),
+                                   "previous_id": corr["previous_id"] if corr else None,
                                    "comment": fb.get("comment", ""),
                                    "source": ("rewrite" if p in from_rewrite else "user") if rewrite else "",
                                    "rewrite": rewrite if p in from_rewrite else ""})
-        for e in out.values():          # badly rated turns first, then newest; five shown
-            e["turns"] = sorted(e["turns"], key=lambda t: t["rating"] not in self.BAD_RATINGS)[:5]
-        return {"entries": sorted(out.values(), key=lambda e: (not e["ratings"], -e["count"], e["phrase"])),
+        for e in out.values():          # corrected and badly rated turns first, then newest; five shown
+            e["turns"] = sorted(e["turns"], key=lambda t: not (t["previous_id"] or t["rating"] in self.BAD_RATINGS))[:5]
+        return {"entries": sorted(out.values(), key=lambda e: (not (e["ratings"] or e["asked_again"]), -e["count"], e["phrase"])),
                 "ignored": [{"phrase": p, "rule": w, "count": n} for (p, w), n in sorted(ignored.items())],
                 "covered": covered}
 
-    def list_weak_rated_turns(self, covered: set[int], limit: int = 100) -> list[dict]:
-        """Turns rated Inaccurate or Not helpful whose rating nobody has reviewed and that have no phrase waiting or
-        approved: [{id, question, rating, comment}], newest first."""
+    def asked_again_turns(self, include_reviewed: bool = False) -> dict[int, dict]:
+        """{turn id: {id, question, previous_id}} for follow-ups marked as corrections that nobody has dismissed."""
+        sql = ("SELECT id, question, conversation_id, turn_index FROM ask_questions WHERE asked_again <> '' AND failed=0"
+               + ("" if include_reviewed else " AND vocab_reviewed=0"))
+        out: dict[int, dict] = {}
+        for r in self.conn.execute(sql).fetchall():
+            prev = self.previous_turn(r["conversation_id"], r["turn_index"])
+            if prev:
+                out[r["id"]] = {"id": r["id"], "question": r["question"], "previous_id": prev["id"]}
+        return out
+
+    def list_weak_turns(self, covered: set[int], limit: int = 100) -> list[dict]:
+        """Turns rated Inaccurate or Not helpful (not yet reviewed) or marked asked again (not yet dismissed), with no
+        phrase waiting or approved: [{id, question, rating, comment, previous_id}], corrected and badly rated turns all
+        count as first class, newest first. `rating` is "" for a correction nobody rated."""
         rows = self.conn.execute(
             "SELECT q.id, q.question, f.rating, f.comment FROM ask_feedback f JOIN ask_questions q ON q.id = f.question_id "
             "WHERE f.reviewed = 0 AND f.rating IN ('inaccurate', 'not_helpful') ORDER BY q.id DESC").fetchall()
+        corrections = self.asked_again_turns()
         out: dict[int, dict] = {}
         for r in rows:
-            if r["id"] not in covered:
-                out.setdefault(r["id"], dict(r))
-        return list(out.values())[:limit]
+            out.setdefault(r["id"], dict(r, previous_id=None))
+        for tid, c in corrections.items():
+            out.setdefault(tid, {"id": tid, "question": c["question"], "rating": "", "comment": "", "previous_id": None})
+            out[tid]["previous_id"] = c["previous_id"]
+        return sorted((v for k, v in out.items() if k not in covered), key=lambda v: -v["id"])[:limit]
+
+    def mark_vocab_reviewed(self, question_id: int) -> int:
+        """Dismiss a turn on the vocabulary page so a correction on it never returns."""
+        cur = self.conn.execute("UPDATE ask_questions SET vocab_reviewed = 1 WHERE id = ?", (question_id,))
+        self.conn.commit()
+        return cur.rowcount
 
     def mark_ask_feedback_reviewed(self, question_id: int) -> int:
         """Mark every rating on one turn reviewed, so it is triaged once for both the feedback and vocabulary pages."""
@@ -5635,9 +5665,9 @@ class Library:
     PHRASE_BADGE_MIN_TURNS = 2
 
     def phrase_is_pending(self, entry: dict, min_turns: int | None = None) -> bool:
-        """The one badge rule, shared with the page: seen twice, or once in a badly rated turn."""
+        """The one badge rule, shared with the page: seen twice, or once in a badly rated or corrected turn."""
         n = self.PHRASE_BADGE_MIN_TURNS if min_turns is None else min_turns
-        return entry["count"] >= n or bool(entry["ratings"])
+        return entry["count"] >= n or bool(entry["ratings"]) or bool(entry.get("asked_again"))
 
     def count_pending_question_phrases(self, min_turns: int | None = None) -> int:
         """Distinct leftover phrases with no decision (no row in question_phrase_map, so neither approved nor rejected)
@@ -10705,6 +10735,10 @@ class Library:
         transient, so the persisted title/url IS the record and is never
         re-resolved later."""
         now = _now()
+        again = ""
+        if conversation_id and turn_index > 0 and not failed:
+            prev = self.previous_turn(conversation_id, turn_index)
+            again = asked_again.classify(question, prev["question"] if prev else "")
         cur = self.conn.execute(
             """INSERT INTO ask_questions
                (conversation_id, turn_index, user_id, question, answer, model, effort,
@@ -10714,8 +10748,8 @@ class Library:
                 embed_input_tokens, embed_cost_usd,
                 exa_result_count, exa_cost_usd,
                 citations_json, stop_reason, is_private, web_scope, failed, error,
-                prestep_json, prestep_cost_usd, duration_ms, request_id, lint_flags, stripped_json, rewrite_text, created_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                prestep_json, prestep_cost_usd, duration_ms, request_id, lint_flags, stripped_json, rewrite_text, asked_again, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (conversation_id, turn_index, user_id, question.strip(), answer,
              model, effort, int(use_library), int(use_feed), int(use_web),
              input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens,
@@ -10728,7 +10762,7 @@ class Library:
              json.dumps(prestep) if prestep else "", float(prestep_cost_usd or 0),
              int(duration_ms or 0), request_id or "",
              json.dumps(lint_flags) if lint_flags else "",
-             json.dumps(stripped) if stripped else "", rewrite_text or "", now),
+             json.dumps(stripped) if stripped else "", rewrite_text or "", again, now),
         )
         row_id = cur.lastrowid
         if not conversation_id:
@@ -10737,6 +10771,15 @@ class Library:
             )
         self.conn.commit()
         return row_id
+
+    def previous_turn(self, conversation_id: str, turn_index: int) -> dict | None:
+        """The successful turn before `turn_index` in one conversation ({id, question}), or None."""
+        if not conversation_id:
+            return None
+        r = self.conn.execute(
+            "SELECT id, question FROM ask_questions WHERE conversation_id=? AND failed=0 AND turn_index < ? "
+            "ORDER BY turn_index DESC, id DESC LIMIT 1", (conversation_id, turn_index)).fetchone()
+        return dict(r) if r else None
 
     def set_ask_result(self, row_id: int, payload: dict) -> None:
         """Store the exact payload POST /ask returned for this turn, so the

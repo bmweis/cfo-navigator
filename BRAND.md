@@ -748,7 +748,7 @@ A status is a **non-interactive chip**: a plain glyph plus a word, 18px tall, ro
 
 Every chip is drawn by one function, `_ask_status_chip` (`webapp/app.py`), and every surface that shows one (the past-questions list and its expanded rows, the similar-question suggestions, the Recent rows and the open thread for Private, and `/ask/history`) takes it from there. Client scripts never build chip markup; the server hands them the HTML. Glyphs are plain single code points (no joiners, selectors or skin tones), each chip carries `role="img"` and an `aria-label` ("Rated helpful", "Rated mixed", "Hidden by an admin"), and `tests/test_status_chips.py` pins all of it. The 🔒 is the one colour emoji left; the other glyphs are text glyphs, so their look depends on the system fallback font.
 
-**One admin-only exception:** the vocabulary page's "Why it's here" chips (`_vocab_why_chips`) are not status chips on a question. They name the reason a row needs a decision, keep "Inaccurate" as its own rating, and are all one width (`_COL_WIDTH_WHY_CHIP`), rounded 6px, one per line, on the neutral fill or `--alert-wash` for a bad rating.
+**One admin-only exception:** the vocabulary page's "Why it's here" chips (`_vocab_why_chips`) are not status chips on a question. They name the reason a row needs a decision ("No detector used it", "Asked again", a bad rating), keep "Inaccurate" as its own rating, and are all one width (`_COL_WIDTH_WHY_CHIP`), rounded 6px, one per line, on the neutral fill or `--alert-wash` for a bad rating.
 
 ### Character budget (capped text fields)
 
