@@ -70,7 +70,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
-from linklib import compare, display_time as _display_time, gates, homepage_status as _hs, tool_labels
+from linklib import asked_again, compare, display_time as _display_time, gates, homepage_status as _hs, tool_labels
 from linklib.citations import citation_problem
 from linklib.db import DuplicateURLError, Library, normalize_url
 from linklib.voice_mechanics import norm_for_compare
@@ -27828,6 +27828,13 @@ _SCRIPT_REGISTRY = [
      "After SV4 or SV4.1 deploys, and after any slice-map, name-map or metric-fold load that changes how rows resolve.",
      ["None beyond the database path"],
      ["python -m scripts.audit_shift_pairs --db /data/library.db --out-dir /data/shift-pairs-audit-YYYY-MM-DD"]),
+    ("backfill_asked_again.py", "scripts.backfill_asked_again", "Reusable diagnostic",
+     "Marks older FP&amp;A Buddy follow-ups that correct the turn before them, with the same rule new turns use. Preview by "
+     "default (read-only, lists each turn and the question before it); --apply writes and reads every mark back.",
+     "Once after the vocabulary loop PR 2 deploy, only if the preview lists nothing that is not a correction.",
+     ["None beyond the database path"],
+     ["python -m scripts.backfill_asked_again --db /data/library.db",
+      "python -m scripts.backfill_asked_again --db /data/library.db --apply"]),
     ("audit_period_redating.py", "scripts.audit_period_redating", "Reusable diagnostic",
      "Read-only list of the stored data periods whose end year or month changed when a period that names two years "
      "began reading as its numerically latest year (round 16). Prints each re-dated string with its old and new end "
@@ -36356,36 +36363,48 @@ def _vocab_meaning(kind: str, value: str) -> str:
 
 
 _VOCAB_WHY_UNUSED = "No detector used it"
+_VOCAB_WHY_AGAIN = "Asked again"
 _VOCAB_WHY_BAD = {"inaccurate": "Rated Inaccurate", "not_helpful": "Rated Not helpful"}
 
 
-def _vocab_why_chips(ratings, unused: bool) -> str:
-    """The "Why it's here" chips, one width, one per line (PR 2 adds "Asked again"). Admin-only, so it keeps the Inaccurate
+def _vocab_why_chips(ratings, unused: bool, again: bool = False) -> str:
+    """The "Why it's here" chips, one width, one per line. Admin-only, so it keeps the Inaccurate
     rating that the member-facing status chips fold into Not helpful."""
     out = f'<span class="vq-why">{_VOCAB_WHY_UNUSED}</span>' if unused else ""
+    if again:
+        out += f'<span class="vq-why">&#8635; {_VOCAB_WHY_AGAIN}</span>'
     return out + "".join(f'<span class="vq-why vq-bad">&#10005; {_VOCAB_WHY_BAD[k]}</span>'
                          for k in _VOCAB_WHY_BAD if k in ratings)
 
 
-def _vocab_turn_line(turn_id: int, question: str, *, comment: str = "", source: str = "", rewrite: str = "") -> str:
-    """One question under a phrase: the text, the rater's comment, where the phrase came from, and a link to the turn."""
+def _vocab_turn_link(turn_id: int, label: str) -> str:
+    return f'<a href="/admin/fpa-buddy/report?turn={turn_id}#turn-{turn_id}">{label} &rarr;</a>'
+
+
+def _vocab_turn_line(turn_id: int, question: str, *, comment: str = "", source: str = "", rewrite: str = "",
+                     previous_id: int | None = None) -> str:
+    """One question under a phrase: the text, the rater's comment, where the phrase came from, the turn it corrects (when it
+    was asked again) and a link to the turn."""
     bits = []
     if comment:
         bits.append(f"&ldquo;{_esc(comment)}&rdquo;")
     if source:
         bits.append("from your user&rsquo;s words" if source == "user" else "from Buddy&rsquo;s rewrite")
-    bits.append(f'<a href="/admin/fpa-buddy/report?turn={turn_id}#turn-{turn_id}">Open turn #{turn_id} &rarr;</a>')
+    if previous_id:
+        bits.append(_vocab_turn_link(previous_id, f"Follow-up to #{previous_id}"))
+    bits.append(_vocab_turn_link(turn_id, f"Open turn #{turn_id}"))
     line = f'<div style="margin:0 0 10px;">{_esc(question)}<div class="vq-meta">{" &middot; ".join(bits)}</div>'
     if rewrite:
         line += f'<div class="vocab-rw">Buddy\'s rewrite: {_esc(rewrite)}</div>'
     return line + "</div>"
 
 
-def _weak_turn_cell(turn_id: int, error: str = "") -> str:
-    """Actions for a badly rated turn with no phrase: teach one (optional), or dismiss the rating."""
+def _weak_turn_cell(turn_id: int, error: str = "", prefill: str = "") -> str:
+    """Actions for a badly rated or corrected turn with no phrase: teach one (optional, prefilled with a correction's words),
+    or dismiss."""
     return (f'<form class="apr-cell" method="post" action="/admin/fpa-buddy/vocabulary/decide">'
             f'<input type="hidden" name="turn_id" value="{turn_id}">'
-            f'<input class="vq-phrase ctl" name="phrase" autocomplete="off" placeholder="Phrase to teach (optional)" '
+            f'<input class="vq-phrase ctl" name="phrase" autocomplete="off" placeholder="Phrase to teach (optional)" value="{_esc(prefill)}" '
             f'aria-label="Phrase to teach from turn {turn_id}">'
             f'<input class="apr-pick ctl" name="choice" list="vocab-meanings" autocomplete="off" '
             f'placeholder="Type to filter meanings" aria-label="Meaning for turn {turn_id}">'
@@ -36400,7 +36419,7 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_e
     try:
         full = lib.leftover_phrase_report_full()
         leftover, ignored = full["entries"], full["ignored"]
-        weak = lib.list_weak_rated_turns(full["covered"])
+        weak = lib.list_weak_turns(full["covered"])
         approved = lib.list_question_phrases("approved")
         rejected = lib.list_question_phrases("rejected")
         opts = _vocab_options(lib)
@@ -36427,9 +36446,9 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_e
         lrows = []
         for e in entries:
             qs = "".join(_vocab_turn_line(t["id"], t["question"], comment=t["comment"], source=t["source"],
-                                          rewrite=t["rewrite"]) for t in e["turns"])
+                                          rewrite=t["rewrite"], previous_id=t["previous_id"]) for t in e["turns"])
             lrows.append("<tr>" + _td("Phrase", f'<strong>{_esc(e["phrase"])}</strong><div class="vq-meta">Seen {e["count"]}</div>')
-                         + _td("Why it&#39;s here", _vocab_why_chips(e["ratings"], True)) + _td("Questions", qs)
+                         + _td("Why it&#39;s here", _vocab_why_chips(e["ratings"], True, e["asked_again"])) + _td("Questions", qs)
                          + _td("Actions", _approve_reject_cell(e["phrase"], error=row_error.get(e["phrase"], ""))) + "</tr>")
         return _table([("Phrase", _COL_WIDTH_NAME - 50), ("Why it&#39;s here", _COL_WIDTH_WHY), ("Questions", 0)], "".join(lrows))
 
@@ -36439,15 +36458,19 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_e
     often_html = _leftover_table(often) if often else '<p style="color:var(--muted);">None yet.</p>'
     once_html = _leftover_table(once) if once else '<p style="color:var(--muted);">None.</p>'
     leftover_html = (f'<h2 style="font-size:18px;margin:8px 0 4px;">To review ({len(often)})</h2>'
-                     f'<p style="color:var(--muted);margin:0 0 10px;font-size:13px;">Seen in {Library.PHRASE_BADGE_MIN_TURNS} or more questions, or once in a badly rated one. These are the phrases the admin badge counts.</p>{often_html}'
+                     f'<p style="color:var(--muted);margin:0 0 10px;font-size:13px;">Seen in {Library.PHRASE_BADGE_MIN_TURNS} or more questions, or once in a badly rated or corrected one. These are the phrases the admin badge counts.</p>{often_html}'
                      f'<h2 style="font-size:18px;margin:28px 0 10px;">Seen once ({len(once)})</h2>{once_html}'
                      if shown else '<p style="color:var(--muted);">No leftover phrases yet. They appear after Buddy turns that carry some.</p>')
-    weak_rows = "".join("<tr>" + _td("Turn", f'<strong>#{w["id"]}</strong>') + _td("Why it&#39;s here", _vocab_why_chips({w["rating"]}, False))
-                        + _td("Question", _vocab_turn_line(w["id"], w["question"], comment=w["comment"]))
-                        + _td("Actions", _weak_turn_cell(w["id"], row_error.get(f'turn:{w["id"]}', ""))) + "</tr>" for w in weak)
+    weak_rows = "".join("<tr>" + _td("Turn", f'<strong>#{w["id"]}</strong>')
+                        + _td("Why it&#39;s here", _vocab_why_chips({w["rating"]}, False, bool(w["previous_id"])))
+                        + _td("Question", _vocab_turn_line(w["id"], w["question"], comment=w["comment"],
+                                                           previous_id=w["previous_id"]))
+                        + _td("Actions", _weak_turn_cell(w["id"], row_error.get(f'turn:{w["id"]}', ""),
+                                                         asked_again.correction_words(w["question"]) if w["previous_id"] else ""))
+                        + "</tr>" for w in weak)
     weak_html = (f'<h2 style="font-size:18px;margin:28px 0 4px;">Weak answers with no unused phrase ({len(weak)})</h2>'
                  '<p style="color:var(--muted);margin:0 0 10px;font-size:13px;">Type the words Buddy should have understood, or dismiss. '
-                 'Dismissing marks the rating reviewed on the feedback page too. Not counted in the badge, since the feedback badge counts unreviewed ratings.</p>'
+                 'Dismissing marks the rating reviewed on the feedback page too. A correction stays dismissed. Not counted in the badge, since the feedback badge counts unreviewed ratings.</p>'
                  + (_table([("Turn", _COL_WIDTH_NAME - 50), ("Why it&#39;s here", _COL_WIDTH_WHY), ("Question", 0)], weak_rows)
                     if weak_rows else '<p style="color:var(--muted);">None.</p>'))
     teach_html = ('<h2 style="font-size:18px;margin:8px 0 8px;">Teach a phrase</h2>'
@@ -36492,7 +36515,7 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_e
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Question vocabulary</h1>
 <div>
-<p style="color:var(--muted);margin:-6px 0 20px;">Phrases in questions that no detector used, grouped across turns. Approve one as a variant of a metric, a population, a cue, an expense line, or another name for a metric, and the detectors read it from the next turn on. Reject one and it stays rejected. Every decision records who made it and when.</p>
+<p style="color:var(--muted);margin:-6px 0 20px;">Phrases in questions that no detector used, grouped across turns. Approve one as a variant of a metric, a population, a cue, an expense line, or another name for a metric, and the detectors read it from the next turn on. Reject one and it stays rejected. A follow-up that corrects the answer before it is flagged &quot;Asked again&quot;. Every decision records who made it and when.</p>
 {err}
 </div>
 {teach_html}
@@ -36516,7 +36539,7 @@ def admin_vocabulary(request: Request):
 @app.post("/admin/fpa-buddy/vocabulary/decide")
 def admin_vocabulary_decide(request: Request, phrase: str = Form(""), action: str = Form(""), choice: str = Form(""),
                             teach: str = Form(""), turn_id: int = Form(0)):
-    """Approve, edit, reject, undo a rejection, teach a typed phrase, or dismiss a badly rated turn. The meaning is an exact
+    """Approve, edit, reject, undo a rejection, teach a typed phrase, or dismiss a badly rated or corrected turn. The meaning is an exact
     picker label (_vocab_options); anything else is refused and nothing is saved. A refusal (a value outside the closed
     lists, another metric's built-in alias, an approval of a rejected phrase) re-renders the page with the reason and writes
     nothing. `turn_id` is set by the weak-answers table: approving or dismissing there also marks the rating reviewed."""
@@ -36533,6 +36556,7 @@ def admin_vocabulary_decide(request: Request, phrase: str = Form(""), action: st
                 lib.seed_question_phrases(_question_phrase_seed())     # a shipped phrase goes back to its shipped approval
         elif action == "dismiss":
             lib.mark_ask_feedback_reviewed(turn_id)
+            lib.mark_vocab_reviewed(turn_id)
         elif action in ("approve", "edit"):
             if turn_id and not phrase.strip():
                 raise ValueError("Type the phrase to teach, or dismiss the rating.")
@@ -36547,6 +36571,7 @@ def admin_vocabulary_decide(request: Request, phrase: str = Form(""), action: st
             lib.decide_question_phrase(phrase, kind, value, status="approved", by=who)
             if turn_id:
                 lib.mark_ask_feedback_reviewed(turn_id)
+                lib.mark_vocab_reviewed(turn_id)
         else:
             raise ValueError("Unknown action.")
     except ValueError as e:
