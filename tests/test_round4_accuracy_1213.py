@@ -390,7 +390,7 @@ def test_a7_the_page_shows_the_phrases_the_badge_counts_apart_from_the_ones_seen
     badge = lib.count_undecided_phrases() if hasattr(lib, "count_undecided_phrases") else None
     lib.close()
     page = c.get("/admin/fpa-buddy/vocabulary").text
-    often, once = page.index("Seen in 2 or more questions (1)"), page.index("Seen once (2)")
+    often, once = page.index("To review (1)"), page.index("Seen once (2)")
     assert often < page.index("robotics founders") < once < page.index("pay as you go") < page.index("seed stage")
     assert "These are the phrases the admin badge counts." in page
     if badge is not None:
