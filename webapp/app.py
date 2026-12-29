@@ -29610,12 +29610,12 @@ async function saveRetry() {{
 
 
 def _ai_code_lead_config_html(enabled: bool) -> str:
-    """The "Code-written lead" card (round 15). Off by default; admin turns only."""
+    """The "Code-written lead" card (round 15). Off by default; on, it applies to every user's turns."""
     return f"""<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px 24px;">
-<p style="color:var(--ink-soft);margin:0 0 14px;font-size:13.5px;line-height:1.6;">When this is on, the site writes the bottom line and every sentence that carries a figure from the stored rows. The model adds at most two short context sentences, and a sentence is dropped when it names a group nobody asked about, makes a causal claim, uses site wording, carries a number its cited article does not, or cites an article that does not fit it. Every kept and dropped sentence is recorded on the admin report. It applies only to turns asked by an admin, including MCP turns made with an admin token.</p>
+<p style="color:var(--ink-soft);margin:0 0 14px;font-size:13.5px;line-height:1.6;">When this is on, the site writes the bottom line and every sentence that carries a figure from the stored rows. The model adds at most two short context sentences, and a sentence is dropped when it names a group nobody asked about, makes a causal claim, uses site wording, carries a number its cited article does not, or cites an article that does not fit it. Every kept and dropped sentence is recorded on the admin report. It applies to every user's turns, on the web and over MCP.</p>
 <label style="display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer;">
 <input type="checkbox" id="code-lead-enabled" {"checked" if enabled else ""} onchange="saveCodeLead()" style="width:18px;height:18px;">
-Code-written lead for admin turns
+Code-written lead
 </label>
 <span id="code-lead-status" style="font-size:13px;color:var(--muted);display:inline-block;margin-top:8px;"></span>
 </div>
@@ -29633,13 +29633,13 @@ async function saveCodeLead() {{
 
 
 def _ai_tokens_config_html(enabled: bool) -> str:
-    """The "Figure tokens" card: with it on, an admin's FP&A Buddy turn (web or MCP) shows the model each stored figure's key and the model
+    """The "Figure tokens" card: with it on, every FP&A Buddy turn (web or MCP) shows the model each stored figure's key and the model
     writes tokens instead of numbers; code fills in the stored value and the citation. Off by default."""
     return f"""<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px 24px;">
-<p style="color:var(--ink-soft);margin:0 0 14px;font-size:13.5px;line-height:1.6;">When this is on, the model never types a benchmark number. It writes a token for each figure and the site fills in the stored value, unit, band, period and citation. A sentence with a made-up key, a number typed outside a token, or a mismatched range is dropped and recorded on the admin report. It applies only to turns asked by an admin, including MCP turns made with an admin token. Sentence repair is off for those turns; the one full retry still runs.</p>
+<p style="color:var(--ink-soft);margin:0 0 14px;font-size:13.5px;line-height:1.6;">When this is on, the model never types a benchmark number. It writes a token for each figure and the site fills in the stored value, unit, band, period and citation. A sentence with a made-up key, a number typed outside a token, or a mismatched range is dropped and recorded on the admin report. It applies to every user's turns, on the web and over MCP. Sentence repair is off while it is on; the one full retry still runs.</p>
 <label style="display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer;">
 <input type="checkbox" id="tokens-enabled" {"checked" if enabled else ""} onchange="saveTokens()" style="width:18px;height:18px;">
-Figure tokens for admin turns
+Figure tokens
 </label>
 <span id="tokens-status" style="font-size:13px;color:var(--muted);display:inline-block;margin-top:8px;"></span>
 </div>

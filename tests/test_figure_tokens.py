@@ -335,19 +335,21 @@ def test_end_to_end_an_emptied_bottom_line_gets_the_fallback_when_a_table_follow
 
 
 # --- the setting and the MCP path -----------------------------------------------------------------------------------------------------------------
-def test_mode_follows_the_setting_and_the_admin_role(tmp_path):
+def test_mode_follows_the_setting_alone(tmp_path):
     from linklib.db import Library
     lib = Library(str(tmp_path / "m.db"))
     admin = lib.create_user("boss", "pw-long-enough-1", role="admin")
     member = lib.create_user("pal", "pw-long-enough-2", role="member")
     assert not ft.mode_for(lib, admin) and not ft.mode_for(lib, member)           # off by default
     lib.set_setting(ft.SETTING_KEY, "1")
-    assert ft.mode_for(lib, admin) and not ft.mode_for(lib, member) and not ft.mode_for(lib, None)
+    assert ft.mode_for(lib, admin) and ft.mode_for(lib, member) and ft.mode_for(lib, None)
+    lib.set_setting(ft.SETTING_KEY, "0")
+    assert not ft.mode_for(lib, admin) and not ft.mode_for(lib, member) and not ft.mode_for(lib, None)
 
 
-def test_an_mcp_ask_fpa_buddy_call_by_an_admin_gets_token_mode(monkeypatch, tmp_path):
-    """webapp.mcp_qa calls run_ask, which reads the setting and the role per turn: the admin's call reaches answer_question with
-    figure_tokens=True; a member's does not."""
+def test_an_mcp_ask_fpa_buddy_call_gets_token_mode_for_any_role(monkeypatch, tmp_path):
+    """webapp.mcp_qa calls run_ask, which reads the setting per turn: an admin's and a member's call both reach
+    answer_question with figure_tokens=True when it is on, and neither does when it is off."""
     from linklib.db import Library
     from webapp import ask_orchestrator as ao
     lib = Library(str(tmp_path / "q.db"))
@@ -365,10 +367,11 @@ def test_an_mcp_ask_fpa_buddy_call_by_an_admin_gets_token_mode(monkeypatch, tmp_
     monkeypatch.setattr(_agent, "answer_question", fake)
     ao.run_ask(lib, admin, "What's typical ARR growth?")
     ao.run_ask(lib, member, "What's typical ARR growth?")
-    assert seen == [True, False]
+    assert seen == [True, True]
     lib.set_setting(ft.SETTING_KEY, "0")
     ao.run_ask(lib, admin, "What's typical ARR growth?")
-    assert seen == [True, False, False]
+    ao.run_ask(lib, member, "What's typical ARR growth?")
+    assert seen == [True, True, False, False]
 
 
 def test_the_admin_switch_saves_and_is_admin_only(monkeypatch, tmp_path):
@@ -386,4 +389,4 @@ def test_the_admin_switch_saves_and_is_admin_only(monkeypatch, tmp_path):
     from linklib.db import Library
     assert Library(str(tmp_path / "a.db")).get_setting(ft.SETTING_KEY) == "1"
     page = c.get("/admin/system/ai").text
-    assert "Figure tokens for admin turns" in page and 'id="tokens-enabled" checked' in page
+    assert "Figure tokens" in page and "for admin turns" not in page and 'id="tokens-enabled" checked' in page

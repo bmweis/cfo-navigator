@@ -148,14 +148,14 @@ class AskTurnFailed(Exception):
 
 
 def _figure_tokens_mode(lib, user_id) -> bool:
-    """Figure tokens (linklib.figure_tokens): the admin setting is on and the caller is an admin. The web route and the MCP
-    `ask_fpa_buddy` tool both come through here, so they behave the same."""
+    """Figure tokens (linklib.figure_tokens): the admin setting is on, whoever is asking. The web route and the MCP
+    `ask_fpa_buddy` tool both come through here, so every user gets the same answer."""
     from linklib import figure_tokens as ft
     return ft.mode_for(lib, user_id)
 
 
 def _code_lead_mode(lib, user_id) -> bool:
-    """Round 15: the admin setting `buddy_code_lead` is on and the caller is an admin (web and MCP alike)."""
+    """Round 15: the admin setting `buddy_code_lead` is on, whoever is asking (web and MCP alike)."""
     from linklib import code_lead as cl
     return cl.mode_for(lib, user_id)
 

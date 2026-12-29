@@ -1,6 +1,6 @@
 """Figure tokens: Buddy never types a benchmark figure (2026-12-18, Phase 2 of the figure-token design).
 
-With the setting `buddy_figure_tokens` on (and the caller an admin), every stored figure row is shown to the model as
+With the setting `buddy_figure_tokens` on, every stored figure row is shown to the model as
 `[F<key>]` and the model writes tokens instead of numbers:
 
     {{f:KEY}} value and unit     {{m:KEY}} metric name     {{band:KEY}} band, as prose     {{per:KEY}} data period
@@ -71,16 +71,11 @@ def prefix(row: dict) -> str:
     return f"[F{int(row['figure_key'])}] "
 
 
-def mode_for(lib, user_id) -> bool:
-    """The setting is on AND the caller is an admin. Read per turn by the shared orchestrator, so a web turn and an MCP
-    `ask_fpa_buddy` turn by an admin behave the same."""
+def mode_for(lib, user_id=None) -> bool:
+    """The setting alone decides: every caller, on the web or through MCP `ask_fpa_buddy`, gets the same answer
+    (2026-12-29). Read per turn by the shared orchestrator. `user_id` is accepted and ignored."""
     try:
-        if str(lib.get_setting(SETTING_KEY) or "0").strip().lower() not in ("1", "on", "true", "yes"):
-            return False
-        if user_id is None:
-            return False
-        u = lib.get_user_by_id(int(user_id))
-        return bool(u and u.get("role") == "admin" and u.get("active", 1))
+        return str(lib.get_setting(SETTING_KEY) or "0").strip().lower() in ("1", "on", "true", "yes")
     except Exception:
         return False
 
