@@ -20,15 +20,10 @@ FIT_MIN = 0.40                      # share of a sentence's content words the ci
 MAX_CONTEXT = 2
 
 
-def mode_for(lib, user_id) -> bool:
-    """The setting is on AND the caller is an admin (same rule as figure tokens)."""
+def mode_for(lib, user_id=None) -> bool:
+    """The setting alone decides: every caller gets the same answer (2026-12-29). `user_id` is accepted and ignored."""
     try:
-        if str(lib.get_setting(SETTING_KEY) or "0").strip().lower() not in ("1", "on", "true", "yes"):
-            return False
-        if user_id is None:
-            return False
-        u = lib.get_user_by_id(int(user_id))
-        return bool(u and u.get("role") == "admin" and u.get("active", 1))
+        return str(lib.get_setting(SETTING_KEY) or "0").strip().lower() in ("1", "on", "true", "yes")
     except Exception:
         return False
 
