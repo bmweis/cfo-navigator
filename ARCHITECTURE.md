@@ -13129,8 +13129,8 @@ flowchart TD
 
 | Part | How it works |
 |---|---|
-| Rule | `linklib/asked_again.classify(follow_up, previous)`, no model call. `opener`: the follow-up starts with one of `CORRECTION_OPENERS` (no, nope, not that, i meant, i mean, actually, sorry, wrong, that's not; a curly apostrophe is read as straight), followed by a space, punctuation or the end. `repeat`: token-set Dice of 0.7 or higher against the question before it (`similar_questions`). Nothing else counts. |
-| Known limit of `repeat` | A follow-up that swaps one word of the previous one ("for product-led companies" then "for sales-led companies" scores 0.75) is marked. It only adds a row to review; nothing is approved or changed by it. |
+| Rule | `linklib/asked_again.classify(follow_up, previous)`, no model call. `opener`: the follow-up starts with one of `CORRECTION_OPENERS` (no, nope, not that, i meant, i mean, actually, sorry, wrong, that's not; a curly apostrophe is read as straight), followed by a space, punctuation or the end. `repeat`: token-set Dice of 0.9 or higher (`REPEAT_THRESHOLD`; the matcher is `similar_questions`, whose own 0.7 is unchanged) against the question before it. Nothing else counts. |
+| Known limit of `repeat` | A re-ask worded differently (several words changed) scores under 0.9 and is not marked unless it opens with a correction. Swapping the population ("for product-led companies" then "for sales-led companies", 0.75) is deliberately not a repeat. |
 | When | `record_ask_question` decides once, for a successful turn with `turn_index > 0`, against the last successful turn before it (`previous_turn`). Stored in `ask_questions.asked_again`. Older turns only through `scripts/backfill_asked_again.py` (read-only preview, then `--apply`). |
 | Pairing | A corrected turn links to the turn it corrects ("Follow-up to #412", "Open turn #415"), on phrase rows and the weak table. |
 | Phrase rows | A phrase from a corrected turn gets an "Asked again" chip; corrected and badly rated phrases sort first, then by count, then A to Z. |

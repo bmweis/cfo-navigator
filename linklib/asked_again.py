@@ -1,7 +1,8 @@
 """Was a follow-up a correction of the turn before it ("asked again")?
 
 Two signals and no model call (vocabulary loop, PR 2): the follow-up opens with a correction, or it closely repeats the
-question before it (the same token-set Dice matcher and threshold as similar-question suggestions). Deliberately
+question before it (the token-set Dice matcher of similar-question suggestions, at its own stricter threshold, so that
+swapping one word such as the population is not a repeat). Deliberately
 conservative: "however", "but", "continue", "so would it" and "how does that change" are not openers."""
 from __future__ import annotations
 
@@ -11,6 +12,10 @@ from . import similar_questions as sq
 
 # Words that open a correction. Each must be followed by a space, punctuation or the end of the text.
 CORRECTION_OPENERS = ("no", "nope", "not that", "i meant", "i mean", "actually", "sorry", "wrong", "that's not")
+
+# A repeat needs a near-identical question. Not sq.THRESHOLD (0.7): "...for product-led companies?" followed by
+# "...for sales-led companies?" scores 0.75 and is a new question.
+REPEAT_THRESHOLD = 0.9
 
 OPENER = "opener"
 REPEAT = "repeat"
@@ -29,7 +34,7 @@ def classify(question: str, previous: str) -> str:
     q = _flat(question)
     if _OPENER_RX.match(q):
         return OPENER
-    if previous and sq.dice(sq.tokens(q), sq.tokens(_flat(previous))) >= sq.THRESHOLD:
+    if previous and sq.dice(sq.tokens(q), sq.tokens(_flat(previous))) >= REPEAT_THRESHOLD:
         return REPEAT
     return ""
 

@@ -11,18 +11,28 @@ from tests.test_vocab_loop_pr1 import PAGE, _seed_registry
 CORRECTIONS = ["no, I meant the self-serve crowd", "I meant usage based, not seats", "Sorry, subscription only",
                "No, I meant product-led", "Actually, for companies selling bottom-up"]
 
-# Real production follow-ups (read 2026-12-28): none is a correction. The long ones are quoted up to the ellipsis in the brief.
-REAL = [
-    "How does that change for product-led companies?",
-    "Which of those lines is growing fastest?",
-    "Which of those lines is growing the fastest?",
-    "So would it be reasonable to assume or encourage a later stage or PE backed business to use Rule of X instead of Rule of 40?",
-    "This makes sense. However, I heard that the public markets are still valuing growth to profitability 3 to 1 in terms of EV. How would that change things",
-    "Continue: for the internal GTM QBR, what do the remaining slides look like after pipeline coverage",
+# Real production follow-ups with the real question each one followed (read 2026-12-28): none is a correction. The
+# "This makes sense" one is quoted as stored, cut at 160 characters.
+_CAC = "What's a typical CAC payback for a $20M-$50M company?"
+_ORG = ("What does the typical organization structure and spend profile look like for a high performing mid-market/enterprise "
+        "SaaS business with a sales-led motion and $20-$30m in annual revenue look like? How has that changed over the past "
+        "few years?")
+_RULE = "What is the difference between Rule of 40 and Rule of X?"
+_QBR = ("What is the best format for a Sales / Customer Success / Account Management QBR (quarterly business review) slide "
+        "template and meeting structure for a B2B SaaS company? Include recommended slide order, metrics (NRR, GRR, "
+        "adoption, health score, pipeline/expansion), agenda timing, and who attends.")
+REAL_PAIRS = [
+    (_CAC, "How does that change for product-led companies?"),
+    (_ORG, "Which of those lines is growing fastest?"),
+    (_ORG, "Which of those lines is growing the fastest?"),
+    (_RULE, "So would it be reasonable to assume or encourage a later stage or PE backed business to use Rule of X instead "
+            "of Rule of 40?"),
+    (_RULE, "This makes sense. However, I heard that the public markets are still valuing growth to profitability 3 to 1 in "
+            "terms of EV. How would that change things or does"),
+    (_QBR, "Continue: for the internal GTM QBR, what do the remaining slides look like after pipeline coverage—forecast "
+           "commit/best case, rep productivity and quota attainment, top deal reviews, CS/AM capacity (ARR per CSM), headcount "
+           "plan, and the closing actions/decisions slide? Give metrics and benchmarks, concise."),
 ]
-OPENING = ["What is a good CAC payback for a $20M ARR company?", "What is a healthy gross margin for SaaS?",
-           "What should R&D spend look like at $30M ARR?", "Rule of 40 or Rule of X for us?",
-           "How do public markets value growth?", "What goes in a GTM QBR for the board?"]
 
 
 @pytest.fixture
@@ -73,15 +83,15 @@ def test_1_each_invented_correction_is_marked(lib):
 
 def test_2_control_no_real_follow_up_is_marked(lib):
     """A control: on main there is no column, so nothing can be marked."""
-    for first, follow in zip(OPENING, REAL):
+    for first, follow in REAL_PAIRS:
         a, b = _pair(lib, first, follow)
         assert not _row(lib, b).get("asked_again"), follow
         assert not _row(lib, a).get("asked_again")
-    # The same real follow-ups asked one after another in one conversation (the two "growing fastest" wordings aside).
-    cid, i = str(_ask(lib, "What is a good CAC payback for a $20M ARR company?")), 0
-    for follow in [REAL[0], REAL[1], REAL[3], REAL[4], REAL[5]]:
-        i += 1
-        assert not _row(lib, _ask(lib, follow, cid=cid, idx=i)).get("asked_again"), follow
+
+
+def test_swapping_the_population_in_a_follow_up_is_not_a_repeat(lib):
+    _, b = _pair(lib, "How does that change for product-led companies?", "How does that change for sales-led companies?")
+    assert not _row(lib, b).get("asked_again")
 
 
 def test_3_a_close_repeat_is_marked_only_in_the_same_conversation(lib):
@@ -176,7 +186,7 @@ def test_9_the_backfill_preview_flips_no_real_follow_up_and_apply_marks_correcti
     path = str(tmp_path / "old.db")
     lib = Library(path)
     real_ids, fake_ids = [], []
-    for first, follow in zip(OPENING, REAL):
+    for first, follow in REAL_PAIRS:
         real_ids.append(_pair(lib, first, follow)[1])
     for q in CORRECTIONS:
         fake_ids.append(_pair(lib, "What is a good CAC payback?", q)[1])
