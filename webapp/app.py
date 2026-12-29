@@ -36307,6 +36307,13 @@ _VOCAB_CSS = """
 .apr-why{font-size:12px;color:var(--muted);margin:0;}
 .apr-err{font-size:12px;color:var(--alert);margin:0;}
 .vocab-rw{font-size:12px;color:var(--muted);margin-top:2px;}
+/* A long question shows two lines; "Show full question" opens it, and the rewrite under it, in place. */
+.vq-full{margin:2px 0 0;}
+.vq-full>summary{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px;color:var(--navy);}
+.vq-long .vq-q{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+.vq-long:has(.vq-full[open]) .vq-q{display:block;overflow:visible;}
+.vq-long:not(:has(.vq-full[open])) .vocab-rw{display:none;}
+.vq-qbox:not(.vq-long) .vq-full{display:none;}
 /* A disabled Approve reads as disabled: muted fill and text, no navy. The hint line beside it stays. */
 .site-main .apr-btns .btn:disabled{background:var(--line)!important;border-color:var(--line)!important;color:var(--muted)!important;cursor:not-allowed;opacity:1;}
 @media(max-width:700px){
@@ -36322,6 +36329,18 @@ _VOCAB_CSS = """
 """
 _VOCAB_CSS = _VOCAB_CSS.replace("%(chip)s", str(_COL_WIDTH_WHY_CHIP))
 _VOCAB_JS = """
+(function(){
+  /* A question that already fits in two lines (a wide screen) keeps no disclosure. */
+  function fit(){
+    Array.prototype.forEach.call(document.querySelectorAll('.vq-qbox[data-long]'),function(b){
+      if(b.querySelector('.vq-full[open]')) return;
+      b.classList.add('vq-long');
+      var q=b.querySelector('.vq-q');
+      if(!b.querySelector('.vocab-rw') && q.scrollHeight<=q.clientHeight+1) b.classList.remove('vq-long');
+    });
+  }
+  fit(); window.addEventListener('resize',fit);
+})();
 (function(){
   var list=document.getElementById('vocab-meanings'); if(!list) return;
   var labels={}; Array.prototype.forEach.call(list.options,function(o){labels[o.value]=1;});
@@ -36362,6 +36381,7 @@ def _vocab_meaning(kind: str, value: str) -> str:
     return f"{kind}: {value.replace('_', ' ')}" if kind else "rejected"
 
 
+_VOCAB_LONG_QUESTION_CHARS = 90        # about two lines in a phone card; the page script drops the toggle where it fits
 _VOCAB_WHY_UNUSED = "No detector used it"
 _VOCAB_WHY_AGAIN = "Asked again"
 _VOCAB_WHY_BAD = {"inaccurate": "Rated Inaccurate", "not_helpful": "Rated Not helpful"}
@@ -36381,6 +36401,19 @@ def _vocab_turn_link(turn_id: int, label: str) -> str:
     return f'<a href="/admin/fpa-buddy/report?turn={turn_id}#turn-{turn_id}">{label} &rarr;</a>'
 
 
+def _vocab_question_box(question: str, *, meta: str = "", rewrite: str = "") -> str:
+    """A question in a vocabulary table: past about two lines it collapses to two, with "Show full question" (the shared
+    chevron), and its rewrite hides with it. `meta` (the turn link and the rest) is never collapsed."""
+    long = len(question) + len(rewrite) > _VOCAB_LONG_QUESTION_CHARS
+    more = ('<details class="vq-full"><summary><span class="disclosure-caret"></span>Show full question</summary></details>'
+            if long else "")
+    return (f'<div class="vq-qbox{" vq-long" if long else ""}"{" data-long" if long else ""}>'
+            f'<div class="vq-q">{_esc(question)}</div>{more}'
+            + (f'<div class="vq-meta">{meta}</div>' if meta else "")
+            + (f'<div class="vocab-rw">Buddy\'s rewrite: {_esc(rewrite)}</div>' if rewrite else "")
+            + "</div>")
+
+
 def _vocab_turn_line(turn_id: int, question: str, *, comment: str = "", source: str = "", rewrite: str = "",
                      previous_id: int | None = None) -> str:
     """One question under a phrase: the text, the rater's comment, where the phrase came from, the turn it corrects (when it
@@ -36393,10 +36426,8 @@ def _vocab_turn_line(turn_id: int, question: str, *, comment: str = "", source: 
     if previous_id:
         bits.append(_vocab_turn_link(previous_id, f"Follow-up to #{previous_id}"))
     bits.append(_vocab_turn_link(turn_id, f"Open turn #{turn_id}"))
-    line = f'<div style="margin:0 0 10px;">{_esc(question)}<div class="vq-meta">{" &middot; ".join(bits)}</div>'
-    if rewrite:
-        line += f'<div class="vocab-rw">Buddy\'s rewrite: {_esc(rewrite)}</div>'
-    return line + "</div>"
+    box = _vocab_question_box(question, meta=" &middot; ".join(bits), rewrite=rewrite)
+    return f'<div style="margin:0 0 10px;">{box}</div>'
 
 
 def _weak_turn_cell(turn_id: int, error: str = "", prefill: str = "") -> str:
@@ -36488,7 +36519,7 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_e
     arows = []
     for r in approved:
         picked = _vocab_label_for(r["kind"], r["value"], opts) or _vocab_meaning(r["kind"], r["value"])
-        qs = "".join(f'<div style="margin:0 0 6px;">{_esc(q)}</div>' for q in seen.get(r["phrase"], {}).get("questions", []))
+        qs = "".join(f'<div style="margin:0 0 6px;">{_vocab_question_box(q)}</div>' for q in seen.get(r["phrase"], {}).get("questions", []))
         meta = (f'<div class="vocab-rw" style="margin:0 0 6px;">{_esc(picked)}. '
                 f'Approved by {_esc(r["decided_by"])} on {_esc(r["decided_at"][:10])}.</div>')
         arows.append(f'<tr><td {cell} data-label="Phrase" style="{td}font-weight:600;">{_esc(r["phrase"])}</td>'
