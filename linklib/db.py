@@ -5366,8 +5366,11 @@ class Library:
                                by: str = "", source: str = "admin") -> dict:
         """Approve, edit or reject one phrase and record who and when. Approve and edit validate (kind, value) against the
         closed lists in linklib.figures; a metric value must be a registered metric and writes metric_aliases (edited=1).
-        A rejected phrase stays rejected: approving it again raises. Rejecting a phrase that was approved as a metric
-        removes the alias it wrote. Raises ValueError with a plain reason on a refusal; nothing is written then."""
+        A phrase that is already another metric's name or built-in alias (a seeded or uploaded metric_aliases row, or a
+        registry "Contains" line) is refused, so an approval never takes an alias over. A rejected phrase stays rejected:
+        approving it again raises (only undo_rejected_phrase, an admin click, removes it). Rejecting a phrase that was
+        approved as a metric removes the alias that approval wrote, never a built-in one. Raises ValueError with a plain
+        reason on a refusal; nothing is written then."""
         from . import figures as fg
         key = self._phrase_key(phrase)
         if not key or len(key.split()) > 6:
@@ -5385,16 +5388,24 @@ class Library:
                 canon = {r[0] for r in self.conn.execute("SELECT canonical_metric FROM metric_registry")}
                 if value not in canon:
                     raise ValueError(f"'{value}' is not a registered metric.")
-                owner = self.conn.execute("SELECT canonical_metric, edited FROM metric_aliases WHERE alias = ?", (key,)).fetchone()
-                if owner and owner["canonical_metric"] != value and owner["edited"]:
-                    raise ValueError(f'"{key}" is already an alias of {owner["canonical_metric"]}.')
+                idx = fg._load_metric_index(self)
+                owners = set(idx["claims"].get(key, ()))
+                if key in idx["canon"]:
+                    owners.add(idx["canon"][key])
+                if cur and cur["status"] == "approved" and cur["kind"] == "metric":
+                    owners.discard(cur["value"])          # the alias this phrase's own approval wrote: editing it is allowed
+                owners.discard(value)
+                if owners:
+                    raise ValueError(f'"{key}" already means {" and ".join(sorted(owners))}. Nothing was changed.')
         now = _now()
         was_metric = bool(cur and cur["status"] == "approved" and cur["kind"] == "metric")
         if was_metric and (status == "rejected" or kind != "metric" or value != cur["value"]):
             self.conn.execute("DELETE FROM metric_aliases WHERE alias = ? AND canonical_metric = ? AND edited = 1", (key, cur["value"]))
         if status == "approved" and kind == "metric":
-            self.conn.execute("INSERT INTO metric_aliases (alias, canonical_metric, edited) VALUES (?,?,1) "
-                              "ON CONFLICT(alias) DO UPDATE SET canonical_metric = excluded.canonical_metric, edited = 1", (key, value))
+            row = self.conn.execute("SELECT canonical_metric, edited FROM metric_aliases WHERE alias = ?", (key,)).fetchone()
+            if not (row and not row["edited"] and row["canonical_metric"] == value):   # a built-in row stays built-in
+                self.conn.execute("INSERT INTO metric_aliases (alias, canonical_metric, edited) VALUES (?,?,1) "
+                                  "ON CONFLICT(alias) DO UPDATE SET canonical_metric = excluded.canonical_metric, edited = 1", (key, value))
         if status == "rejected":
             kind, value = "", ""
         if cur:
@@ -5408,6 +5419,14 @@ class Library:
                 "VALUES (?,?,?,?,?,?,?,?)", (key, kind, value, status, source, now, by, now))
         self.conn.commit()
         return self.get_question_phrase(key)
+
+    def undo_rejected_phrase(self, phrase: str) -> bool:
+        """Remove one rejection, so the phrase can show up for a decision again. Only an admin click calls this; nothing
+        automatic does. A row that is not rejected is left alone. True when a rejection was removed."""
+        cur = self.conn.execute("DELETE FROM question_phrase_map WHERE phrase = ? AND status = 'rejected'",
+                                (self._phrase_key(phrase),))
+        self.conn.commit()
+        return bool(cur.rowcount)
 
     OWNERSHIP_MIGRATION_KEY = "ownership_migration_json"
 
@@ -5514,27 +5533,42 @@ class Library:
         except sqlite3.OperationalError:
             return []
 
+    # Ratings that make a turn a weak answer; "inaccurate" outranks "not_helpful" when a turn has both.
+    BAD_RATINGS = ("inaccurate", "not_helpful")
+
+    def _ratings_by_turn(self) -> dict[int, dict]:
+        """{question_id: {rating, comment, reviewed}}. One user rates a turn (its asker); if more than one row ever
+        exists, the worst rating wins."""
+        order = {"inaccurate": 0, "not_helpful": 1, "helpful": 2}
+        out: dict[int, dict] = {}
+        for r in self.conn.execute("SELECT question_id, rating, comment, reviewed FROM ask_feedback"):
+            cur = out.get(r["question_id"])
+            if cur is None or order.get(r["rating"], 3) < order.get(cur["rating"], 3):
+                out[r["question_id"]] = {"rating": r["rating"], "comment": r["comment"] or "", "reviewed": bool(r["reviewed"])}
+        return out
+
     def leftover_phrase_report(self, limit_turns: int = 1500) -> list[dict]:
-        """Leftover phrases across recent Buddy turns, most common first: [{phrase, count, turns: [{id, question, rating,
-        rewrite}]}]. Read from each turn's stored prestep_json.signals.leftover; a phrase that already has a decision is left
-        out, and so is noise (linklib.vocab_noise, applied here too so turns stored before a rule existed clean up without
-        any stored data being rewritten). Display only. See leftover_phrase_report_full for the ignored list."""
+        """Leftover phrases across recent Buddy turns: [{phrase, count, ratings, turns: [{id, question, rating, comment,
+        source, rewrite}]}], badly rated phrases first, then by count, then A to Z. Read from each turn's stored
+        prestep_json.signals (leftover, plus leftover_user from a follow-up's own words); a phrase that already has a
+        decision is left out, and so is noise (linklib.vocab_noise, applied here too so turns stored before a rule existed
+        clean up without any stored data being rewritten). Display only. See leftover_phrase_report_full."""
         return self.leftover_phrase_report_full(limit_turns)["entries"]
 
     def leftover_phrase_report_full(self, limit_turns: int = 1500) -> dict:
-        """{"entries": the leftover_phrase_report list, "ignored": [{phrase, rule, count}] dropped by a noise rule}."""
+        """{"entries": the leftover_phrase_report list, "ignored": [{phrase, rule, count}] dropped by a noise rule,
+        "covered": ids of turns that already have a phrase listed or approved}."""
         import json as _json
         from . import vocab_noise as vn
-        decided = {r["phrase"] for r in self.conn.execute("SELECT phrase FROM question_phrase_map")}
+        status = {r["phrase"]: r["status"] for r in self.conn.execute("SELECT phrase, status FROM question_phrase_map")}
         rows = self.conn.execute(
             "SELECT id, question, prestep_json, rewrite_text FROM ask_questions WHERE prestep_json LIKE '%leftover%' "
             "ORDER BY id DESC LIMIT ?", (limit_turns,)).fetchall()
-        rate = {}
-        for r in self.conn.execute("SELECT question_id, rating FROM ask_feedback"):
-            rate.setdefault(r["question_id"], r["rating"])
+        rate = self._ratings_by_turn()
         names = vn.report_terms(self.report_name_rows())
         out: dict[str, dict] = {}
         ignored: dict[tuple, int] = {}
+        covered: set[int] = set()
         for r in rows:
             try:
                 ps = _json.loads(r["prestep_json"] or "{}")
@@ -5543,37 +5577,75 @@ class Library:
             sig = ps.get("signals") or {}
             outcome = str(ps.get("outcome") or "")
             rewrite = str(r["rewrite_text"] or "")
-            phrases = [self._phrase_key(p) for p in dict.fromkeys(sig.get("leftover") or [])]   # one count per turn
-            phrases = [p for p in phrases if p]
+            user = [p for p in (self._phrase_key(x) for x in sig.get("leftover_user") or []) if p]
+            phrases = [self._phrase_key(p) for p in dict.fromkeys(list(sig.get("leftover_user") or []) + list(sig.get("leftover") or []))]
+            phrases = list(dict.fromkeys(p for p in phrases if p))          # one count per turn
             qlow = " ".join(str(r["question"] or "").lower().split())
             # A phrase captured from Buddy's rewrite (not typed by the user) is judged against the rewrite text.
-            from_rewrite = {p for p in phrases if p not in qlow and rewrite and p in " ".join(rewrite.lower().split())}
+            from_rewrite = {p for p in phrases if p not in user and p not in qlow and rewrite
+                            and p in " ".join(rewrite.lower().split())}
             for p in phrases:
-                if p in decided:
+                if p in status:
+                    if status[p] == "approved":
+                        covered.add(r["id"])
                     continue
                 ctx = rewrite if p in from_rewrite else r["question"]
-                why = vn.noise_reason(p, ctx, outcome=outcome, report_names=names, siblings=phrases)
+                # A follow-up's own words are judged by the whole turn: "and for companies selling bottom-up?" has no
+                # size or cue of its own, but the turn it belongs to did.
+                judged = "" if p in user else outcome
+                why = vn.noise_reason(p, ctx, outcome=judged, report_names=names, siblings=phrases)
                 if why:
                     ignored[(p, why)] = ignored.get((p, why), 0) + 1
                     continue
-                e = out.setdefault(p, {"phrase": p, "count": 0, "turns": []})
+                covered.add(r["id"])
+                e = out.setdefault(p, {"phrase": p, "count": 0, "ratings": set(), "turns": []})
                 e["count"] += 1
-                if len(e["turns"]) < 5:
-                    e["turns"].append({"id": r["id"], "question": r["question"], "rating": rate.get(r["id"], ""),
-                                       "rewrite": rewrite if p in from_rewrite else ""})
-        return {"entries": sorted(out.values(), key=lambda e: (-e["count"], e["phrase"])),
-                "ignored": [{"phrase": p, "rule": w, "count": n} for (p, w), n in sorted(ignored.items())]}
+                fb = rate.get(r["id"]) or {}
+                if fb.get("rating") in self.BAD_RATINGS:
+                    e["ratings"].add(fb["rating"])
+                e["turns"].append({"id": r["id"], "question": r["question"], "rating": fb.get("rating", ""),
+                                   "comment": fb.get("comment", ""),
+                                   "source": ("rewrite" if p in from_rewrite else "user") if rewrite else "",
+                                   "rewrite": rewrite if p in from_rewrite else ""})
+        for e in out.values():          # badly rated turns first, then newest; five shown
+            e["turns"] = sorted(e["turns"], key=lambda t: t["rating"] not in self.BAD_RATINGS)[:5]
+        return {"entries": sorted(out.values(), key=lambda e: (not e["ratings"], -e["count"], e["phrase"])),
+                "ignored": [{"phrase": p, "rule": w, "count": n} for (p, w), n in sorted(ignored.items())],
+                "covered": covered}
 
-    # A leftover phrase waits for a decision only once it has shown up in at least this many turns; one sighting is noise.
+    def list_weak_rated_turns(self, covered: set[int], limit: int = 100) -> list[dict]:
+        """Turns rated Inaccurate or Not helpful whose rating nobody has reviewed and that have no phrase waiting or
+        approved: [{id, question, rating, comment}], newest first."""
+        rows = self.conn.execute(
+            "SELECT q.id, q.question, f.rating, f.comment FROM ask_feedback f JOIN ask_questions q ON q.id = f.question_id "
+            "WHERE f.reviewed = 0 AND f.rating IN ('inaccurate', 'not_helpful') ORDER BY q.id DESC").fetchall()
+        out: dict[int, dict] = {}
+        for r in rows:
+            if r["id"] not in covered:
+                out.setdefault(r["id"], dict(r))
+        return list(out.values())[:limit]
+
+    def mark_ask_feedback_reviewed(self, question_id: int) -> int:
+        """Mark every rating on one turn reviewed, so it is triaged once for both the feedback and vocabulary pages."""
+        cur = self.conn.execute("UPDATE ask_feedback SET reviewed = 1 WHERE question_id = ?", (question_id,))
+        self.conn.commit()
+        return cur.rowcount
+
+    # A leftover phrase waits for a decision once it has shown up in this many turns, or in one badly rated turn.
     PHRASE_BADGE_MIN_TURNS = 2
+
+    def phrase_is_pending(self, entry: dict, min_turns: int | None = None) -> bool:
+        """The one badge rule, shared with the page: seen twice, or once in a badly rated turn."""
+        n = self.PHRASE_BADGE_MIN_TURNS if min_turns is None else min_turns
+        return entry["count"] >= n or bool(entry["ratings"])
 
     def count_pending_question_phrases(self, min_turns: int | None = None) -> int:
         """Distinct leftover phrases with no decision (no row in question_phrase_map, so neither approved nor rejected)
-        that appeared in at least `min_turns` Buddy turns (PHRASE_BADGE_MIN_TURNS). One count per phrase, case-insensitive,
-        and a phrase repeated inside one turn is one sighting. Backs the /admin/fpa-buddy/vocabulary badge. It clears only
-        when the phrase is approved or rejected: nothing here is written by viewing the page."""
-        n = self.PHRASE_BADGE_MIN_TURNS if min_turns is None else min_turns
-        return sum(1 for e in self.leftover_phrase_report() if e["count"] >= n)
+        that pass phrase_is_pending. One count per phrase, case-insensitive, and a phrase repeated inside one turn is one
+        sighting. Backs the /admin/fpa-buddy/vocabulary badge. It clears only when the phrase is approved or rejected:
+        nothing here is written by viewing the page. Weak turns with no phrase are not counted (the feedback badge counts
+        unreviewed ratings)."""
+        return sum(1 for e in self.leftover_phrase_report() if self.phrase_is_pending(e, min_turns))
 
     # --- Voice review queue: globally-approved terms ("Always allow") ------
 
@@ -11272,6 +11344,20 @@ class Library:
                 ORDER BY aq.created_at DESC LIMIT ? OFFSET ?""",
             params + [limit, offset],
         ).fetchall()
+        return [dict(r) for r in rows]
+
+    def list_ask_questions_around(self, turn_id: int) -> list[dict]:
+        """Every turn of the conversation that holds `turn_id` (the turn alone when it has no conversation), joined like
+        list_ask_questions. For the report page's turn link, when the turn is outside the newest rows it shows."""
+        row = self.conn.execute("SELECT conversation_id FROM ask_questions WHERE id = ?", (turn_id,)).fetchone()
+        if row is None:
+            return []
+        where, params = (("aq.conversation_id = ?", (row["conversation_id"],)) if row["conversation_id"]
+                         else ("aq.id = ?", (turn_id,)))
+        rows = self.conn.execute(
+            f"""SELECT aq.*, u.username AS asker_username, u.name AS asker_name
+                FROM ask_questions aq LEFT JOIN users u ON u.id = aq.user_id
+                WHERE {where} ORDER BY aq.created_at DESC""", params).fetchall()
         return [dict(r) for r in rows]
 
     def ask_rating_counts(self, question_ids: list[int]) -> dict[int, tuple[int, int]]:

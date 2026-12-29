@@ -215,7 +215,8 @@ def test_both_tables_share_one_column_set_and_the_two_line_actions_cell(client):
     page = c.get("/admin/fpa-buddy/vocabulary").text
     heads = [h for h in page.split("<thead>")[1:3]]
     cols = [[x.split("</th>")[0].split(">")[-1] for x in h.split("</thead>")[0].split("<th")[1:]] for h in heads]
-    assert cols[0] == cols[1] == ["Phrase", "Seen", "Questions", "Actions"]
+    # Option A (2026-12-28): the phrase table adds "Why it's here" and puts Seen under the phrase; Approved keeps its Seen column.
+    assert cols == [["Phrase", "Why it&#39;s here", "Questions", "Actions"], ["Phrase", "Seen", "Questions", "Actions"]]
     assert page.count('class="apr-cell"') == 2
     assert '<datalist id="vocab-meanings">' in page and 'list="vocab-meanings"' in page
     assert "Pick a meaning from the list to enable Approve." in page and "title=" not in page.split('class="apr-pick')[1].split(">")[0]

@@ -13093,6 +13093,36 @@ read as praise. Turn 285's "LTM" line item was the name map's stored variant "LT
 - A phrase captured from Buddy's rewrite shows the rewrite under its question ("Buddy's rewrite").
 Tests: `tests/test_vocab_page_pr2.py` (15 of 18 fail on the previous main with a no-op stub of the new module; the three that pass there are controls).
 
+### Vocabulary loop, PR 1: one review list from phrases and ratings (2026-12-28)
+
+`/admin/fpa-buddy/vocabulary` now takes two signals. Re-phrased follow-ups (PR 2) are not detected yet.
+
+```mermaid
+flowchart TD
+  Q[Buddy turn] --> L[leftover phrases: rewrite, and leftover_user from the follow-up's own words]
+  Q --> R[rating and comment in ask_feedback]
+  L --> T[To review: seen twice, or once in a badly rated turn]
+  L --> O[Seen once]
+  R -->|bad rating, no phrase waiting or approved, unreviewed| W[Weak answers table]
+  T --> P[Approve or Reject]
+  O --> P
+  W -->|teach or dismiss| F[ask_feedback.reviewed]
+  P --> M[question_phrase_map or metric_aliases]
+  P --> X[Rejected group with Undo]
+```
+
+| Part | How it works |
+|---|---|
+| Alias rule | `decide_question_phrase` refuses a metric phrase that is already another metric's name or built-in alias (a seeded or uploaded `metric_aliases` row, or a registry "Contains" line; an ambiguous alias counts). An approval never flips a built-in row to `edited`, so rejecting never deletes one. Changing an approved metric phrase to another metric is allowed (it used to be refused by its own alias). |
+| Undo | `undo_rejected_phrase` deletes a rejected row, from an admin click only. A shipped (seed) phrase is re-seeded at once, since a restart would do it anyway. |
+| Teach | A form above the tables posts the same decide route with `teach=1`; it refuses a phrase that is already approved (edit it in the Approved table). |
+| Ratings | `_ratings_by_turn` supplies the rating and comment; badly rated phrases sort first. Chips are `_vocab_why_chips`, one width (`_COL_WIDTH_WHY_CHIP`). |
+| Weak table | `list_weak_rated_turns`: unreviewed Inaccurate or Not helpful turns that have no waiting or approved phrase (a turn whose only phrase was rejected is listed). Dismiss and teach-from-this-turn mark `ask_feedback.reviewed`. |
+| Badge | `Library.phrase_is_pending`: seen twice, or once in a badly rated turn. The page and the badge use the same rule. Weak turns are not counted. |
+| Follow-up words | `_followup_leftover` runs on the user's text when it differs from Buddy's rewrite, only when the turn was a benchmark ask; stored as `signals.leftover_user`. Each question line says which words it came from. |
+| Turn link | `/admin/fpa-buddy/report?turn=N#turn-N`: the row has `id="turn-N"`; a turn outside the newest 500 is added with its conversation, and `showLinkedTurn` opens, marks and scrolls to it. |
+| Approved populations | `answer_question` sets the approved phrases for the whole turn (`_with_approved_phrases`), so the answer lint and the code-written lead read them too (`code_lead.asked_dimension` now honors an approved dimension phrase). |
+
 ## Department spend as one series, the intermediate-edition guard, and the rule for adding sales and marketing (round 16, 2026-12-20)
 
 **One series across editions.** Mostly Metrics words a department's spend three ways across four editions ("Spend as % of revenue: Sales",

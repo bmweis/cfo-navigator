@@ -2416,6 +2416,11 @@ _COL_WIDTH_CATEGORY = 190     # A category name (Primary use): the longest, "Tre
 _COL_WIDTH_STATUS = 110       # A short status/state badge or label
 _VOCAB_COL_WIDTH_ACTIONS = 300    # the vocabulary tables' Actions cell: a full-width picker over two equal buttons
 _COL_WIDTH_COUNT = 80         # A small count/number column
+# The vocabulary page's "Why it's here" chips are all one width, set by the longest label. Measured in Chromium with DM Sans
+# at 12px/600, the longest label ("✕ Rated Not helpful") is 113px, "No detector used it" and "✕ Rated Inaccurate" 112px; with
+# 16px of padding that is 129px, and 140 leaves room for a wider fallback font.
+_COL_WIDTH_WHY_CHIP = 140
+_COL_WIDTH_WHY = _COL_WIDTH_WHY_CHIP + 24    # the column: the chip plus the cell's padding
 _COL_WIDTH_MESSAGE = 320      # A free-text column that is the point of its row (a contact
                               # message, an error, a flagged summary). A floor, set
                               # as min-width, never a fixed width: measured on the
@@ -35018,7 +35023,7 @@ def _report_turn_detail_html(r: dict) -> str:
 
 
 @app.get("/admin/fpa-buddy/report", response_class=HTMLResponse)
-def admin_ask_report(request: Request, user: str = ""):
+def admin_ask_report(request: Request, user: str = "", turn: int = 0):
     if not _is_authed(request):
         return _login_redirect(request)
     lib = _lib()
@@ -35029,6 +35034,8 @@ def admin_ask_report(request: Request, user: str = ""):
             filter_user_id = u["id"] if u else -1  # -1 = no match, empty result
         from datetime import timezone as _tz
         rows = lib.list_ask_questions(user_id=filter_user_id, limit=500)
+        if turn and not any(r["id"] == turn for r in rows):      # a linked turn older than the rows shown still lands
+            rows += lib.list_ask_questions_around(turn)
         total_n = lib.count_ask_questions(user_id=filter_user_id)
         # Direct SQL aggregates, not a Python-side sum over a page of rows—
         # correct regardless of total volume, and doesn't pull every answer's
@@ -35080,7 +35087,7 @@ def admin_ask_report(request: Request, user: str = ""):
             settings_cell = badge if badge != first_settings else '<span class="m">As above</span>'
         else:
             date_cell, asker_cell, settings_cell = _esc(stamp), _esc(_asker(r)), _ask_settings_badge(r)
-        return f"""<tr class="{tr_cls}"{attrs}>
+        return f"""<tr id="turn-{r['id']}" class="{tr_cls}"{attrs}>
   <td class="admin-table-cell" data-label="Date" style="padding:8px 10px;font-size:12px;color:var(--muted);white-space:nowrap;">{date_cell}</td>
   <td class="admin-table-cell" data-label="Asker" style="padding:8px 10px;font-size:13px;font-weight:500;">{asker_cell}</td>
   <td class="admin-table-cell rp-q" data-label="Question" style="padding:8px 10px;font-size:13px;">{q_html}{lookup}</td>
@@ -35200,6 +35207,9 @@ tr.rp-turn>td:first-child{{box-shadow:inset 4px 0 0 var(--navy-light);padding-le
 .rp-none{{font-size:12.5px;color:var(--muted);}}
 .rp-det{{margin-top:6px;font-size:12px;color:var(--ink-soft);}}.rp-det summary{{cursor:pointer;}}
 .rp-q{{overflow-wrap:anywhere;}}
+/* The turn a link points at. */
+.site-main.site-main table.rp-cards.rp-cards tr.rp-target{{background:var(--seafoam-wash);}}
+tr[id^="turn-"]{{scroll-margin-top:16px;}}
 /* PR 31 (layout fix batch 4) — a per-question record (Date/Asker/Question/
    Settings/Cost) squeezed the Question column to ~95-105px at 390px, since
    Settings' own nowrap badge and the Date/Asker columns' suggested widths
@@ -35239,6 +35249,17 @@ function toggleConvo(g) {{
     caret.style.transform = caret.style.transform ? '' : 'rotate(90deg)';
   }}
 }}
+// #turn-N (the vocabulary page links here): open the turn's conversation, mark the row and scroll to it.
+function showLinkedTurn() {{
+  var row = /^#turn-\\d+$/.test(location.hash) ? document.getElementById(location.hash.slice(1)) : null;
+  document.querySelectorAll('tr.rp-target').forEach(function(tr) {{ tr.classList.remove('rp-target'); }});
+  if (!row) return;
+  if (row.dataset.convo && row.style.display === 'none') toggleConvo(row.dataset.convo);
+  row.classList.add('rp-target');
+  row.scrollIntoView({{block: 'center'}});
+}}
+window.addEventListener('hashchange', showLinkedTurn);
+window.addEventListener('load', showLinkedTurn);
 </script>
 </div>"""
     return HTMLResponse(_page("FP&A Buddy report—Admin", "Admin", body, authed=True))
@@ -36263,6 +36284,15 @@ def _vocab_label_for(kind: str, value: str, options: list[tuple[str, str]]) -> s
 
 
 _VOCAB_CSS = """
+.vq-why{display:block;box-sizing:border-box;width:%(chip)spx;margin:0 0 6px;border-radius:6px;padding:2px 8px;text-align:center;
+  white-space:nowrap;font-size:12px;font-weight:600;background:var(--line);color:var(--navy);}
+.vq-why.vq-bad{background:var(--alert-wash);}
+.vq-meta{font-size:12.5px;color:var(--muted);margin-top:2px;}
+.vq-meta a{white-space:nowrap;}
+.vq-teach{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:0 0 22px;}
+.vq-teach label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted);flex:1 1 220px;min-width:0;max-width:360px;}
+.vq-teach input{font:inherit;font-size:13px;width:100%;box-sizing:border-box;}
+.apr-cell input.vq-phrase{width:100%;box-sizing:border-box;min-width:0;font:inherit;font-size:13px;}
 .apr-cell{display:flex;flex-direction:column;gap:8px;min-width:0;}
 .apr-pick{width:100%;box-sizing:border-box;min-width:0;font:inherit;font-size:13px;}
 .apr-btns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;}
@@ -36283,6 +36313,7 @@ _VOCAB_CSS = """
     text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:3px;}
 }
 """
+_VOCAB_CSS = _VOCAB_CSS.replace("%(chip)s", str(_COL_WIDTH_WHY_CHIP))
 _VOCAB_JS = """
 (function(){
   var list=document.getElementById('vocab-meanings'); if(!list) return;
@@ -36324,15 +36355,57 @@ def _vocab_meaning(kind: str, value: str) -> str:
     return f"{kind}: {value.replace('_', ' ')}" if kind else "rejected"
 
 
+_VOCAB_WHY_UNUSED = "No detector used it"
+_VOCAB_WHY_BAD = {"inaccurate": "Rated Inaccurate", "not_helpful": "Rated Not helpful"}
+
+
+def _vocab_why_chips(ratings, unused: bool) -> str:
+    """The "Why it's here" chips, one width, one per line (PR 2 adds "Asked again"). Admin-only, so it keeps the Inaccurate
+    rating that the member-facing status chips fold into Not helpful."""
+    out = f'<span class="vq-why">{_VOCAB_WHY_UNUSED}</span>' if unused else ""
+    return out + "".join(f'<span class="vq-why vq-bad">&#10005; {_VOCAB_WHY_BAD[k]}</span>'
+                         for k in _VOCAB_WHY_BAD if k in ratings)
+
+
+def _vocab_turn_line(turn_id: int, question: str, *, comment: str = "", source: str = "", rewrite: str = "") -> str:
+    """One question under a phrase: the text, the rater's comment, where the phrase came from, and a link to the turn."""
+    bits = []
+    if comment:
+        bits.append(f"&ldquo;{_esc(comment)}&rdquo;")
+    if source:
+        bits.append("from your user&rsquo;s words" if source == "user" else "from Buddy&rsquo;s rewrite")
+    bits.append(f'<a href="/admin/fpa-buddy/report?turn={turn_id}#turn-{turn_id}">Open turn #{turn_id} &rarr;</a>')
+    line = f'<div style="margin:0 0 10px;">{_esc(question)}<div class="vq-meta">{" &middot; ".join(bits)}</div>'
+    if rewrite:
+        line += f'<div class="vocab-rw">Buddy\'s rewrite: {_esc(rewrite)}</div>'
+    return line + "</div>"
+
+
+def _weak_turn_cell(turn_id: int, error: str = "") -> str:
+    """Actions for a badly rated turn with no phrase: teach one (optional), or dismiss the rating."""
+    return (f'<form class="apr-cell" method="post" action="/admin/fpa-buddy/vocabulary/decide">'
+            f'<input type="hidden" name="turn_id" value="{turn_id}">'
+            f'<input class="vq-phrase ctl" name="phrase" autocomplete="off" placeholder="Phrase to teach (optional)" '
+            f'aria-label="Phrase to teach from turn {turn_id}">'
+            f'<input class="apr-pick ctl" name="choice" list="vocab-meanings" autocomplete="off" '
+            f'placeholder="Type to filter meanings" aria-label="Meaning for turn {turn_id}">'
+            f'<p class="apr-why">Pick a meaning from the list to enable Approve.</p>'
+            + (f'<p class="apr-err" role="alert">{_esc(error)}</p>' if error else "")
+            + '<div class="apr-btns"><button type="submit" name="action" value="approve" class="btn" disabled>Approve</button>'
+            '<button type="submit" name="action" value="dismiss" class="btn btn-ghost">Dismiss</button></div></form>')
+
+
 def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_error: dict | None = None) -> HTMLResponse:
     lib = _lib()
     try:
         full = lib.leftover_phrase_report_full()
         leftover, ignored = full["entries"], full["ignored"]
+        weak = lib.list_weak_rated_turns(full["covered"])
         approved = lib.list_question_phrases("approved")
         rejected = lib.list_question_phrases("rejected")
         opts = _vocab_options(lib)
         seen = lib.phrase_seen_counts([r["phrase"] for r in approved])
+        pending = {e["phrase"] for e in leftover if lib.phrase_is_pending(e)}
     finally:
         lib.close()
     row_error = row_error or {}
@@ -36341,37 +36414,48 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_e
     td = "padding:10px 12px;vertical-align:top;font-size:14px;border-top:1px solid var(--line);"
     cell = 'class="admin-table-cell"'
 
-    def _table(rows_html: str) -> str:
-        # One column set for both tables: Phrase, Seen, Questions (flexible), Actions.
+    def _table(heads: list[tuple[str, int]], rows_html: str) -> str:
+        # `heads` are (label, width; 0 = flexible). The last column is Actions.
+        ths = "".join(f'<th style="{th}{f"width:{w}px;" if w else ""}">{h}</th>' for h, w in heads)
         return (f'<div class="table-frame" style="overflow-x:auto;"><table class="admin-table-responsive" style="width:100%;table-layout:fixed;border-collapse:collapse;min-width:{_TABLE_FLOOR_XWIDE}px;">'
-                f'<thead><tr style="background:var(--accent-light);"><th style="{th}width:{_COL_WIDTH_NAME}px;">Phrase</th><th style="{th}width:{_COL_WIDTH_COUNT}px;">Seen</th>'
-                f'<th style="{th}">Questions</th>{_actions_th(th + "width:" + str(_VOCAB_COL_WIDTH_ACTIONS) + "px;")}</tr></thead><tbody>{rows_html}</tbody></table></div>')
+                f'<thead><tr style="background:var(--accent-light);">{ths}{_actions_th(th + "width:" + str(_VOCAB_COL_WIDTH_ACTIONS) + "px;")}</tr></thead><tbody>{rows_html}</tbody></table></div>')
 
-    def _turn_line(t: dict) -> str:
-        line = (f'<div style="margin:0 0 6px;"><span style="color:var(--muted);">#{t["id"]}</span> {_esc(t["question"])}'
-                + (f' <span style="color:var(--muted);">({_esc(t["rating"].replace("_", " "))})</span>' if t["rating"] else ""))
-        if t.get("rewrite"):
-            line += f'<div class="vocab-rw">Buddy\'s rewrite: {_esc(t["rewrite"])}</div>'
-        return line + "</div>"
+    def _td(label: str, html: str, extra: str = "") -> str:
+        return f'<td {cell} data-label="{label}" style="{td}{extra}">{html}</td>'
 
     def _leftover_table(entries: list[dict]) -> str:
         lrows = []
         for e in entries:
-            lrows.append(f'<tr><td {cell} data-label="Phrase" style="{td}font-weight:600;">{_esc(e["phrase"])}</td>'
-                         f'<td {cell} data-label="Seen" style="{td}">{e["count"]}</td>'
-                         f'<td {cell} data-label="Questions" style="{td}">{"".join(_turn_line(t) for t in e["turns"])}</td>'
-                         f'<td {cell} data-label="Actions" style="{td}">{_approve_reject_cell(e["phrase"], error=row_error.get(e["phrase"], ""))}</td></tr>')
-        return _table("".join(lrows))
+            qs = "".join(_vocab_turn_line(t["id"], t["question"], comment=t["comment"], source=t["source"],
+                                          rewrite=t["rewrite"]) for t in e["turns"])
+            lrows.append("<tr>" + _td("Phrase", f'<strong>{_esc(e["phrase"])}</strong><div class="vq-meta">Seen {e["count"]}</div>')
+                         + _td("Why it&#39;s here", _vocab_why_chips(e["ratings"], True)) + _td("Questions", qs)
+                         + _td("Actions", _approve_reject_cell(e["phrase"], error=row_error.get(e["phrase"], ""))) + "</tr>")
+        return _table([("Phrase", _COL_WIDTH_NAME - 50), ("Why it&#39;s here", _COL_WIDTH_WHY), ("Questions", 0)], "".join(lrows))
 
     shown = leftover[:200]
-    often = [e for e in shown if e["count"] >= Library.PHRASE_BADGE_MIN_TURNS]
-    once = [e for e in shown if e["count"] < Library.PHRASE_BADGE_MIN_TURNS]
+    often = [e for e in shown if e["phrase"] in pending]
+    once = [e for e in shown if e["phrase"] not in pending]
     often_html = _leftover_table(often) if often else '<p style="color:var(--muted);">None yet.</p>'
     once_html = _leftover_table(once) if once else '<p style="color:var(--muted);">None.</p>'
-    leftover_html = (f'<h2 style="font-size:18px;margin:8px 0 4px;">Seen in {Library.PHRASE_BADGE_MIN_TURNS} or more questions ({len(often)})</h2>'
-                     f'<p style="color:var(--muted);margin:0 0 10px;font-size:13px;">These are the phrases the admin badge counts.</p>{often_html}'
+    leftover_html = (f'<h2 style="font-size:18px;margin:8px 0 4px;">To review ({len(often)})</h2>'
+                     f'<p style="color:var(--muted);margin:0 0 10px;font-size:13px;">Seen in {Library.PHRASE_BADGE_MIN_TURNS} or more questions, or once in a badly rated one. These are the phrases the admin badge counts.</p>{often_html}'
                      f'<h2 style="font-size:18px;margin:28px 0 10px;">Seen once ({len(once)})</h2>{once_html}'
                      if shown else '<p style="color:var(--muted);">No leftover phrases yet. They appear after Buddy turns that carry some.</p>')
+    weak_rows = "".join("<tr>" + _td("Turn", f'<strong>#{w["id"]}</strong>') + _td("Why it&#39;s here", _vocab_why_chips({w["rating"]}, False))
+                        + _td("Question", _vocab_turn_line(w["id"], w["question"], comment=w["comment"]))
+                        + _td("Actions", _weak_turn_cell(w["id"], row_error.get(f'turn:{w["id"]}', ""))) + "</tr>" for w in weak)
+    weak_html = (f'<h2 style="font-size:18px;margin:28px 0 4px;">Weak answers with no unused phrase ({len(weak)})</h2>'
+                 '<p style="color:var(--muted);margin:0 0 10px;font-size:13px;">Type the words Buddy should have understood, or dismiss. '
+                 'Dismissing marks the rating reviewed on the feedback page too. Not counted in the badge, since the feedback badge counts unreviewed ratings.</p>'
+                 + (_table([("Turn", _COL_WIDTH_NAME - 50), ("Why it&#39;s here", _COL_WIDTH_WHY), ("Question", 0)], weak_rows)
+                    if weak_rows else '<p style="color:var(--muted);">None.</p>'))
+    teach_html = ('<h2 style="font-size:18px;margin:8px 0 8px;">Teach a phrase</h2>'
+                  '<form class="vq-teach" method="post" action="/admin/fpa-buddy/vocabulary/decide">'
+                  '<input type="hidden" name="teach" value="1">'
+                  '<label>Phrase<input class="ctl" name="phrase" autocomplete="off" placeholder="One to six words" required></label>'
+                  '<label>Meaning<input class="ctl" name="choice" list="vocab-meanings" autocomplete="off" placeholder="Type to filter meanings" required></label>'
+                  '<button type="submit" name="action" value="approve" class="btn">Approve</button></form>')
     n_ign = sum(i["count"] for i in ignored)
     ign_rows = "".join(f'<li><strong>{_esc(i["phrase"])}</strong> ({i["count"]}): {_esc(vocab_noise.RULES.get(i["rule"], i["rule"]))}</li>' for i in ignored)
     ignored_html = (f'<details style="margin:18px 0 0;"><summary style="cursor:pointer;font-size:13px;color:var(--muted);">'
@@ -36388,13 +36472,20 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_e
                      f'<td {cell} data-label="Seen" style="{td}">{seen.get(r["phrase"], {}).get("count", 0)}</td>'
                      f'<td {cell} data-label="Questions" style="{td}">{meta}{qs}</td>'
                      f'<td {cell} data-label="Actions" style="{td}">{_approve_reject_cell(r["phrase"], action="edit", label="Save", picked=picked, error=row_error.get(r["phrase"], ""))}</td></tr>')
-    approved_html = _table("".join(arows)) if arows else '<p style="color:var(--muted);">Nothing approved yet.</p>'
-    rrows = "".join(f'<tr><td style="{td}font-weight:600;">{_esc(r["phrase"])}</td><td style="{td}">{_esc(r["decided_by"])}</td>'
-                    f'<td style="{td}">{_esc(r["decided_at"][:16].replace("T", " "))} UTC</td></tr>' for r in rejected)
-    rejected_html = (f'<div class="table-frame" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;min-width:{_TABLE_FLOOR_NARROW}px;">'
-                     f'<thead><tr style="background:var(--accent-light);"><th style="{th}">Phrase</th><th style="{th}">Rejected by</th>'
-                     f'<th style="{th}width:{_COL_WIDTH_DATE}px;">When</th></tr></thead><tbody>{rrows}</tbody></table></div>'
-                     if rrows else '<p style="color:var(--muted);">Nothing rejected.</p>')
+    approved_html = (_table([("Phrase", _COL_WIDTH_NAME), ("Seen", _COL_WIDTH_COUNT), ("Questions", 0)], "".join(arows))) if arows else '<p style="color:var(--muted);">Nothing approved yet.</p>'
+    rrows = "".join(
+        "<tr>" + _td("Phrase", f'<strong>{_esc(r["phrase"])}</strong>') + _td("Rejected by", _esc(r["decided_by"]))
+        + _td("When", f'{_esc(r["decided_at"][:16].replace("T", " "))} UTC')
+        + _td("Actions", '<form method="post" action="/admin/fpa-buddy/vocabulary/decide" style="margin:0;">'
+              f'<input type="hidden" name="phrase" value="{_esc(r["phrase"])}">'
+              '<button type="submit" name="action" value="undo" class="btn btn-ghost">Undo</button></form>') + "</tr>"
+        for r in rejected)
+    rejected_table = (f'<div class="table-frame" style="overflow-x:auto;margin-top:10px;"><table class="admin-table-responsive" style="width:100%;border-collapse:collapse;min-width:{_TABLE_FLOOR_NARROW}px;">'
+                      f'<thead><tr style="background:var(--accent-light);"><th style="{th}">Phrase</th><th style="{th}">Rejected by</th>'
+                      f'<th style="{th}width:{_COL_WIDTH_DATE}px;">When</th>{_actions_th(th)}</tr></thead><tbody>{rrows}</tbody></table></div>'
+                      if rrows else '<p style="color:var(--muted);">Nothing rejected.</p>')
+    rejected_html = (f'<details style="margin:28px 0 0;"><summary style="cursor:pointer;font-size:18px;font-weight:600;display:flex;align-items:center;gap:8px;">'
+                     f'<span class="disclosure-caret"></span>Rejected phrases ({len(rejected)})</summary>{rejected_table}</details>')
     err = (f'<div style="background:var(--alert-wash);border:1px solid var(--alert);color:var(--navy);border-radius:10px;padding:12px 14px;margin:0 0 16px;">'
            f'Nothing was saved. {_esc(error)}</div>') if error else ""
     body = f"""<style>{_VOCAB_CSS}</style>{datalist}<div class="page page-standard">
@@ -36404,11 +36495,12 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_e
 <p style="color:var(--muted);margin:-6px 0 20px;">Phrases in questions that no detector used, grouped across turns. Approve one as a variant of a metric, a population, a cue, an expense line, or another name for a metric, and the detectors read it from the next turn on. Reject one and it stays rejected. Every decision records who made it and when.</p>
 {err}
 </div>
+{teach_html}
 {leftover_html}
+{weak_html}
 {ignored_html}
 <h2 style="font-size:18px;margin:28px 0 10px;">Approved</h2>
 {approved_html}
-<h2 style="font-size:18px;margin:28px 0 10px;">Rejected</h2>
 {rejected_html}
 </div><script>{_VOCAB_JS}</script>"""
     return HTMLResponse(_page("Question vocabulary—Admin", "Admin", body, authed=True), status_code=status_code)
@@ -36422,29 +36514,44 @@ def admin_vocabulary(request: Request):
 
 
 @app.post("/admin/fpa-buddy/vocabulary/decide")
-def admin_vocabulary_decide(request: Request, phrase: str = Form(""), action: str = Form(""), choice: str = Form("")):
-    """Approve, edit or reject one phrase. The meaning is an exact picker label (_vocab_options); anything else is refused on
-    that row and nothing is saved. A refusal (a value outside the closed lists, an approval of a rejected phrase) re-renders
-    the page with the reason and writes nothing."""
+def admin_vocabulary_decide(request: Request, phrase: str = Form(""), action: str = Form(""), choice: str = Form(""),
+                            teach: str = Form(""), turn_id: int = Form(0)):
+    """Approve, edit, reject, undo a rejection, teach a typed phrase, or dismiss a badly rated turn. The meaning is an exact
+    picker label (_vocab_options); anything else is refused and nothing is saved. A refusal (a value outside the closed
+    lists, another metric's built-in alias, an approval of a rejected phrase) re-renders the page with the reason and writes
+    nothing. `turn_id` is set by the weak-answers table: approving or dismissing there also marks the rating reviewed."""
     if not _is_authed(request):
         return _login_redirect(request)
     who = ((_current_claims(request) or {}).get("username") or "admin")
     lib = _lib()
+    row_key = f"turn:{turn_id}" if turn_id else Library._phrase_key(phrase)
     try:
         if action == "reject":
             lib.decide_question_phrase(phrase, status="rejected", by=who)
+        elif action == "undo":
+            if lib.undo_rejected_phrase(phrase):
+                lib.seed_question_phrases(_question_phrase_seed())     # a shipped phrase goes back to its shipped approval
+        elif action == "dismiss":
+            lib.mark_ask_feedback_reviewed(turn_id)
         elif action in ("approve", "edit"):
+            if turn_id and not phrase.strip():
+                raise ValueError("Type the phrase to teach, or dismiss the rating.")
             stored = _vocab_value_for_label(lib, choice)
             if not stored:
                 lib.close()
-                return _vocab_page(request, "Pick a meaning from the list.", 400, {Library._phrase_key(phrase): "Pick a meaning from the list. Nothing was saved."})
+                return _vocab_page(request, "Pick a meaning from the list.", 400, {row_key: "Pick a meaning from the list. Nothing was saved."})
+            have = lib.get_question_phrase(phrase)
+            if (teach or turn_id) and have and have["status"] == "approved":
+                raise ValueError(f'"{have["phrase"]}" is already approved. Change its meaning in the Approved table.')
             kind, _, value = stored.partition(":")
             lib.decide_question_phrase(phrase, kind, value, status="approved", by=who)
+            if turn_id:
+                lib.mark_ask_feedback_reviewed(turn_id)
         else:
             raise ValueError("Unknown action.")
     except ValueError as e:
         lib.close()
-        return _vocab_page(request, str(e), 400)
+        return _vocab_page(request, str(e), 400, {row_key: str(e)})
     lib.close()
     return RedirectResponse("/admin/fpa-buddy/vocabulary", status_code=303)
 
