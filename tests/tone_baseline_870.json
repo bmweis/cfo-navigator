@@ -1,0 +1,413 @@
+{
+ "0": {
+  "question": "What's a typical CAC payback for a $20M-$50M company?",
+  "facts": {
+   "figures": [
+    "11 months",
+    "21 months",
+    "37 months",
+    "8 months"
+   ],
+   "bands": [
+    "$20-50M",
+    "$25-50M"
+   ],
+   "stats": [
+    "bottom quartile",
+    "median",
+    "top quartile"
+   ],
+   "labels": [],
+   "markers": [
+    1,
+    2
+   ],
+   "sources": [
+    [
+     1,
+     "High Alpha, 2026 Startup Benchmarks Report (2026)",
+     [
+      "14"
+     ]
+    ],
+    [
+     2,
+     "Mostly Metrics, Mostly Metrics Benchmarking Club, May 2026 (2026)",
+     [
+      "14"
+     ]
+    ],
+    [
+     3,
+     "Emergence Capital, Emergence Beyond Benchmarks 2025 (2025)",
+     [
+      "14"
+     ]
+    ]
+   ]
+  }
+ },
+ "1": {
+  "question": "What's a typical gross margin for a $20M-$50M company?",
+  "facts": {
+   "figures": [
+    "77%",
+    "79%"
+   ],
+   "bands": [
+    "$20-50M",
+    "$25-50M"
+   ],
+   "stats": [
+    "median"
+   ],
+   "labels": [],
+   "markers": [
+    1,
+    2
+   ],
+   "sources": [
+    [
+     1,
+     "Benchmarkit, 2025 B2B SaaS Performance Metrics Benchmarks (2025)",
+     [
+      "14"
+     ]
+    ],
+    [
+     2,
+     "Mostly Metrics, Mostly Metrics Benchmarking Club, May 2026 (2026)",
+     [
+      "14"
+     ]
+    ]
+   ]
+  }
+ },
+ "2": {
+  "question": "What's typical NRR for AI-native vs other SaaS?",
+  "facts": {
+   "figures": [
+    "102%",
+    "107%",
+    "53.7%",
+    "84%"
+   ],
+   "bands": [
+    "$1-5M"
+   ],
+   "stats": [],
+   "labels": [
+    "ai-enabled",
+    "ai-native",
+    "non-ai"
+   ],
+   "markers": [
+    1,
+    2
+   ],
+   "sources": [
+    [
+     1,
+     "KeyBanc, KeyBanc AI x Software Benchmark (2026)",
+     [
+      "14"
+     ]
+    ],
+    [
+     2,
+     "ChartMogul, ChartMogul Retention and AI churn 2025 (2025)",
+     [
+      "14"
+     ]
+    ]
+   ]
+  }
+ },
+ "3": {
+  "question": "What's typical ARR growth for a $10M-$20M company?",
+  "facts": {
+   "figures": [
+    "40%"
+   ],
+   "bands": [
+    "$10-20M",
+    "$5-20M"
+   ],
+   "stats": [
+    "median"
+   ],
+   "labels": [],
+   "markers": [
+    1
+   ],
+   "sources": [
+    [
+     1,
+     "High Alpha, 2026 Startup Benchmarks Report (2026)",
+     [
+      "14"
+     ]
+    ]
+   ]
+  }
+ },
+ "4": {
+  "question": "What's a good pipeline coverage ratio?",
+  "facts": {
+   "figures": [
+    "3.6x",
+    "3.9x"
+   ],
+   "bands": [],
+   "stats": [
+    "mean"
+   ],
+   "labels": [
+    "high ai adopters (ai fully embedded in gtm)",
+    "medium/low ai adopters (ai not fully embedded in gtm)"
+   ],
+   "markers": [
+    1
+   ],
+   "sources": [
+    [
+     1,
+     "ICONIQ, ICONIQ State of GTM 2026 (2026)",
+     [
+      "14"
+     ]
+    ],
+    [
+     2,
+     "Mostly Metrics, Mostly Metrics Annual Planning Bible 2027 (2027)",
+     [
+      "14"
+     ]
+    ]
+   ]
+  }
+ },
+ "5": {
+  "question": "How does ARR growth compare for bootstrapped vs VC-backed vs PE-backed companies?",
+  "facts": {
+   "figures": [
+    "24%",
+    "25%",
+    "7%"
+   ],
+   "bands": [],
+   "stats": [],
+   "labels": [
+    "bootstrapped",
+    "pe / control",
+    "vc"
+   ],
+   "markers": [
+    1
+   ],
+   "sources": [
+    [
+     1,
+     "KeyBanc, KeyBanc AI x Software Benchmark (2026)",
+     [
+      "14"
+     ]
+    ]
+   ]
+  }
+ },
+ "6": {
+  "question": "What's a good CAC ratio?",
+  "facts": {
+   "figures": [
+    "0.86x",
+    "1.46x"
+   ],
+   "bands": [],
+   "stats": [
+    "median"
+   ],
+   "labels": [
+    "hybrid (product-led and sales-led)",
+    "sales-led"
+   ],
+   "markers": [
+    1
+   ],
+   "sources": [
+    [
+     1,
+     "Benchmarkit, 2026 B2B SaaS and AI-Native Performance Benchmarks (2026)",
+     [
+      "14"
+     ]
+    ]
+   ]
+  }
+ },
+ "7": {
+  "question": "What's a typical burn multiple for a growth-stage company?",
+  "facts": {
+   "figures": [
+    "0.4x",
+    "1.0x",
+    "2.0x"
+   ],
+   "bands": [],
+   "stats": [
+    "bottom quartile",
+    "median",
+    "top quartile"
+   ],
+   "labels": [
+    "all companies"
+   ],
+   "markers": [
+    1
+   ],
+   "sources": [
+    [
+     1,
+     "Benchmarkit, 2026 B2B SaaS and AI-Native Performance Benchmarks (2026)",
+     [
+      "14"
+     ]
+    ]
+   ]
+  }
+ },
+ "8": {
+  "question": "What's typical gross dollar retention for usage-based pricing companies?",
+  "facts": {
+   "figures": [
+    "89%",
+    "93%"
+   ],
+   "bands": [
+    "$1-5M",
+    "$20-50M"
+   ],
+   "stats": [
+    "median"
+   ],
+   "labels": [],
+   "markers": [
+    1
+   ],
+   "sources": [
+    [
+     1,
+     "High Alpha, 2026 Startup Benchmarks Report (2026)",
+     [
+      "14"
+     ]
+    ]
+   ]
+  }
+ },
+ "9": {
+  "question": "What's typical S&M spend as a percent of revenue for a $50M-$100M company?",
+  "facts": {
+   "figures": [
+    "23%",
+    "33%",
+    "37%",
+    "41%",
+    "50%",
+    "60%"
+   ],
+   "bands": [
+    "$20-100M",
+    "$50-100M"
+   ],
+   "stats": [
+    "25th percentile",
+    "75th percentile",
+    "median"
+   ],
+   "labels": [],
+   "markers": [
+    1,
+    2
+   ],
+   "sources": [
+    [
+     1,
+     "Benchmarkit, 2025 B2B SaaS Performance Metrics Benchmarks (2025)",
+     [
+      "14"
+     ]
+    ],
+    [
+     2,
+     "Emergence Capital, Emergence Beyond Benchmarks 2026 (2026)",
+     [
+      "14"
+     ]
+    ]
+   ]
+  }
+ },
+ "10": {
+  "question": "What's a good LTV to CAC ratio?",
+  "facts": {
+   "figures": [],
+   "bands": [],
+   "stats": [],
+   "labels": [],
+   "markers": [],
+   "sources": []
+  }
+ },
+ "11": {
+  "question": "What's the CAC payback for product-led companies at $20M-$50M ARR?",
+  "facts": {
+   "figures": [
+    "11 months",
+    "21 months",
+    "37 months",
+    "8 months"
+   ],
+   "bands": [
+    "$20-50M",
+    "$25-50M"
+   ],
+   "stats": [
+    "bottom quartile",
+    "median",
+    "top quartile"
+   ],
+   "labels": [
+    "all companies"
+   ],
+   "markers": [
+    1,
+    2
+   ],
+   "sources": [
+    [
+     1,
+     "High Alpha, 2026 Startup Benchmarks Report (2026)",
+     [
+      "14"
+     ]
+    ],
+    [
+     2,
+     "Mostly Metrics, Mostly Metrics Benchmarking Club, May 2026 (2026)",
+     [
+      "14"
+     ]
+    ],
+    [
+     3,
+     "Emergence Capital, Emergence Beyond Benchmarks 2025 (2025)",
+     [
+      "14"
+     ]
+    ]
+   ]
+  }
+ }
+}

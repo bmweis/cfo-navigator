@@ -452,6 +452,81 @@ def period_clause(per: str) -> str:
     return f" in {t}" if is_plain_period(t) else f" ({t})"
 
 
+# Tone pass (#870): what a lead sentence prints for a period code. Only these forms are translated; anything else prints as stored.
+_YEAR_ACTUAL_RX = re.compile(r"^((?:19|20)\d{2})A$")
+_CY_FY_RX = re.compile(r"^(CY|FY)[\s-]?(\d{2}|(?:19|20)\d{2})$")
+
+
+def lead_period(per: str) -> str:
+    """The period in plain words for a lead sentence: "2025A" reads "2025", "CY-24" reads "2024", "FY-25" reads "fiscal 2025"."""
+    t = period_text(per)
+    m = _YEAR_ACTUAL_RX.match(t)
+    if m:
+        return m.group(1)
+    m = _CY_FY_RX.match(t)
+    if not m:
+        return t
+    year = m.group(2) if len(m.group(2)) == 4 else "20" + m.group(2)
+    return year if m.group(1) == "CY" else "fiscal " + year
+
+
+def _lead_when(per: str) -> str:
+    """The period as it follows a figure in a lead sentence: " in 2024", " in fiscal 2025", " (LTM through May 2026)"."""
+    t = lead_period(per)
+    if not t:
+        return ""
+    return f" in {t}" if t.startswith("fiscal ") or is_plain_period(t) else f" ({t})"
+
+
+# A printed group label keeps its own text. "companies" follows only a label that reads as an adjective.
+_ADJECTIVE_LABEL_RX = re.compile(r"(?:-led|-backed|-native|-enabled|^bootstrapped|^hybrid)$", re.I)
+
+
+def _group_words(label: str) -> str:
+    """"Bootstrapped" reads "bootstrapped companies"; "Hybrid (product-led and sales-led)" reads "... companies"; any other
+    label ("SMB", "High AI adopters (AI fully embedded in GTM)") prints as it is."""
+    text = "bootstrapped" if label == "Bootstrapped" else label
+    head = re.sub(r"\s*\([^()]*\)$", "", text).strip()
+    return f"{text} companies" if _ADJECTIVE_LABEL_RX.search(head) else text
+
+
+def _cap(s: str) -> str:
+    return s[:1].upper() + s[1:]
+
+
+def _lower_the(s: str) -> str:
+    return "the" + s[3:] if s.startswith("The ") else s
+
+
+def _mark(n) -> str:
+    return f"[{n}]" if n else ""
+
+
+def _join_and(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + (", and " if len(parts) > 2 else " and ") + parts[-1]
+
+
+LEAD_WORD_LIMIT = 30
+
+
+def _listed(lead: str, parts: list[str], tail: str, n) -> str:
+    """"<lead> was A for X and B for Y<tail>." and, when that runs past LEAD_WORD_LIMIT words, one sentence per group, each with the
+    report's marker: "<lead> was A for X<tail>.[n] It was B for Y.[n]"."""
+    whole = f"{lead} was {_join_and(parts)}{tail}."
+    if len(parts) < 2 or len(whole.split()) <= LEAD_WORD_LIMIT:
+        return whole + _mark(n)
+    return " ".join([f"{lead} was {parts[0]}{tail}." + _mark(n)] + [f"It was {p}." + _mark(n) for p in parts[1:]])
+
+
+def _band_note(r: dict, tier: int, asked_band: str, n) -> str:
+    """The band that is not the asked one, said once in its own sentence after the figures."""
+    b = (r.get("band") or "").strip()
+    if not b or tier == 1 or not asked_band:
+        return ""
+    tail = f"a wider band that includes {_band(asked_band)}" if tier == 2 else "the nearest printed band"
+    return f"{_band(b)} is {tail}.{_mark(n)}"
+
+
 def _seg_label(r: dict) -> str:
     seg = (r.get("segment") or "").strip()
     if not seg or fg.segment_is_all(seg) or seg.lower() in fg._PRIVATE_ALL_SEGMENTS:
@@ -478,44 +553,49 @@ def _percentile(r: dict) -> str:
     return {"top_quartile": "upper quartile", "bottom_quartile": "lower quartile"}.get(st, tr.statistic_display(fg.stat_of(r)) or "figure")
 
 
-def group_sentence(g: dict, tier: int, asked_band: str, cite, *, prefix: str = "", basis_note: str = "") -> str:
-    r = g["central"]
+def _figure_sentence(r: dict, tier: int, asked_band: str) -> str:
+    """"The median <metric> [for <group>] [at <band>] was <value> in <period>, per <report>." with no marker: the figure first."""
     stat = tr.statistic_display(fg.stat_of(r)) or "median"
-    band = _band_phrase(r, tier, asked_band)
     seg = _seg_label(r)
-    per = period_text(r.get("data_period"))
-    if r.get("older_edition") and r.get("report_year"):
+    b = (r.get("band") or "").strip()
+    head = f"The {stat} {ft.metric_prose(r)}"
+    old = bool(r.get("older_edition") and r.get("report_year"))
+    if seg:
+        head += f" for {_group_words(seg)}"
+    if b and not old:
+        if tier == 1 or not asked_band:
+            head += f" at {_band(b)}"
+        else:
+            head += f" in the {_band(b)} band" if seg else f" for {_band(b)} companies"
+    source = report_name(r)
+    if old:
         # The newest edition does not print this band: say so, so the reader does not take an old figure for the latest.
-        b_ = (r.get("band") or "").strip()
-        head = (f"{_poss(report_name(r))} {r.get('report_year')} edition ({per + ', ' if per else ''}the newest that prints "
-                f"{_band(b_) if b_ else 'this figure'}) puts the {stat} {ft.metric_prose(r)} at {tr.value_text(r)}")
-        if seg:
-            head += f" ({seg})"
-        s = head
-    else:
-        head = f"{_poss(report_name(r))} {stat} {ft.metric_prose(r)}"
-        if band:
-            head += f" {band}"
-        if seg:
-            head += f" ({seg})"
-        s = f"{head} was {tr.value_text(r)}" + period_clause(per)
+        source = f"{_poss(source)} {r.get('report_year')} edition, the newest that prints {_band(b) if b else 'this figure'}"
+    return f"{head} was {tr.value_text(r)}{_lead_when(r.get('data_period'))}, per {source}."
+
+
+def group_sentence(g: dict, tier: int, asked_band: str, cite, *, prefix: str = "") -> str:
+    r = g["central"]
+    s = _figure_sentence(r, tier, asked_band)
     ends = []
     if fg.metric_direction(r) == "neutral":
         # A spend line has no good end: "top quartile" would read as praise. Its ends are the low and high percentiles, as stored.
         pair = sorted([x for x in (g.get("good"), g.get("weak")) if x], key=lambda x: fg.parse_value_num(x.get("value")) or 0)
-        ends = [f"the {_percentile(x)} at {tr.value_text(x)}" for x in pair]
+        ends = [(_percentile(x), tr.value_text(x)) for x in pair]
     else:
-        if g.get("good"):
-            ends.append(f"the {ft.stat_prose(g['good'])} at {tr.value_text(g['good'])}")
-        if g.get("weak"):
-            ends.append(f"the {ft.stat_prose(g['weak'])} at {tr.value_text(g['weak'])}")
-    if ends:
-        s += ", with " + " and ".join(ends)
+        ends = [(ft.stat_prose(x), tr.value_text(x)) for x in (g.get("good"), g.get("weak")) if x]
     n = cite(r)
-    s += "." + (f"[{n}]" if n else "")
     if prefix:
-        s = prefix + s            # a report's name is a proper noun, so the sentence keeps its capital
-    return s
+        s = prefix + _lower_the(s)
+    out = [s + _mark(n)]
+    if ends:
+        words = f"Its {ends[0][0]} was {ends[0][1]}" + "".join(f" and its {w} {v}" for w, v in ends[1:])
+        out.append(words + "." + _mark(n))
+    if not r.get("older_edition"):
+        note = _band_note(r, tier, asked_band, n)
+        if note:
+            out.append(note)
+    return " ".join(out)
 
 
 _NO_BASIS_RX = re.compile(r"\b(?:not|never|un)\s*(?:stated|defined|specified|printed|given|clear|classified)\b|\bunclear\b|\bunknown\b|\bnot disclosed\b", re.I)
@@ -539,16 +619,15 @@ def _different_definition(a: dict, b: dict) -> bool:
 
 def definition_sentence(g: dict, tier: int, asked_band: str, cite) -> str:
     r = g["central"]
-    stat = tr.statistic_display(fg.stat_of(r)) or "median"
-    b = (r.get("band") or "").strip()
-    if b and asked_band and tier != 1:
-        band = " " + _band_phrase(r, tier, asked_band).rstrip(",")
-    else:
-        band = f" at {_band(b)}" if b else ""
-    per = period_text(r.get("data_period"))
     n = cite(r)
-    return (f"{report_name(r)}, which measures it as {basis_words(r.get('denominator'))}, puts the {stat} at {tr.value_text(r)}{band}"
-            + (f" ({per})" if per else "") + "." + (f"[{n}]" if n else ""))
+    old = bool(r.get("older_edition") and r.get("report_year"))
+    out = [_figure_sentence(r, tier, asked_band) + _mark(n),
+           f"It measures {ft.metric_prose(r)} as {basis_words(r.get('denominator'))}." + _mark(n)]
+    if not old:
+        note = _band_note(r, tier, asked_band, n)
+        if note:
+            out.append(note)
+    return " ".join(out)
 
 
 def _group_rank(g: dict, asked_band: str) -> tuple:
@@ -637,11 +716,12 @@ def size_range_sentence(rows: list[dict], cite) -> tuple[str, list[int]]:
         return "", []
     lo = min(same, key=lambda r: r["value_num"])
     hi = max(same, key=lambda r: r["value_num"])
-    per = str(newest.get("data_period") or "").strip()
+    when = _lead_when(newest.get("data_period"))
     n = cite(newest)
     stat = tr.statistic_display(fg.stat_of(newest)) or "median"
-    s = (f"{report_name(newest)} prints {ft.metric_prose(newest)} only by size: its {stat} runs from {tr.value_text(lo)} at {_band(lo['band'])} "
-         f"to {tr.value_text(hi)} at {_band(hi['band'])}" + (f" ({per})" if per else "") + "." + (f"[{n}]" if n else ""))
+    s = (f"By size, the {stat} {ft.metric_prose(newest)} runs from {tr.value_text(lo)} at {_band(lo['band'])} "
+         f"to {tr.value_text(hi)} at {_band(hi['band'])}{when}, per {report_name(newest)}." + _mark(n)
+         + " It prints this figure only by size." + _mark(n))
     return s, [int(lo["figure_key"]), int(hi["figure_key"])]
 
 
@@ -654,10 +734,9 @@ def segmented_sentence(rows: list[dict], cite) -> tuple[str, list[int]]:
     newest = max(cands, key=lambda r: (str(r.get("report_year") or ""), fg.period_year(r.get("data_period"))))
     same = [r for r in cands if r.get("report_slug") == newest.get("report_slug") and r.get("data_period") == newest.get("data_period")][:3]
     stat = tr.statistic_display(fg.stat_of(same[0])) or "mean"
-    parts = [f"{tr.value_text(r)} for {_seg_label(r)}" for r in same]
-    joined = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + (", and " if len(parts) > 2 else " and ") + parts[-1]
+    parts = [f"{tr.value_text(r)} for {_group_words(_seg_label(r))}" for r in same]
     n = cite(same[0])
-    s = f"{_poss(report_name(same[0]))} {stat} {ft.metric_prose(same[0])} was {joined}." + (f"[{n}]" if n else "")
+    s = _listed(f"The {stat} {ft.metric_prose(same[0])}", parts, f", per {report_name(same[0])}", n)
     return s, [int(r["figure_key"]) for r in same]
 
 
@@ -666,10 +745,13 @@ def heuristic_sentence(rows: list[dict], cite) -> tuple[str, list[int]]:
     if not hs:
         return "", []
     hs = [r for r in hs if r.get("report_slug") == hs[0].get("report_slug")][:3]
-    parts = [f"{tr.value_text(r)} for {_seg_label(r)}" for r in hs]
-    joined = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + (", and " if len(parts) > 2 else " and ") + parts[-1]
+    parts = [f"{tr.value_text(r)} for {_group_words(_seg_label(r))}" for r in hs]
     n = cite(hs[0])
-    return f"{report_name(hs[0])} states a planning heuristic of {joined}." + (f"[{n}]" if n else ""), [int(r["figure_key"]) for r in hs]
+    whole = f"A planning heuristic is {_join_and(parts)}, per {report_name(hs[0])}." + _mark(n)
+    if len(parts) > 1 and len(whole.split()) > LEAD_WORD_LIMIT:
+        whole = " ".join([f"A planning heuristic is {parts[0]}, per {report_name(hs[0])}." + _mark(n)]
+                         + [f"Another is {p}." + _mark(n) for p in parts[1:]])
+    return whole, [int(r["figure_key"]) for r in hs]
 
 
 def comparison_sentences(spec: dict, metric: str, cite_slug) -> list[str]:
@@ -690,18 +772,19 @@ def comparison_sentences(spec: dict, metric: str, cite_slug) -> list[str]:
         def fmt(v):
             t = f"{v:g}"
             return f"{t}%" if unit.strip() == "%" else (f"{t}{unit}" if unit.strip() in ("x",) else f"{t} {unit.strip()}".strip())
-        suffix = " companies" if spec.get("kind") == "pair" else ""
-        parts = [f"{fmt(v)} for {n_}{suffix}" for n_, v in items]
-        joined = parts[0] + " and " + parts[1] if len(parts) == 2 else ", ".join(parts[:-1]) + ", and " + parts[-1]
+        if spec.get("kind") == "pair":
+            parts = [f"{fmt(v)} for {n_} companies" for n_, v in items]
+        else:
+            parts = [f"{fmt(v)} for {'bootstrapped' if n_ == 'Bootstrapped' else n_}" for n_, v in items]     # a list of groups takes no noun
         # Round 17, item 3: each sentence carries the marker of ITS OWN report (the spec's slugs run parallel to its rows)
         n = cite_slug(row.get("slug") or (slugs_[i_] if i_ < len(slugs_) else None))
         if spec.get("kind") == "pair":
-            # Round 16, item 6: the AI spread reads "<Report>'s <metric> in <period>, at <band>, was 107% for AI-native companies and 102% for ...".
+            # Round 16, item 6: the AI spread, "<Metric> was 107% for AI-native companies and 102% for ... in <period> at <band> ARR, per <report>."
             per_, _, band_ = per.partition(" \u00b7 ")
-            when = period_clause(per_) + (f" at {band_} ARR" if band_ else "")
-            out.append(f"{rep}'s {metric}{when} was {joined}." + (f"[{n}]" if n else ""))
+            when = _lead_when(per_) + (f" at {band_} ARR" if band_ else "")
         else:
-            out.append(f"{rep} puts {metric} at {joined}" + period_clause(per) + "." + (f"[{n}]" if n else ""))
+            when = _lead_when(per)
+        out.append(_listed(_cap(metric), parts, f"{when}, per {rep}", n))
     return out
 
 

@@ -29,9 +29,10 @@ def comp(rows, elig, q, band="", metric="CAC payback", **kw):
 
 def test_279_full_sentences_levels_and_a_different_definition():
     rec = comp([HA_MED, HA_GOOD, HA_WEAK, EMG_TOP, MM_CAC], {46529, 46530, 46531, 34699}, "What's a typical CAC payback for a $20M-$50M company?", "$20-50M")
-    assert rec["sentences"][0] == ("High Alpha's median CAC payback at $20-50M was 11 months in Q2 2026, with the top quartile at 8 months "
-                                   "and the bottom quartile at 21 months.[1]")
-    assert rec["sentences"][1].startswith("Mostly Metrics, which measures it as S&M plus COGS divided by new ARR, puts the median at 37 months for $25-50M companies, the nearest printed band (LTM through May 2026)")
+    assert rec["sentences"][0] == ("The median CAC payback at $20-50M was 11 months in Q2 2026, per High Alpha.[1] "
+                                   "Its top quartile was 8 months and its bottom quartile 21 months.[1]")
+    assert rec["sentences"][1] == ("The median CAC payback for $25-50M companies was 37 months (LTM through May 2026), per Mostly Metrics.[3] "
+                                     "It measures CAC payback as S&M plus COGS divided by new ARR.[3] $25-50M is the nearest printed band.[3]")
     assert 47878 not in rec["ids"]               # Emergence prints no median, so it cannot be sentence 2
     assert ":" not in rec["sentences"][0] and ";" not in rec["sentences"][0]
 
@@ -39,7 +40,8 @@ def test_279_full_sentences_levels_and_a_different_definition():
 def test_282_no_exact_band_is_labelled_inline_not_announced():
     r = HA_ARR
     rec = comp([r], {46451}, "What's typical ARR growth for a $10M-$20M company?", "$10-20M", metric="ARR growth")
-    assert rec["sentences"][0].startswith("High Alpha's median ARR growth for $5-20M companies, a wider band that includes $10-20M, was 40% in Q2 2026")
+    assert rec["sentences"][0] == ("The median ARR growth for $5-20M companies was 40% in Q2 2026, per High Alpha.[1] "
+                                     "$5-20M is a wider band that includes $10-20M.[1]")
     assert "exactly" not in rec["sentences"][0]
 
 
@@ -54,21 +56,21 @@ def test_283_segmented_rows_list_the_printed_groups_and_the_heuristic_follows_th
 def test_287_pricing_split_missing_then_a_same_report_size_range():
     rec = comp(GRR, set(), "What's typical gross dollar retention for usage-based pricing companies?", metric="gross dollar retention")
     assert rec["sentences"][0] == "No report on file splits gross dollar retention (GRR) by pricing model."
-    assert "its median runs from 89% at $1-5M to 93% at $20-50M (Q2 2026)" in rec["sentences"][1]
+    assert "the median gross dollar retention (GRR) runs from 89% at $1-5M to 93% at $20-50M in Q2 2026, per High Alpha." in rec["sentences"][1]
     assert "the chart below" not in " ".join(rec["sentences"])
 
 
 def test_290_no_motion_split_then_the_all_company_sentence():
     rec = comp([HA_MED, HA_GOOD, HA_WEAK], {46529, 46530, 46531}, "How does that change for product-led companies?", "$20-50M")
     assert rec["sentences"][0] == "No report on file splits CAC payback by sales motion."
-    assert rec["sentences"][1].startswith("For all companies, High Alpha's median CAC payback at $20-50M was 11 months")
+    assert rec["sentences"][1].startswith("For all companies, the median CAC payback at $20-50M was 11 months")
 
 
 def test_286_no_stage_line_then_the_all_company_sentence():
     b = BM_ALL[1]                               # 47347: Benchmarkit 2026, CY-25, total population, median 1.0
     rec = comp([b], {47347}, "What's a typical burn multiple for a growth-stage company?", metric="burn multiple")
     assert rec["sentences"][0] == "No report on file splits burn multiple by company stage."
-    assert rec["sentences"][1].startswith("For all companies, Benchmarkit's median burn multiple was 1.0x in CY-25")
+    assert rec["sentences"][1].startswith("For all companies, the median burn multiple was 1.0x in 2025, per Benchmarkit.")
     assert "weak" not in rec["sentences"][1]
 
 
@@ -83,8 +85,8 @@ def test_288_exact_band_older_edition_beats_a_containing_band_from_a_newer_repor
     new_contain = row(47815, "emergence-beyond-benchmarks-2026", "Emergence", "2026", "Q4 2025", "$20M-$100M", "", "S&M expense", "Sales and marketing expense",
                       "percent of revenue", "median", 41, "%", "median", "typical")
     rec = comp([new_contain, old_exact], {4782, 47815}, "What's typical S&M spend as a percent of revenue for a $50M-$100M company?", "$50-100M", metric="S&M")
-    assert rec["sentences"][0].startswith("Benchmarkit's median S&M expense at $50-100M was 37% in CY-24")
-    assert "for $20-100M companies, a wider band that includes $50-100M," in rec["sentences"][1]
+    assert rec["sentences"][0].startswith("The median S&M expense at $50-100M was 37% in 2024, per Benchmarkit.")
+    assert "$20-100M is a wider band that includes $50-100M." in rec["sentences"][1]
 
 
 def test_284_comparison_sentence_from_the_chart_rows():
@@ -95,7 +97,7 @@ def test_284_comparison_sentence_from_the_chart_rows():
                 {"base": "bootstrapped", "v": 24.0}, {"base": "VC", "v": 25.0}, {"base": "PE / Control", "v": 7.0}]}]}
     rec = comp([], set(), "How does ARR growth compare for bootstrapped vs VC-backed vs PE-backed companies?", metric="ARR growth",
                group_spec=spec, cite_slug=lambda s: 5)
-    assert rec["sentences"] == ["KeyBanc AI x Software Benchmark puts ARR growth at 24% for bootstrapped, 25% for VC, and 7% for PE / Control in 2025A.[5]"]
+    assert rec["sentences"] == ["ARR growth was 24% for bootstrapped, 25% for VC, and 7% for PE / Control in 2025, per KeyBanc AI x Software Benchmark.[5]"]
 
 
 # --- the context filter ----------------------------------------------------------------------------------------------------------------------
@@ -170,5 +172,5 @@ def test_290_real_motion_rows_list_the_printed_groups_and_never_pick_one():
     """Benchmarkit 2026 blended CAC ratio, ids 46666 to 46671: the report prints sales-led and hybrid, nothing for product-led. The
     sales-led rows are not lead-eligible for a product-led question, so the bottom line is the printed-groups sentence."""
     rec = comp(MOTION, set(), "How does CAC ratio compare for product-led companies?", metric="CAC ratio")
-    assert rec["sentences"] == ["Benchmarkit's median CAC ratio was 1.46x for Sales-led and 0.86x for Hybrid (product-led and sales-led).[4]"]
+    assert rec["sentences"] == ["The median CAC ratio was 1.46x for Sales-led companies and 0.86x for Hybrid (product-led and sales-led) companies, per Benchmarkit.[4]"]
     assert rec["rules"] == ["segmented groups"]

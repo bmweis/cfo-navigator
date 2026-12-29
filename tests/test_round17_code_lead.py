@@ -82,7 +82,8 @@ def test_303_the_lead_has_a_second_sentence_from_the_adjacent_band(monkeypatch, 
     _client(monkeypatch, "High Alpha's median CAC payback at $20M\u2013$50M was 11 months in Q2 2026.[1]")
     lead = _lead(_ask(lib, "What's a typical CAC payback for a $20M-$50M company?"))
     print("LEAD:", lead)
-    assert lead.count("[") == 2 and "Mostly Metrics, which measures it as S&M plus COGS divided by new ARR" in lead and "37 months" in lead
+    assert set(cl._MARKER_RX.findall(lead)) == {"1", "2"}
+    assert "per Mostly Metrics.[2] It measures CAC payback as S&M plus COGS divided by new ARR.[2]" in lead and "37 months" in lead
 
 
 def _near(rows, band):
@@ -114,8 +115,8 @@ def test_305_every_comparison_sentence_carries_its_own_reports_marker():
                      cite=lambda r: None, group_spec=SPEC305, cite_slug=lambda sl: marks.get(sl))
     s = rec["sentences"]
     print(s)
-    assert s[0].startswith("KeyBanc") and s[0].endswith(".[10]")
-    assert s[1].startswith("ChartMogul") and s[1].endswith(".[7]")
+    assert "per KeyBanc AI x Software Benchmark." in s[0] and s[0].endswith(".[10]")
+    assert "per ChartMogul." in s[1] and s[1].endswith(".[7]")
 
 
 def test_every_composed_sentence_marker_belongs_to_the_report_it_names(monkeypatch, tmp_path):
@@ -124,10 +125,12 @@ def test_every_composed_sentence_marker_belongs_to_the_report_it_names(monkeypat
     for q in ("What's a typical CAC payback for a $20M-$50M company?", Q304):
         ans = _ask(lib, q)
         names = {c["n"]: (c.get("title") or "") for c in ans.citations}
+        owner = ""
         for sent in [x for x in cl.split_sentences(_lead(ans))]:
             ns = [int(m) for m in cl._MARKER_RX.findall(sent)]
             assert ns, sent
-            owner = sent.split("'")[0].split(",")[0].split(" ")[0]          # the report the sentence opens with
+            if ", per " in sent:                    # a figure sentence names its report; the sentences after it keep that report
+                owner = sent.split(", per ")[1].split(".[")[0].split(" ")[0].split("'")[0].rstrip(",")
             assert all(owner.lower() in names[n].lower() for n in ns), (sent, [names[n] for n in ns])
 
 

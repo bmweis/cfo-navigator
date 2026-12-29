@@ -13047,9 +13047,10 @@ token guard, on the final text of a figures turn:
 
 - **`compose`** writes the bottom line from stored rows with no model call. Rows are the lead-eligible set (`figure_tokens.lead_eligible`).
   Order: the printed band equals the asked band, then a band that contains it, then an adjacent band, then newest period and edition. A
-  band that is not the asked one is named inline ("for $5-20M companies, the nearest printed band,"). Sentence 1 is the best report's central
+  band that is not the asked one is named in its own sentence after the figures ("$5-20M is the nearest printed band."). Sentence 1 is the best report's central
   figure with its good and weak ends in the metric's own direction words (top and bottom quartile follow `std.level`). Sentence 2 is the next
-  report; a different printed definition says so ("Mostly Metrics, which measures it as S&M plus COGS divided by new ARR, puts the median at...").
+  report; a different printed definition says so, in its own sentence after its figure ("It measures CAC payback as S&M plus COGS divided by new
+  ARR."). Sentence wording is in "Lead wording (tone pass, #870)" below.
   A question that asks a stage, pricing model or sales motion no report splits gets "No report on file splits {metric} by {dimension}." first
   and "For all companies, ..." after. No eligible row and no size-only or segmented fallback gives "No report on file prints {metric}
   figures." Two or more asked groups give one sentence per report (up to two) read from the group chart's own rows. Only size bands exist:
@@ -13062,6 +13063,34 @@ token guard, on the final text of a figures turn:
   whose text shares under `FIT_MIN` (0.40) of the sentence's content words. The retrieved text comes from the turn's own document blocks, in
   memory only; nothing is stored.
 - **Recorded** at `prestep_json.code_lead`: `composed`, `ids`, `rules`, `context_kept`, `context_scores`, `context_dropped` (sentence and reason).
+
+### Lead wording (tone pass, #870, 2026-12-29)
+
+Deterministic templates only; no model polish pass (dropped: its mockups wrote cross-report claims a token check can't catch). Only the words
+around the facts changed: figures, statistic words, bands, group labels, markers and Sources pages are the same on the same rows
+(`tests/test_tone_pass_870.py`, golden against `tests/tone_baseline_870.json`, captured from the old templates on the twelve test-set
+questions in `tests/tone_questions.py`). Old stored answers keep their old wording.
+
+| Part | Shape |
+|---|---|
+| Figure | "The median CAC payback at $20-50M was 11 months in Q2 2026, per High Alpha.[1]" |
+| Its ends | "Its top quartile was 8 months and its bottom quartile 21 months.[1]" |
+| Different definition | the figure sentence, then "It measures CAC payback as S&M plus COGS divided by new ARR.[2]" |
+| Band not asked | "$25-50M is the nearest printed band.[2]" or "$5-20M is a wider band that includes $10-20M.[1]" |
+| Older edition | "..., per Benchmarkit's 2025 edition, the newest that prints $50-100M.[1]" |
+| Size range | "By size, the median GRR runs from ... to ..., per High Alpha.[1] It prints this figure only by size.[1]" |
+| Printed groups | "The median CAC ratio was 1.46x for Sales-led companies and ..., per Benchmarkit.[1]" |
+| Comparison | "ARR growth was 24% for bootstrapped, 25% for VC, and 7% for PE / Control in 2025, per KeyBanc.[1]" |
+| Heuristic | "A planning heuristic is 2x for SMB, ..., per Mostly Metrics.[2]" |
+
+- A group list over 30 words becomes one sentence per group, each with the report's marker (`_listed`).
+- `lead_period` is the one period display: "2025A" reads "2025", "CY-24" reads "2024", "FY-25" reads "fiscal 2025"; anything else prints as
+  stored. Stored periods, "See the numbers" and charts are unchanged.
+- "companies" follows only an adjective label (`_group_words`: -led, -backed, -native, -enabled, bootstrapped, hybrid).
+- The two no-figure lines ("No report on file splits ..." and "... prints ... figures.") are unchanged: the copy under "See the numbers" must
+  match the first word for word to be removed as a repeat.
+- **Page tags:** the quartile ends now sit in their own sentence, which names no band or group. `page_tags.used_pages` reads a sentence that
+  starts "Its top/bottom/upper/lower/NNth" together with the figure sentence before it, so pages match what one long sentence recorded.
 
 Calibration of `FIT_MIN` (Kellblog's to-go coverage article, id 3358): a faithful to-go sentence scores 0.50 and 0.58 against the article;
 the same topic cited to a Mostly Metrics planning-table text scores 0.12 to 0.14. The three further correct run 4 citations were not
