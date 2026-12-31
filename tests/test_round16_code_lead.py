@@ -28,7 +28,7 @@ Q291 = "What's a typical CAC payback for a $20M-$50M company?"
 def test_291_a_size_question_never_takes_an_acv_band():
     rec = comp([HA_MED, HA_GOOD, HA_WEAK, MM_CAC, MM_ACV], {46529, 46530, 46531, 34699, 34764}, Q291, "$20-50M")
     assert "$100K" not in " ".join(rec["sentences"]) and 34764 not in rec["ids"]
-    assert rec["sentences"][1].startswith("Mostly Metrics, which measures it as S&M plus COGS divided by new ARR, puts the median at 37 months")
+    assert rec["sentences"][1].startswith("The median CAC payback for $25-50M companies was 37 months (LTM through May 2026), per Mostly Metrics.")
 
 
 def test_band_overlap_ranks_by_closeness_and_caps_open_ends():
@@ -69,20 +69,20 @@ def test_older_edition_lead_says_so():
     old = row(4782, "benchmarkit-saas-performance-2025", "Benchmarkit", "2025", "CY-24", "$50-100M", "", "S&M expense", "S&M",
               "percent of revenue", "median", 37, "%", "median", "typical", older_edition=True)
     rec = comp([old], {4782}, "typical S&M for a $50M-$100M company?", "$50-100M", metric="S&M")
-    assert rec["sentences"][0].startswith("Benchmarkit's 2025 edition (CY-24, the newest that prints $50-100M) puts the median S&M")
+    assert rec["sentences"][0] == "The median S&M was 37% in 2024, per Benchmarkit's 2025 edition, the newest that prints $50-100M.[4]"
 
 
 def test_298_an_all_size_row_beats_a_size_range():
     rec = comp(list(BM_ALL) + [BM_MM], set(), "What's a typical burn multiple for a seed-stage company?", "", "burn multiple")
     assert rec["sentences"][0] == "No report on file splits burn multiple by company stage."
-    assert rec["sentences"][1].startswith("For all companies, Benchmarkit's median burn multiple was 1.0x in CY-25")
+    assert rec["sentences"][1].startswith("For all companies, the median burn multiple was 1.0x in 2025, per Benchmarkit.")
     assert "runs from" not in " ".join(rec["sentences"])
 
 
 def test_302_a_no_split_line_is_followed_by_a_figure_sentence():
     rec = comp([HA_MED, HA_GOOD, HA_WEAK], set(), "How does that change for product-led companies?", "$20-50M")
     assert rec["sentences"][0] == "No report on file splits CAC payback by sales motion."
-    assert len(rec["sentences"]) >= 2 and rec["sentences"][1].startswith("For all companies, High Alpha's median CAC payback at $20-50M was 11 months")
+    assert len(rec["sentences"]) >= 2 and rec["sentences"][1].startswith("For all companies, the median CAC payback at $20-50M was 11 months")
 
 
 def test_301_no_rows_still_gets_the_no_report_line():
@@ -175,5 +175,5 @@ def test_293_the_ai_spread_writes_the_comparison_sentences():
     rec = cl.compose([], set(), asked_band="", question="What's typical NRR for AI-native vs other SaaS?", metric_name="net dollar retention (NRR)",
                      cite=cite, group_spec=spec, cite_slug=lambda sl: {"kbcm-2026": 1, "chartmogul-retention-ai-churn-2025": 2}[sl])
     assert rec["rules"] == ["comparison"]
-    assert rec["sentences"][0] == "KeyBanc's net dollar retention (NRR) in 2025A was 107% for AI-native companies and 102% for AI-enabled companies.[1]"
-    assert rec["sentences"][1] == "ChartMogul's net dollar retention (NRR) in 2025 at $1M-$5M ARR was 53.7% for AI-native companies and 84% for Non-AI companies.[2]"
+    assert rec["sentences"][0] == "Net dollar retention (NRR) was 107% for AI-native companies and 102% for AI-enabled companies in 2025, per KeyBanc.[1]"
+    assert rec["sentences"][1] == "Net dollar retention (NRR) was 53.7% for AI-native companies and 84% for Non-AI companies in 2025 at $1M-$5M ARR, per ChartMogul.[2]"

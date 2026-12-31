@@ -42,8 +42,8 @@ def test_279_the_lead_is_code_written_full_sentences(monkeypatch, tmp_path):
     ans = _ask(lib, "What's a typical CAC payback for a $20M-$50M company?")
     lead = _lead(ans)
     print("LEAD:", lead)
-    assert lead.startswith("High Alpha's median CAC payback at $20-50M was 11 months in Q2 2026, with the top quartile at 8 months "
-                           "and the bottom quartile at 21 months.[")
+    assert lead.startswith("The median CAC payback at $20-50M was 11 months in Q2 2026, per High Alpha.[1] Its top quartile was 8 months "
+                           "and its bottom quartile 21 months.[")
     assert "(shorter is better)" not in lead and "The reports diverge" not in ans.text
     assert ans.prestep["code_lead"]["composed"] and 46529 in ans.prestep["code_lead"]["ids"]
 
@@ -65,4 +65,4 @@ def test_288_an_exact_band_older_edition_leads_over_a_wider_newer_band(monkeypat
     ans = _ask(lib, "What's typical S&M spend as a percent of revenue for a $50M-$100M company?")
     lead = _lead(ans)
     print("LEAD:", lead)
-    assert lead.startswith("Benchmarkit's median S&M expense at $50-100M was 37% in CY-24")
+    assert lead.startswith("The median S&M expense at $50-100M was 37% in 2024, per Benchmarkit.")

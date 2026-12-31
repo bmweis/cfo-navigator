@@ -300,7 +300,9 @@ def clean_section_label(row: dict, metric: str) -> tuple[str, str]:
 def section_titles(groups: list[tuple], metric: str, clean: bool = False) -> list[str]:
     """One title per definition group. A subscription group is "Subscription <metric>" and the group beside it "Total
     <metric>"; any other pair is named from the first row's printed denominator ("CAC payback, months, (LTM S&M + COGS) / new ARR")."""
-    low = metric[:1].lower() + metric[1:] if metric else metric
+    first = metric.split()[0] if metric.split() else ""
+    acronym = sum(c.isupper() for c in first) >= 2 or first.isupper()
+    low = metric if acronym else metric[:1].lower() + metric[1:]             # "Subscription CAC payback", never "cAC payback"
     keys = [g[0] for g in groups]
     out = []
     for k, rows in groups:

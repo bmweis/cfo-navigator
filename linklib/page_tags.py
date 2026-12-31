@@ -169,6 +169,9 @@ def _value_pattern(row: dict):
     return re.compile(r"(?<![\d.])" + re.escape(base) + r"(?:\.0+)?(?!\d)" + after, re.I)
 
 
+_ENDS_RX = re.compile(r"\s*Its (?:top|bottom|upper|lower|\d+th) ")
+
+
 def used_pages(text: str, rows: list[dict], cite) -> int:
     """Note (through cite.use) every row a prose sentence of `text` uses: the sentence carries the row's report [n] and states
     the row's value. Returns how many rows were noted. Never adds a Sources entry."""
@@ -192,12 +195,17 @@ def used_pages(text: str, rows: list[dict], cite) -> int:
     if not cands:
         return 0
     noted = 0
+    before = ""
     for sent in SPLITTER.split(prose(text)):
+        # The code lead's quartile ends are their own sentence ("Its top quartile was ..."): they name no band or group of
+        # their own, so the figure sentence before them says which row they belong to.
+        named = f"{before} {sent}" if _ENDS_RX.match(sent) else sent
+        before = named
         marks = {int(m) for m in _MARK.findall(sent)}
         if not marks:
             continue
         for n, pat, r in cands:
-            if n in marks and pat.search(sent) and _names_row(sent, r):
+            if n in marks and pat.search(sent) and _names_row(named, r):
                 use(r)
                 noted += 1
     return noted
