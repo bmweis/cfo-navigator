@@ -176,4 +176,4 @@ def test_293_the_ai_spread_writes_the_comparison_sentences():
                      cite=cite, group_spec=spec, cite_slug=lambda sl: {"kbcm-2026": 1, "chartmogul-retention-ai-churn-2025": 2}[sl])
     assert rec["rules"] == ["comparison"]
     assert rec["sentences"][0] == "Net dollar retention (NRR) was 107% for AI-native companies and 102% for AI-enabled companies in 2025, per KeyBanc.[1]"
-    assert rec["sentences"][1] == "Net dollar retention (NRR) was 53.7% for AI-native companies and 84% for Non-AI companies in 2025 at $1M-$5M ARR, per ChartMogul.[2]"
+    assert rec["sentences"][1] == "Net dollar retention (NRR) was 53.7% for AI-native companies and 84% for non-AI companies in 2025 at $1M-$5M ARR, per ChartMogul.[2]"

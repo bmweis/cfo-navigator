@@ -1,6 +1,7 @@
 """Tone pass (#870): the code-written lead reads figure first and source second, in short sentences. Only the words between the
 facts changed: tone_baseline_870.json holds the figures, bands, statistic words, group labels, markers and Sources pages the
-templates on origin/main (89dbbf0) produced for the twelve test-set questions (tone_questions.py)."""
+templates on origin/main (89dbbf0) produced for the twelve test-set questions (tone_questions.py). Q7 (index 6) and the extra CAC ratio
+question (index 12) were taken from origin/main 234e69e's templates on 2026-12-31, when Q7 was put back to the test set's own question."""
 import json
 import os
 import re
@@ -17,7 +18,7 @@ from linklib import chart_render as cr, code_lead as cl  # noqa: E402
 from linklib.sentences import SPLITTER  # noqa: E402
 
 BASELINE = json.load(open(os.path.join(os.path.dirname(__file__), "tone_baseline_870.json")))
-REPORTS = ("High Alpha", "Mostly Metrics", "Benchmarkit", "KeyBanc", "ChartMogul", "ICONIQ", "Emergence")
+REPORTS = ("High Alpha", "Mostly Metrics", "Benchmarkit", "KeyBanc", "ChartMogul", "ICONIQ", "Emergence", "SaaS Capital")
 MARK = re.compile(r"\[(\d{1,3})\]")
 
 
@@ -75,7 +76,7 @@ def test_the_figure_comes_first_and_the_quartile_ends_get_their_own_sentence(ans
     s = _sentences(answers[0])
     assert s[0] == "The median CAC payback at $20-50M was 11 months in Q2 2026, per High Alpha.[1]"
     assert s[1] == "Its top quartile was 8 months and its bottom quartile 21 months.[1]"
-    assert s[3] == "It measures CAC payback as S&M plus COGS divided by new ARR.[2]"
+    assert s[3] == "It measures CAC payback as LTM S&M plus COGS, divided by new ARR, times 12.[2]"
     assert s[4] == "$25-50M is the nearest printed band.[2]"
 
 

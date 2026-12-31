@@ -218,19 +218,17 @@
   }
  },
  "6": {
-  "question": "What's a good CAC ratio?",
+  "question": "What's typical revenue growth for bootstrapped SaaS companies?",
   "facts": {
    "figures": [
-    "0.86x",
-    "1.46x"
+    "20%"
    ],
    "bands": [],
    "stats": [
     "median"
    ],
    "labels": [
-    "hybrid (product-led and sales-led)",
-    "sales-led"
+    "bootstrapped"
    ],
    "markers": [
     1
@@ -238,7 +236,7 @@
    "sources": [
     [
      1,
-     "Benchmarkit, 2026 B2B SaaS and AI-Native Performance Benchmarks (2026)",
+     "SaaS Capital, SaaS Capital Growth Benchmarks 2026 (2026)",
      [
       "14"
      ]
@@ -403,6 +401,35 @@
     [
      3,
      "Emergence Capital, Emergence Beyond Benchmarks 2025 (2025)",
+     [
+      "14"
+     ]
+    ]
+   ]
+  }
+ },
+ "12": {
+  "question": "What's a good CAC ratio?",
+  "facts": {
+   "figures": [
+    "0.86x",
+    "1.46x"
+   ],
+   "bands": [],
+   "stats": [
+    "median"
+   ],
+   "labels": [
+    "hybrid (product-led and sales-led)",
+    "sales-led"
+   ],
+   "markers": [
+    1
+   ],
+   "sources": [
+    [
+     1,
+     "Benchmarkit, 2026 B2B SaaS and AI-Native Performance Benchmarks (2026)",
      [
       "14"
      ]

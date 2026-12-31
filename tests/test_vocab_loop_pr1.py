@@ -281,7 +281,7 @@ def _ask_bottom_up(c, a, monkeypatch, rows):
 def test_7_an_approved_population_reads_as_product_led_end_to_end(client, monkeypatch):
     c, a = client
     lead = _ask_bottom_up(c, a, monkeypatch, [("All", "17"), ("Product-led", "9"), ("Sales-led", "23")])
-    assert "9 mo for Product-led" in lead, lead
+    assert "9 mo for product-led" in lead, lead
 
 
 def test_7_with_no_split_the_lead_says_so_end_to_end(client, monkeypatch):

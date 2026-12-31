@@ -13069,17 +13069,18 @@ token guard, on the final text of a figures turn:
 Deterministic templates only; no model polish pass (dropped: its mockups wrote cross-report claims a token check can't catch). Only the words
 around the facts changed: figures, statistic words, bands, group labels, markers and Sources pages are the same on the same rows
 (`tests/test_tone_pass_870.py`, golden against `tests/tone_baseline_870.json`, captured from the old templates on the twelve test-set
-questions in `tests/tone_questions.py`). Old stored answers keep their old wording.
+questions in `tests/tone_questions.py`; the questions are listed in `docs/BUDDY_TEST_SET.md`). Old stored answers keep their old wording.
 
 | Part | Shape |
 |---|---|
 | Figure | "The median CAC payback at $20-50M was 11 months in Q2 2026, per High Alpha.[1]" |
 | Its ends | "Its top quartile was 8 months and its bottom quartile 21 months.[1]" |
-| Different definition | the figure sentence, then "It measures CAC payback as S&M plus COGS divided by new ARR.[2]" |
-| Band not asked | "$25-50M is the nearest printed band.[2]" or "$5-20M is a wider band that includes $10-20M.[1]" |
+| Different definition | the figure sentence, then "It measures CAC payback as LTM S&M plus COGS, divided by new ARR, times 12.[2]" (`basis_words` keeps every printed term and says the grouping in words) |
+| Band not asked | "$25-50M is the nearest printed band.[2]" or "$5-20M is a wider band that includes $10-20M.[1]"; two figures with the same note say it once, after the second, with both markers ("...includes $10-20M.[1][2]", `_one_band_note`) |
+| No statistic printed | "The CAC payback at $20-50M was 11 months in Q2 2026, per High Alpha (statistic not printed).[1]" (`stat_word`: a blank, "value", "reported" or "single value" statistic names none, never a guessed "median") |
 | Older edition | "..., per Benchmarkit's 2025 edition, the newest that prints $50-100M.[1]" |
 | Size range | "By size, the median GRR runs from ... to ..., per High Alpha.[1] It prints this figure only by size.[1]" |
-| Printed groups | "The median CAC ratio was 1.46x for Sales-led companies and ..., per Benchmarkit.[1]" |
+| Printed groups | "The median CAC ratio was 1.46x for sales-led companies and ..., per Benchmarkit.[1]"; the statistic is named only when every group prints the same one, a mix gives each figure its own ("2.0x (mean) for SMB") |
 | Comparison | "ARR growth was 24% for bootstrapped, 25% for VC, and 7% for PE / Control in 2025, per KeyBanc.[1]" |
 | Heuristic | "A planning heuristic is 2x for SMB, ..., per Mostly Metrics.[2]" |
 
@@ -13087,6 +13088,14 @@ questions in `tests/tone_questions.py`). Old stored answers keep their old wordi
 - `lead_period` is the one period display: "2025A" reads "2025", "CY-24" reads "2024", "FY-25" reads "fiscal 2025"; anything else prints as
   stored. Stored periods, "See the numbers" and charts are unchanged.
 - "companies" follows only an adjective label (`_group_words`: -led, -backed, -native, -enabled, bootstrapped, hybrid).
+- Group labels inside a sentence share one casing (`label_text`, 2026-12-31): the first word is lowercased piece by piece across "-" and
+  "/" ("Sales-led" reads "sales-led", "Non-AI" reads "non-AI"), a word with two or more capitals keeps them ("VC", "SMB", "PE / Control"),
+  and "Overall", "All", "All companies" and "Total population" read "all companies". Charts and tables keep the printed label.
+- The lead names a report the way its chart row does (`report_name` is `chart_render._short`: short name, else a source of 20 characters
+  or fewer, else the display name without its year), so a long source ("KeyBanc Capital Markets") never names a report two ways.
+- The group size line under a comparison chart (`pop_notes.build`) reads "Median ARR" or "Mean ARR" only when every group's size row
+  prints that statistic; a mix gives each figure its own ("$24M (mean)"), and a row the report does not label reads "ARR in this report
+  (statistic not printed): ...". A mix once read "Mean ARR".
 - The two no-figure lines ("No report on file splits ..." and "... prints ... figures.") are unchanged: the copy under "See the numbers" must
   match the first word for word to be removed as a repeat.
 - **Page tags:** the quartile ends now sit in their own sentence, which names no band or group. `page_tags.used_pages` reads a sentence that
