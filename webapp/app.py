@@ -25232,6 +25232,7 @@ def fpa_buddy_page(request: Request, q: str = "", pq: str = "", helpful: str = "
                   {source_tags}
                 </div>
                 <p class="ask-dd-note"><a href="/current-feed" style="color:var(--muted);">See what's in the current feed &rarr;</a></p>
+                <p class="ask-dd-note"><a href="/tools/fpa-buddy/reports" style="color:var(--muted);">See the benchmark reports &rarr;</a></p>
               </div>
             </div>
             {cost_note}
@@ -29242,6 +29243,98 @@ thead .cc-cell{{border-bottom:2px solid var(--line);}}
     return HTMLResponse(_page("Page index—Admin", "Admin", body, authed=True))
 
 
+REPORTS_PAGE_STICKERS = 2      # BRAND.md section 4: at most one or two stickers a page
+
+
+def _reports_page_rows(lib) -> tuple[list[dict], int, int]:
+    """(rows, listed count, benchmark report count) for /tools/fpa-buddy/reports. Rows are the listed benchmark reports, newest
+    quarter first, then newest year, then name; each carries its display name, publisher, type, stored figure count, landing URL
+    (figures.resolve_landings; "" when none), the quarter tag and whether it gets the "New this quarter" sticker (the newest
+    dated quarter on the page, at most REPORTS_PAGE_STICKERS)."""
+    from linklib import figures as fg
+    reports = [r for r in lib.list_benchmark_reports() if (r.get("kind") or "benchmark") == "benchmark"]
+    listed = [r for r in reports if r.get("listed")]
+    def year(r):
+        m = re.match(r"\d{4}", str(r.get("report_year") or ""))
+        return int(m.group(0)) if m else 0
+    listed.sort(key=lambda r: (-Library.published_key(r.get("published") or ""), -year(r), str(r.get("report") or "").lower()))
+    landings = fg.resolve_landings(lib)
+    newest = max((Library.published_key(r.get("published") or "") for r in listed), default=0)
+    rows, stickers = [], 0
+    for r in listed:
+        new = bool(newest) and Library.published_key(r.get("published") or "") == newest and stickers < REPORTS_PAGE_STICKERS
+        stickers += new
+        rows.append({"slug": r["report_slug"], "name": str(r.get("report") or "").strip(), "publisher": str(r.get("source") or "").strip(),
+                     "type": str(r.get("report_type") or "").strip(), "figures": int(r.get("stored_rows") or 0),
+                     "url": landings.get(r["report_slug"], {}).get("url", ""),
+                     "quarter": (r.get("published") or "").strip() or str(r.get("report_year") or "").strip(), "new": new})
+    return rows, len(listed), len(reports)
+
+
+_REPORTS_PAGE_CSS = """
+.rp-chart{list-style:none;margin:22px 0 0;padding:18px 22px;background:#fbfaf6;border:1px solid #d0cac0;border-radius:3px;
+  box-shadow:0 14px 30px -8px rgba(20,15,5,.28),0 2px 6px rgba(20,15,5,.10);transform:rotate(-0.4deg);}
+.rp-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:4px 14px;padding:12px 0;
+  border-bottom:1.5px dotted rgba(15,15,10,.45);position:relative;}
+.rp-row:last-child{border-bottom:none;}
+.rp-rank{font:700 32px/1 var(--font-head);color:var(--navy);text-align:right;font-variant-numeric:tabular-nums;}
+.rp-title{font:700 19px var(--font-sticker);color:var(--navy);text-decoration:none;}
+a.rp-title:hover{text-decoration:underline;}
+.rp-meta{font-size:13px;color:var(--muted);margin-top:2px;}
+.rp-q{font:600 12px var(--font-body);letter-spacing:.04em;color:var(--ink-soft);border:2px solid var(--ink-graffiti);
+  padding:2px 6px;border-radius:2px;background:#fff;white-space:nowrap;}
+@media(max-width:430px){
+  .rp-chart{transform:none;border-radius:2px;box-shadow:0 4px 14px rgba(20,15,5,.18);padding:6px 14px;}
+  .rp-row{grid-template-columns:36px minmax(0,1fr);}
+  .rp-rank{font-size:24px;}
+  .rp-q{grid-column:2;justify-self:start;}
+}
+"""
+
+
+@app.get("/tools/fpa-buddy/reports", response_class=HTMLResponse)
+def fpa_buddy_reports_page(request: Request):
+    """The benchmark reports page (Phase 1 Option B, Brian, 2026-12-31): every listed report Buddy quotes, newest quarter first,
+    each name linked to the publisher's own page (the files are never hosted). Members and admin only, like /tools/fpa-buddy:
+    anonymous visitors go to login. The panel is the second page-scoped loud exception in BRAND.md section 4."""
+    if not _is_member(request):
+        return _login_redirect(request)
+    lib = _lib()
+    try:
+        rows, n_listed, n_all = _reports_page_rows(lib)
+    finally:
+        lib.close()
+    items = []
+    for i, r in enumerate(rows, start=1):
+        name = _esc(r["name"])
+        title = (f'<a class="rp-title" href="{_esc(r["url"])}" rel="noopener" target="_blank">{name}</a>' if r["url"]
+                 else f'<span class="rp-title">{name}</span>')
+        meta = " &middot; ".join(_esc(x) for x in (r["publisher"], r["type"]) if x)
+        if r["figures"]:
+            meta += (" &middot; " if meta else "") + f'{r["figures"]:,} figure{"s" if r["figures"] != 1 else ""}'
+        sticker = _sticker("New this quarter", top="-8px", right="-6px", size=14) if r["new"] else ""
+        q = f'<span class="rp-q">{_esc(r["quarter"])}</span>' if r["quarter"] else "<span></span>"
+        items.append(f'<li class="rp-row"><span class="rp-rank">{i}</span><div><div>{title}</div>'
+                     f'<div class="rp-meta">{meta}</div></div>{q}{sticker}</li>')
+    hidden = n_all - n_listed
+    foot = (f'<p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Some reports are hidden from this list ({hidden} of {n_all}). '
+            'Buddy still quotes them, with a link to the publisher.</p>') if hidden and rows else ""
+    chart = (f'<ol class="rp-chart">{"".join(items)}</ol>' if rows else
+             '<p style="margin:18px 0 0;font-size:16px;color:var(--ink-soft);">No reports are listed yet.</p>')
+    body = f"""<div class="page page-standard article-atlantic">
+<div class="tool-prose">
+<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
+<h1>The benchmark charts</h1>
+<p style="color:var(--ink-soft);margin:-4px 0 0;font-size:15px;line-height:1.6;">Every report FP&amp;A Buddy quotes figures from, newest drop first. Names link to the publisher; I don't host the files.</p>
+{chart}
+{foot}
+<p style="margin:18px 0 0;font-size:14px;"><a href="/tools/fpa-buddy/how-it-works" style="color:var(--accent);">How the benchmark numbers are used &rarr;</a></p>
+</div>
+<style>{_REPORTS_PAGE_CSS}</style>
+</div>"""
+    return HTMLResponse(_page("Benchmark reports—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+
+
 @app.get("/tools/fpa-buddy/how-it-works", response_class=HTMLResponse)
 def fpa_buddy_how_it_works(request: Request):
     """A plain-language explainer for FP&A Buddy's mechanism, rewritten
@@ -29417,6 +29510,14 @@ def fpa_buddy_how_it_works(request: Request):
 <p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">The difference is the whole thing. When a model is asked to cite its sources, what you get back is something shaped like a citation. Here each numbered marker is tied to an actual passage in an actual document, and the link is checked by the system rather than reported by the model.</p>
 <p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">A made-up citation isn't unlikely here. It isn't available.</p>
 <p style="margin:0;font-size:16px;color:var(--ink-soft);line-height:1.65;">Every source is also tagged by where it came from, so you can see whether an answer leaned on the archive, the current feed, or the web.</p>
+</section>
+
+<section>
+<h3 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 8px;">Where the benchmark numbers come from</h3>
+<p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">Benchmark figures don't come from the model's memory. I load each report's own tables into a database, row by row, with the band, the period, the definition and the page it was printed on. When you ask &ldquo;what's a typical CAC payback at $20M to $50M?&rdquo;, Buddy looks those rows up and code writes the sentence: the figure first, then the report, then the page in the sources.</p>
+<p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">Nothing is averaged across reports. Two reports only count as agreeing when they measure the same thing, the same way, for the same size band and period. When they don't, you see each one with its own definition, rather than a blended number nobody published.</p>
+<p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">After an answer is written, code checks each figure's citation and repairs any flagged sentence.</p>
+<p style="margin:0;font-size:16px;color:var(--ink-soft);line-height:1.65;">Members can see the reports themselves on the <a href="/tools/fpa-buddy/reports" style="color:var(--accent);">benchmark reports page</a>, each linked to its publisher. I don't host the files.</p>
 </section>
 
 <section>
@@ -40424,7 +40525,7 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">Header line required: <code>report_slug</code>, <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, tab-separated (optional: <code>reprint_urls</code>, <code>short_name</code>, the name chart rows use); other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Buddy cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">Header line required: <code>report_slug</code>, <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, tab-separated (optional: <code>reprint_urls</code>, <code>short_name</code>, the name chart rows use; <code>published</code>, a quarter like 4Q&rsquo;26, <code>report_type</code> and <code>listed</code>, yes or no, for the members-only reports page); other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Buddy cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
 
 <h2 id="landing-urls" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Landing URLs</h2>
 <form method="post" action="/admin/fpa-buddy/figures/landing-preview" enctype="multipart/form-data"
@@ -40960,6 +41061,9 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
                    "kind": rep.get("kind") or "benchmark"}
     v.setdefault("sample_note", rep.get("sample_note") or "")
     v.setdefault("short_name", rep.get("short_name") or "")
+    v.setdefault("published", rep.get("published") or "")
+    v.setdefault("report_type", rep.get("report_type") or "")
+    v.setdefault("listed", bool(rep.get("listed")))
     _sn_attrs, _sn_counter = _char_budget(Library.SAMPLE_NOTE_MAX, v["sample_note"], "rf-sample", target=Library.SAMPLE_NOTE_TARGET)
     msg = (_digest_notice(_esc(error)) if error else "") + (_digest_notice(_esc(notice), "info") if notice else "")
     land = landings.get(slug, {"url": "", "how": "none"})
@@ -41037,6 +41141,15 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
   <label for="rf-short" style="{lab}">Short name</label>
   <input type="text" id="rf-short" name="short_name" value="{_esc(v.get("short_name", ""))}" maxlength="{Library.SHORT_NAME_MAX}" style="{inp}max-width:260px;">
   <p style="{hp}">Chart row labels use this, for example KeyBanc. Blank uses the source when it is {Library.SHORT_NAME_MAX - 10} characters or fewer, else the display name without its year. Never used in a citation.</p>
+  <input type="hidden" name="listing_form" value="1">
+  <label style="{lab}"><input type="checkbox" id="rf-listed" name="listed" value="1"{" checked" if v.get("listed") else ""}> List on the reports page</label>
+  <p style="{hp}">The members-only <a href="/tools/fpa-buddy/reports">reports page</a> shows only listed reports. Buddy quotes a report whether or not it is listed.</p>
+  <label for="rf-published" style="{lab}">Published</label>
+  <input type="text" id="rf-published" name="published" value="{_esc(v.get("published", ""))}" maxlength="10" placeholder="4Q'26" style="{inp}max-width:140px;">
+  <p style="{hp}">The quarter the report came out, for example 4Q&rsquo;26. The reports page lists the newest first; a blank quarter sorts by year below the dated ones.</p>
+  <label for="rf-type" style="{lab}">Type</label>
+  <input type="text" id="rf-type" name="report_type" value="{_esc(v.get("report_type", ""))}" maxlength="{Library.REPORT_TYPE_MAX}" placeholder="Survey" style="{inp}max-width:260px;">
+  <p style="{hp}">A few words, for example Survey, Index, Portfolio data or Compensation guide.</p>
   <label for="rf-sample" style="{lab}">Sample note</label>
   <input type="text" id="rf-sample" name="sample_note" value="{_esc(v.get("sample_note", ""))}" {_sn_attrs} style="{inp}">
   {_sn_counter}
@@ -41302,10 +41415,19 @@ async def admin_figures_edit_save(request: Request, report_slug: str):
     kind = str(form.get("kind") or "")
     sample_note = " ".join(str(form.get("sample_note") or "").split())
     short_name = " ".join(str(form.get("short_name") or "").split())
+    listing_form = bool(form.get("listing_form"))
+    published_in = str(form.get("published") or "")
+    report_type = " ".join(str(form.get("report_type") or "").split())
+    listed = str(form.get("listed") or "") == "1"
+    published = ""
     try:
         Library._check_text_field_length("Sample note", sample_note, Library.SAMPLE_NOTE_MAX)
         if len(short_name) > Library.SHORT_NAME_MAX:
             raise ValueError(f"Short name is {len(short_name)} characters; the limit is {Library.SHORT_NAME_MAX}.")
+        if listing_form:
+            published = Library.clean_published(published_in)
+            if len(report_type) > Library.REPORT_TYPE_MAX:
+                raise ValueError(f"Type is {len(report_type)} characters; the limit is {Library.REPORT_TYPE_MAX}.")
         note_err = ""
     except ValueError as e:
         note_err = str(e)            # checked before any write, so a refused note saves nothing at all
@@ -41314,7 +41436,7 @@ async def admin_figures_edit_save(request: Request, report_slug: str):
     else:
         err, changed = await run_in_threadpool(lambda: _figures_save_report(request, report_slug, vals))
     if err:
-        return await run_in_threadpool(lambda: _figures_edit_page(report_slug, values=dict(vals, kind=kind or "benchmark", sample_note=sample_note, short_name=short_name), error=err, status=400))
+        return await run_in_threadpool(lambda: _figures_edit_page(report_slug, values=dict(vals, kind=kind or "benchmark", sample_note=sample_note, short_name=short_name, published=published_in, report_type=report_type, listed=listed), error=err, status=400))
     if changed is None:
         return await run_in_threadpool(lambda: _figures_edit_page(report_slug))
     if kind:
@@ -41361,6 +41483,23 @@ async def admin_figures_edit_save(request: Request, report_slug: str):
             return False
         if await run_in_threadpool(_set_short):
             changed = list(changed) + ["Short name"]
+    if changed is not None and listing_form:
+        def _set_listing():
+            lib = _lib()
+            try:
+                cur = lib.get_benchmark_report(report_slug)
+                if cur is None:
+                    return []
+                was = (cur.get("published") or "", cur.get("report_type") or "", bool(cur.get("listed")))
+                if was == (published, report_type, listed):
+                    return []
+                lib.set_report_listing(report_slug, published=published, report_type=report_type, listed=listed)
+                _log_archive_audit(lib, request, "edit", None, detail=f"benchmark report listing set: {report_slug}")
+                return [lab for lab, a, b in (("Published", was[0], published), ("Type", was[1], report_type),
+                                              ("Listed", was[2], listed)) if a != b]
+            finally:
+                lib.close()
+        changed = list(changed) + await run_in_threadpool(_set_listing)
     note = ("Saved. Changed: " + ", ".join(changed) + ".") if changed else "Nothing changed."
     return await run_in_threadpool(lambda: _figures_edit_page(report_slug, notice=note))
 

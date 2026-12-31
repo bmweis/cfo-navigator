@@ -14196,3 +14196,10 @@ subscription.
   once, group labels go through `code_lead.label_text`, and the lead names a report by `chart_render._short`. The test set is listed in
   `docs/BUDDY_TEST_SET.md`; change a question there and in `tests/tone_questions.py` together. See ARCHITECTURE.md "Lead wording". Buddy page
   copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
+- **Benchmark reports page, PR 1 (2026-12-31, Brian's pick: Phase 1 Option B, members only).** `/tools/fpa-buddy/reports` lists
+  reports with `listed = 1`, newest `published` quarter first, each display name linked to its publisher's page (never a file).
+  Members and admin only; keep it off public pages (`/current-feed`, the homepage card). New `benchmark_reports` fields `published`,
+  `report_type`, `listed` (default 0), on the per-report edit page and in the report names TSV, never touched by a reload. The public
+  how-it-works page gained "Where the benchmark numbers come from" with the #845 sentence. BRAND.md section 4 item 6 is the page's
+  loud exception. The "who says what" grid is PR 2. Buddy page copy freshness gate: how-it-works and the Buddy Sources note changed
+  (both code-side); stored `ai_surfaces` rows not checked against production. See ARCHITECTURE.md "Benchmark reports page".

@@ -470,8 +470,18 @@ sticker badges. Don't extrapolate either exception onto a denser list (an admin
 table row, a card grid of many short labels) without the same size/short-text
 reasoning holding.
 
-That's the entire graffiti vocabulary, plus the one page-scoped cassette-panel
-exception above. No broader illustration style, no all-over pattern, no
+6. **The benchmark charts panel — a second page-scoped exception, `/tools/fpa-buddy/reports`
+   only (members only, 2026-12-31, Brian's pick of Phase 1 Option B).** The list sits in
+   `.rp-chart`: the same off-white J-card panel as `/current-feed` (`#fbfaf6`, `#d0cac0`
+   border, warm-black shadow, a `-0.4deg` tilt), rank numerals in Outfit 700, report titles
+   in `var(--font-sticker)` at 19px/700 (title only; publisher, type and count stay DM Sans),
+   and a quarter tag in a `2px` graffiti-ink box like `.cf-ab-box`. At most two "New this
+   quarter" stickers (`_sticker`). At `max-width:430px` the tilt and shadow flatten. Report
+   titles run longer than `/current-feed`'s, so check them at 390px before raising the size.
+   Not a license anywhere else.
+
+That's the entire graffiti vocabulary, plus the two page-scoped panel
+exceptions above. No broader illustration style, no all-over pattern, no
 graffiti marks on admin tables, forms, or the chat UI.
 
 ---
