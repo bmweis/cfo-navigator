@@ -80,9 +80,20 @@ def build(lib, chart: dict | None, text: str) -> list[dict]:
             if rows and set(have) <= set(rows):
                 first = rows[have[0]]
                 fam = "ARR" if "arr" in fg.name_key(first.get("metric")) else "revenue"
-                stat = "Median" if all(fg.stat_of(rows[g]) == "median" for g in have) else "Mean"
-                rec["size_label"] = f"{stat} {fam}"
-                rec["size"] = [(d.get("base") or d["name"], money_text(rows[keys[d["gi"]]])) for d in dots]
+                # The size line names a statistic only when every size row prints the same one (run 16 follow-up: a mix of medians
+                # and means read "Mean ARR"). A mix names each figure's own; a row the report does not label says so once.
+                stats = {str(fg.stat_of(rows[g]) or "").strip().lower() for g in have}
+                unprinted = any(fg.statistic_not_printed(rows[g]) for g in have)
+                label, note, each = fam[:1].upper() + fam[1:], "", False
+                if unprinted:
+                    note = f" ({fg.STAT_NOT_PRINTED_TEXT})"
+                elif len(stats) == 1:
+                    label = f"{stats.pop().capitalize()} {fam}"
+                else:       # medians for some groups, means for others: each figure says which
+                    each = True
+                rec["size_label"], rec["size_note"] = label, note
+                rec["size"] = [(d.get("base") or d["name"], money_text(rows[keys[d["gi"]]])
+                                + (f" ({fg.stat_of(rows[keys[d['gi']]])})" if each else "")) for d in dots]
                 rec["size_row"] = rows[have[0]]
                 rec["size_rows"] = [rows[keys[d["gi"]]] for d in dots]
         if rec["size"] or rec["small"]:
@@ -110,7 +121,7 @@ def render(notes: list[dict], cite, rows: list[dict]) -> str:
         mark = f"[{n}]" if n else ""
         where = f"in {rec['label'].split(chr(183))[0].strip()}" if many else "in this report"
         if rec["size"] and mark:
-            ln_ = f"{rec['size_label']} {where}: " + ", ".join(f"{a} {b}" for a, b in rec["size"]) + f".{mark}"
+            ln_ = f"{rec['size_label']} {where}{rec.get('size_note', '')}: " + ", ".join(f"{a} {b}" for a, b in rec["size"]) + f".{mark}"
             lines.append(ln_)
             set_text(ln_)
         for name, nl in rec["small"]:

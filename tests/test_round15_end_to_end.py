@@ -54,7 +54,7 @@ def test_283_the_lead_names_the_printed_groups_and_the_chart_is_measured(monkeyp
     ans = _ask(lib, "What's a good pipeline coverage ratio?")
     lead = _lead(ans)
     print("LEAD:", lead)
-    assert "3.6x for Medium/low AI adopters (AI not fully embedded in GTM)" in lead and "3.9x for High AI adopters (AI fully embedded in GTM)" in lead
+    assert "3.6x for medium/low AI adopters (AI not fully embedded in GTM)" in lead and "3.9x for high AI adopters (AI fully embedded in GTM)" in lead
     charts = [json.loads(b.split("\n:::", 1)[0]) for b in ans.text.split(":::chart\n")[1:]]
     assert charts and "planning heuristic" not in charts[0]["title"] and any("planning heuristic" in c["title"] for c in charts[1:])
 

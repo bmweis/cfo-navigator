@@ -336,7 +336,10 @@ def _poss(name: str) -> str:
 
 
 def report_name(r: dict) -> str:
-    return str(r.get("short_name") or r.get("source") or r.get("report") or "").strip()
+    """The report's name in a lead sentence: the same name its chart row carries (`chart_render._short`), so the lead, the charts and
+    the comparison sentences never name one report two ways ("KeyBanc Capital Markets" beside "KeyBanc AI x Software Benchmark", run 16)."""
+    from . import chart_render as cr
+    return cr._short(r)
 
 
 OPEN_END_FACTOR = 2.0     # an open-ended band ("$50M+") is read as running to twice its lower edge; ("<$100M" already has an upper edge)
@@ -482,10 +485,30 @@ def _lead_when(per: str) -> str:
 _ADJECTIVE_LABEL_RX = re.compile(r"(?:-led|-backed|-native|-enabled|^bootstrapped|^hybrid)$", re.I)
 
 
+_ALL_LABELS = ("overall", "all", "all companies", "total population")
+
+
+def _is_acronym(w: str) -> bool:
+    return sum(c.isupper() for c in w) >= 2
+
+
+def label_text(label: str) -> str:
+    """A printed group label inside a sentence, by one rule (run 16): its first word is lowercased piece by piece ("Sales-led" reads
+    "sales-led", "Non-AI" reads "non-AI", "Mid-Market" reads "mid-market"), an acronym keeps its capitals ("VC", "PE / Control", "SMB",
+    "AI-native"), and the rest of the label stays as printed. "Overall" and "All companies" read "all companies"."""
+    t = str(label or "").strip()
+    if t.lower() in _ALL_LABELS:
+        return "all companies"
+    first, sep, rest = t.partition(" ")
+    pieces = re.split(r"([-/])", first)
+    first = "".join(p if p in ("-", "/") or _is_acronym(p) else p.lower() for p in pieces)
+    return first + sep + rest
+
+
 def _group_words(label: str) -> str:
-    """"Bootstrapped" reads "bootstrapped companies"; "Hybrid (product-led and sales-led)" reads "... companies"; any other
-    label ("SMB", "High AI adopters (AI fully embedded in GTM)") prints as it is."""
-    text = "bootstrapped" if label == "Bootstrapped" else label
+    """"Bootstrapped" reads "bootstrapped companies"; "Hybrid (product-led and sales-led)" reads "hybrid (...) companies"; any other
+    label ("SMB", "High AI adopters (AI fully embedded in GTM)") prints in `label_text`'s casing with no noun."""
+    text = label_text(label)
     head = re.sub(r"\s*\([^()]*\)$", "", text).strip()
     return f"{text} companies" if _ADJECTIVE_LABEL_RX.search(head) else text
 
@@ -534,14 +557,47 @@ def _seg_label(r: dict) -> str:
     return seg
 
 
-def basis_words(den: str) -> str:
-    """A printed denominator in plain words: "[(LTM S&M + COGS) / new ARR] x 12" reads "S&M plus COGS divided by new ARR"."""
-    t = str(den or "")
+def _formula_words(t: str) -> str:
     t = re.sub(r"[\[\](){}]", " ", t)
-    t = re.sub(r"\bLTM\b", " ", t)
-    t = re.sub(r"\s[x\u00d7]\s*\d+\s*$", " ", t)
-    t = t.replace("+", " plus ").replace("/", " divided by ")
-    return re.sub(r"\s+", " ", t).strip()
+    t = re.sub(r"\s[x\u00d7]\s", " times ", t)
+    t = t.replace("+", " plus ").replace("\u2212", " - ").replace("/", " divided by ")
+    t = re.sub(r"\s-\s", " minus ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    parts = t.split(" minus ")
+    if len(parts) > 2:      # "beginning ARR minus churn minus downsell" reads "beginning ARR minus churn and downsell"
+        t = parts[0] + " minus " + _join_and(parts[1:])
+    return t
+
+
+def basis_words(den: str) -> str:
+    """A printed denominator in plain words, every term kept and the grouping said in words (run 16):
+    "[(LTM S&M + COGS) / new ARR] x 12" reads "LTM S&M plus COGS, divided by new ARR, times 12", and
+    "(beginning ARR - churn - downsell) / beginning ARR" reads "beginning ARR minus churn and downsell, divided by beginning ARR"."""
+    t = re.sub(r"\s+", " ", str(den or "")).strip()
+    times = ""
+    m = re.match(r"^(.*\S)\s*[x\u00d7]\s*(\d+(?:\.\d+)?)$", t)
+    if m and re.search(r"[/+\u2212]|\s-\s", m.group(1)):
+        t, times = m.group(1).strip(), m.group(2)
+        if t.startswith("[") and t.endswith("]"):
+            t = t[1:-1].strip()
+    m = re.match(r"^\((.*)\)\s*/\s*(.+)$", t)
+    if m:
+        out = f"{_formula_words(m.group(1))}, divided by {_formula_words(m.group(2))}"
+    else:
+        out = _formula_words(t)
+    return out + (f", times {times}" if times else "")
+
+
+_NO_STAT_WORDS = ("", "value", "reported", "single_value", "single value")
+
+
+def stat_word(r: dict) -> str:
+    """The statistic a lead sentence may name for a row: the one it prints, else "" (never a guessed "median" or "mean"). A blank,
+    "value", "reported" or "single value" statistic, or a row the report does not label, names none."""
+    st = str(fg.stat_of(r) or "").strip()
+    if st.lower() in _NO_STAT_WORDS or fg.statistic_not_printed(r):
+        return ""
+    return tr.statistic_display(st)
 
 
 def _percentile(r: dict) -> str:
@@ -555,10 +611,10 @@ def _percentile(r: dict) -> str:
 
 def _figure_sentence(r: dict, tier: int, asked_band: str) -> str:
     """"The median <metric> [for <group>] [at <band>] was <value> in <period>, per <report>." with no marker: the figure first."""
-    stat = tr.statistic_display(fg.stat_of(r)) or "median"
+    stat = stat_word(r)
     seg = _seg_label(r)
     b = (r.get("band") or "").strip()
-    head = f"The {stat} {ft.metric_prose(r)}"
+    head = f"The {stat} {ft.metric_prose(r)}" if stat else f"The {ft.metric_prose(r)}"
     old = bool(r.get("older_edition") and r.get("report_year"))
     if seg:
         head += f" for {_group_words(seg)}"
@@ -571,7 +627,8 @@ def _figure_sentence(r: dict, tier: int, asked_band: str) -> str:
     if old:
         # The newest edition does not print this band: say so, so the reader does not take an old figure for the latest.
         source = f"{_poss(source)} {r.get('report_year')} edition, the newest that prints {_band(b) if b else 'this figure'}"
-    return f"{head} was {tr.value_text(r)}{_lead_when(r.get('data_period'))}, per {source}."
+    unprinted = "" if stat else f" ({fg.STAT_NOT_PRINTED_TEXT})"
+    return f"{head} was {tr.value_text(r)}{_lead_when(r.get('data_period'))}, per {source}{unprinted}."
 
 
 def group_sentence(g: dict, tier: int, asked_band: str, cite, *, prefix: str = "") -> str:
@@ -697,7 +754,23 @@ def pool_sentences(pool: list[dict], asked_band: str, cite, prefix: str = "", ex
             sents.append(group_sentence(second, t2, asked_band, cite))
             rules.append(f"tier {t2}")
         ids += [int(x["figure_key"]) for x in (second["central"], second.get("good"), second.get("weak")) if x and x.get("figure_key") is not None]
+        sents = _one_band_note(sents)
     return sents, ids, rules
+
+
+_BAND_NOTE_RX = re.compile(r"\s*(\S+ is (?:a wider band that includes \S+|the nearest printed band))\.((?:\[\d+\])+)$")
+
+
+def _one_band_note(sents: list[str]) -> list[str]:
+    """Two figure sentences with the same band note say it once, after the second, with both markers:
+    "$5-20M is a wider band that includes $10-20M.[1][2]" (run 16, turn 429)."""
+    if len(sents) < 2:
+        return sents
+    a, b = _BAND_NOTE_RX.search(sents[0]), _BAND_NOTE_RX.search(sents[1])
+    if not (a and b and a.group(1) == b.group(1)):
+        return sents
+    marks = a.group(2) + "".join(m for m in re.findall(r"\[\d+\]", b.group(2)) if m not in a.group(2))
+    return [sents[0][:a.start()], sents[1][:b.start()] + f" {b.group(1)}.{marks}"] + sents[2:]
 
 
 def _bounded_band(r: dict) -> bool:
@@ -718,8 +791,9 @@ def size_range_sentence(rows: list[dict], cite) -> tuple[str, list[int]]:
     hi = max(same, key=lambda r: r["value_num"])
     when = _lead_when(newest.get("data_period"))
     n = cite(newest)
-    stat = tr.statistic_display(fg.stat_of(newest)) or "median"
-    s = (f"By size, the {stat} {ft.metric_prose(newest)} runs from {tr.value_text(lo)} at {_band(lo['band'])} "
+    stat = stat_word(newest)
+    head = f"the {stat} {ft.metric_prose(newest)}" if stat else f"the {ft.metric_prose(newest)}"
+    s = (f"By size, {head} runs from {tr.value_text(lo)} at {_band(lo['band'])} "
          f"to {tr.value_text(hi)} at {_band(hi['band'])}{when}, per {report_name(newest)}." + _mark(n)
          + " It prints this figure only by size." + _mark(n))
     return s, [int(lo["figure_key"]), int(hi["figure_key"])]
@@ -733,10 +807,18 @@ def segmented_sentence(rows: list[dict], cite) -> tuple[str, list[int]]:
         return "", []
     newest = max(cands, key=lambda r: (str(r.get("report_year") or ""), fg.period_year(r.get("data_period"))))
     same = [r for r in cands if r.get("report_slug") == newest.get("report_slug") and r.get("data_period") == newest.get("data_period")][:3]
-    stat = tr.statistic_display(fg.stat_of(same[0])) or "mean"
-    parts = [f"{tr.value_text(r)} for {_group_words(_seg_label(r))}" for r in same]
+    words = [stat_word(r) for r in same]
+    if words[0] and len(set(words)) == 1:
+        head, tail = f"The {words[0]} {ft.metric_prose(same[0])}", ""
+        parts = [f"{tr.value_text(r)} for {_group_words(_seg_label(r))}" for r in same]
+    elif not any(words):
+        head, tail = f"The {ft.metric_prose(same[0])}", f" ({fg.STAT_NOT_PRINTED_TEXT})"
+        parts = [f"{tr.value_text(r)} for {_group_words(_seg_label(r))}" for r in same]
+    else:   # mixed: each figure carries its own statistic
+        head, tail = f"The {ft.metric_prose(same[0])}", ""
+        parts = [f"{tr.value_text(r)} ({w or fg.STAT_NOT_PRINTED_TEXT}) for {_group_words(_seg_label(r))}" for r, w in zip(same, words)]
     n = cite(same[0])
-    s = _listed(f"The {stat} {ft.metric_prose(same[0])}", parts, f", per {report_name(same[0])}", n)
+    s = _listed(head, parts, f", per {report_name(same[0])}{tail}", n)
     return s, [int(r["figure_key"]) for r in same]
 
 
@@ -773,9 +855,9 @@ def comparison_sentences(spec: dict, metric: str, cite_slug) -> list[str]:
             t = f"{v:g}"
             return f"{t}%" if unit.strip() == "%" else (f"{t}{unit}" if unit.strip() in ("x",) else f"{t} {unit.strip()}".strip())
         if spec.get("kind") == "pair":
-            parts = [f"{fmt(v)} for {n_} companies" for n_, v in items]
+            parts = [f"{fmt(v)} for {label_text(n_)} companies" for n_, v in items]
         else:
-            parts = [f"{fmt(v)} for {'bootstrapped' if n_ == 'Bootstrapped' else n_}" for n_, v in items]     # a list of groups takes no noun
+            parts = [f"{fmt(v)} for {label_text(n_)}" for n_, v in items]     # a list of groups takes no noun
         # Round 17, item 3: each sentence carries the marker of ITS OWN report (the spec's slugs run parallel to its rows)
         n = cite_slug(row.get("slug") or (slugs_[i_] if i_ < len(slugs_) else None))
         if spec.get("kind") == "pair":

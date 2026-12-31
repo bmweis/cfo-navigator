@@ -1,4 +1,5 @@
-"""The twelve test-set questions (turns 279 to 290 of test run 4, the run the tone pass is checked against), each on a small
+"""The twelve test-set questions (turns 279 to 290 of test run 4, the run the tone pass is checked against; docs/BUDDY_TEST_SET.md), plus
+one extra motion question, each on a small
 database that reproduces the stored rows that answer it. Rows carrying a real figure id were read from production in earlier
 rounds (see real_stored_rows.py and code_lead_rows.py); the others are invented figures in the same shape. The model is
 stubbed with a plain cited draft, which the code-written lead replaces."""
@@ -15,6 +16,7 @@ BM = rr.BK26
 KB = ("kbcm-2026", "KeyBanc", "KeyBanc AI x Software Benchmark", "2026")
 CM = ("chartmogul-2025", "ChartMogul", "ChartMogul Retention and AI churn 2025", "2025")
 HA = rr.HA
+SC = ("saas-capital-growth-benchmarks-2026", "SaaS Capital", "SaaS Capital Growth Benchmarks 2026", "2026")
 
 
 def _grr():
@@ -39,6 +41,7 @@ def _bm(key, stat, v):
 
 REGISTRY = ("canonical_metric\tcard_url\tcontains\n"
             "ARR Growth\thttps://c.test/ag\tContains: arr growth, growth rate, year-over-year growth rate\n"
+            "Revenue Growth\thttps://c.test/rg\tContains: revenue growth, revenue growth rate\n"
             "LTV/CAC ratio\thttps://c.test/l\tContains: ltv/cac ratio, ltv to cac, ltv/cac\n"
             "CAC Ratio\thttps://c.test/c\tContains: cac ratio, blended cac ratio\n"
             "CAC Payback\thttps://c.test/p\tContains: cac payback, cac payback period\n"
@@ -63,13 +66,19 @@ Q = [
       rr.R(48266, KB, "2025A", "none", "", "VC", "ARR growth", "percent of prior-year ARR", "median", 25, "%"),
       rr.R(48268, KB, "2025A", "none", "", "PE / Control", "ARR growth", "percent of prior-year ARR", "median", 7, "%")],
      "ownership_detail\tVC\tvc\tsafe\nownership_detail\tPE / Control\tpe\tsafe\nownership\tBootstrapped\tbootstrapped\tsafe\n"),
-    ("What's a good CAC ratio?", _motion(), "motion\tSales-led\tslg\tsafe\nmotion\tHybrid (product-led and sales-led)\thybrid\tsafe\n"),
+    # Q7 of the test set (turn 285): SaaS Capital 2026's bootstrapped rows, figures 48603 and 48604 (read 2026-12-31)
+    ("What's typical revenue growth for bootstrapped SaaS companies?",
+     [rr.R(48603, SC, "2025", "none", "", "Bootstrapped", "revenue growth", "year-over-year revenue growth", "median", 20, "%"),
+      rr.R(48604, SC, "2024", "none", "", "Bootstrapped", "revenue growth", "year-over-year revenue growth", "median", 23, "%")],
+     "ownership\tBootstrapped\tbootstrapped\tsafe\n"),
     ("What's a typical burn multiple for a growth-stage company?",
      [_bm(47346, "p25", 0.4), _bm(47347, "median", 1.0), _bm(47348, "p75", 2.0)], ""),
     ("What's typical gross dollar retention for usage-based pricing companies?", _grr(), ""),
     ("What's typical S&M spend as a percent of revenue for a $50M-$100M company?", rr.T288, ""),
     ("What's a good LTV to CAC ratio?", _motion(), ""),
     ("What's the CAC payback for product-led companies at $20M-$50M ARR?", rr.T279, ""),
+    # not in the test set: kept from the first fixture list, which had it in Q7's place, so the motion rows stay covered
+    ("What's a good CAC ratio?", _motion(), "motion\tSales-led\tslg\tsafe\nmotion\tHybrid (product-led and sales-led)\thybrid\tsafe\n"),
 ]
 DRAFT = "The reports on file give a figure.[1]"
 

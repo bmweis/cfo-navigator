@@ -83,7 +83,7 @@ def test_303_the_lead_has_a_second_sentence_from_the_adjacent_band(monkeypatch, 
     lead = _lead(_ask(lib, "What's a typical CAC payback for a $20M-$50M company?"))
     print("LEAD:", lead)
     assert set(cl._MARKER_RX.findall(lead)) == {"1", "2"}
-    assert "per Mostly Metrics.[2] It measures CAC payback as S&M plus COGS divided by new ARR.[2]" in lead and "37 months" in lead
+    assert "per Mostly Metrics.[2] It measures CAC payback as LTM S&M plus COGS, divided by new ARR, times 12.[2]" in lead and "37 months" in lead
 
 
 def _near(rows, band):

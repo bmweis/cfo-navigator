@@ -32,7 +32,7 @@ def test_279_full_sentences_levels_and_a_different_definition():
     assert rec["sentences"][0] == ("The median CAC payback at $20-50M was 11 months in Q2 2026, per High Alpha.[1] "
                                    "Its top quartile was 8 months and its bottom quartile 21 months.[1]")
     assert rec["sentences"][1] == ("The median CAC payback for $25-50M companies was 37 months (LTM through May 2026), per Mostly Metrics.[3] "
-                                     "It measures CAC payback as S&M plus COGS divided by new ARR.[3] $25-50M is the nearest printed band.[3]")
+                                     "It measures CAC payback as LTM S&M plus COGS, divided by new ARR, times 12.[3] $25-50M is the nearest printed band.[3]")
     assert 47878 not in rec["ids"]               # Emergence prints no median, so it cannot be sentence 2
     assert ":" not in rec["sentences"][0] and ";" not in rec["sentences"][0]
 
@@ -48,7 +48,7 @@ def test_282_no_exact_band_is_labelled_inline_not_announced():
 def test_283_segmented_rows_list_the_printed_groups_and_the_heuristic_follows_the_chart():
     rec = comp([ICONIQ_MED, ICONIQ_HIGH, MM_SMB, MM_MID, MM_ENT], set(), "What's a good pipeline coverage ratio?", metric="pipeline coverage")
     s = rec["sentences"][0]
-    assert "3.6x for Medium/low AI adopters (AI not fully embedded in GTM)" in s and "3.9x for High AI adopters (AI fully embedded in GTM)" in s
+    assert "3.6x for medium/low AI adopters (AI not fully embedded in GTM)" in s and "3.9x for high AI adopters (AI fully embedded in GTM)" in s
     assert rec["ids"][:2] == [24515, 24516]
     assert rec["after_chart"] and "planning heuristic" in rec["after_chart"][0] and ("rule of " + "thumb") not in rec["after_chart"][0]
 
@@ -172,5 +172,5 @@ def test_290_real_motion_rows_list_the_printed_groups_and_never_pick_one():
     """Benchmarkit 2026 blended CAC ratio, ids 46666 to 46671: the report prints sales-led and hybrid, nothing for product-led. The
     sales-led rows are not lead-eligible for a product-led question, so the bottom line is the printed-groups sentence."""
     rec = comp(MOTION, set(), "How does CAC ratio compare for product-led companies?", metric="CAC ratio")
-    assert rec["sentences"] == ["The median CAC ratio was 1.46x for Sales-led companies and 0.86x for Hybrid (product-led and sales-led) companies, per Benchmarkit.[4]"]
+    assert rec["sentences"] == ["The median CAC ratio was 1.46x for sales-led companies and 0.86x for hybrid (product-led and sales-led) companies, per Benchmarkit.[4]"]
     assert rec["rules"] == ["segmented groups"]

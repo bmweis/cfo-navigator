@@ -14190,3 +14190,9 @@ subscription.
   `tests/test_tone_pass_870.py` against `tests/tone_baseline_870.json`. Don't add a statistic word the old template didn't print, and keep the
   no-split and no-figures lines word for word (the "See the numbers" repeat removal depends on it). Chart section titles keep an acronym
   ("Subscription CAC payback"). See ARCHITECTURE.md "Lead wording".
+- **Code lead: no guessed statistic, and run 16's wording nits (2026-12-31).** A row with no printed statistic (blank, "value", "reported",
+  "single value", or one `figures.statistic_not_printed` flags) names none in the lead or the group size line and says "(statistic not
+  printed)" once; never fall back to "median" or "mean". Definitions keep every printed term (`basis_words`), a shared band note is said
+  once, group labels go through `code_lead.label_text`, and the lead names a report by `chart_render._short`. The test set is listed in
+  `docs/BUDDY_TEST_SET.md`; change a question there and in `tests/tone_questions.py` together. See ARCHITECTURE.md "Lead wording". Buddy page
+  copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
