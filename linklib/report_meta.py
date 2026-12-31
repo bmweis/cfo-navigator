@@ -1,7 +1,8 @@
 """Report metadata TSV loader: display name, series, sample note, kind and reprint URLs for many benchmark reports at once.
 
 Columns (tab-separated, header row required): report_slug, display_name, series, sample_note, kind, reprint_urls (articles that reprint
-the report, separated by |). Extra columns are
+the report, separated by |), short_name, published (a quarter, "4Q'26"), report_type ("Survey") and listed (yes or no: shown on the
+members-only reports page). Extra columns are
 ignored, so a review copy with notes still loads. A blank cell leaves the field unchanged; a cell holding exactly "-"
 clears it. display_name is stored as report_override, series as series_override (both the same fields the per-report
 edit page writes). Parse and plan write nothing; Library.apply_report_meta writes a plan all or none.
@@ -25,7 +26,9 @@ from .db import Library
 
 CLEAR = "-"
 KINDS = Library.REPORT_KINDS
-META_COLUMNS = ("report_slug", "display_name", "series", "sample_note", "kind", "reprint_urls", "short_name")
+META_COLUMNS = ("report_slug", "display_name", "series", "sample_note", "kind", "reprint_urls", "short_name", "published",
+                "report_type", "listed")
+_YES, _NO = ("yes", "y", "1", "true"), ("no", "n", "0", "false")
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
 _NAME_END = re.compile(rf"(?:\b{_MONTH}\s+)?(?:19|20)\d{{2}}$", re.I)
 
@@ -69,7 +72,9 @@ def parse_meta_tsv(text: str) -> tuple[list[dict], list[str]]:
 def _fields_of(rep: dict) -> dict:
     return {"display_name": rep["report"], "series": rep.get("series_override") or "",
             "sample_note": _clean(rep.get("sample_note")), "kind": rep.get("kind") or "benchmark",
-            "reprint_urls": _clean(rep.get("reprint_urls")), "short_name": _clean(rep.get("short_name"))}
+            "reprint_urls": _clean(rep.get("reprint_urls")), "short_name": _clean(rep.get("short_name")),
+            "published": _clean(rep.get("published")), "report_type": _clean(rep.get("report_type")),
+            "listed": "yes" if rep.get("listed") else "no"}
 
 
 def plan_meta(lib, rows: list[dict]) -> dict:
@@ -159,6 +164,38 @@ def plan_meta(lib, rows: list[dict]) -> dict:
             elif v != cur["short_name"]:
                 change["short_name"] = v
                 entry["changes"].append(("Short name", cur["short_name"] or "(none)", v or "(none)"))
+        # reports page: quarter, type, listed (2026-12-31)
+        v = row.get("published")
+        if v:
+            try:
+                v = "" if v == CLEAR else Library.clean_published(v)
+            except ValueError as e:
+                bad.append(str(e).rstrip("."))
+            else:
+                if v != cur["published"]:
+                    change["published"] = v
+                    entry["changes"].append(("Published", cur["published"] or "(none)", v or "(none)"))
+        v = row.get("report_type")
+        if v:
+            v = "" if v == CLEAR else _clean(v)
+            if len(v) > Library.REPORT_TYPE_MAX:
+                bad.append(f"report_type is {len(v)} characters; the limit is {Library.REPORT_TYPE_MAX}")
+            elif v != cur["report_type"]:
+                change["report_type"] = v
+                entry["changes"].append(("Type", cur["report_type"] or "(none)", v or "(none)"))
+        v = row.get("listed")
+        if v:
+            t = v.strip().lower()
+            if t == CLEAR or t in _NO:
+                t = "no"
+            elif t in _YES:
+                t = "yes"
+            else:
+                bad.append(f"listed must be yes or no, not \u201c{v}\u201d")
+                t = None
+            if t and t != cur["listed"]:
+                change["listed"] = 1 if t == "yes" else 0
+                entry["changes"].append(("Listed on the reports page", cur["listed"], t))
         # reprint URLs
         v = row.get("reprint_urls")
         if v:
@@ -235,5 +272,6 @@ def export_meta_tsv(lib) -> str:
         f = _fields_of(r)
         named = bool(_clean(r.get("report_override")))
         lines.append("\t".join([r["report_slug"], f["display_name"] if named else "", f["series"], f["sample_note"],
-                                f["kind"], f["reprint_urls"], f["short_name"], f["display_name"]]))
+                                f["kind"], f["reprint_urls"], f["short_name"], f["published"], f["report_type"], f["listed"],
+                                f["display_name"]]))
     return "\n".join(lines) + "\n"

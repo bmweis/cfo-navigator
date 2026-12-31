@@ -1687,6 +1687,13 @@ CREATE TABLE IF NOT EXISTS benchmark_reports (
     -- A short name for chart row labels ("KeyBanc"); blank falls back to the source when it is 20 characters or fewer, else
     -- the display name without its year. At most SHORT_NAME_MAX characters. Never used in a citation. A reload never touches it.
     short_name TEXT NOT NULL DEFAULT '',
+    -- The members-only reports page (/tools/fpa-buddy/reports, 2026-12-31): the quarter the report was published ("4Q'26",
+    -- blank when unknown), its type in a few words ("Survey", "Index"), and whether the page lists it (0 by default, so a
+    -- report shows only once an admin lists it). Edited on the per-report edit page and in the metadata TSV; a reload never
+    -- touches them. Buddy quotes a report whether or not it is listed.
+    published TEXT NOT NULL DEFAULT '',
+    report_type TEXT NOT NULL DEFAULT '',
+    listed INTEGER NOT NULL DEFAULT 0,
     -- SV4.2: the report's own one-line description of who it surveyed (plain text; target and max in
     -- Library.SAMPLE_NOTE_TARGET / SAMPLE_NOTE_MAX). Not shown in answers yet; edited on the per-report edit page.
     sample_note TEXT,
@@ -2150,6 +2157,9 @@ class Library:
             "ALTER TABLE benchmark_reports ADD COLUMN sample_note TEXT",
             "ALTER TABLE benchmark_reports ADD COLUMN reprint_urls TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE benchmark_reports ADD COLUMN short_name TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE benchmark_reports ADD COLUMN published TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE benchmark_reports ADD COLUMN report_type TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE benchmark_reports ADD COLUMN listed INTEGER NOT NULL DEFAULT 0",
             # Standard view (SV1, 2026-11): optional per-name overrides read by linklib.standard_view.
             # Nullable; allowed values live in linklib.figures.SV_ALLOWED. A raw name's override never
             # rewrites a stored figure; it only fills the row's read-time standard view.
@@ -8828,6 +8838,45 @@ class Library:
         assert row is not None and (row["sample_note"] or "") == note
         return True
 
+    REPORT_TYPE_MAX = 40
+    _PUBLISHED_RX = re.compile(r"^[1-4]Q'\d{2}$")
+
+    @classmethod
+    def clean_published(cls, v) -> str:
+        """A publication quarter as the reports page prints it: "4Q'26". Accepts "4Q26", "4q'26", "Q4 2026", "Q4'26" and a
+        curly apostrophe; blank stays blank. Raises ValueError for anything else."""
+        t = " ".join(str(v or "").replace("\u2019", "'").split())
+        if not t:
+            return ""
+        m = (re.match(r"^([1-4])\s*q\s*'?\s*(\d{2})$", t, re.I) or re.match(r"^q\s*([1-4])\s*'?\s*(?:20)?(\d{2})$", t, re.I))
+        if not m:
+            raise ValueError(f"Published must be a quarter like 4Q'26, not \u201c{t}\u201d.")
+        return f"{m.group(1)}Q'{m.group(2)}"
+
+    @staticmethod
+    def published_key(v: str) -> int:
+        """Sort key for a stored quarter, newest highest; 0 for blank."""
+        m = re.match(r"^([1-4])Q'(\d{2})$", v or "")
+        return (2000 + int(m.group(2))) * 10 + int(m.group(1)) if m else 0
+
+    def set_report_listing(self, report_slug: str, *, published: str, report_type: str, listed: bool) -> bool:
+        """Save a report's reports-page fields: quarter (validated by clean_published), type (spacing collapsed, at most
+        REPORT_TYPE_MAX characters) and whether the page lists it. A bad value raises ValueError and writes nothing. Reads
+        the row back; False for an unknown report."""
+        published = self.clean_published(published)
+        report_type = " ".join(str(report_type or "").split())
+        if len(report_type) > self.REPORT_TYPE_MAX:
+            raise ValueError(f"Type is {len(report_type)} characters; the limit is {self.REPORT_TYPE_MAX}.")
+        cur = self.conn.execute("UPDATE benchmark_reports SET published = ?, report_type = ?, listed = ? WHERE report_slug = ?",
+                                (published, report_type, 1 if listed else 0, report_slug))
+        self.conn.commit()
+        if cur.rowcount != 1:
+            return False
+        row = self.conn.execute("SELECT published, report_type, listed FROM benchmark_reports WHERE report_slug = ?",
+                                (report_slug,)).fetchone()
+        assert row is not None and (row["published"], row["report_type"], row["listed"]) == (published, report_type, 1 if listed else 0)
+        return True
+
     SHORT_NAME_MAX = 30
 
     def set_report_short_name(self, report_slug: str, name: str) -> bool:
@@ -9027,7 +9076,8 @@ class Library:
         series_override, sample_note, kind}) in one transaction, all or none. The planner has validated every value."""
         try:
             for c in changes:
-                sets = {k: v for k, v in c.items() if k in ("report_override", "series_override", "sample_note", "kind", "reprint_urls", "short_name")}
+                sets = {k: v for k, v in c.items() if k in ("report_override", "series_override", "sample_note", "kind", "reprint_urls",
+                                                             "short_name", "published", "report_type", "listed")}
                 if not sets:
                     continue
                 cur = self.conn.execute(
