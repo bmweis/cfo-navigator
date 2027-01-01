@@ -7811,6 +7811,19 @@ class Library:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def feature_names_by_tool(self) -> dict[int, list[str]]:
+        """{tool_id: [live feature names]} for every linked tool, in one
+        query: the directory search text on /tools/software and the MCP's
+        search_software."""
+        out: dict[int, list[str]] = {}
+        for r in self.conn.execute(
+            """SELECT l.tool_id, cf.name FROM tool_feature_links l
+               JOIN category_features cf ON cf.id = l.feature_id
+               WHERE cf.retired_at='' ORDER BY l.tool_id, cf.category_id, cf.sort_order, cf.id"""
+        ).fetchall():
+            out.setdefault(r["tool_id"], []).append(r["name"])
+        return out
+
     def get_tool_feature_link(self, tool_id: int, feature_id: int) -> dict | None:
         row = self.conn.execute(
             "SELECT * FROM tool_feature_links WHERE tool_id=? AND feature_id=?", (tool_id, feature_id)
