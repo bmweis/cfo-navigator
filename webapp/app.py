@@ -71,7 +71,7 @@ from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 from linklib import asked_again, compare, directory_search, display_time as _display_time, gates, homepage_status as _hs, tool_labels
-from linklib.citations import citation_problem
+from linklib.citations import citation_problem, strip_citation_markers
 from linklib.db import DuplicateURLError, Library, normalize_url
 from linklib.directory_search import DIRECTORY_SEARCH_JS as _DIRECTORY_SEARCH_JS
 from linklib.voice_mechanics import norm_for_compare
@@ -2470,13 +2470,12 @@ _COL_WIDTH_VENDOR = 160       # A short vendor/company label (Railway,
 _REPORT_CARD_BREAKPOINT = 1100  # FP&A Buddy report: below this the table becomes stacked cards, so a landscape
                                 # phone (about 844px) and a portrait iPad keep cards. The five columns need about
                                 # 1,040px (Question 420 + Date 140 + Asker 160 + Settings and Cost ~320).
-_COL_WIDTH_DESCRIPTION = 430   # A one-to-three sentence description that is the point of its row (the Software vendors
-                               # table's Short description). The action buttons never wrap, so this is the widest value
-                               # at which View profile, Edit and Delete still fit at 1280px with Primary use and Review
-                               # status showing and no sideways scroll (480 scrolls 40px and clips Delete; 420 and 440
-                               # both fit). On 420-character summaries the tallest row is 171px at 440 (150px at 480).
-                               # 2027-01-01: 440 now scrolls 3px at 1280 (found by the Chromium CI job): the one-button-height
-                               # rule widened the action buttons a little, so 430 leaves about 7px of room.
+_COL_WIDTH_DESCRIPTION = 310   # A one-to-three sentence description that is the point of its row (the Software vendors
+                               # table's Short description). A MINIMUM: the column takes any spare width, so it only gets
+                               # this narrow at 1280px with Primary use showing too. The action buttons and, since 2027-01,
+                               # the Review status pill and its button never wrap, so this is what keeps View profile,
+                               # Edit and Delete on screen there with no sideways scroll (it was 430 while the pill and
+                               # button could stack, which took about 110px less).
 _COL_WIDTH_REPORT_TITLE = 420  # A report or digest title, which can run to 90+
                               # characters (the figures page's Report column,
                               # the digests preview's Title column). The cells
@@ -13354,23 +13353,11 @@ function markAiCitations(citations, model) {
 // The Sources list for a fresh draft: the server renders it with the same
 // helper the saved view uses (_citations_list_html) and the Generate route
 // sends it back as sources_html, so the [n] markers can be checked before
-// Save. clearGeneratedSources only removes a list Generate put there, never
-// the saved one the page was rendered with.
+// Save.
 function showGeneratedSources(id, html) {
   var el = document.getElementById(id);
   if (!el) return;
   el.innerHTML = html || '';
-  el.dataset.generated = '1';
-}
-function clearGeneratedSources(id) {
-  var el = document.getElementById(id);
-  if (el && el.dataset.generated) { el.innerHTML = ''; delete el.dataset.generated; }
-}
-function clearAiCitations() {
-  var el = document.getElementById('ai-drafted-citations');
-  if (el) el.value = '';
-  var modelEl = document.getElementById('ai-drafted-citations-model');
-  if (modelEl) modelEl.value = '';
 }
 // Confidence indicator (2026-08) — the model's own self-reported "confident"
 // flag from a generation call (Description/Competitive differentiation so
@@ -13459,6 +13446,12 @@ function stopGenAnim(hostId) {
 # that embeds this block.
 _MARK_AI_DRAFTED_JS = _MARK_AI_DRAFTED_JS.replace("__ADMIN_UNVERIFIED_BADGE__", gates.BADGE_TEXT_ADMIN)
 _GENERATE_DESC_JS = _MARK_AI_DRAFTED_JS + """
+// Hides the Sources list while the description has no [n] marker, which is
+// when a save would drop the sources.
+function syncDescriptionSources(ev) {
+  var el = document.getElementById('description-sources');
+  if (el) el.hidden = !/\\[\\d{1,2}\\]/.test(ev.target.value);
+}
 async function generateDescription(name, url, descId, statusId, summaryId, errBoxId, hostId) {
   name = (name || '').trim();
   url = (url || '').trim();
@@ -13498,11 +13491,12 @@ async function generateDescription(name, url, descId, statusId, summaryId, errBo
     // badge/button already covers both fields, same as the server-rendered
     // version does via description_needs_verification.
     showSaveAndMarkVerified('description', 'description-verify-badge', 'description-verify-action');
-    // A hand-edit to the description after this Generate call means its
-    // text no longer matches what the citations above actually ground—
-    // clear the AI-drafted-this-session flag and the citations together the
-    // moment the admin types, so a save right after doesn't ship stale
-    // citations against edited text. One-time listener: re-attached on the
+    // A hand-edit to the description after this Generate call clears the
+    // AI-drafted-this-session flag the moment the admin types. It leaves the
+    // citations alone: the server decides from the [n] markers left in the
+    // text whether the sources are still needed, the same as the community
+    // profile. syncDescriptionSources shows the Sources list by that same
+    // rule. One-time listener: re-attached on the
     // next successful Generate, since a fresh draft needs the same guard.
     // Also retracts the just-shown Save-and-mark-verified action: once the
     // field is no longer AI-drafted-this-session, an ordinary Save clears
@@ -13513,12 +13507,11 @@ async function generateDescription(name, url, descId, statusId, summaryId, errBo
       if (!descEl) return;
       function onEdit() {
         unmarkAiDrafted('description');
-        clearAiCitations();
-        clearGeneratedSources('description-sources');
         hideSaveAndMarkVerified('description-verify-badge', 'description-verify-action');
         descEl.removeEventListener('input', onEdit);
       }
       descEl.addEventListener('input', onEdit);
+      descEl.addEventListener('input', syncDescriptionSources);
     })();
     status.textContent = d.low_confidence
       ? 'Drafted from a fallback fetch (the direct page fetch needed help rendering). Verify facts before saving.'
@@ -13573,6 +13566,16 @@ def _community_citation_action(submitted_texts, fresh_citations: list, stored_ci
     if not _profile_text_has_citation_markers(submitted_texts):
         return "clear" if stored_citations else "none"
     return "keep"
+
+
+def _submitted_description_citations(form, description: str, ai_drafted) -> list[dict]:
+    """The sources a Generate click on this page handed back, when this save
+    should store them: the draft as generated, or the draft edited by hand
+    afterwards with at least one `[n]` still in it. The payload is empty
+    unless Generate ran, and is validated either way."""
+    if "description" not in ai_drafted and not _profile_text_has_citation_markers([description]):
+        return []
+    return _validate_citations_payload(form.get("ai_drafted_citations") or "")
 
 
 # Phase G PR 2: (entity_type, field_name) pairs that no longer get a
@@ -14912,10 +14915,12 @@ def admin_software(request: Request, filter: str = ""):
         lead_counts = lib.get_tool_lead_counts()
         tool_categories = lib.list_tool_categories()
         n_name_dupes = len(lib.find_tool_name_duplicate_candidates())
-        n_needs_review = lib.count_tools_needing_review()
         competitor_counts = lib.tool_competitor_counts()
     finally:
         lib.close()
+    # Approved rows only: the link opens the approved list, and a pending
+    # vendor is already on this page under Pending submissions.
+    n_needs_review = sum(1 for t in approved if t["needs_review"])
     # "Needs review" filter (2026-08 amendment) — mirrors admin_communities'
     # own ?filter=needs_review pattern exactly (count/show-all links, a row
     # badge, an inline Mark reviewed button), not the client-side
@@ -14937,10 +14942,25 @@ def admin_software(request: Request, filter: str = ""):
 
     def _tool_row(t: dict) -> str:
         cats = ", ".join(t["categories"]) or "—"
+        # The Short description, or the plain description when a submission has
+        # none. Three lines at most (.admin-pending-summary), so one long profile
+        # can't push every other row off the screen. The full text opens in the
+        # row: a pending vendor has no profile or edit page to link to (both
+        # routes serve approved rows only). Hidden until Short description is
+        # ticked under Columns above the table, like the list's own columns.
+        blurb = " ".join(strip_citation_markers(t.get("summary") or t["description"] or "").split())
+        full = (f'''<details><summary style="cursor:pointer;font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">Full description <span class="disclosure-caret"></span></summary>
+              <div class="narrative-md" style="font-size:13px;line-height:1.5;margin-top:6px;">{render_narrative_markdown(strip_citation_markers(t["description"]))}</div></details>'''
+                if (t["description"] or "").strip() else "")
         return f"""<tr>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;">{_esc(t['created_at'][:10])}</td>
-          <td style="padding:10px 12px;border-bottom:1px solid var(--line);font-weight:600;"><a href="{_esc(t['url'])}" target="_blank" rel="noopener" title="{_esc(t['url'])}">{_esc(t['name'])}</a></td>
-          <td style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:14px;">{_esc(t['description'])}</td>
+          <td style="padding:10px 12px;border-bottom:1px solid var(--line);">
+            <a href="{_esc(t['url'])}" target="_blank" rel="noopener" title="{_esc(t['url'])}" style="font-weight:600;">{_esc(t['name'])}</a>
+            <div data-col="software-pending:summary" style="display:none;">
+              <div class="admin-pending-summary" title="{_esc(blurb)}">{_esc(blurb) or '—'}</div>
+              {full}
+            </div>
+          </td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);">{_esc(cats)}</td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);">{_esc(t['submitted_by'] or '—')}</td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;">
@@ -15010,7 +15030,7 @@ def admin_software(request: Request, filter: str = ""):
           <td data-col="software:categories" data-label="Categories" class="admin-table-cell" style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);">{_esc(cats)}</td>
           <td data-col="software:intros" data-label="Intros" class="admin-table-cell" style="padding:10px 12px;border-bottom:1px solid var(--line);">{lead_badge}</td>
           <td data-col="software:review_status" data-label="Review status" class="admin-table-cell" style="padding:10px 12px;border-bottom:1px solid var(--line);">
-            <div class="admin-review-status-group" style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;">{review_pill}{mark_reviewed}</div>
+            <div class="admin-review-status-group" style="display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;">{review_pill}{mark_reviewed}</div>
           </td>
           <td class="admin-table-cell admin-table-actions" data-label="Actions" style="padding:10px 12px;border-bottom:1px solid var(--line);">
             <div class="admin-table-actions-grid" style="display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:6px;">
@@ -15025,8 +15045,10 @@ def admin_software(request: Request, filter: str = ""):
           </td>
         </tr>"""
 
+    pending_cols = [("summary", "Short description")]
+    pending_columns = _admin_column_picker_html("software-pending", pending_cols, default_visible=()) if pending else ""
     pending_rows = "".join(_tool_row(t) for t in pending) or \
-        '<tr><td colspan="6" style="padding:20px;color:var(--muted);">No pending submissions.</td></tr>'
+        '<tr><td colspan="5" style="padding:20px;color:var(--muted);">No pending submissions.</td></tr>'
     # Parenthesized deliberately: `A or B if C else D` parses as
     # `(A or B) if C else D` in Python, which would show the empty-state
     # fallback unconditionally whenever filter=="needs_review" regardless
@@ -15052,6 +15074,10 @@ def admin_software(request: Request, filter: str = ""):
         {"key": "promoted", "label": "Featured", "kind": "checkbox"},
         {"key": "warm_intro_enabled", "label": "Warm intro enabled", "kind": "checkbox"},
     ]
+    # First in the panel on the "needs review" list, where it is the job at hand.
+    software_bulk_fields.insert(
+        0 if filter == "needs_review" else len(software_bulk_fields),
+        {"key": "review_status", "label": "Review status", "kind": "select", "options": _SOFTWARE_BULK_REVIEW_OPTIONS})
     # Featured is a boolean/tag, not a sortable column—kept out of this list
     # entirely (see the Cost band/Access/etc. pattern on the Communities
     # table above, which likewise never lists its own Featured checkbox).
@@ -15104,14 +15130,16 @@ def admin_software(request: Request, filter: str = ""):
   <a href="/admin/tools/software/new" class="btn admin-header-add-btn" style="font-size:14px;padding:8px 18px;">+ Add software</a>
 </p>
 
+<style>.admin-pending-summary{{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;
+font-size:13px;line-height:1.45;color:var(--muted);margin:3px 0 4px;}}</style>
 <h2 style="font-size:16px;font-weight:600;margin:0 0 12px;">Pending submissions</h2>
+{pending_columns}
 <div class="table-frame" style="overflow-x:auto;overflow-y:hidden;margin-bottom:40px;">
 <table style="width:100%;min-width:{_TABLE_FLOOR_WIDE}px;">
 <thead><tr style="background:var(--accent-light);">
   <th style="padding:10px 12px;text-align:left;font-size:13px;width:{_COL_WIDTH_DATE}px;">Date</th>
-  <th style="padding:10px 12px;text-align:left;font-size:13px;width:{_COL_WIDTH_NAME}px;">Name</th>
-  <th style="padding:10px 12px;text-align:left;font-size:13px;">Description</th>
-  <th style="padding:10px 12px;text-align:left;font-size:13px;">Categories</th>
+  <th style="padding:10px 12px;text-align:left;font-size:13px;min-width:{_COL_WIDTH_NAME}px;">Name</th>
+  <th style="padding:10px 12px;text-align:left;font-size:13px;width:{_COL_WIDTH_CATEGORY}px;">Categories</th>
   <th style="padding:10px 12px;text-align:left;font-size:13px;">Submitted by</th>
   <th style="padding:10px 12px;text-align:left;font-size:13px;">Actions</th>
 </tr></thead>
@@ -15141,6 +15169,7 @@ def admin_software(request: Request, filter: str = ""):
 </div>
 <script>
 initColPicker('software', {json.dumps([k for k, _ in software_cols])}, {json.dumps(list(software_default_cols))});
+initColPicker('software-pending', {json.dumps([k for k, _ in pending_cols])}, []);
 applySortFilter('software');
 initAdminScrollHint();
 </script>
@@ -15258,7 +15287,7 @@ initAdminScrollHint();
      already repeat(3,auto) with the same fixed-width buttons, so mobile
      needs no override at all any more — one grid shape at every viewport.
      The Review status pill/"Mark reviewed" button pair got the identical
-     treatment in the same follow-up — row+wrap is now the base style
+     treatment in the same follow-up — one unwrapped row is the base style
      (inline, on .admin-review-status-group itself), not just a
      mobile-only override, so this media query has nothing left to add
      for it either. */
@@ -15486,7 +15515,35 @@ async def admin_tool_name_duplicates_resolve(request: Request):
 # Field allowlist for the Software bulk-edit panel — server-side gate so a
 # crafted request can't write to name/url/description/vendor contact fields,
 # which are per-record and excluded from bulk edit by design (see plan).
-_SOFTWARE_BULK_FIELDS = {"categories", "advisor", "promoted", "warm_intro_enabled"}
+_SOFTWARE_BULK_FIELDS = {"categories", "advisor", "promoted", "warm_intro_enabled", "review_status"}
+# "Reviewed" in bulk clears the whole-record flag AND the three per-field ones,
+# because those are what put "under review" on the public page. The single-row
+# "Mark reviewed" button still clears only the whole-record flag.
+_SOFTWARE_BULK_REVIEW_OPTIONS = ["Reviewed, all text verified", "Needs review"]
+
+
+def _bulk_review_tool(lib: Library, tool: dict, reviewed: bool, admin_id: int | None) -> None:
+    """One vendor of a bulk Review status change. Each flag cleared is logged to
+    narrative_review_log exactly as its own button logs it, so the edit page
+    still shows who verified what and when; a field already verified (or empty)
+    is left alone, which keeps its earlier stamp."""
+    if not reviewed:
+        lib.set_tool_needs_review(tool["id"], 1)
+        return
+    for flag, field_type, column, mark in (
+        ("description_needs_verification", "description", "description", lib.mark_tool_description_verified),
+        ("agent_taxonomy_needs_verification", "agent_taxonomy", "agent_taxonomy_note",
+         lib.mark_tool_agent_taxonomy_verified),
+        ("competitive_differentiation_needs_verification", "differentiation", "competitive_differentiation",
+         lib.mark_tool_differentiation_verified),
+    ):
+        if tool.get(flag):
+            mark(tool["id"])
+            if (tool.get(column) or "").strip():
+                lib.record_narrative_review(admin_id, "tool", field_type, tool["id"], detail=tool[column])
+    if tool.get("needs_review"):
+        lib.mark_tool_reviewed(tool["id"])
+        lib.record_narrative_review(admin_id, "tool", "profile", tool["id"], detail=tool.get("description") or "")
 
 
 @app.post("/admin/tools/software/bulk-edit")
@@ -15499,8 +15556,11 @@ async def admin_software_bulk_edit(request: Request):
     value = payload.get("value")
     if not isinstance(ids, list) or not ids or field not in _SOFTWARE_BULK_FIELDS:
         return JSONResponse({"ok": False, "error": "Invalid request"}, status_code=400)
+    if field == "review_status" and value not in _SOFTWARE_BULK_REVIEW_OPTIONS:
+        return JSONResponse({"ok": False, "error": "Invalid value"}, status_code=400)
     lib = _lib()
     try:
+        admin_id = _current_user_id(lib, request)
         # Primary use (issue #624): a categories change replaces the set, so it
         # must not take a vendor's Primary use out of it. Checked for the whole
         # selection BEFORE any write; one such vendor refuses the whole save.
@@ -15526,6 +15586,9 @@ async def admin_software_bulk_edit(request: Request):
                 continue
             t = lib.get_tool(tool_id)
             if not t:
+                continue
+            if field == "review_status":
+                _bulk_review_tool(lib, t, value == _SOFTWARE_BULK_REVIEW_OPTIONS[0], admin_id)
                 continue
             kwargs = dict(
                 name=t["name"], description=t["description"], url=t["url"],
@@ -19152,6 +19215,8 @@ def admin_communities(request: Request, filter: str = ""):
     for c in approved:
         c["needs_review"] = c["id"] in needs_review_ids
         c["quality_flags"] = quality_flags.get(c["id"])
+    # Approved rows only, to match the list the link opens (same on Software).
+    n_needs_review = sum(1 for c in approved if c["needs_review"])
     if filter == "needs_review":
         approved = [c for c in approved if c["needs_review"]]
 
@@ -19227,7 +19292,7 @@ def admin_communities(request: Request, filter: str = ""):
   <td data-col="communities:format" data-label="Format" class="admin-table-cell" style="padding:10px 12px;font-size:13px;color:var(--muted);min-width:220px;">{_esc(c['format'] or '—')}</td>
   <td data-col="communities:reach" data-label="Reach" class="admin-table-cell" style="padding:10px 12px;font-size:13px;color:var(--muted);">{_esc(c['reach'] or '—')}</td>
   <td data-col="communities:review_status" data-label="Review status" class="admin-table-cell" style="padding:10px 12px;">
-    <div class="admin-review-status-group" style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;">{review_pill}{mark_reviewed}</div>
+    <div class="admin-review-status-group" style="display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;">{review_pill}{mark_reviewed}</div>
   </td>
   <td class="admin-table-cell admin-table-actions" data-label="Actions" style="padding:10px 12px;min-width:210px;">
     <div class="admin-table-actions-grid" style="display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:6px;">
@@ -19272,6 +19337,9 @@ def admin_communities(request: Request, filter: str = ""):
         {"key": "featured", "label": "Featured", "kind": "checkbox"},
         {"key": "advisor", "label": "Formal advisor", "kind": "checkbox"},
     ]
+    communities_bulk_fields.insert(
+        0 if filter == "needs_review" else len(communities_bulk_fields),
+        {"key": "review_status", "label": "Review status", "kind": "select", "options": _COMMUNITY_BULK_REVIEW_OPTIONS})
     communities_sort_fields = [
         ("name", "Name"), ("cost_band", "Cost band"), ("access", "Access"),
         ("sponsorship_type", "Sponsorship type"), ("format", "Format"), ("reach", "Reach"),
@@ -19286,7 +19354,6 @@ def admin_communities(request: Request, filter: str = ""):
         {"key": "completeness", "label": "Completeness", "options": ["Missing", "Complete"]},
     ]
 
-    n_needs_review = len(needs_review_ids)
     review_filter_link = (
         f'&nbsp;&middot;&nbsp;<a href="/admin/tools/communities?filter=needs_review" style="font-size:13px;color:var(--muted);">'
         f'{n_needs_review} need{"s" if n_needs_review == 1 else ""} review →</a>'
@@ -19448,7 +19515,7 @@ initAdminScrollHint();
      already repeat(3,auto) with the same fixed-width buttons, so mobile
      needs no override at all any more — one grid shape at every viewport.
      The Review status pill/"Mark reviewed" button pair got the identical
-     treatment in the same follow-up — row+wrap is now the base style
+     treatment in the same follow-up — one unwrapped row is the base style
      (inline, on .admin-review-status-group itself), not just a
      mobile-only override, so this media query has nothing left to add
      for it either. */
@@ -19532,13 +19599,16 @@ thead .admin-sticky-col{{background:var(--accent-light);z-index:3;}}
 # Field allowlist for the Communities bulk-edit panel — same server-side gate
 # as _SOFTWARE_BULK_FIELDS: name/url/demographic/notes/etc. are per-record and
 # excluded from bulk edit by design (see plan).
-_COMMUNITY_BULK_FIELDS = {"cost_band", "sponsorship_type", "access", "format", "reach", "categories", "featured", "advisor"}
+_COMMUNITY_BULK_FIELDS = {"cost_band", "sponsorship_type", "access", "format", "reach", "categories", "featured", "advisor",
+                          "review_status"}
+_COMMUNITY_BULK_REVIEW_OPTIONS = ["Reviewed", "Needs review"]
 _COMMUNITY_BULK_SELECT_OPTIONS = {
     "cost_band": _COMMUNITY_COST_BANDS,
     "sponsorship_type": _COMMUNITY_SPONSORSHIP_TYPES,
     "access": _COMMUNITY_ACCESS,
     "format": _COMMUNITY_FORMAT,
     "reach": _COMMUNITY_REACH,
+    "review_status": _COMMUNITY_BULK_REVIEW_OPTIONS,
 }
 
 
@@ -19563,6 +19633,15 @@ async def admin_communities_bulk_edit(request: Request):
                 continue
             c = lib.get_community(community_id)
             if not c:
+                continue
+            if field == "review_status":
+                if value == "Needs review":
+                    lib.flag_community_profile_needs_review(community_id)
+                elif (profile := lib.get_community_profile(community_id)) and profile.get("needs_review"):
+                    lib.mark_community_profile_reviewed(community_id)
+                    lib.record_narrative_review(
+                        _current_user_id(lib, request), "community", "community_profile", community_id,
+                        detail=profile.get("verdict_summary") or "")
                 continue
             kwargs = dict(
                 name=c["name"], url=c["url"], demographic=None, cost_band=c["cost_band"],
@@ -21309,10 +21388,7 @@ async def admin_tools_new_submit(request: Request, background_tasks: BackgroundT
         int(ai_low_confidence["description"]) if "description" in ai_drafted and "description" in ai_low_confidence
         else None
     )
-    description_citations = (
-        _validate_citations_payload(form.get("ai_drafted_citations") or "")
-        if "description" in ai_drafted else []
-    )
+    description_citations = _submitted_description_citations(form, description, ai_drafted)
     citations_model = (form.get("ai_drafted_citations_model") or "").strip()
     lib = _lib()
     try:
@@ -22342,18 +22418,7 @@ async def admin_tools_edit_submit(request: Request, slug: str):
         if "competitive_differentiation" in ai_drafted and "competitive_differentiation" in ai_low_confidence
         else None
     )
-    # Citations-API grounding fix, Phase 2 — same "fresh draft this submit"
-    # gate as description_needs_verification/description_confident above:
-    # citations persist only when this exact save follows a Generate click
-    # for description (the browser-carried, server-validated payload — see
-    # _validate_citations_payload — is trusted only in that case); any other
-    # save (a hand-edit, or a resave that never touched Generate) clears
-    # them, same "editing/saving is itself a confirmation" convention
-    # update_tool_agent_taxonomy already applies to its own citations.
-    description_citations = (
-        _validate_citations_payload(form.get("ai_drafted_citations") or "")
-        if "description" in ai_drafted else []
-    )
+    description_citations = _submitted_description_citations(form, description, ai_drafted)
     citations_model = (form.get("ai_drafted_citations_model") or "").strip()
     lib = _lib()
     try:
@@ -22367,17 +22432,19 @@ async def admin_tools_edit_submit(request: Request, slug: str):
                         description_low_confidence=description_low_confidence,
                         clear_description_verification_stamp=bool(description_needs_verification),
                         source="admin-edit", primary_category=primary_category)
-        # Three branches (issue #634): fresh validated citations from this
-        # submit's Generate write; otherwise clear only if the description's
-        # text actually changed (`tool` is the row as it was BEFORE this
-        # save); otherwise leave the stored rows alone. The hidden
-        # ai-drafted-citations field is empty on every fresh page load, so
-        # "no fresh citations" alone can't mean "the text changed" — an
-        # unrelated save used to wipe them. Description only: summary has
-        # no citations of its own.
-        if "description" in ai_drafted and description_citations:
+        # Three branches: fresh validated citations from this submit's
+        # Generate write; otherwise a changed description clears its stored
+        # sources only when it has no [n] marker left, or is a new draft that
+        # came back with no sources (`tool` is the row as it was BEFORE this
+        # save); otherwise the stored rows stay. An edited description that
+        # still cites [1] still needs its source list (2027-01; any edit used
+        # to clear it and leave the markers pointing at nothing). Same rule
+        # as the community profile. An unrelated save never touches them
+        # (issue #634). Description only: summary has no citations.
+        if description_citations:
             lib.set_generated_entity_citations("tool", tool_id, "description", description_citations, model=citations_model)
-        elif norm_for_compare(tool.get("description")) != norm_for_compare(description):
+        elif (norm_for_compare(tool.get("description")) != norm_for_compare(description)
+              and ("description" in ai_drafted or not _profile_text_has_citation_markers([description]))):
             lib.clear_entity_citations("tool", tool_id, "description")
         lib.update_tool_differentiation(tool_id, competitive_differentiation,
                                         needs_verification=competitive_differentiation_needs_verification,

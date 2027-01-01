@@ -3866,12 +3866,19 @@ class Library:
 
     def get_entity_citations(self, entity_type: str, entity_id: int, field_name: str) -> list[dict]:
         """The full, uncapped citation list for one field, or [] if it was
-        never grounded (hand-written, or drafted with nothing to cite)."""
+        never grounded (hand-written, or drafted with nothing to cite).
+
+        A list stored with no numbers is numbered here by position, which is
+        what its `[n]` markers mean: the first profile loaders (2027-01)
+        stored url and title only, and every page printed "[None]"."""
         row = self.conn.execute(
             "SELECT citations_json FROM entity_citations WHERE entity_type=? AND entity_id=? AND field_name=?",
             (entity_type, entity_id, field_name),
         ).fetchone()
-        return json.loads(row["citations_json"]) if row else []
+        citations = json.loads(row["citations_json"]) if row else []
+        if all(c.get("n") is None for c in citations):
+            citations = [{"n": i, **{k: v for k, v in c.items() if k != "n"}} for i, c in enumerate(citations, 1)]
+        return citations
 
     # -- Narrative-field "Mark verified" audit trail (Phase G) — distinct from
     # field_reviews above; see the narrative_review_log schema comment for why
@@ -7236,10 +7243,11 @@ class Library:
         entity_citations (Citations-API grounding fix, Phase 1b): cleared
         only when the note's text actually changed (see
         voice_mechanics.norm_for_compare — whitespace-only edits, CRLF vs LF
-        and NULL vs "" all count as unchanged). A hand-typed note has no
-        citation trace to keep, and leaving a prior AI draft's citations
-        attached to text a human just overwrote would misattribute the
-        human's own words as machine-grounded. But an UNCHANGED note (the
+        and NULL vs "" all count as unchanged) AND no [n] marker is left in
+        it. A note that still cites [1] still needs its source list (2027-01;
+        an edit used to clear it and leave the markers pointing at nothing),
+        the same rule the community profile follows. A note with no marker
+        has nothing to cite, so its rows go. An UNCHANGED note (the
         admin form re-posts the whole note on every Save, including right
         after "Generate summary" persisted a fresh draft and its sources in
         a separate request) is still exactly the text those citations
@@ -7263,7 +7271,7 @@ class Library:
                 "updated_at=? WHERE id=?",
                 (new_note, new_note, _now(), tool_id),
             )
-            if changed:
+            if changed and strip_citation_markers(new_note) == new_note:
                 self._write_entity_citations("tool", tool_id, "agent_taxonomy", [], "")
             self.conn.commit()
         except Exception:

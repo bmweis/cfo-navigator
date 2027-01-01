@@ -67,7 +67,7 @@ def live(monkeypatch):
     server = uvicorn.Server(uvicorn.Config(appmod.app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
-    for _ in range(100):
+    for _ in range(600):  # 30s ceiling: a slow CI runner can need over 5s
         if server.started:
             break
         time.sleep(0.05)

@@ -2,9 +2,9 @@
 """Load reviewed features, families and vendor links from TSV files.
 
   --features  feature_id, category, feature_name, family[, definition, sort_order,
-              new_name, retire]
+              new_name, retire, replace_definition]
               With an id: sets that feature's family (and its definition, only if
-              the stored one is blank). new_name renames it and keeps its vendor
+              the stored one is blank or replace_definition = 1). new_name renames it and keeps its vendor
               links; retire = 1 retires it. Without an id: adds the feature, or
               uses the live one that already has that name in that category.
   --links     tool_id, tool, category, feature_name, availability, ai_enabled,
@@ -92,6 +92,9 @@ def plan(lib: Library, feature_rows: list[dict], link_rows: list[dict]) -> tuple
         if r.get("retire", "") not in ("", "0", "1"):
             problems.append(f"{where}: retire must be 1 or blank")
             continue
+        if r.get("replace_definition", "") not in ("", "0", "1"):
+            problems.append(f"{where}: replace_definition must be 1 or blank")
+            continue
         retiring = r.get("retire") == "1"
         if (retiring or new_name) and not r.get("feature_id"):
             problems.append(f"{where}: new_name and retire need a feature_id")
@@ -140,7 +143,8 @@ def plan(lib: Library, feature_rows: list[dict], link_rows: list[dict]) -> tuple
             changes["name"] = new_name
         if r.get("family") and r["family"] != current["family"]:
             changes["family"] = r["family"]
-        if r.get("definition") and not current["definition"].strip():
+        stored = current["definition"].strip()
+        if r.get("definition") and r["definition"] != stored and (not stored or r.get("replace_definition") == "1"):
             changes["definition"] = r["definition"]
         if changes:
             updates.append({"feature": current, **changes})
@@ -242,9 +246,13 @@ def main(argv: list[str] | None = None) -> int:
         for f in p["retire"]:
             print(f"  - retire {f['id']}: {f['name']}")
         fams = sum("family" in u for u in p["updates"])
-        defs = sum("definition" in u for u in p["updates"])
+        defs = sum("definition" in u and not u["feature"]["definition"].strip() for u in p["updates"])
+        swaps = [u for u in p["updates"] if "definition" in u and u["feature"]["definition"].strip()]
         print(f"Families to set on existing features: {fams}")
         print(f"Blank definitions to fill: {defs}")
+        print(f"Definitions to replace: {len(swaps)}")
+        for u in swaps:
+            print(f"  ~ {u['feature']['id']} {u['feature']['name']}: {u['definition']}")
         print(f"Features already as listed: {p['unchanged']}")
         print(f"Vendor links to add: {len(p['links'])}")
         print(f"Vendor links already there, left alone: {p['existing_links']}")

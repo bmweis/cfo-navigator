@@ -325,11 +325,11 @@ def test_vendors_short_description_has_a_named_width(env):
         lib.add_tool("Acme", "d", "https://acme.example.test", categories=[], approved=1)
     finally:
         lib.close()
-    assert appmod._COL_WIDTH_DESCRIPTION == 430       # 440 scrolled 3px at 1280 once buttons took the one height
+    assert appmod._COL_WIDTH_DESCRIPTION == 310       # 430 until the Review status pill and button stopped wrapping
     html = c.get("/admin/tools/software").text
     th = re.search(r'<th data-col="software:summary"[^>]*>Short description</th>', html).group(0)
     td = re.search(r'<td data-col="software:summary"[^>]*>', html).group(0)
-    assert "min-width:430px" in th and "min-width:430px" in td
+    assert "min-width:310px" in th and "min-width:310px" in td
     assert 'class="admin-table-cell admin-sticky-col"' in html          # the sticky Name column is unchanged
 
 
@@ -576,7 +576,7 @@ def test_browser_390px_inline_edit_stacks_its_inputs_and_does_not_scroll_sideway
 
 def test_browser_vendors_actions_fit_at_1280_without_scroll(browser_page):
     """Chromium only. The three action buttons never wrap, so at 1280px the vendors table must show View profile,
-    Edit and Delete with no sideways scroll (480px clipped Delete; 440px scrolled 3px once buttons took the one height; 430px fits)."""
+    Edit and Delete with no sideways scroll (the Short description minimum gave way when the Review status pill and button went on one line)."""
     appmod, page, posts, ctx, browser = browser_page
     lib = appmod._lib()
     try:
@@ -599,3 +599,31 @@ def test_browser_vendors_actions_fit_at_1280_without_scroll(browser_page):
               edge:edge, over:over, table:f.querySelector('table').getBoundingClientRect().width}}""")
     assert r["scroll"] <= r["client"] and r["delRight"] <= r["frameRight"], (
         "client=%s scroll=%s table=%s edge=%s over: %s" % (r["client"], r["scroll"], r["table"], r["edge"], " | ".join(r["over"])))
+
+
+def test_browser_review_status_and_its_button_share_one_line(browser_page):
+    """Chromium only. On both review lists the Under review pill and Mark reviewed sit side by side, like the Actions
+    buttons, even next to a long Categories cell, and the default view still fits at 1280px."""
+    appmod, page, posts, ctx, browser = browser_page
+    lib = appmod._lib()
+    cats = ["Procurement", "Spend Management", "Close Management", "Financial Reporting"]
+    try:
+        for c in cats:
+            lib.add_tool_category(c, "")
+        lib.add_tool("Vendor", "d", "https://v.example.test", categories=cats, primary_category=cats[0], approved=1,
+                     description_needs_verification=1)
+        cid = lib.add_community("Club", "https://club.example.test", "CFOs", "Free", [], approved=1)
+        lib.upsert_community_profile(cid, verdict_summary="Best for peers.", needs_review=1)
+    finally:
+        lib.close()
+    for key, cols in (("software", "['categories','review_status']"), ("communities", "['categories','review_status']")):
+        page.goto(ORIGIN + f"/admin/tools/{key}?filter=needs_review")
+        page.evaluate(f"localStorage.setItem('cfo_admin_cols_{key}', JSON.stringify({cols}))")
+        page.reload()
+        for width in (1280, 390):
+            page.set_viewport_size({"width": width, "height": 900})
+            r = page.evaluate("""()=>[...document.querySelectorAll('.admin-review-status-group')].map(g=>{
+              const a=g.children[0].getBoundingClientRect(), b=g.querySelector('button').getBoundingClientRect();
+              return {right:b.right, edge:document.documentElement.clientWidth, beside:b.left>=a.right-0.5,
+                      level:Math.abs((a.top+a.bottom)/2-(b.top+b.bottom)/2)}})""")
+            assert r and all(x["beside"] and x["level"] <= 3 and x["right"] <= x["edge"] for x in r), (key, width, r)
