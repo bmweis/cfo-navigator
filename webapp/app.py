@@ -25194,7 +25194,7 @@ def fpa_buddy_page(request: Request, q: str = "", pq: str = "", helpful: str = "
     <span class="ask-eyebrow">CFO Navigator</span>
     <h1 style="margin-bottom:6px;">FP&amp;A Buddy</h1>
     <p style="color:var(--ink-soft);margin:0 0 12px;font-size:15.5px;line-height:1.6;">Ask a real FP&amp;A question and get an answer with its sources, not half a day of Googling. It pulls from a research archive I curate by hand, and it remembers the thread, so you can follow up.</p>
-    <p class="ask-teaser"><a href="/tools/fpa-buddy/how-it-works">How it works &rarr;</a></p>
+    <p class="ask-teaser"><a href="/tools/fpa-buddy/how-it-works">How it works &rarr;</a><span class="ask-teaser-sep" aria-hidden="true">&middot;</span><a href="/tools/fpa-buddy/reports">Benchmark reports &rarr;</a></p>
     <div class="fpa-live-actions" id="fpa-live-actions">
       <button type="button" class="ask-ctl ask-ctl-sm ask-ctl-w" id="ask-new" onclick="doneThread()">New conversation</button>
       <a href="/tools/fpa-buddy/questions">Past questions &rarr;</a>
@@ -25262,6 +25262,7 @@ def fpa_buddy_page(request: Request, q: str = "", pq: str = "", helpful: str = "
 
 .ask-teaser{{font-size:14px;color:var(--ink-soft);margin:0 0 4px;}}
 .ask-teaser a{{color:var(--accent);font-weight:600;}}
+.ask-teaser-sep{{margin:0 8px;color:var(--muted);}}
 
 /* Top section only, decoupled by grid-template-areas so desktop and mobile
    can place the same DOM children differently without JS or an explicit
@@ -27466,7 +27467,7 @@ _FPA_BUDDY_FIGURES_TOOLS = [
     (_FPA_FIG, "Benchmark figures", "The one page for report data: reports on file, loading, mapping and the answer settings. Every group loads collapsed."),
     (_FPA_FIG + "#reports-on-file", "Reports on file", "Every loaded report with its source, year, series and link. Edit a report in place, open its edit page, or delete it."),
     (_FPA_FIG + "#load-figures", "Load figures", "Load the figures extracted from benchmark reports (a zip of CSVs with a manifest), stored exactly as written and checked against the manifest."),
-    (_FPA_FIG + "#report-names", "Report names", "Display names, short names, years and series for every loaded report, as a TSV you export, edit and load again."),
+    (_FPA_FIG + "#report-names", "Report details", "Display names, short names, series, sample notes, kind, reprints, publish quarter, type and the reports-page listing for every loaded report, as a TSV you export, edit and load again."),
     (_FPA_FIG + "#landing-urls", "Landing URLs", "The page each report is cited at, loaded as a TSV."),
     (_FPA_FIG + "#zip-format", "Zip format", "What the figures zip and the registry seed must look like, and what is rejected."),
     (_FPA_FIG + "#metric-registry", "Metric registry", "The canonical metrics and their aliases, loaded from a TSV. Every lookup resolves a name through it."),
@@ -40689,18 +40690,18 @@ applySortFilter('figures');
   </div>
 </form>
 
-<h2 id="report-names" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Report names</h2>
+<h2 id="report-names" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Report details</h2>
 <form method="post" action="/admin/fpa-buddy/figures/report-meta-preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
-  <label for="report-meta-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Report names (TSV)</label>
+  <label for="report-meta-tsv" style="display:block;font-size:13px;font-weight:600;margin:0 0 6px;">Report details (TSV)</label>
   <input type="file" id="report-meta-tsv" name="tsv" accept=".tsv,.txt,text/tab-separated-values,text/plain" style="max-width:100%;margin:0 0 14px;">
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
     <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;">Preview</button>
-    <a class="btn btn-ghost" href="/admin/fpa-buddy/figures/report-meta-export" style="font-size:14px;padding:9px 20px;">Export report names as TSV</a>
+    <a class="btn btn-ghost" href="/admin/fpa-buddy/figures/report-meta-export" style="font-size:14px;padding:9px 20px;">Export report details as TSV</a>
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">Header line required: <code>report_slug</code>, <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, tab-separated (optional: <code>reprint_urls</code>, <code>short_name</code>, the name chart rows use; <code>published</code>, a quarter like 4Q&rsquo;26, <code>report_type</code> and <code>listed</code>, yes or no, for the members-only reports page); other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Buddy cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">One file updates any of these fields for many reports at once. Tab-separated, with a header line that names <code>report_slug</code> and only the columns you want to change, so a file of <code>report_slug</code> and <code>published</code> sets quarters and nothing else. The columns: <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, <code>reprint_urls</code>, <code>short_name</code> (the name chart rows use), and for the members-only reports page <code>published</code> (a quarter like 4Q&rsquo;26), <code>report_type</code> and <code>listed</code> (yes or no). Other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Buddy cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
 
 <h2 id="landing-urls" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Landing URLs</h2>
 <form method="post" action="/admin/fpa-buddy/figures/landing-preview" enctype="multipart/form-data"
@@ -41302,7 +41303,7 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
   <p style="{hp}">Optional. If only some of this report&rsquo;s metrics are reprinted, type a word from their names, for example headcount. Blank means every metric.</p>
   <p style="{lab}">Reprint addresses</p>
   <p style="margin:0;font-size:14px;overflow-wrap:anywhere;">{_esc((rep.get("reprint_urls") or "").replace("|", chr(10))).replace(chr(10), "<br>") or "None"}</p>
-  <p style="{hp}">Articles that republished this report&rsquo;s figures. Buddy leaves them out of its sources so it quotes the report. Set with the reprint_urls column in the report names file (separate several with |). Not editable here.</p>
+  <p style="{hp}">Articles that republished this report&rsquo;s figures. Buddy leaves them out of its sources so it quotes the report. Set with the reprint_urls column in the report details file (separate several with |). Not editable here.</p>
   <label for="rf-series" style="{lab}">Same series as</label>
   <input type="text" id="rf-series" name="series_override" value="{_esc(v.get("series_override", ""))}" maxlength="120" list="rf-series-list" autocomplete="off" style="{inp}">
   <datalist id="rf-series-list">{fam_opts}</datalist>
@@ -41471,7 +41472,7 @@ def _meta_preview_page(plan: dict, tsv_text: str) -> HTMLResponse:
                f"{plan['unchanged']} unchanged, {plan['bad']} with errors. Nothing has been written.")
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/figures" style="font-size:13px;color:var(--muted);">&larr; Benchmark figures</a></p>
-<h1>Preview report names</h1>
+<h1>Preview report details</h1>
 <p style="color:var(--muted);margin:0 0 16px;">{_esc(summary)}</p>
 {warns}
 {_ADMIN_SCROLL_HINT_HTML}
@@ -41486,7 +41487,7 @@ initAdminScrollHint();
 </script>
 {action}
 </div>"""
-    return HTMLResponse(_page("Preview report names\u2014Admin", "Admin", body, authed=True),
+    return HTMLResponse(_page("Preview report details\u2014Admin", "Admin", body, authed=True),
                         status_code=400 if plan["errors"] else 200)
 
 
@@ -41506,7 +41507,7 @@ async def admin_figures_meta_export(request: Request):
     text = await run_in_threadpool(_work)
     day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     return Response(text, media_type="text/tab-separated-values; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="report-names-{day}.tsv"'})
+                    headers={"Content-Disposition": f'attachment; filename="report-details-{day}.tsv"'})
 
 
 @app.post("/admin/fpa-buddy/figures/report-meta-preview", response_class=HTMLResponse)
@@ -41516,7 +41517,7 @@ async def admin_figures_meta_preview(request: Request):
     form = await request.form(max_part_size=_DIGESTS_FORM_MAX_BYTES)
     data = _figures_upload_bytes(form, "tsv")
     if not data:
-        return _figures_page(error="Choose a report names TSV file.", status=400)
+        return _figures_page(error="Choose a report details TSV file.", status=400)
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -41554,7 +41555,7 @@ async def admin_figures_meta_load(request: Request):
             if plan["errors"]:
                 return plan
             lib.apply_report_meta(plan["writes"])
-            _log_archive_audit(lib, request, "edit", None, detail=f"report names load: {plan['new']} changed, {plan['unchanged']} unchanged")
+            _log_archive_audit(lib, request, "edit", None, detail=f"report details load: {plan['new']} changed, {plan['unchanged']} unchanged")
             return plan
         finally:
             lib.close()
@@ -41565,7 +41566,7 @@ async def admin_figures_meta_load(request: Request):
                                "unchanged": plan["unchanged"], "slugs": [w["slug"] for w in plan["writes"]]})
     if plan["new"]:
         backup.maybe_backup(DB_PATH)
-    return _figures_page(notice=_esc(f"Report names loaded: {plan['new']} changed, {plan['unchanged']} unchanged."))
+    return _figures_page(notice=_esc(f"Report details loaded: {plan['new']} changed, {plan['unchanged']} unchanged."))
 
 
 @app.get("/admin/fpa-buddy/figures/{report_slug}/edit", response_class=HTMLResponse)
