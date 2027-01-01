@@ -424,7 +424,9 @@ undecorated).
    stickers, e.g. a WIP flag) — Caveat's script letterforms read small at anything
    below that. Lives in a header/hero corner or a card corner only — never inline in
    body copy. Allowed in the header corner of the FP&A Buddy sign-in (2027-01-01); the
-   form fields themselves stay undecorated. Max **one or two per page**. Helper: `_sticker()` in `webapp/app.py`.
+   form fields themselves stay undecorated. The CFO Toolbox landing carries two, its full
+   allowance: "building" on the H1 and "take one" on the "Steal these" band (2027-01-01).
+   Max **one or two per page**. Helper: `_sticker()` in `webapp/app.py`.
 3. **Card category icons** — 2px-stroke line icons (not flat color squares) inside
    the small badge on a card-row grid — 2-up, 3-up, or 4-up alike, not restricted to
    3-up rows. Fixed background order: seafoam-wash `#EAF7F2` → navy-wash `#EEF1F7`,
@@ -1183,6 +1185,9 @@ exists to prevent:
 
 - **Toolbox landing tiles** (`/tools`, `.toolbox-grid`) — a fixed
   `1fr`→`1fr 1fr` grid, always exactly 4 tiles.
+- **The "Steal these" band** (`/tools`, `.toolkit-grid`) — always exactly 6
+  cards: one column, two from 640px, three from 1000px. The three with a live
+  demo come first, so they fill the first desktop row.
 - **Admin hub group cards** (`.admin-cols`, top-level and nested) — a
   fixed `1fr`→`1fr 1fr` grid of always-6 top-level groups, and a
   single-column list for nested items with no `grid-template-columns` at
