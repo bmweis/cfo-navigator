@@ -14210,6 +14210,12 @@ subscription.
   how-it-works page gained "Where the benchmark numbers come from" with the #845 sentence. BRAND.md section 4 item 6 is the page's
   loud exception. The "who says what" grid is PR 2. Buddy page copy freshness gate: how-it-works and the Buddy Sources note changed
   (both code-side); stored `ai_surfaces` rows not checked against production. See ARCHITECTURE.md "Benchmark reports page".
+- **Links underlined sitewide (2027-01-01).** The base `a` rule underlines every link (1px, 2px offset; hover
+  thickens it), so a link never depends on color alone. Controls opt out in one rule after it (`a.btn`, `.site-nav a`,
+  `.site-header .logo`, `.site-footer a`, `a.tp-chip`) or in their own class rule; card and row titles keep their
+  hover underline, citation numbers stay plain. `tests/test_underline_links.py` refuses an inline
+  `text-decoration:none` on a link styled only as text. BRAND.md "Links" says the same. Buddy page copy freshness
+  gate: no copy changed.
 - **Report details upload and the Buddy page link (2027-01-01).** The figures admin's "Report names" box is now
   "Report details" (anchor `#report-names` kept): the copy says a file needs `report_slug` plus only the columns it
   changes, which `report_meta.parse_meta_tsv` already allowed, and names every column. The export is

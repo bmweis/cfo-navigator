@@ -1939,8 +1939,12 @@ body{margin:0;font:16px/1.65 var(--font-body);color:var(--ink-soft);background:v
   .site-main.site-main table.ff-table.ff-table td,
   .site-main.site-main table.fs-table.fs-table td{border-top:0!important;}
 }
-a{color:var(--navy);text-decoration:none;}
-a:hover{text-decoration:underline;}
+/* Links are underlined everywhere (2027-01-01), so a link never depends on color alone (WCAG 1.4.1). Controls
+   that happen to be <a> elements (buttons, the nav, the logo, chips, tabs, cards) opt out in the rule below or in
+   their own rule; hover thickens the line. */
+a{color:var(--navy);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;}
+a:hover{text-decoration-thickness:2px;}
+a.btn,.site-nav a,.site-header .logo,.site-footer a,a.tp-chip{text-decoration:none;}
 
 /* Header / nav */
 .site-header{padding:18px 28px;display:flex;align-items:center;justify-content:space-between;gap:12px;position:relative;}
@@ -3358,8 +3362,7 @@ thead .cc-cell{{border-bottom:2px solid var(--line);vertical-align:bottom;}}
    outline shows overlap and contrast without reading every pill. */
 .cmp-tag-shared{{background:var(--seafoam);color:var(--navy);}}
 .cmp-tag-unique{{background:transparent;color:var(--seafoam-deep);border:1px solid var(--seafoam-mid);}}
-.cmp-full-link{{display:block;margin-top:4px;font-size:12.5px;font-weight:600;color:var(--navy);text-decoration:none;}}
-.cmp-full-link:hover{{text-decoration:underline;}}
+.cmp-full-link{{display:block;margin-top:4px;font-size:12.5px;font-weight:600;color:var(--navy);}}
 /* Mobile follow-up: sticky section labels + swipe hint. This table has no
    separate per-row label COLUMN the way a flat label/value table would—
    every row's "label" is a full-width .cc-section band (colspan across
@@ -5210,7 +5213,7 @@ def homepage(request: Request):
     <div style="font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-bottom:18px;">A CFO, for CFOs</div>
     <h1 style="margin:0 0 22px;font-family:var(--font-head);font-weight:700;font-size:clamp(32px,3.6vw,46px);line-height:1.1;">{_underline_phrase(homepage_headline, "strategic partner")}</h1>
     {_copy_paragraphs_html(homepage_subhead, style="font-size:18px;line-height:1.65;color:var(--ink-soft);margin:0 0 12px;")}
-    <a href="/how-this-is-built" style="display:inline-block;margin-top:4px;font-family:var(--font-body);font-weight:600;font-size:15px;color:var(--navy);text-decoration:none;">See how AI powers this site &rarr;</a>
+    <a href="/how-this-is-built" style="display:inline-block;margin-top:4px;font-family:var(--font-body);font-weight:600;font-size:15px;color:var(--navy);">See how AI powers this site &rarr;</a>
   </div>
 
   <div class="home-photo-wrap">
@@ -5249,7 +5252,7 @@ def homepage(request: Request):
       <div class="home-tl-highlights">{recent_highlights}</div>
     </div>''' if tl_featured else ''}
 
-    <a href="/thought-leadership" class="home-tl-seeall{' home-tl-seeall-r3' if not tl_featured else ''}" style="display:inline-block;font-family:var(--font-body);font-weight:600;font-size:15px;color:var(--navy);text-decoration:none;">See all thought leadership &rarr;</a>
+    <a href="/thought-leadership" class="home-tl-seeall{' home-tl-seeall-r3' if not tl_featured else ''}" style="display:inline-block;font-family:var(--font-body);font-weight:600;font-size:15px;color:var(--navy);">See all thought leadership &rarr;</a>
   </div>
 
   <div class="home-sidebar-rest">
@@ -5259,7 +5262,7 @@ def homepage(request: Request):
       <h3 style="margin:0 0 8px;font-family:var(--font-head);font-weight:600;font-size:19px;">Everything in the toolbox</h3>
       <p style="font-size:14px;line-height:1.5;color:var(--muted);margin:0 0 20px;">Software, benchmarks, books, communities, and an AI research buddy.</p>
       <div class="home-toolbox-rows">{toolbox_rows}</div>
-      <a href="/tools" style="display:inline-block;margin-top:22px;font-family:var(--font-body);font-weight:600;font-size:14px;color:var(--navy);text-decoration:none;">See the full toolbox &rarr;</a>
+      <a href="/tools" style="display:inline-block;margin-top:22px;font-family:var(--font-body);font-weight:600;font-size:14px;color:var(--navy);">See the full toolbox &rarr;</a>
       {_mcp_plain_note_html()}
     </div>
 
@@ -5532,7 +5535,7 @@ def _ai_surface_card_html(row: dict) -> str:
     if row.get("status") == "live":
         href = row.get("external_href") or ("" if not row.get("body_md") else f"/how-this-is-built/{row['slug']}")
     if href:
-        action = f'<a href="{_esc(href)}" style="color:var(--navy);font-weight:600;font-size:14px;text-decoration:none;">See the full mechanism &rarr;</a>'
+        action = f'<a href="{_esc(href)}" style="color:var(--navy);font-weight:600;font-size:14px;">See the full mechanism &rarr;</a>'
     else:
         action = '<span style="color:var(--muted);font-size:13px;font-style:italic;">Explainer coming soon.</span>'
     return (
@@ -23244,7 +23247,7 @@ a:hover{opacity:.8;}
 .reader-bar{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--line);
   padding:0 24px;height:48px;display:flex;align-items:center;justify-content:space-between;
   font-family:'DM Sans',sans-serif;font-size:13px;color:var(--muted);}
-.reader-bar .back{color:var(--accent);text-decoration:none;font-weight:500;display:flex;align-items:center;gap:6px;}
+.reader-bar .back{color:var(--accent);font-weight:500;display:flex;align-items:center;gap:6px;}
 .reader-bar .back:hover{opacity:.8;}
 .reader-controls{display:flex;align-items:center;gap:16px;}
 .reader-controls button{background:none;border:none;cursor:pointer;font:inherit;color:var(--muted);
@@ -23336,7 +23339,7 @@ _READER_TMPL = """<!doctype html><html lang="en"><head>
     <button onclick="adj(-2)">A&minus;</button>
     <button onclick="adj(2)">A+</button>
     {article_controls}
-    <a href="{orig_url}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-size:13px;">Original &rarr;</a>
+    <a href="{orig_url}" target="_blank" rel="noopener" style="color:var(--accent);font-size:13px;">Original &rarr;</a>
   </div>
 </div>
 <div class="reader-layout">
@@ -23484,8 +23487,8 @@ _READER_SHELL_CSS = """
   border:1px solid var(--line);border-radius:14px;overflow:hidden;font-family:var(--font-body);}
 .rr-rail{flex:0 1 232px;min-width:150px;max-width:360px;background:var(--surface-2);
   border-right:1px solid var(--line);display:flex;flex-direction:column;padding:20px 14px;overflow-y:auto;}
-.rr-rail-back{font-size:13px;color:var(--muted);text-decoration:none;margin-bottom:18px;display:inline-block;}
-.rr-rail-back:hover{color:var(--ink);text-decoration:none;}
+.rr-rail-back{font-size:13px;color:var(--muted);margin-bottom:18px;display:inline-block;}
+.rr-rail-back:hover{color:var(--ink);}
 .rr-rail-title{font-family:var(--font-head);font-weight:700;font-size:20px;color:var(--navy);margin-bottom:16px;}
 .rr-qv{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;
   text-decoration:none;font-size:14px;color:var(--ink-soft);margin-bottom:2px;}
@@ -38577,7 +38580,7 @@ def admin_backfill_content(request: Request, msg: str = "", error: str = ""):
     def _backfill_tile(value: int, label: str, color: str, tooltip: str, anchor: str | None = None) -> str:
         value_html = f'{value:,}'
         if anchor:
-            value_html = f'<a href="#{anchor}" style="color:{color};text-decoration:none;">{value_html}</a>'
+            value_html = f'<a href="#{anchor}" style="color:{color};">{value_html}</a>'
         return (f'<div style="text-align:center;padding:14px;background:#fff;border:1px solid var(--line);border-radius:10px;">'
                 f'<div style="font-size:26px;font-weight:700;color:{color};font-family:var(--font-head);">{value_html}</div>'
                 f'<div style="font-size:12px;color:var(--muted);margin-top:2px;">{_esc(label)}</div>'
@@ -43380,7 +43383,7 @@ def _voice_field_cell_html(lib, item: dict) -> str:
     Detail column instead."""
     name, url = _voice_admin_edit_link(lib, item["table_name"], item["row_id"])
     trunc = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;"
-    primary = (f'<a href="{_esc(url)}" title="{_esc(name)}" style="color:var(--navy);font-weight:600;text-decoration:none;">{_esc(name)}</a>'
+    primary = (f'<a href="{_esc(url)}" title="{_esc(name)}" style="color:var(--navy);font-weight:600;">{_esc(name)}</a>'
                if url else f'<span title="{_esc(name)}" style="font-weight:600;">{_esc(name)}</span>')
     id_suffix = f" · id {item['row_id']}" if item["row_id"] is not None else " · (setting)"
     path = f"{item['table_name']}.{item['column_name']}{id_suffix}"
