@@ -2695,6 +2695,10 @@ class Library:
             # "no suite to note," not "not yet researched."
             "ALTER TABLE tools ADD COLUMN suite_note TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE tool_feature_links ADD COLUMN public_note TEXT NOT NULL DEFAULT ''",
+            # Feature families (2027-01): one label per feature that groups it
+            # on the Key features card and in admin. '' = no family yet. A
+            # label, not a table: the families in use are the distinct values.
+            "ALTER TABLE category_features ADD COLUMN family TEXT NOT NULL DEFAULT ''",
             # /tools/resources splits into two sections (Benchmarking, Book
             # recommendations) — 'benchmarking' | 'books'. Every existing row
             # defaults to 'benchmarking' with no backfill needed; the ten
@@ -7673,8 +7677,10 @@ class Library:
                 )
 
     def add_category_feature(self, category_id: int, name: str, definition: str = "",
-                              pointer_note: str = "", sort_order: int | None = None, source: str | None = None) -> int:
+                              pointer_note: str = "", sort_order: int | None = None, source: str | None = None,
+                              family: str = "") -> int:
         name = name.strip()
+        family = self._clean_family(family)
         if not name:
             raise ValueError("Feature name is required.")
         self._check_category_feature_text(definition.strip(), pointer_note.strip())
@@ -7693,8 +7699,8 @@ class Library:
         definition_fixed, pointer_note_fixed = _voice_fix(definition_before), _voice_fix(pointer_note_before)
         cur = self.conn.execute(
             """INSERT INTO category_features (category_id, name, definition, pointer_note,
-               sort_order, created_at) VALUES (?,?,?,?,?,?)""",
-            (category_id, name, definition_fixed, pointer_note_fixed, sort_order, _now()),
+               sort_order, created_at, family) VALUES (?,?,?,?,?,?,?)""",
+            (category_id, name, definition_fixed, pointer_note_fixed, sort_order, _now(), family),
         )
         self.conn.commit()
         new_id = cur.lastrowid
@@ -7705,11 +7711,41 @@ class Library:
         self.log_voice_correction("category_features", new_id, "pointer_note", pointer_note_before, pointer_note_fixed, source=source, rule=_voice_fix_rule(pointer_note_before))
         return new_id
 
+    # Family names are short headings; the longest in use is 33 characters.
+    FEATURE_FAMILY_MAX = 60
+
+    @classmethod
+    def _clean_family(cls, family: str | None) -> str:
+        """Trimmed, single-spaced. Over the limit is refused, never cut."""
+        cleaned = " ".join((family or "").split())
+        if len(cleaned) > cls.FEATURE_FAMILY_MAX:
+            raise ValueError(f"Family is {len(cleaned)} characters; the limit is {cls.FEATURE_FAMILY_MAX}. "
+                             f"Nothing was saved.")
+        return cleaned
+
+    def list_feature_families(self) -> list[str]:
+        """Every family in use on a live feature, A to Z: the suggestions
+        behind the admin Family fields."""
+        return [r[0] for r in self.conn.execute(
+            "SELECT DISTINCT family FROM category_features WHERE family!='' AND retired_at='' "
+            "ORDER BY family COLLATE NOCASE").fetchall()]
+
+    def set_category_feature_family(self, feature_id: int, family: str) -> None:
+        cur = self.conn.execute("UPDATE category_features SET family=? WHERE id=?",
+                                (self._clean_family(family), feature_id))
+        if cur.rowcount == 0:
+            raise ValueError("Feature not found.")
+        self.conn.commit()
+
     def update_category_feature(self, feature_id: int, name: str, definition: str,
-                                 pointer_note: str, sort_order: int, source: str | None = None) -> None:
+                                 pointer_note: str, sort_order: int, source: str | None = None,
+                                 family: str | None = None) -> None:
+        """family=None leaves the stored family alone; "" clears it."""
         name = name.strip()
         if not name:
             raise ValueError("Feature name is required.")
+        if family is not None:
+            family = self._clean_family(family)
         row = self.conn.execute("SELECT category_id FROM category_features WHERE id=?", (feature_id,)).fetchone()
         if row is None:
             raise ValueError("Feature not found.")
@@ -7726,6 +7762,8 @@ class Library:
              self._vf("category_features", feature_id, "pointer_note", pointer_note.strip(), source=source),
              sort_order, feature_id),
         )
+        if family is not None:
+            self.conn.execute("UPDATE category_features SET family=? WHERE id=?", (family, feature_id))
         self.conn.commit()
 
     def retire_category_feature(self, feature_id: int) -> None:
@@ -7762,6 +7800,7 @@ class Library:
         rows = self.conn.execute(
             """SELECT l.*, cf.name AS feature_name, cf.sort_order AS feature_sort_order,
                       cf.definition AS feature_definition, cf.pointer_note AS feature_pointer_note,
+                      cf.family AS feature_family,
                       cf.category_id AS category_id, tc.name AS category_name
                FROM tool_feature_links l
                JOIN category_features cf ON cf.id = l.feature_id
@@ -8009,7 +8048,7 @@ class Library:
         """Applies a pending queue entry's payload through the exact same
         methods a manual admin edit would call — never a direct table write.
         Payload shape: {"category_id": int, "feature_id": int (existing) OR
-        "feature": {"name","definition","pointer_note"} (new),
+        "feature": {"name","definition","pointer_note","family"} (new),
         "links": [{"tool_id","availability","ai_enabled","verified_as_of",
         "note","source_url"}, ...]}. override_payload lets the admin edit the
         proposal before approving (rules doc: "edit-then-approve") — when
@@ -8038,6 +8077,7 @@ class Library:
             else:
                 feature_id = self.add_category_feature(
                     category_id, feature_name, draft.get("definition", ""), draft.get("pointer_note", ""),
+                    family=draft.get("family", ""),
                 )
 
         link_ids = []

@@ -4186,6 +4186,20 @@ def _feature_definition_short(text: str) -> str:
     return cut + "…"
 
 
+# Family headings only help once a list is long enough to scan in parts.
+_FAMILY_HEADINGS_MIN = 6
+
+
+def _by_family(rows: list[dict], key: str) -> list[tuple[str, list[dict]]]:
+    """[(family, rows)] in the order each family first appears, so a family
+    sits where its lowest-sort_order feature does. Rows with no family come
+    last, under ""."""
+    groups: dict[str, list[dict]] = {}
+    for r in rows:
+        groups.setdefault(r.get(key) or "", []).append(r)
+    return sorted(groups.items(), key=lambda g: g[0] == "")
+
+
 def _software_key_features_card(feature_links: list[dict], *, authed: bool = False,
                                 tool_name: str = "") -> str:
     """Public "Key features" card (Feature Taxonomy Phase 2) — ALWAYS
@@ -4281,6 +4295,18 @@ def _software_key_features_card(feature_links: list[dict], *, authed: bool = Fal
         )
         return f'<li>{_esc(name)}{tags}{flag_btn}{_feature_definition_html(link)}</li>'
 
+    def _list_html(links: list[dict], level: int) -> str:
+        """One category's features, under family headings when there are enough
+        features and at least two families; otherwise the flat list."""
+        groups = _by_family(links, "feature_family")
+        if len(links) < _FAMILY_HEADINGS_MIN or sum(1 for fam, _ in groups if fam) < 2:
+            return '<ul class="tp-feature-list">' + "".join(_feature_li(l) for l in links) + '</ul>'
+        return "".join(
+            f'<div class="tp-feature-family"><h{level} class="tp-feature-family-h">{_esc(fam or "Other")}</h{level}>'
+            f'<ul class="tp-feature-list">' + "".join(_feature_li(l) for l in members) + '</ul></div>'
+            for fam, members in groups
+        )
+
     categories: list[str] = []
     for link in feature_links:
         if link["category_name"] not in categories:
@@ -4289,13 +4315,12 @@ def _software_key_features_card(feature_links: list[dict], *, authed: bool = Fal
     if len(categories) > 1:
         sections_html = "".join(
             f'<div class="tp-feature-group"><h3 class="tp-feature-group-h">{_esc(cat)}</h3>'
-            f'<ul class="tp-feature-list">'
-            + "".join(_feature_li(l) for l in feature_links if l["category_name"] == cat)
-            + '</ul></div>'
+            + _list_html([l for l in feature_links if l["category_name"] == cat], 4)
+            + '</div>'
             for cat in categories
         )
     else:
-        sections_html = '<ul class="tp-feature-list">' + "".join(_feature_li(l) for l in feature_links) + '</ul>'
+        sections_html = _list_html(feature_links, 3)
 
     return f"""<div class="tp-card">
   <h2 class="tp-card-h">{_esc(tool_labels.KEY_FEATURES)}</h2>
@@ -11060,6 +11085,8 @@ function submitIntroForm() {{
 .tp-card .tp-fd-full .tp-fd-label-vendor{{margin-top:10px;}}
 .tp-fd-pointer{{font-style:italic;}}
 .tp-feature-group+.tp-feature-group{{margin-top:18px;}}
+.tp-feature-family+.tp-feature-family{{margin-top:14px;}}
+.tp-feature-family-h{{font-family:var(--font-body);font-size:13px;font-weight:600;color:var(--navy);margin:0 0 2px;}}
 .tp-feature-group-h{{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
   color:var(--seafoam-deep);margin:0 0 4px;}}
 .tp-feature-tag{{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
@@ -15868,6 +15895,16 @@ def _feature_text_rows(value: str) -> int:
     return max(2, min(8, len(value or "") // 90 + 1))
 
 
+_FEATURE_FAMILY_MAX = Library.FEATURE_FAMILY_MAX
+
+
+def _family_datalist(families: list[str]) -> str:
+    """Suggestions for every Family field on the page, so the same idea keeps
+    the same name in every category. Free text still works for a new one."""
+    return ('<datalist id="feature-families">'
+            + "".join(f'<option value="{_esc(f)}"></option>' for f in families) + '</datalist>')
+
+
 def _feature_row(f: dict, category_id: int) -> str:
     fid = f["id"]
     edit_form_id = f"feat-edit-{fid}"
@@ -15881,6 +15918,8 @@ def _feature_row(f: dict, category_id: int) -> str:
         style="width:100%;box-sizing:border-box;padding:6px 10px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13.5px;font-weight:500;background:var(--bg);">
     </form>
   </td>
+  <td style="padding:8px 10px;vertical-align:top;"><input type="text" name="family" form="{edit_form_id}" value="{_esc(f.get('family') or '')}" list="feature-families" maxlength="{_FEATURE_FAMILY_MAX}" placeholder="No family yet" aria-label="Family"
+    style="width:100%;min-width:160px;box-sizing:border-box;padding:6px 10px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13px;background:var(--bg);"></td>
   <td style="padding:8px 10px;vertical-align:top;"><textarea name="definition" form="{edit_form_id}" rows="{_feature_text_rows(f['definition'])}" {def_attrs} placeholder="Optional" aria-label="Definition"
     style="width:100%;min-width:260px;box-sizing:border-box;padding:6px 10px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13px;background:var(--bg);resize:vertical;">{_esc(f['definition'])}</textarea>{def_counter}</td>
   <td style="padding:8px 10px;vertical-align:top;"><textarea name="pointer_note" form="{edit_form_id}" rows="{_feature_text_rows(f['pointer_note'])}" {pn_attrs} placeholder="Optional" aria-label="Pointer note"
@@ -15913,7 +15952,7 @@ def _pending_feature_row(item: dict, tools_by_id: dict) -> str:
     tool_names = [tools_by_id[l["tool_id"]]["name"] for l in payload.get("links", []) if l.get("tool_id") in tools_by_id]
     tools_bit = f' &middot; {_esc(", ".join(tool_names))}' if tool_names else ''
     return f"""<tr style="border-top:1px solid var(--line);background:var(--coral-wash);">
-  <td colspan="4" style="padding:8px 10px;font-size:13px;">
+  <td colspan="5" style="padding:8px 10px;font-size:13px;">
     <span class="task-badge" style="border-radius:5px;padding:2px 8px;">Pending</span>
     <span style="margin-left:8px;font-weight:500;">{_esc(label)}</span>
     <span style="color:var(--muted);">{tools_bit} &middot; {_esc(item['source'])}</span>
@@ -15929,10 +15968,20 @@ def _feature_category_group_html(category: dict, features: list[dict], pending_i
     count_bits = f'{n} feature{"s" if n != 1 else ""}'
     if p:
         count_bits += f' &middot; {p} pending'
-    rows = "".join(_feature_row(f, cid) for f in features)
+    rows = ""
+    groups = _by_family(features, "family")
+    show_heads = any(fam for fam, _ in groups)
+    # Features with no family come first here, so what's left to sort is the
+    # first thing in the table (the public card puts them last).
+    for fam, members in sorted(groups, key=lambda g: bool(g[0])):
+        if show_heads:
+            rows += (f'<tr style="border-top:1px solid var(--line);background:var(--bg);"><th colspan="6" scope="rowgroup" '
+                     f'style="padding:8px 10px;text-align:left;font-size:13px;font-weight:600;color:var(--navy);">'
+                     f'{_esc(fam or "No family yet")} ({len(members)})</th></tr>')
+        rows += "".join(_feature_row(f, cid) for f in members)
     rows += "".join(_pending_feature_row(item, tools_by_id) for item in pending_items)
     if not rows:
-        rows = '<tr><td colspan="5" style="padding:20px;text-align:center;color:var(--muted);">No features yet&mdash;add one above.</td></tr>'
+        rows = '<tr><td colspan="6" style="padding:20px;text-align:center;color:var(--muted);">No features yet&mdash;add one above.</td></tr>'
     return f"""<details class="feat-cat-group" data-category="{cid}"{' open' if is_open else ''}
   style="margin-bottom:14px;background:transparent;border:1px solid var(--line);border-radius:14px;overflow:hidden;">
   <summary style="list-style:none;cursor:pointer;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
@@ -15947,6 +15996,7 @@ def _feature_category_group_html(category: dict, features: list[dict], pending_i
     <table style="width:100%;min-width:{_TABLE_FLOOR_MEDIUM}px;border-collapse:collapse;">
       <thead><tr style="background:var(--bg);">
         <th style="padding:8px 10px;text-align:left;font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em;width:{_COL_WIDTH_NAME}px;">Name</th>
+        <th style="padding:8px 10px;text-align:left;font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Family</th>
         <th style="padding:8px 10px;text-align:left;font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Definition</th>
         <th style="padding:8px 10px;text-align:left;font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Pointer note</th>
         <th style="padding:8px 10px;text-align:left;font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em;width:{_COL_WIDTH_COUNT}px;">Order</th>
@@ -15974,6 +16024,7 @@ def admin_tools_features(request: Request, msg: str = "", error: str = "",
             features = lib.list_category_features(c["id"])
             cat_pending = [p for p in pending if p.get("category_id") == c["id"]]
             cat_data.append((c, features, cat_pending))
+        families = lib.list_feature_families()
     finally:
         lib.close()
 
@@ -16018,7 +16069,7 @@ def admin_tools_features(request: Request, msg: str = "", error: str = "",
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Software features</h1>
 <p style="color:var(--muted);margin:-6px 0 18px;">The list of named features each category can check off against. Add or edit one below;
-a tool gets tagged with it from its own edit page. For naming guidance, see <a href="https://github.com/bmweis/cfo-navigator/blob/main/docs/FEATURE_TAXONOMY.md" target="_blank" rel="noopener">docs/FEATURE_TAXONOMY.md</a>.</p>
+a tool gets tagged with it from its own edit page. Family groups like features together, and the same family name works in every category. For naming guidance, see <a href="https://github.com/bmweis/cfo-navigator/blob/main/docs/FEATURE_TAXONOMY.md" target="_blank" rel="noopener">docs/FEATURE_TAXONOMY.md</a>.</p>
 {banner}{error_banner}{pending_banner}
 
 <div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-bottom:24px;">
@@ -16032,6 +16083,8 @@ a tool gets tagged with it from its own edit page. For naming guidance, see <a h
     </select>
     <input type="text" name="name" required maxlength="150" placeholder="Name" aria-label="Name"
       style="flex:2 1 220px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13.5px;background:#fff;">
+    <input type="text" name="family" list="feature-families" maxlength="{_FEATURE_FAMILY_MAX}" placeholder="Family (optional)" aria-label="Family"
+      style="flex:1 1 180px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13.5px;background:#fff;">
     <div style="flex:2 1 200px;min-width:0;">
       <textarea name="definition" rows="2" {_add_def_attrs} placeholder="Definition (optional)" aria-label="Definition"
         style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13.5px;background:#fff;resize:vertical;"></textarea>{_add_def_counter}
@@ -16058,6 +16111,7 @@ a tool gets tagged with it from its own edit page. For naming guidance, see <a h
   </div>
 </div>
 
+{_family_datalist(families)}
 <div id="feat-cat-groups">{groups_html}</div>
 </div>
 <script>featureTaxFilter(document.getElementById('feat-cat-filter').value);</script>"""
@@ -16082,7 +16136,8 @@ async def admin_tools_features_new(request: Request):
             _feature_page_url(state_category, state_open, error="Choose a category."), status_code=303)
     lib = _lib()
     try:
-        lib.add_category_feature(category_id, name, definition, pointer_note, source="admin-edit")
+        lib.add_category_feature(category_id, name, definition, pointer_note, source="admin-edit",
+                                 family=form.get("family") or "")
     except ValueError as e:
         return RedirectResponse(_feature_page_url(state_category, state_open, error=str(e)), status_code=303)
     finally:
@@ -16108,7 +16163,9 @@ async def admin_category_features_edit(request: Request, feature_id: int):
         sort_order = 0
     lib = _lib()
     try:
-        lib.update_category_feature(feature_id, name, definition, pointer_note, sort_order, source="admin-edit")
+        # A form without the field (an old open tab) leaves the family alone.
+        lib.update_category_feature(feature_id, name, definition, pointer_note, sort_order, source="admin-edit",
+                                    family=form.get("family"))
     except ValueError as e:
         return RedirectResponse(_feature_page_url(state_category, state_open, error=str(e)), status_code=303)
     finally:
@@ -16290,11 +16347,17 @@ def _feature_review_queue_item_card(item: dict, categories: dict[int, dict], too
     source_badge_bg = {"admin": "var(--navy-wash)", "scan": "var(--seafoam-wash)", "public": "#fef3c7"}.get(item["source"], "var(--bg)")
     source_badge_fg = {"admin": "var(--navy)", "scan": "var(--seafoam-deep)", "public": "#92400e"}.get(item["source"], "var(--ink)")
 
+    family_input = _in("family", feature.get("family", ""), extra='list="feature-families" ', width="100%")
     feature_field_html = (
         f'<div style="display:flex;flex-wrap:wrap;gap:14px;margin:0 0 10px;">'
         f'<div style="flex:1 1 220px;">'
         f'<label style="display:block;font-size:12px;font-weight:500;color:var(--navy);margin-bottom:4px;">Name</label>'
         f'{_in("feature_name", feature_name, width="100%")}'
+        f'</div>'
+        f'<div style="flex:1 1 220px;">'
+        f'<label style="display:block;font-size:12px;font-weight:500;color:var(--navy);margin-bottom:4px;">Family '
+        f'<span style="font-weight:400;color:var(--muted);">(optional)</span></label>'
+        f'{family_input}'
         f'</div>'
         f'<div style="flex:1 1 220px;">'
         f'<label style="display:block;font-size:12px;font-weight:500;color:var(--navy);margin-bottom:4px;">Pointer note '
@@ -16374,6 +16437,7 @@ def admin_feature_review_queue(request: Request, msg: str = ""):
         pending = lib.list_feature_review_queue(status="pending")
         categories = {c["id"]: c for c in lib.list_tool_categories()}
         tools_by_id = {t["id"]: t for t in lib.list_tools(approved_only=False)}
+        families = lib.list_feature_families()
     finally:
         lib.close()
 
@@ -16406,6 +16470,7 @@ def admin_feature_review_queue(request: Request, msg: str = ""):
 <h1>Feature review queue</h1>
 <p style="color:var(--muted);margin:-6px 0 6px;">Nothing here goes live until you approve it&mdash;whether it was proposed by an AI scan, a visitor, or your own edit.</p>
 {banner}
+{_family_datalist(families)}
 {sections}
 </div>"""
     return HTMLResponse(_page("Feature review queue—CFO Toolbox Admin", "Admin", body, authed=True))
@@ -16472,6 +16537,7 @@ async def admin_feature_review_queue_approve(request: Request, item_id: int):
                 # definition, so the proposer's definition was lost silently.
                 "definition": (form.get("definition") or "").strip(),
                 "pointer_note": (form.get("pointer_note") or "").strip(),
+                "family": " ".join((form.get("family") or "").split()),
             }
         n_links = int(form.get("n_links") or 0)
         links = []
@@ -16511,6 +16577,7 @@ async def admin_feature_review_queue_approve(request: Request, item_id: int):
             f = p.get("feature") or {}
             return (
                 p.get("feature_id"), f.get("name", ""), f.get("definition", ""), f.get("pointer_note", ""),
+                f.get("family", ""),
                 tuple(sorted(
                     (l.get("tool_id"), l.get("availability", "native"),
                      int(l.get("ai_enabled") or 0), l.get("verified_as_of", ""))
@@ -28101,9 +28168,20 @@ _SCRIPT_REGISTRY = [
      "Brian defined by hand).",
      "Recurring-manual—run once per category whenever a human-reviewed target framework "
      "supersedes that category's raw origination-scan output. Hand it a new --framework JSON file "
-     "for the next category; the script itself doesn't change.",
+     "for the next category (required, so a run can't pick up another category's list by default). "
+     "Each bucket's group is carried along as the feature's family.",
      ["ANTHROPIC_API_KEY"],
-     ["python -m scripts.remap_queue_to_framework --db /data/library.db --category Neobanking --apply"]),
+     ["python -m scripts.remap_queue_to_framework --db /data/library.db --category Neobanking "
+      "--framework scripts/seed_data/neobanking_feature_framework.json --apply"]),
+    ("load_feature_map.py", "scripts.load_feature_map", "Recurring and actively useful",
+     "Loads reviewed features, families and vendor links from two TSV files. Adds what is missing and sets "
+     "families, and renames or retires the features a file marks; never changes an existing vendor link, never "
+     "fills over a definition, never touches a retired "
+     "feature. Any row that doesn't match the database stops the whole run. Preview by default; --apply writes.",
+     "Recurring-manual: run once per reviewed batch.",
+     ["LINKLIB_DB (or pass --db)"],
+     ["python -m scripts.load_feature_map --db /data/library.db --features scripts/seed_data/feature_families.tsv",
+      "python -m scripts.load_feature_map --db /data/library.db --features scripts/seed_data/feature_families.tsv --apply"]),
     ("dump_communities.py", "scripts.dump_communities", "Recurring and actively useful",
      "Read-only plain listing of every community's name, URL, and slug—no filtering or "
      "formatting. A quick ad hoc lookup tool.",
