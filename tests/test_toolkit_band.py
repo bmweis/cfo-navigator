@@ -189,12 +189,13 @@ def test_a_visitor_can_load_a_workbook_and_go_back_to_the_sample(server):
         sent = []
         page.goto(f"{server}/tools/toolkit/sales-pipeline-dashboard")
         page.on("request", lambda r: sent.append((r.method, r.url)))
+        # Wait on locators, not wait_for_function: that one runs a string as code, which the policy blocks.
         page.set_input_files("#file", str(WORKBOOK))
-        page.wait_for_function("document.getElementById('note').textContent.includes('Showing your deals')")
+        page.locator("#note", has_text="Showing your deals").wait_for()
         # Loading reloads the page. Nothing else goes over the network, and nothing is posted.
         assert all(m == "GET" and (u.startswith(server) or u.startswith("data:")) for m, u in sent), sent
         page.click("#back")
-        page.wait_for_function("document.getElementById('note').textContent.includes('Sample data')")
+        page.locator("#note", has_text="Sample data").wait_for()
         # Markup that reached the page some other way still can't run as code.
         page.evaluate("document.getElementById('main').innerHTML = '<img src=x onerror=\"window.ran=1\">'")
         page.wait_for_timeout(200)
