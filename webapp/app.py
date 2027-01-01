@@ -5140,7 +5140,7 @@ _HOMEPAGE_SUBHEAD_DEFAULT = """Finance used to mean keeping score: close the boo
 This is what I've learned out there, plus the tools I use. It started with curiosity about AI and got a little out of hand."""
 _HOMEPAGE_TEASER_DEFAULT = ("Brian Weisberg—CFO who builds and invests in finance functions designed to scale "
                              "past the next 10x, not just the next quarter.")
-_HOMEPAGE_EXPANDED_DEFAULT = """I'm wrapping up my time at Mux over the next couple of weeks and actively exploring what's next—early stage, growth stage, or something I haven't done yet.
+_HOMEPAGE_EXPANDED_DEFAULT = """I'm CFO at Ready Education.
 
 If you're building something and think I could help, let's talk."""
 _ABOUT_COPY_DEFAULT = """I've spent 20+ years doing one thing well: building.

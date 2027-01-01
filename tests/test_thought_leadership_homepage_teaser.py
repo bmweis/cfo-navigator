@@ -382,8 +382,10 @@ def test_status_box_in_normal_flow_not_absolutely_positioned(env):
 
 
 def _h1(html):
-    idx = html.find("<h1")
-    return html[idx:html.find("</h1>", idx)]
+    """The page's heading. Starts from its closing tag: the stylesheet has a
+    comment that also says "<h1>", so the first opening tag isn't the heading."""
+    end = html.index("</h1>")
+    return html[html.rindex("<h1", 0, end):end]
 
 
 def test_hero_headline_underlines_its_phrase_not_the_last_word(env):
