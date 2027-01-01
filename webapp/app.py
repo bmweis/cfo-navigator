@@ -2461,7 +2461,7 @@ _COL_WIDTH_DESCRIPTION = 430   # A one-to-three sentence description that is the
                                # at which View profile, Edit and Delete still fit at 1280px with Primary use and Review
                                # status showing and no sideways scroll (480 scrolls 40px and clips Delete; 420 and 440
                                # both fit). On 420-character summaries the tallest row is 171px at 440 (150px at 480).
-                               # 2027-01-01: 440 now scrolls 3px at 1280 (the Chromium CI job, #669): the one-button-height
+                               # 2027-01-01: 440 now scrolls 3px at 1280 (found by the Chromium CI job): the one-button-height
                                # rule widened the action buttons a little, so 430 leaves about 7px of room.
 _COL_WIDTH_REPORT_TITLE = 420  # A report or digest title, which can run to 90+
                               # characters (the figures page's Report column,
