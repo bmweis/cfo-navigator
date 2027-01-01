@@ -14203,3 +14203,9 @@ subscription.
   how-it-works page gained "Where the benchmark numbers come from" with the #845 sentence. BRAND.md section 4 item 6 is the page's
   loud exception. The "who says what" grid is PR 2. Buddy page copy freshness gate: how-it-works and the Buddy Sources note changed
   (both code-side); stored `ai_surfaces` rows not checked against production. See ARCHITECTURE.md "Benchmark reports page".
+- **Benchmark reports page, PR 2 (2026-12-31): the "who says what" grid.** `/tools/fpa-buddy/reports/compare?metric=&band=`
+  (members and admin only, `_login_redirect` otherwise) shows one row per report for one metric: its own figure, statistic, band,
+  period, definition and page, from `find_figures` (`linklib/who_says_what.py`). Planning heuristics, plans, estimates, other
+  segments and related metrics are left out. Agreement or a split is named only under the consensus rule (same `denominator_group`,
+  band, period and statistic; an unstated definition or statistic never joins); otherwise the one `NO_TWO` sentence. Nothing is
+  averaged, blended or converted. Plain table styling, no sticker. Buddy page copy freshness gate: no Buddy copy changed.

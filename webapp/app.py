@@ -29328,11 +29328,72 @@ def fpa_buddy_reports_page(request: Request):
 <p style="color:var(--ink-soft);margin:-4px 0 0;font-size:15px;line-height:1.6;">Every report FP&amp;A Buddy quotes figures from, newest drop first. Names link to the publisher; I don't host the files.</p>
 {chart}
 {foot}
+<p style="margin:18px 0 0;font-size:14px;"><a href="/tools/fpa-buddy/reports/compare" style="color:var(--accent);">Compare what each report prints for one metric &rarr;</a></p>
 <p style="margin:18px 0 0;font-size:14px;"><a href="/tools/fpa-buddy/how-it-works" style="color:var(--accent);">How the benchmark numbers are used &rarr;</a></p>
 </div>
 <style>{_REPORTS_PAGE_CSS}</style>
 </div>"""
     return HTMLResponse(_page("Benchmark reports—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+
+
+@app.get("/tools/fpa-buddy/reports/compare", response_class=HTMLResponse)
+def fpa_buddy_reports_compare(request: Request, metric: str = "", band: str = ""):
+    """The "who says what" grid (reports page PR 2, 2026-12-31): for one metric and an optional size band, each report's own
+    figure, statistic, band, period, definition and page side by side, with agreement or a split named only under the consensus
+    rule (linklib.who_says_what). Members and admin only: it prints figures from paid reports (Brian, 2026-12-31)."""
+    if not _is_member(request):
+        return _login_redirect(request)
+    from linklib import who_says_what as wsw
+    metric, band = " ".join(metric.split())[:120], " ".join(band.split())[:40]
+    lib = _lib()
+    try:
+        metrics = [r[0] for r in lib.conn.execute("SELECT canonical_metric FROM metric_registry ORDER BY canonical_metric COLLATE NOCASE")]
+        g = wsw.grid(lib, metric, band) if metric else None
+    finally:
+        lib.close()
+    opts = "".join(f'<option value="{_esc(m)}"{" selected" if m == metric else ""}>{_esc(m)}</option>' for m in metrics)
+    picker = f"""<form method="get" action="/tools/fpa-buddy/reports/compare" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:16px 0 20px;">
+<label style="display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:4px;">Metric
+<select name="metric" style="font-size:16px;padding:8px 10px;min-width:240px;"><option value="">Pick a metric</option>{opts}</select></label>
+<label style="display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:4px;">Company size (optional)
+<input type="text" name="band" value="{_esc(band)}" placeholder="$20M-$50M" style="font-size:16px;padding:8px 10px;width:160px;"></label>
+<button type="submit" class="btn" style="font-size:14px;padding:9px 18px;">Compare</button></form>"""
+    if g is None:
+        result = '<p style="font-size:16px;color:var(--ink-soft);">Pick a metric to see what each report prints for it.</p>'
+    elif not g["rows"]:
+        result = f'<p style="font-size:16px;color:var(--ink-soft);">No report on file prints {_esc(metric)}{(" at " + _esc(band)) if band else ""}.</p>'
+    else:
+        trs = "".join(
+            "<tr>"
+            + (f'<td><a href="{_esc(r["link"])}" rel="noopener" target="_blank" style="color:var(--accent);">{_esc(r["report"])}</a></td>' if r["link"]
+               else f'<td>{_esc(r["report"])}</td>')
+            + f'<td class="ws-v">{_esc(r["figure"])}</td><td>{_esc(r["statistic"])}</td><td>{_esc(r["band"])}</td>'
+              f'<td>{_esc(r["period"])}</td><td>{_esc(r["definition"])}</td><td>{_esc(r["page"])}</td></tr>'
+            for r in g["rows"])
+        lines = "".join(f'<p style="margin:0 0 8px;font-size:15px;color:var(--ink-soft);line-height:1.6;">{_esc(x)}</p>' for x in g["lines"])
+        title = _esc(metric) + ((" at " + _esc(band)) if band else "")
+        result = f"""<h2 style="font-size:20px;margin:8px 0 10px;">Who says what: {title}</h2>
+<div class="table-frame" style="overflow-x:auto;overflow-y:hidden;"><table class="ws-grid">
+<thead><tr><th>Report</th><th>Figure</th><th>Statistic</th><th>Band</th><th>Period</th><th>Definition</th><th>Page</th></tr></thead>
+<tbody>{trs}</tbody></table></div>
+<div style="margin-top:14px;">{lines}</div>
+<p style="margin:6px 0 0;font-size:13px;color:var(--muted);">Each report's own figure as printed. Nothing here is averaged or converted.</p>"""
+    body = f"""<div class="page page-standard article-atlantic">
+<div class="tool-prose">
+<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy/reports" style="font-size:13px;color:var(--muted);">&larr; Benchmark reports</a></p>
+<h1>Who says what</h1>
+<p style="color:var(--ink-soft);margin:-4px 0 0;font-size:15px;line-height:1.6;">Each report's own figure for one metric, side by side, with its band, period, definition and page.</p>
+{picker}
+{result}
+</div>
+<style>
+.ws-grid{{border-collapse:collapse;width:100%;min-width:760px;background:#fff;border:1px solid var(--line);}}
+.ws-grid th{{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:8px 10px;border-bottom:2px solid var(--line);}}
+.ws-grid td{{padding:8px 10px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:top;}}
+.ws-v{{font-weight:700;white-space:nowrap;}}
+</style>
+</div>"""
+    return HTMLResponse(_page("Who says what—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
 
 
 @app.get("/tools/fpa-buddy/how-it-works", response_class=HTMLResponse)

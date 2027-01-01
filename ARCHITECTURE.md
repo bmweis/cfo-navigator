@@ -13085,6 +13085,20 @@ because the grid prints paid-report figures).
   without the fields never unlists a report) and in the report names TSV (`published`, `report_type`, `listed` yes/no; blank
   leaves a field, `-` clears it). Tests: `tests/test_reports_page.py`.
 
+### "Who says what" grid (reports page PR 2, 2026-12-31, members only)
+
+`GET /tools/fpa-buddy/reports/compare?metric=<canonical metric>&band=<optional band>`, gated like the reports list. The metric
+picker lists `metric_registry`. `linklib/who_says_what.grid(lib, metric, band)` calls `find_figures(limit=400)`, keeps matches
+`exact`, `adjacent_band`, `different_statistic`, `different_definition` and `different_basis`, drops rules of thumb and estimates,
+and keeps one row per report (its median, else mean, else unlabelled figure). Each row prints the report's own value
+(`table_render.value_text`), `code_lead.stat_word` or "statistic not printed", the band (`band_display`, "All sizes" when
+blank), the period (`lead_period`), the definition (`basis_words`, "Not stated" when unstated) and the page.
+
+`consensus_lines` groups rows by (`denominator_group` key, band, period, statistic). A group of two or more reports with one
+value "agree"; with different values they "measure it the same way … and print different figures". A row with an unstated
+definition, an unprinted statistic or no number never joins a group. With no group, the page prints `NO_TWO`. Nothing is
+averaged, blended or converted. The reports list links to the grid.
+
 ### Lead wording (tone pass, #870, 2026-12-29)
 
 Deterministic templates only; no model polish pass (dropped: its mockups wrote cross-report claims a token check can't catch). Only the words
