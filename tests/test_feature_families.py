@@ -121,6 +121,108 @@ def test_family_headings_sit_under_the_category_heading(app):
     assert ">Cards</h" not in html
 
 
+def _folds(html):
+    """[(category, open?, count text)] for each category in the card."""
+    import re
+    return [(m[2], bool(m[1]), m[3]) for m in re.finditer(
+        r'<details class="tp-feature-group"( open)?>.*?<h3 class="tp-feature-group-h">(.*?)</h3>'
+        r'<span class="tp-feature-group-n">(.*?)</span>', html)]
+
+
+def test_primary_category_leads_and_only_it_loads_open(app):
+    _, appmod = app
+    links = [_link("A", ""), _link("B", "", "Neobanking"), _link("C", "", "Spend"), _link("D", "", "Spend")]
+    assert _folds(appmod._software_key_features_card(links, primary_category="Spend")) == [
+        ("Spend", True, "2 features"), ("ERP", False, "1 feature"), ("Neobanking", False, "1 feature")]
+
+
+def test_first_category_opens_when_the_primary_has_no_features(app):
+    _, appmod = app
+    links = [_link("A", ""), _link("B", "", "Neobanking")]
+    assert _folds(appmod._software_key_features_card(links, primary_category="Tax"))[0] == ("ERP", True, "1 feature")
+
+
+def test_one_category_needs_no_fold_of_its_own(app):
+    _, appmod = app
+    assert "tp-feature-group" not in appmod._software_key_features_card([_link("A", ""), _link("B", "")])
+
+
+def _vendor_with_two_categories(appmod):
+    lib = appmod._lib()
+    try:
+        lib.add_tool_category("Ledgers")
+        lib.add_tool_category("Cards desk")
+        tid = lib.add_tool("Acme", "A ledger.", "https://acme.example.com", ["Ledgers", "Cards desk"], approved=1,
+                           primary_category="Ledgers")
+        for cat, names in (("Ledgers", "ABCD"), ("Cards desk", "EF")):
+            for n in names:
+                fid = lib.add_category_feature(_cat(lib, cat), f"Feature {n}", definition="What it does.")
+                lib.upsert_tool_feature_link(tid, fid, "native", 0, "2027-01-01")
+        rival = lib.add_tool("Rival", "Another.", "https://rival.example.com", ["Ledgers"], approved=1)
+        lib.add_tool_competitor(tid, rival)
+        return lib.get_tool(tid)["slug"]
+    finally:
+        lib.close()
+
+
+def test_features_close_the_main_column_and_every_box_folds_open(app):
+    client, appmod = app
+    html = client.get(f"/tools/software/{_vendor_with_two_categories(appmod)}").text
+    band = html[html.index('<div class="tp-band">'):]
+    main, side = band.split('<div class="tp-col-stack">')[1:3]
+    side = side[:side.index("<style>")]
+    assert main.index(">Description") < main.index(">Key features<")
+    assert ">Competitors<" not in main
+    assert side.index(">Screenshot<") < side.index(">Competitors<") and ">Key features<" not in side
+    # Bottom line, Description, AI agents, Key features; then Screenshot, Competitors.
+    assert [col.count('<details class="tp-fold" open><summary>') for col in (main, side)] == [4, 2]
+
+
+def test_community_page_boxes_do_not_fold(app):
+    client, appmod = app
+    lib = appmod._lib()
+    try:
+        cid = lib.add_community("Peers", "https://peers.example.com", "d", "$", ["FP&A"], approved=1)
+        slug = lib.get_community(cid)["slug"]
+    finally:
+        lib.close()
+    assert 'class="tp-fold"' not in client.get(f"/tools/communities/{slug}").text
+
+
+@pytest.mark.parametrize("size,across", [((1280, 900), 2), ((390, 844), 1)])
+def test_browser_boxes_open_and_close_and_features_sit_side_by_side(app, size, across):
+    client, appmod = app
+    html = client.get(f"/tools/software/{_vendor_with_two_categories(appmod)}").text
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception:
+        pytest.skip("no Playwright available")
+    with sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch()
+        except Exception:
+            pytest.skip("no Chromium available")
+        page = browser.new_page(viewport={"width": size[0], "height": size[1]})
+        page.set_content(html, wait_until="domcontentloaded")
+        tops = page.eval_on_selector_all(".tp-feature-group[open] li",
+                                         "els => els.map(e => Math.round(e.getBoundingClientRect().top))")
+        assert len(tops) == 4 and tops.count(tops[0]) == across
+        # The second category starts closed and opens on a click.
+        other = page.locator(".tp-feature-group").nth(1)
+        assert not other.locator("li").first.is_visible()
+        other.locator("summary").first.click()
+        assert other.locator("li").first.is_visible()
+        # A whole box closes to its heading, and opens again.
+        box = page.locator(".tp-fold", has_text="A ledger.").first
+        box.locator("summary").first.click()
+        assert not page.locator(".narrative-md", has_text="A ledger.").first.is_visible()
+        assert box.locator(".tp-card-h").first.is_visible()
+        box.locator("summary").first.click()
+        assert page.locator(".narrative-md", has_text="A ledger.").first.is_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+        browser.close()
+
+
 def test_admin_edits_and_groups_families(app):
     client, appmod = app
     lib = appmod._lib()
