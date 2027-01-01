@@ -55,7 +55,7 @@ def parse_meta_tsv(text: str) -> tuple[list[dict], list[str]]:
     if "report_slug" not in head:
         return [], ["The header line must include report_slug. Columns: " + ", ".join(META_COLUMNS) + "."]
     if not any(c in head for c in META_COLUMNS[1:]):
-        return [], ["The header has no column to load. Add display_name, series, sample_note or kind."]
+        return [], ["The header has no column to load. Add at least one of " + ", ".join(META_COLUMNS[1:]) + "."]
     col = {c: head.index(c) for c in META_COLUMNS if c in head}
     rows = []
     for i, rec in enumerate(rd, start=2):

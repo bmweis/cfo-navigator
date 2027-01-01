@@ -14203,6 +14203,11 @@ subscription.
   how-it-works page gained "Where the benchmark numbers come from" with the #845 sentence. BRAND.md section 4 item 6 is the page's
   loud exception. The "who says what" grid is PR 2. Buddy page copy freshness gate: how-it-works and the Buddy Sources note changed
   (both code-side); stored `ai_surfaces` rows not checked against production. See ARCHITECTURE.md "Benchmark reports page".
+- **Report details upload and the Buddy page link (2027-01-01).** The figures admin's "Report names" box is now
+  "Report details" (anchor `#report-names` kept): the copy says a file needs `report_slug` plus only the columns it
+  changes, which `report_meta.parse_meta_tsv` already allowed, and names every column. The export is
+  `report-details-YYYY-MM-DD.tsv`. The members-only Buddy page's teaser line links "Benchmark reports" next to "How it
+  works". Buddy page copy freshness gate: the teaser line is code-side; stored `ai_surfaces` rows not checked.
 - **Benchmark reports page, PR 2 (2026-12-31): the "who says what" grid.** `/tools/fpa-buddy/reports/compare?metric=&band=`
   (members and admin only, `_login_redirect` otherwise) shows one row per report for one metric: its own figure, statistic, band,
   period, definition and page, from `find_figures` (`linklib/who_says_what.py`). Planning heuristics, plans, estimates, other
