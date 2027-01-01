@@ -65,7 +65,7 @@ input.ref{width:96px}#ledtbl td,#ledtbl th{vertical-align:top}
 
 h1,h2,h3{font-weight:800;letter-spacing:-.02em}
 .appbar{display:flex;align-items:center;gap:20px;background:#001b4f;color:#fff;padding:14px 24px;font-weight:600;font-size:16px}.appbar img{height:28px}.appbar .conf{margin-left:auto;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
-.btn,.mini,select,.seg,.seg button,input.num{border-radius:999px}.btn{padding:10px 18px;min-width:184px}.mini{min-width:76px}.btn:not(.ghost):not(:disabled):hover{background:#001b4f}.kpis b{color:var(--blue);font-weight:800}
+.btn,.mini,select,.seg,.seg button,input.num{border-radius:999px}.btn{padding:10px 18px;min-width:206px}.mini{min-width:76px}.btn:not(.ghost):not(:disabled):hover{background:#001b4f}.kpis b{color:var(--blue);font-weight:800}
 .att{background:var(--line);height:10px;border-radius:999px}.att i{border-radius:999px}
 .goal{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line)}.goal .who{flex:1;min-width:260px}
 #sim{position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;display:none}.simopen #sim{display:block}.simopen{overflow:hidden}
@@ -123,7 +123,7 @@ h1,h2,h3{font-weight:800;letter-spacing:-.02em}
 <section class="card" id="expcard" hidden><h2>Payroll and ledger files</h2>
 <div class="bar" style="margin-bottom:8px"><select id="paydate" aria-label="Payroll date"></select><button class="btn" id="dlmain">Download payroll file</button><button class="btn ghost" id="dlhand">Download hand-key list</button></div>
 <div id="paysum" class="mut"></div><div class="scroll"><table id="paytbl"></table></div>
-<div class="bar" style="margin:14px 0 8px"><select id="jemonth" aria-label="Earning month for the journal"></select><button class="btn ghost" id="dlje">Download GL journal</button><button class="btn ghost" id="dlcap">Download capitalization support</button></div>
+<div class="bar" style="margin:14px 0 8px"><select id="jemonth" aria-label="Earning month for the journal"></select><button class="btn ghost" id="dlje">Download GL journal</button><button class="btn ghost" id="dlcap">Capitalization support</button></div>
 <div id="xrows"></div><div id="jesum" class="mut"></div><div id="expmsg" class="mut" role="status"></div></section>
 <section class="card"><h2>Statements</h2><div class="mut" style="margin-bottom:8px">Click a name or an amount for the deals, meetings, math and approvals. A month pays only when the person, their manager and Finance have all approved it.</div><div class="scroll"><table id="tbl"></table></div></section>
 <section class="card" id="ledgercard" hidden><h2>Commission ledger</h2>
