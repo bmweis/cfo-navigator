@@ -1115,6 +1115,40 @@ def size_basis_comparable(basis) -> bool:
     return _basis_key(basis) not in NON_SIZE_BASES
 
 
+# A printed band is near the asked one when the gap between them is at most this factor: $5M-$10M is near $10M-$20M (no gap),
+# $1M-$5M is near it (10 / 5 = 2), Under $1M is not (10 / 1 = 10), and $50M+ is near $10M-$20M (50 / 20 = 2.5).
+NEAR_BAND_FACTOR = 3.0
+
+
+def band_is_near(b: dict | None, pb: dict | None) -> bool:
+    """True when printed band `b` lies within NEAR_BAND_FACTOR of asked band `pb` (both parse_band results of one kind). A band
+    below the ask compares its top with the ask's bottom, a band above compares its bottom with the ask's top."""
+    if not b or not pb:
+        return True
+    try:
+        if b["hi"] <= pb["lo"]:
+            return b["hi"] > 0 and pb["lo"] / b["hi"] <= NEAR_BAND_FACTOR
+        if b["lo"] >= pb["hi"]:
+            return pb["hi"] > 0 and b["lo"] / pb["hi"] <= NEAR_BAND_FACTOR
+    except (TypeError, ZeroDivisionError):
+        return True
+    return True
+
+
+def is_share_distribution(r: dict) -> bool:
+    """True for a bucket of a distribution a report prints as the share of its companies in each bucket (Benchmarkit 2025's
+    pipeline coverage ratio, p101: the share of companies at <2.5x, 2.5x-3x and so on, banded on the bucket, not on company
+    size). Such a row is never a typical value of the metric, so it never joins the metric's table; it is drawn as its own
+    distribution chart with its own table (run 18, finding 1)."""
+    if size_basis_comparable(r.get("band_basis")):
+        return False
+    stat = _lc(r.get("statistic"))
+    den = _lc(r.get("denominator"))
+    if "%" not in str(r.get("unit") or "") and _lc(r.get("unit")) not in ("percent", "pct"):
+        return False
+    return "share" in stat or "share of" in den or "of companies" in den
+
+
 # The question itself names a non-size basis (ACV, ARPA, a price tier, employees or headcount): those rows are what
 # was asked for, so a question with no size band keeps them. Matched on the metric name and the user's own words.
 # Deliberately broad on the "keep" side: a false hit only returns the pre-Phase-1 behaviour (every row).
@@ -4681,6 +4715,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
     idx = _load_metric_index(lib)
     landings = resolve_landings(lib)
     notes: list[str] = []
+    distribution_rows: list[dict] = []        # run 18, finding 1: share-of-companies buckets set aside by the no-band filter
     resolution = resolve_metric(lib, metric, idx)
     ambiguous = len(resolution) > 1 and all(r["match"] == "ambiguous_alias" for r in resolution)
     if ambiguous:
@@ -4896,9 +4931,20 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
             shown = sorted({f"{r['band']} ({r['segment'] or r['band_basis']})" for r in other_basis})[:4]
             if len(other_basis) < len(rows):
                 rows = [r for r in rows if size_basis_comparable(r["band_basis"])]
-                notes.append(f"{len(other_basis)} figure(s) banded by something other than company size "
-                             f"(for example {'; '.join(shown)}) were left out. Ask for that basis by name "
-                             "(ACV, ARPA, a price tier, employees) to see them.")
+                # Run 18, finding 1: a share-of-companies distribution is set aside, not dropped, so the answer can draw it as its
+                # own chart. It never joins the metric's table (a bucket's share is not a typical value of the metric).
+                distribution_rows = [r for r in other_basis if is_share_distribution(r)]
+                rest = [r for r in other_basis if not is_share_distribution(r)]
+                if rest:
+                    shown = sorted({f"{r['band']} ({r['segment'] or r['band_basis']})" for r in rest})[:4]
+                    notes.append(f"{len(rest)} figure(s) banded by something other than company size "
+                                 f"(for example {'; '.join(shown)}) were left out. Ask for that basis by name "
+                                 "(ACV, ARPA, a price tier, employees) to see them.")
+                if distribution_rows:
+                    reps = sorted({r["report"] for r in distribution_rows})
+                    notes.append(f"{len(distribution_rows)} figure(s) print the share of companies in each bucket of this metric "
+                                 f"({'; '.join(reps)}). They are not a typical value, so they are not in the figures above; code "
+                                 "draws them as their own distribution chart under the answer. Do not quote those shares.")
             else:
                 notes.append(f"Every figure on file for this metric is banded by something other than company size "
                              f"(for example {'; '.join(shown)}); they are returned as printed.")
@@ -4914,6 +4960,7 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
         for r in rows:
             groups.setdefault((r["report_slug"], _basis_key(r["band_basis"])), []).append(r)
         kept: list[dict] = []
+        far_rows: list[dict] = []
         for g in groups.values():
             placed = [(r, parse_band(r["band"])) for r in g]
             ok = [(r, b) for r, b in placed if b is not None and b["kind"] == pb["kind"]]
@@ -4959,7 +5006,17 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
                 pick += [r for r, b in above if b["lo"] == bot]
             for r in pick:
                 _flag(r, "adjacent_band", f"band: report prints '{r['band']}', you asked for '{band}'")
-            kept += pick
+            # Run 18, finding 2: the nearest band a report prints is only "adjacent" when it is near the asked one. ChartMogul
+            # Billing 2025 prints ARR growth for Under $1M ARR only, and that rode into a $10M-$20M answer as "adjacent band".
+            near = [r for r in pick if band_is_near(parse_band(r["band"]), pb)]
+            far_rows += [r for r in pick if r not in near]
+            kept += near
+        if far_rows and not kept and not context:
+            kept = far_rows          # fail open: when nothing else is on file the far rows stay, flagged as adjacent
+        elif far_rows:
+            shown = sorted({f"{r['band']} ({r['report']})" for r in far_rows})[:4]
+            notes.append(f"{len(far_rows)} figure(s) print only a band far from the size you asked (for example {'; '.join(shown)}), "
+                         "so they were left out.")
         rows = kept + context
         if unplaced:
             notes.append(f"{unplaced} figure(s) have a band that cannot be placed against a size "
@@ -5097,10 +5154,17 @@ def find_figures(lib, metric: str, band=None, segment=None, statistic=None, year
             rows = [r for r in rows if r in keep[r["basis_group"]]]
         else:
             rows = rows[:limit]
-    for r in rows:
+    if distribution_rows and not all_editions and not (year is not None and str(year).strip()):
+        ed_d = report_editions(distribution_rows)
+        top_d: dict = {}
+        for r in distribution_rows:
+            f, e = _family(r), ed_d[r.get("report_slug") or r.get("report")]
+            top_d[f] = max(top_d.get(f, e), e)
+        distribution_rows = [r for r in distribution_rows if ed_d[r.get("report_slug") or r.get("report")] == top_d[_family(r)]]
+    for r in rows + distribution_rows:
         r["family_key"] = family_label(_family(r))      # the publisher family (the "Same series as" override where set)
         r.pop("series_override", None)
-    return {"rows": rows, "resolution": resolution, "notes": notes, "groups": groups_out, "total_matching": total,
+    return {"rows": rows, "distribution_rows": distribution_rows, "resolution": resolution, "notes": notes, "groups": groups_out, "total_matching": total,
             "returned": len(rows), "truncated": truncated, "unplaced_bands": unplaced, "variants_asked": asked_variants,
             "illustrative_left_out": illustrative_left_out, "illustrative_ids": illustrative_ids,
             "period_window": period_info, "std_duplicates": std_dups, "population_left_out": pop_out, "asked_missing": asked_miss,
