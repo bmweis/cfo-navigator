@@ -569,9 +569,13 @@ graffiti marks on admin tables, forms, or the chat UI.
   instructions): bordered box, arrow left-aligned before the label. Don't invent a third variant —
   pick group or item based on hierarchy depth. The group-level row is one shared component,
   `_disclosure_group` in `webapp/app.py`; reuse it rather than rebuilding the markup. **Every
-  disclosure, at every nesting level, loads collapsed** — no exceptions, and nesting goes three
+  disclosure, at every nesting level, loads collapsed** — nesting goes three
   deep on `/admin` today (CFO Toolbox → Reader → a quadrant), so "collapsed by default" has to
-  hold for a group that only ever renders inside another one.
+  hold for a group that only ever renders inside another one. The one approved exception is the
+  vendor and community profile pages (Brian, 2027-01-01). Every box there is a group-level disclosure (`_tp_fold`) that loads
+  **open**: the boxes are the page's content, and closing one is the reader's choice. Inside a vendor's Key features,
+  each category is an item-level disclosure with its feature count; the vendor's primary category loads
+  open and the others load collapsed.
 - **Tables** — one format for every table on the site (2026-09): a
   light-blue `--accent-light` header row with 13px sentence-case header
   text, **white rows** (`--surface`), a `--line` rule between rows, and a
