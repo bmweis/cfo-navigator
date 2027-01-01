@@ -4817,7 +4817,7 @@ def login_page(request: Request, next: str = "", error: str = "", reset: str = "
     # to get in, so that one sign-in says both.
     if urlsplit(safe_next or "").path == "/tools/fpa-buddy":
         intro = (f'<div style="position:relative;">{_sticker("members only", rotate=4, top="-36px", right="0", size=14)}'
-                 f'<h1>{_underline_phrase("Buddy\u2019s got a guest list", "guest list", 3.5)}</h1></div>'
+                 f'<h1>{_underline_phrase("Buddy’s got a guest list", "guest list", 3.5)}</h1></div>'
                  '<p style="color:var(--muted);margin:4px 0 28px;">FP&amp;A Buddy answers real finance questions and shows its sources. '
                  'Got a login? Come on in. If not, <a href="/contact?context=buddy-login">ask me for one</a>.</p>')
         button = "Let me in"
@@ -6613,7 +6613,7 @@ def thought_leadership(request: Request):
         '<style>'
         + _TL_SHARED_CSS + _TL_COLUMN_CSS +
         '</style>'
-        f'<h1>{_underline_phrase("Stuff I\u2019ve said out loud", "out loud", 3.5)}</h1>'
+        f'<h1>{_underline_phrase("Stuff I’ve said out loud", "out loud", 3.5)}</h1>'
         '<p style="max-width:680px;color:var(--muted);margin:4px 0 24px;">Writing, talks, podcasts, and press from a CFO who&rsquo;s still in the thick of it.</p>'
         # The sticker follows the cards in the markup so it paints over the
         # first one. left:120px stays on that card's top edge at every column
@@ -9089,7 +9089,7 @@ def contact_page(request: Request, submitted: str = "", message: str = "", conte
         message = _CONTACT_CONTEXT_PREFIXES[context]
 
     body = f"""<div class="page page-form">
-<h1>{_underline_phrase("Say what\u2019s up", "what\u2019s up", 3.5)}</h1>
+<h1>{_underline_phrase("Say what’s up", "what’s up", 3.5)}</h1>
 <p style="color:var(--muted);margin:4px 0 32px;">Finance question, vendor headache, or a book I should be reading. Send it over.</p>
 <form method="post" action="/contact" style="display:grid;gap:16px;">
   <div>
