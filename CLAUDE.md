@@ -11918,6 +11918,13 @@ reports a "no Chromium"/"no Playwright" skip as a failure. The job is
 informational, not a required check; promote it to `main-protection` only after a
 week of green runs. A PR that changes browser tests quotes this job's result (and,
 while it is red for known failures, which of them it changed).
+Its first runs found 21 tests failing on `main`, fixed in #906: 14 Buddy tests still
+described the 2026-10 folded "Search past questions" line (now hidden while a thread
+is open, with collapsed lists), 5 figures-admin tests didn't open the collapsed
+Reports on file group, a backup-history fixture shared the temp dir across xdist
+workers, and the vendors table really scrolled 3px at 1280 (`_COL_WIDTH_DESCRIPTION`
+440 to 430). Never write a `#` and three or six hex digits in `webapp/app.py`, even in
+a comment: the brand check reads it as a colour.
 
 **When a local single-threaded run is still worth it:** this repo has a real
 hazard around module-level globals leaking between tests within one process (see
