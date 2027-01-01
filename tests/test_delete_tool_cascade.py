@@ -39,6 +39,16 @@ def test_delete_tool_removes_its_feature_links(lib):
     assert lib.get_category_feature(feature_id) is not None
 
 
+def test_delete_tool_removes_its_products_only(lib):
+    doomed = lib.add_tool("Pave", "desc", "https://pave.com", [], approved=1)
+    survivor = lib.add_tool("ChartHop", "desc", "https://charthop.com", [], approved=1)
+    for t in (doomed, survivor):
+        lib.set_tool_products(t, [{"name": "Planning"}])
+    lib.delete_tool(doomed, admin_id=1)
+    assert lib.list_tool_products(doomed) == []
+    assert [p["name"] for p in lib.list_tool_products(survivor)] == ["Planning"]
+
+
 def test_delete_tool_leaves_other_tools_feature_links_alone(lib):
     category_id = lib.add_tool_category("Headcount Planning")
     feature_id = lib.add_category_feature(category_id, "Cash compensation")

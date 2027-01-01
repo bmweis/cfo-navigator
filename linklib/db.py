@@ -538,6 +538,31 @@ CREATE TABLE IF NOT EXISTS tool_feature_links (
 CREATE INDEX IF NOT EXISTS idx_tool_feature_links_tool ON tool_feature_links(tool_id);
 CREATE INDEX IF NOT EXISTS idx_tool_feature_links_feature ON tool_feature_links(feature_id);
 
+-- The separate products one vendor sells (Numeric Close, Ramp Stack), so a
+-- company that covers several categories isn't read as one tool. sold_as says
+-- whether the product can be bought by itself, only from the vendor's own
+-- pricing or product page: source_url and verified_as_of are required for
+-- every value except 'unknown' ("the vendor doesn't say"). requires names the
+-- vendor product an 'add_on' needs. category_ids is a JSON list of
+-- tool_categories.id; ids, so a category rename needs no cascade, and a
+-- deleted category drops out on read. note is internal and never public.
+CREATE TABLE IF NOT EXISTS tool_products (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    tool_id        INTEGER NOT NULL,
+    name           TEXT NOT NULL COLLATE NOCASE,
+    category_ids   TEXT NOT NULL DEFAULT '[]',
+    sold_as        TEXT NOT NULL DEFAULT 'unknown'
+                   CHECK (sold_as IN ('standalone', 'add_on', 'bundle', 'unknown')),
+    requires       TEXT NOT NULL DEFAULT '',
+    source_url     TEXT NOT NULL DEFAULT '',
+    verified_as_of TEXT NOT NULL DEFAULT '',
+    note           TEXT NOT NULL DEFAULT '',
+    sort_order     INTEGER NOT NULL DEFAULT 0,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL DEFAULT '',
+    UNIQUE(tool_id, name)
+);
+
 -- The review gate (rules doc §9): no proposed change reaches category_features or
 -- tool_feature_links without a human approving it here first, regardless of who or
 -- what proposed it — an admin's own edit, the (later, Phase 3) recurring AI scan, or
@@ -7069,7 +7094,8 @@ class Library:
 
         Cascade fix (2026-08, the Pave/Culpepper/Radford removal
         investigation): this used to leave tool_feature_links and
-        entity_citations rows orphaned — nothing reads them once the tool
+        entity_citations rows orphaned (tool_products, added 2027-01, goes the
+        same way) — nothing reads them once the tool
         is gone, so per CLAUDE.md's "no dead data" rule they get deleted
         here too, and any pending feature_review_queue proposal naming this
         tool is denied (never silently left pointing at a deleted tool) —
@@ -7099,6 +7125,7 @@ class Library:
             (tool_id, tool_id),
         )
         self.conn.execute("DELETE FROM tool_feature_links WHERE tool_id=?", (tool_id,))
+        self.conn.execute("DELETE FROM tool_products WHERE tool_id=?", (tool_id,))
         self.conn.execute(
             "DELETE FROM entity_citations WHERE entity_type='tool' AND entity_id=?", (tool_id,)
         )
@@ -7917,6 +7944,103 @@ class Library:
             "DELETE FROM tool_feature_links WHERE tool_id=? AND feature_id=?", (tool_id, feature_id)
         )
         self.conn.commit()
+
+    # -- products: the separate things one vendor sells ------------------------
+
+    TOOL_PRODUCT_SOLD_AS = ("standalone", "add_on", "bundle", "unknown")
+    TOOL_PRODUCT_NAME_MAX = 80
+    TOOL_PRODUCT_NOTE_MAX = 500
+
+    @classmethod
+    def clean_tool_product(cls, row: dict) -> dict:
+        """One product row, trimmed and checked. Raises ValueError when it
+        says more than its source supports: everything except 'unknown' needs
+        the vendor page it came from and the date that page was checked."""
+        name = " ".join((row.get("name") or "").split())
+        requires = " ".join((row.get("requires") or "").split())
+        sold_as = (row.get("sold_as") or "unknown").strip()
+        url = (row.get("source_url") or "").strip()
+        checked = (row.get("verified_as_of") or "").strip()
+        note = (row.get("note") or "").strip()
+        if not name:
+            raise ValueError("Every product needs a name.")
+        for label, value, limit in (("Product name", name, cls.TOOL_PRODUCT_NAME_MAX),
+                                    ("Needs", requires, cls.TOOL_PRODUCT_NAME_MAX),
+                                    ("Internal note", note, cls.TOOL_PRODUCT_NOTE_MAX)):
+            if len(value) > limit:
+                raise ValueError(f"{name[:40]}: {label} is {len(value)} characters; the limit is {limit}.")
+        if sold_as not in cls.TOOL_PRODUCT_SOLD_AS:
+            raise ValueError(f"{name}: sold_as must be one of {', '.join(cls.TOOL_PRODUCT_SOLD_AS)}.")
+        if sold_as == "add_on" and not requires:
+            raise ValueError(f"{name}: name the product it needs.")
+        if sold_as != "add_on" and requires:
+            raise ValueError(f"{name}: only a product that needs another one can name what it needs.")
+        if sold_as != "unknown" and not (url and checked):
+            raise ValueError(f"{name}: add the vendor page that says so and the date you checked it, "
+                             f"or choose that the vendor doesn't say.")
+        if url and not re.match(r"https://[^/\s]+\.[^/\s]+", url):
+            raise ValueError(f"{name}: the source page must be a full https:// address.")
+        if checked:
+            try:
+                ok = datetime.strptime(checked, "%Y-%m-%d").strftime("%Y-%m-%d") == checked
+            except ValueError:
+                ok = False
+            if not ok:
+                raise ValueError(f"{name}: the checked date must be YYYY-MM-DD.")
+        return {"name": name, "category_ids": sorted({int(c) for c in row.get("category_ids") or []}),
+                "sold_as": sold_as, "requires": requires, "source_url": url,
+                "verified_as_of": checked, "note": note}
+
+    def list_tool_products(self, tool_id: int) -> list[dict]:
+        """One vendor's products in their stored order, with `categories`
+        (names, A to Z) resolved from the stored ids."""
+        names = {r["id"]: r["name"] for r in self.conn.execute("SELECT id, name FROM tool_categories")}
+        out = []
+        for r in self.conn.execute(
+                "SELECT * FROM tool_products WHERE tool_id=? ORDER BY sort_order, id", (tool_id,)).fetchall():
+            d = dict(r)
+            d["category_ids"] = [c for c in json.loads(d["category_ids"] or "[]") if c in names]
+            d["categories"] = sorted((names[c] for c in d["category_ids"]), key=str.lower)
+            out.append(d)
+        return out
+
+    def product_names_by_tool(self) -> dict[int, list[str]]:
+        """{tool_id: [product names]}: search text beside feature_names_by_tool."""
+        out: dict[int, list[str]] = {}
+        for r in self.conn.execute("SELECT tool_id, name FROM tool_products ORDER BY tool_id, sort_order, id"):
+            out.setdefault(r["tool_id"], []).append(r["name"])
+        return out
+
+    def set_tool_products(self, tool_id: int, rows: list[dict]) -> None:
+        """Make `rows` the vendor's full product list, in that order. Every row
+        is checked before anything is written. A product already there (matched
+        by name) keeps its id and created_at."""
+        cleaned = [self.clean_tool_product(r) for r in rows]
+        keys = [r["name"].lower() for r in cleaned]
+        for k in keys:
+            if keys.count(k) > 1:
+                raise ValueError(f"{cleaned[keys.index(k)]['name']} is listed twice.")
+        existing = {p["name"].lower(): p for p in self.list_tool_products(tool_id)}
+        now = _now()
+        with self.conn:
+            for key, p in existing.items():
+                if key not in keys:
+                    self.conn.execute("DELETE FROM tool_products WHERE id=?", (p["id"],))
+            for i, r in enumerate(cleaned):
+                values = (r["name"], json.dumps(r["category_ids"]), r["sold_as"], r["requires"],
+                          r["source_url"], r["verified_as_of"], r["note"], i)
+                old = existing.get(r["name"].lower())
+                if old:
+                    self.conn.execute(
+                        """UPDATE tool_products SET name=?, category_ids=?, sold_as=?, requires=?, source_url=?,
+                           verified_as_of=?, note=?, sort_order=?, updated_at=? WHERE id=?""",
+                        (*values, now, old["id"]))
+                else:
+                    self.conn.execute(
+                        """INSERT INTO tool_products (name, category_ids, sold_as, requires, source_url,
+                           verified_as_of, note, sort_order, tool_id, created_at, updated_at)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                        (*values, tool_id, now, now))
 
     def category_has_features(self, category_id: int) -> bool:
         """Filters which categories get a checklist section on the admin

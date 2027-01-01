@@ -582,4 +582,17 @@ MCP_PARITY: dict[str, str] = {
     "tool_feature_links.created_at": _ADMIN_TS,
     "tool_feature_links.updated_at": _ADMIN_TS,
     "tool_feature_links.public_note": "mcp:get_software.key_features[].public_note",
+    # --- tool_products ---------------------------------------------------
+    "tool_products.id": "internal: row key",
+    "tool_products.tool_id": "internal: join key",
+    "tool_products.name": "mcp:get_software.products[].name",
+    "tool_products.category_ids": "mcp:get_software.products[].categories",
+    "tool_products.sold_as": "mcp:get_software.products[].sold_as",
+    "tool_products.requires": "mcp:get_software.products[].requires",
+    "tool_products.source_url": "mcp:get_software.products[].source_url",
+    "tool_products.verified_as_of": "mcp:get_software.products[].checked_on",
+    "tool_products.note": "admin-only: curation note, edit page only",
+    "tool_products.sort_order": "internal: list order",
+    "tool_products.created_at": _ADMIN_TS,
+    "tool_products.updated_at": _ADMIN_TS,
 }
