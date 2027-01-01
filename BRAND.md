@@ -626,7 +626,7 @@ graffiti marks on admin tables, forms, or the chat UI.
   columns are right-aligned. Once a table collapses to stacked labelled rows on
   mobile the centring is dropped, since there are no columns left to align
   within.
-- **Links** — navy; optional seafoam underline for emphasis in editorial copy.
+- **Links** — navy and underlined everywhere (1px line, 2px offset; hover thickens it to 2px), so a link never depends on color alone. Controls that are `<a>` elements opt out: buttons (`a.btn`), the header nav and logo, the footer, chips (`a.tp-chip`), tabs, and whole-card links. Titles that head a card or list row (tool, community and report names) keep their own hover underline. Citation numbers stay plain. Optional seafoam underline for emphasis in editorial copy.
 
 ### Two arrow indicators, one size
 
