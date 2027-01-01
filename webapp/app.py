@@ -28353,7 +28353,7 @@ _SCRIPT_REGISTRY = [
     ("load_community_profiles.py", "scripts.load_community_profiles", "Recurring and actively useful",
      "Loads reviewed community profile text and its sources from one JSON file. Skips and lists any community "
      "edited on the site since the draft was written. Loaded profiles are marked for review unless --reviewed "
-     "is given, and a community the file marks for deletion is deleted. Anything else that doesn't match the "
+     "is given. Also adds new communities (unapproved) and deletes the ones a file marks. Anything else that doesn't match the "
      "database, or text over a field's limit, stops the whole "
      "run. Preview by default; --apply writes.",
      "Recurring-manual: run once per reviewed batch.",

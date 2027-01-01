@@ -13,6 +13,7 @@ URL = "https://guild.example"
 @pytest.fixture
 def lib(tmp_path):
     lib = Library(str(tmp_path / "c.db"))
+    lib.add_community_category("Treasury", "")
     cid = lib.add_community("Guild", URL, "CFOs", "Free", ["Treasury"], approved=1)
     lib.upsert_community_profile(cid, ideal_member="Old fit [1].", value_prop="Old value.", cpe_eligible="Yes",
                                  founded_year=1999, confidence={"value_prop": 1}, needs_review=0)
@@ -84,6 +85,36 @@ def test_delete_removes_the_named_community_once(lib, tmp_path, capsys):
     capsys.readouterr()
     assert _run(lib, tmp_path, [e], "--apply") == 0                # safe to re-run
     assert "Already as listed: 1" in capsys.readouterr().out
+
+
+NEW = {"new": True, "url": "https://club.example", "sources": ["https://club.example"],
+       "listing": {"name": "Club", "categories": ["Treasury"], "cost_band": "Free", "sponsorship_type": "Independent",
+                   "sponsor_name": "", "access": "Application", "format": "Slack", "reach": "National"},
+       "set": {"verdict_summary": "Best for treasurers.", "value_prop": "Peers [1].", "cpe_eligible": "Unclear"}}
+
+
+def test_new_community_lands_unapproved_with_its_profile(lib, tmp_path, capsys):
+    assert _run(lib, tmp_path, [NEW], "--apply") == 0
+    assert "  + Club" in capsys.readouterr().out
+    got = next(c for c in lib.list_communities(approved_only=False) if c["name"] == "Club")
+    assert (got["approved"], got["format"], got["categories"]) == (0, "Slack", ["Treasury"])
+    p = lib.get_community_profile(got["id"])
+    assert (p["value_prop"], p["needs_review"], p["ideal_member"]) == ("Peers [1].", 1, "")
+    assert loader._sources(lib, got["id"]) == ["https://club.example"]
+    assert _run(lib, tmp_path, [NEW], "--apply") == 0
+    assert "Already as listed: 1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("change,words", [
+    ({"listing": {"name": "Club"}}, "listing needs exactly"),
+    ({"listing": {**NEW["listing"], "categories": ["Nope"]}}, "from the site's list"),
+    ({"set": {"value_prop": "Peers [1]."}}, "needs a verdict_summary"),
+    ({"sources": []}, "lists 0 source(s)"),
+])
+def test_a_bad_new_community_writes_nothing(lib, tmp_path, capsys, change, words):
+    assert _run(lib, tmp_path, [{**NEW, **change}], "--apply") == 1
+    assert words in capsys.readouterr().err
+    assert len(lib.list_communities(approved_only=False)) == 1
 
 
 @pytest.mark.parametrize("new,change,words", [

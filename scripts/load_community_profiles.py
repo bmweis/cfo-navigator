@@ -11,6 +11,9 @@ The file is a list. One entry per community:
 
   {"id": 10, "url": "https://...", "delete": true}   deleted for good, with its profile
 
+  {"new": true, "url": "https://...", "listing": {"name", "categories", "cost_band", ...},
+   "set": {...}, "sources": [...]}                  added unapproved, for review
+
 A community has one source list, shared by every field, so "sources" is always the
 full list for the whole profile. Leave it out for a profile with no [n] marks.
 
@@ -36,6 +39,7 @@ from linklib.db import Library, normalize_url, resolve_db_path
 from scripts.load_vendor_profiles import fingerprint
 
 FIELDS = (*PROFILE_LIMITS, "cpe_eligible")
+LISTING = {"name", "categories", "cost_band", "sponsorship_type", "sponsor_name", "access", "format", "reach"}
 
 
 def _sources(lib: Library, community_id: int) -> list[str]:
@@ -45,12 +49,18 @@ def _sources(lib: Library, community_id: int) -> list[str]:
 def plan(lib: Library, entries: list[dict]) -> tuple[dict, list[str]]:
     """What the file would do, and every problem found. Writes nothing."""
     problems: list[str] = []
-    p = {"update": [], "delete": [], "edited": [], "unchanged": 0}
+    p = {"update": [], "delete": [], "add": [], "edited": [], "unchanged": 0}
     seen: set = set()
+    cats = {c["name"] for c in lib.list_community_categories()}
+    urls = {normalize_url(c["url"]) for c in lib.list_communities(approved_only=False)}
     for n, e in enumerate(entries, 1):
         cid, new, sources = e.get("id"), e.get("set") or {}, e.get("sources") or []
-        com = lib.get_community(cid)
-        old = lib.get_community_profile(cid)
+        if e.get("new"):
+            cid, listing = normalize_url(e.get("url") or ""), e.get("listing") or {}
+            com, old = {"name": listing.get("name"), "url": e.get("url")}, dict.fromkeys(FIELDS, "")
+        else:
+            com = lib.get_community(cid)
+            old = lib.get_community_profile(cid)
         if e.get("delete"):
             if new:
                 problems.append(f"entry {n}: delete a community or change it, not both")
@@ -78,6 +88,23 @@ def plan(lib: Library, entries: list[dict]) -> tuple[dict, list[str]]:
             bad.append(f"{where}: cpe_eligible must be Yes, No or Unclear, with a short note in brackets if needed")
         if any(not u.startswith("https://") for u in sources):
             bad.append(f"{where}: every source must be an https:// address")
+        marks = {int(m) for v in full.values() for m in re.findall(r"\[(\d+)\]", v)}
+        cited = [] if marks == set(range(1, len(sources) + 1)) else [
+            f"{where}: the profile cites {sorted(marks)} but lists {len(sources)} source(s)"]
+        if e.get("new"):
+            if set(listing) != LISTING:
+                bad.append(f"{where}: a new community's listing needs exactly {', '.join(sorted(LISTING))}")
+            elif not listing["name"] or not listing["categories"] or set(listing["categories"]) - cats:
+                bad.append(f"{where}: needs a name and categories from the site's list")
+            if not full["verdict_summary"]:
+                bad.append(f"{where}: needs a verdict_summary")
+            problems += bad + cited
+            if not (bad or cited):
+                if cid in urls:
+                    p["unchanged"] += 1
+                else:
+                    p["add"].append({"url": e["url"], "listing": listing, "full": full, "sources": sources})
+            continue
         changes = {k: v for k, v in new.items() if k in FIELDS and fingerprint(v) != fingerprint(old[k])}
         recite = sources != _sources(lib, cid)
         if bad or not (changes or recite):
@@ -89,9 +116,8 @@ def plan(lib: Library, entries: list[dict]) -> tuple[dict, list[str]]:
         if moved:
             p["edited"].append((com["name"], moved))
             continue
-        marks = {int(m) for v in full.values() for m in re.findall(r"\[(\d+)\]", v)}
-        if marks != set(range(1, len(sources) + 1)):
-            problems.append(f"{where}: the profile cites {sorted(marks)} but lists {len(sources)} source(s)")
+        if cited:
+            problems += cited
             continue
         p["update"].append({"community": com, "old": old, "full": full, "changes": sorted(changes),
                             "recite": recite, "sources": sources})
@@ -102,6 +128,10 @@ def apply(lib: Library, p: dict, reviewed: bool) -> None:
     for c in p["delete"]:
         lib.clear_entity_citations("community", c["id"], "community_profile")
         lib.delete_community(c["id"])
+    for a in p["add"]:
+        cid = lib.add_community(url=a["url"], demographic="", approved=0, source="script", **a["listing"])
+        lib.upsert_community_profile(cid, **a["full"], needs_review=0 if reviewed else 1, source="script")
+        _cite(lib, cid, a["listing"]["name"], a["sources"])
     for u in p["update"]:
         cid, old = u["community"]["id"], u["old"]
         if u["changes"]:
@@ -109,8 +139,12 @@ def apply(lib: Library, p: dict, reviewed: bool) -> None:
                 cid, **u["full"], low_confidence=old["low_confidence"], needs_review=0 if reviewed else 1,
                 confidence={f: old[f"{f}_ai_confident"] for f in Library._COMMUNITY_CONFIDENCE_FIELDS},
                 clear_verification_stamp=True, source="script")
-        lib.set_entity_citations("community", cid, "community_profile",
-                                 [{"url": s, "title": u["community"]["name"]} for s in u["sources"]])
+        _cite(lib, cid, u["community"]["name"], u["sources"])
+
+
+def _cite(lib: Library, community_id: int, name: str, sources: list[str]) -> None:
+    lib.set_entity_citations("community", community_id, "community_profile",
+                             [{"url": s, "title": name} for s in sources])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -130,6 +164,9 @@ def main(argv: list[str] | None = None) -> int:
             for line in problems:
                 print(f"  - {line}", file=sys.stderr)
             return 1
+        print(f"Communities to add, unapproved: {len(p['add'])}")
+        for a in p["add"]:
+            print(f"  + {a['listing']['name']}")
         print(f"Communities to update: {len(p['update'])}")
         for u in p["update"]:
             print(f"  ~ {u['community']['name']}: {', '.join(u['changes'] + ['sources'] * u['recite'])}")
@@ -147,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
         # Write, then read back: a second plan must have nothing left to do.
         left, problems = plan(lib, entries)
         skipped = len(p["edited"])
-        if problems or left["update"] or left["delete"] or len(left["edited"]) != skipped:
+        if problems or left["add"] or left["update"] or left["delete"] or len(left["edited"]) != skipped:
             print("WRITTEN, but the check afterwards found profiles that didn't land.", file=sys.stderr)
             return 1
         print("\nDone. Read back and checked: every profile in the file is in the database"
