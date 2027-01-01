@@ -38,11 +38,11 @@
     {"group": "Cards", "name": "Vendor-specific virtual cards",
      "hint": "Virtual cards restricted/locked to a specific vendor or merchant, as distinct from general-purpose virtual card issuance."},
 
-    {"group": "Controls & spend", "name": "Spend controls & payment approval workflows",
+    {"group": "Controls & audit", "name": "Spend controls & payment approval workflows",
      "hint": "Setting spend limits/rules on cards or payments and multi-step approval workflows before a payment or card transaction goes through."},
-    {"group": "Controls & spend", "name": "Spend budgets and analytics",
+    {"group": "Controls & audit", "name": "Spend budgets and analytics",
      "hint": "Setting departmental/category budgets and reporting/analyzing actual spend against them — a reporting/planning capability, distinct from real-time transaction-level approval controls above."},
-    {"group": "Controls & spend", "name": "Role-based access control / permissions",
+    {"group": "Controls & audit", "name": "Role-based access control / permissions",
      "hint": "Granular user roles and permissions within the platform itself (who can see/do what) — a platform-administration capability, not a payment-approval workflow."},
 
     {"group": "FX & international", "name": "Foreign exchange services",
@@ -50,20 +50,20 @@
     {"group": "FX & international", "name": "Foreign bank accounts",
      "hint": "Holding actual foreign-currency-denominated bank accounts (multi-currency accounts), distinct from a one-off FX conversion or a cross-border payment rail."},
 
-    {"group": "Developer / API", "name": "Banking and payments API",
+    {"group": "Data & integrations", "name": "Banking and payments API",
      "hint": "General-purpose API for banking/payment operations (accounts, transfers) — the broad platform API, not the more specific card-issuing or invoicing APIs below."},
-    {"group": "Developer / API", "name": "Card issuing API",
+    {"group": "Data & integrations", "name": "Card issuing API",
      "hint": "An API specifically for programmatically issuing/managing cards."},
-    {"group": "Developer / API", "name": "Customer invoicing API",
+    {"group": "Data & integrations", "name": "Customer invoicing API",
      "hint": "An API specifically for programmatically creating/managing customer invoices."},
-    {"group": "Developer / API", "name": "Webhooks and read-only APIs",
+    {"group": "Data & integrations", "name": "Webhooks and read-only APIs",
      "hint": "Read-only data access APIs and webhook/event-notification support, as distinct from the write/action APIs above."},
-    {"group": "Developer / API", "name": "Sandbox environments",
+    {"group": "Data & integrations", "name": "Sandbox environments",
      "hint": "A test/sandbox environment for developers building against the API."},
 
-    {"group": "Compliance & risk", "name": "Audit logging",
+    {"group": "Controls & audit", "name": "Audit logging",
      "hint": "A log/trail of user and system actions for audit/compliance purposes."},
-    {"group": "Compliance & risk", "name": "Fraud detection services",
+    {"group": "Controls & audit", "name": "Fraud detection services",
      "hint": "Automated fraud/anomaly detection on transactions or account activity."},
 
     {"group": "Financing", "name": "Financing services",
@@ -90,11 +90,11 @@
     {"group": "Accounting", "name": "1099 contractor tax filing",
      "hint": "Preparing/filing 1099 tax forms for contractor payments."},
 
-    {"group": "Reporting & intelligence", "name": "Cash flow dashboard",
+    {"group": "Reporting & analysis", "name": "Cash flow dashboard",
      "hint": "A dashboard/visualization of current and historical cash position — the reporting view itself, distinct from forward-looking forecasting below."},
-    {"group": "Reporting & intelligence", "name": "Cash flow forecasting",
+    {"group": "Reporting & analysis", "name": "Cash flow forecasting",
      "hint": "Projecting future cash position, as distinct from a dashboard of current/historical cash."},
-    {"group": "Reporting & intelligence", "name": "Finance analyst agent (AI assistant)",
+    {"group": "Reporting & analysis", "name": "Finance analyst agent (AI assistant)",
      "hint": "A conversational/agentic AI assistant that answers finance questions or performs analyst-style tasks — this is the ONE bucket in this framework where the underlying capability is expected to be AI-driven; the stored feature NAME still must not contain the word \"AI\" per docs/FEATURE_TAXONOMY.md §3 naming rules (ai_enabled on the link carries that signal instead)."}
   ]
 }

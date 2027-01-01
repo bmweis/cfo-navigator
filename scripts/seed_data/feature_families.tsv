@@ -1,0 +1,139 @@
+feature_id	category	feature_name	family
+1	ERP	Real-time ledger	Ledger & accounting
+9	ERP	Custom transaction tags & dimensions	Ledger & accounting
+19	ERP	Multi-book accounting	Ledger & accounting
+68	ERP	Accounting policy execution agents	Ledger & accounting
+17	ERP	Multi-entity consolidation	Multi-entity & currency
+18	ERP	Multi-currency support	Multi-entity & currency
+10	ERP	Close management & checklist automation	Close workflow
+13	ERP	Missing accrual detection	Close workflow
+64	ERP	Bank reconciliation auto-matching	Reconciliation
+67	ERP	AP/AR reconciliation and anomaly detection agents	Reconciliation
+8	ERP	Anomaly detection	Reconciliation
+15	ERP	ASC 606 revenue recognition	Revenue, billing & tax
+63	ERP	Billing & invoicing	Revenue, billing & tax
+20	ERP	Native tax engine	Revenue, billing & tax
+24	ERP	Native procurement	Spend & payables
+69	ERP	Automated AP bill capture	Spend & payables
+16	ERP	Native KPI reporting	Reporting & analysis
+12	ERP	Automated flux analysis & summaries	Reporting & analysis
+11	ERP	Natural language ledger queries & conversational insights	Reporting & analysis
+14	ERP	Predictive enterprise analytics	Reporting & analysis
+2	ERP	Role based access control (RBAC)	Controls & audit
+3	ERP	Individual access management	Controls & audit
+4	ERP	Rules based guardrails	Controls & audit
+5	ERP	Turnkey approval workflows	Controls & audit
+7	ERP	Conditional routing	Controls & audit
+6	ERP	Custom scripting for workflow management	Controls & audit
+21	ERP	Native supply chain & manufacturing modules	Operations
+22	ERP	Inventory management & warehouse tracking	Operations
+23	ERP	Professional services & time tracking	Operations
+25	FP&A	Spreadsheet-native	Modeling & scenarios
+26	FP&A	Platform-based model	Modeling & scenarios
+31	FP&A	Unlimited dimensionality	Modeling & scenarios
+30	FP&A	Visual sandbox modeling	Modeling & scenarios
+32	FP&A	Real-time scenario comparisons	Modeling & scenarios
+70	FP&A	Formula explanation tooltips	Modeling & scenarios
+33	FP&A	Driver-based forecast templates	Planning & forecasting
+72	FP&A	Automated forecasting	Planning & forecasting
+65	FP&A	Headcount & workforce planning	Planning & forecasting
+39	FP&A	Departmental budget submission forms	Planning & forecasting
+28	FP&A	Multi-entity consolidation	Multi-entity & currency
+29	FP&A	Multi-currency support	Multi-entity & currency
+34	FP&A	Automated BVA (budget vs. actuals)	Reporting & analysis
+35	FP&A	Automated flux analysis & summaries	Reporting & analysis
+36	FP&A	Text to report creation	Reporting & analysis
+27	FP&A	Bi-directional database sync	Data & integrations
+71	FP&A	Data cleanup & mapping	Data & integrations
+37	FP&A	Automated missing data flags	Data & integrations
+42	FP&A	Slack / email collaboration triggers	Data & integrations
+73	FP&A	MCP server	Data & integrations
+38	FP&A	Granular permissioning	Controls & audit
+43	FP&A	Role-based guest views	Controls & audit
+41	FP&A	Task assignment & approval workflows	Controls & audit
+40	FP&A	Audit trails & log tracking	Controls & audit
+44	Close Management	Dynamic, multi-entity close checklists	Close workflow
+45	Close Management	Task dependency & blocker mapping	Close workflow
+53	Close Management	Automated task prep	Close workflow
+49	Close Management	Bank reconciliation auto-matching	Reconciliation
+50	Close Management	Continuous reconciliation monitoring	Reconciliation
+51	Close Management	Subledger to general ledger tie-outs	Reconciliation
+52	Close Management	Multi-billing source reconciliation	Reconciliation
+62	Close Management	Anomaly detection	Reconciliation
+58	Close Management	Automated journal entry creation	Journal entries & workpapers
+59	Close Management	Intercompany journal entry posting and rules	Journal entries & workpapers
+54	Close Management	Automated working paper generation	Journal entries & workpapers
+57	Close Management	Ledger pattern detection	Journal entries & workpapers
+66	Close Management	Technical accounting agent	Journal entries & workpapers
+55	Close Management	Automated flux analysis & summaries	Reporting & analysis
+56	Close Management	Natural language report builder	Reporting & analysis
+46	Close Management	Real-time spreadsheet sync	Data & integrations
+61	Close Management	Granular transaction-level ERP mirroring	Data & integrations
+48	Close Management	Slack / email collaboration triggers	Data & integrations
+47	Close Management	Post-close folder lockdown	Controls & audit
+60	Close Management	Audit trails & log tracking	Controls & audit
+74	Close Management	GRC & SOX controls management	Controls & audit
+75	Neobanking	Business bank accounts	Core banking
+76	Neobanking	Yield-bearing accounts (interest, sweep, money market)	Core banking
+77	Neobanking	Deposit insurance & FDIC coverage	Core banking
+78	Neobanking	Multi-entity management	Core banking
+79	Neobanking	Sub-account support	Core banking
+83	Neobanking	Mobile check deposit	Core banking
+80	Neobanking	ACH / wire payments	Payment rails
+81	Neobanking	Real-time / instant payments	Payment rails
+82	Neobanking	Cross-border transfers	Payment rails
+112	Neobanking	Foreign bank accounts	FX & international
+114	Neobanking	Foreign exchange services	FX & international
+84	Neobanking	Basic card issuance (physical/virtual, team cards)	Cards
+86	Neobanking	Charge cards	Cards
+111	Neobanking	Vendor-specific virtual cards	Cards
+88	Neobanking	Cash back rewards	Cards
+90	Neobanking	Customer invoicing (recurring/scheduled)	Invoicing & payables
+91	Neobanking	Vendor bill capture and pay (embedded AP)	Invoicing & payables
+115	Neobanking	Bulk payouts	Invoicing & payables
+85	Neobanking	Credit underwriting (working capital and other)	Financing
+110	Neobanking	SAFE issuance	Financing
+92	Neobanking	General ledger / accounting software sync	Accounting
+104	Neobanking	Automatic transaction categorization	Accounting
+103	Neobanking	Receipt capture, extraction, and transaction matching	Accounting
+105	Neobanking	Accounting class and dimension tagging	Accounting
+101	Neobanking	Rule-based account transfers	Accounting
+102	Neobanking	Employee expense reimbursements	Accounting
+106	Neobanking	1099 contractor tax filing	Accounting
+100	Neobanking	Accounting services	Accounting
+107	Neobanking	Cash flow dashboard	Reporting & analysis
+113	Neobanking	Cash flow forecasting	Reporting & analysis
+108	Neobanking	Finance analyst agent	Reporting & analysis
+87	Neobanking	Spend controls & payment approval workflows	Controls & audit
+99	Neobanking	Spend budgets and analytics	Controls & audit
+89	Neobanking	Role-based access control / permissions	Controls & audit
+98	Neobanking	Audit logging	Controls & audit
+109	Neobanking	Fraud detection services	Controls & audit
+93	Neobanking	Banking and payments API	Data & integrations
+95	Neobanking	Card issuing API	Data & integrations
+96	Neobanking	Customer invoicing API	Data & integrations
+97	Neobanking	Webhooks and read-only APIs	Data & integrations
+94	Neobanking	Sandbox environments	Data & integrations
+133	Headcount Planning	Headcount plan building	Headcount planning & requisitions
+141	Headcount Planning	Requisition & hiring pipeline tracking	Headcount planning & requisitions
+134	Headcount Planning	Headcount request & approval routing	Headcount planning & requisitions
+135	Headcount Planning	Backfill requisition tracking	Headcount planning & requisitions
+137	Headcount Planning	Scenario planning and org redesign modeling	Headcount planning & requisitions
+120	Headcount Planning	Compensation cycle worksheets	Compensation
+126	Headcount Planning	Multi-currency compensation planning	Compensation
+138	Headcount Planning	Headcount budget & cost tracking	Budgeting & forecasting
+136	Headcount Planning	Real-time/predictive headcount forecasting	Budgeting & forecasting
+142	Headcount Planning	Predictive workforce analytics	Budgeting & forecasting
+121	Headcount Planning	Custom workforce dashboards & reports	Reporting & analysis
+139	Headcount Planning	Org chart (current + planned roles)	Reporting & analysis
+140	Headcount Planning	Historical headcount reporting	Reporting & analysis
+146	Headcount Planning	Span of control & management layer analysis	Reporting & analysis
+123	Headcount Planning	Workforce Q&A analyst	Reporting & analysis
+143	Headcount Planning	Policy drafting and compliance analyst	Reporting & analysis
+119	Headcount Planning	HRIS/ATS/FP&A integrations	Data & integrations
+127	Headcount Planning	Open API	Data & integrations
+132	Headcount Planning	Spreadsheet import/export	Data & integrations
+144	Headcount Planning	Sandbox environment	Data & integrations
+145	Headcount Planning	Workforce data quality detection	Data & integrations
+124	Headcount Planning	Role-based access control	Controls & audit
+125	Headcount Planning	Change history / audit trail	Controls & audit
