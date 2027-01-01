@@ -97,7 +97,7 @@ COMMUNITIES = [
         "categories": ["CFO-specific invite-only"],
     },
     {
-        "name": "Evanta CFO Community",
+        "name": "Gartner CFO Community (Evanta)",
         "url": "https://www.evanta.com/cfo",
         "demographic": "CFOs at large enterprises",
         "cost_band": "Free",

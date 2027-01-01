@@ -18,9 +18,12 @@ agent_taxonomy_note, primary_category, categories (the full list).
 
 A vendor whose live value no longer matches its fingerprint was edited since the
 draft, so that vendor is skipped and listed. Anything else that doesn't match the
-database stops the whole run. Loaded text is marked as not yet verified, the same
-as a fresh draft on the edit page; --reviewed loads it as verified, for a file you
-have read. Preview by default; --apply writes. Safe to re-run.
+database stops the whole run. Text that already matches, but whose sources were lost
+(a hand edit clears them), gets its sources back and nothing else.
+
+Loaded text is marked as not yet verified, the same as a fresh draft on the edit
+page; --reviewed loads it as verified, for a file you have read. Preview by default;
+--apply writes. Safe to re-run.
 
 Usage:
     python -m scripts.load_vendor_profiles --db /data/library.db --file FILE [--reviewed] [--apply]
@@ -124,7 +127,10 @@ def plan(lib: Library, entries: list[dict]) -> tuple[dict, list[str]]:
         if bad:
             continue
         changes = {k: v for k, v in new.items() if fingerprint(v) != fingerprint(tool.get(k))}
-        if not changes:
+        # A hand edit on the site clears a field's sources but leaves its [n] marks.
+        recite = [k for k, stored_as in CITED.items() if k in new and k not in changes and sources.get(k)
+                  and not lib.get_entity_citations("tool", tool["id"], stored_as)]
+        if not changes and not recite:
             p["unchanged"] += 1
             continue
         read = e.get("read") or {}
@@ -132,11 +138,11 @@ def plan(lib: Library, entries: list[dict]) -> tuple[dict, list[str]]:
         if moved:
             p["edited"].append((tool["name"], moved))
             continue
-        p["update"].append({"tool": tool, "set": changes, "sources": sources})
+        p["update"].append({"tool": tool, "set": changes, "recite": recite, "sources": sources})
     return p, problems
 
 
-def _cite(lib: Library, tool_id: int, new: dict, sources: dict) -> None:
+def _cite(lib: Library, tool_id: int, new: dict | list, sources: dict) -> None:
     for field, stored_as in CITED.items():
         if field in new:
             urls = sources.get(field) or []
@@ -154,6 +160,9 @@ def apply(lib: Library, p: dict, reviewed: bool) -> None:
         _cite(lib, tool_id, s, a["sources"])
     for u in p["update"]:
         t, s = u["tool"], u["set"]
+        _cite(lib, t["id"], u["recite"], u["sources"])
+        if not s:
+            continue
         described = bool({"summary", "description"} & set(s))
         lib.update_tool(
             t["id"], s.get("name", t["name"]), s.get("description", t["description"]), s.get("url", t["url"]),
@@ -200,7 +209,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  + {a['set']['name']} [{', '.join(a['set']['categories'])}]")
         print(f"Vendors to update: {len(p['update'])}")
         for u in p["update"]:
-            print(f"  ~ {u['tool']['name']}: {', '.join(sorted(u['set']))}")
+            what = sorted(u["set"]) + [f"sources for {k}" for k in u["recite"]]
+            print(f"  ~ {u['tool']['name']}: {', '.join(what)}")
         print(f"Already as listed: {p['unchanged']}")
         print(f"Skipped, edited on the site since the draft: {len(p['edited'])}")
         for name, moved in p["edited"]:

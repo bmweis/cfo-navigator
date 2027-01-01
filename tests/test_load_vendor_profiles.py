@@ -82,6 +82,21 @@ def test_a_vendor_edited_since_the_draft_is_skipped(lib, tmp_path, capsys):
     assert _acme(lib)["summary"] == "By hand."
 
 
+def test_lost_sources_come_back_without_touching_the_text(lib, tmp_path, capsys):
+    t = _acme(lib)
+    e = _entry(t, {"description": "New text [1]."}, sources={"description": ["https://acme.example/product"]})
+    assert _run(lib, tmp_path, [e], "--apply", "--reviewed") == 0
+    lib.clear_entity_citations("tool", t["id"], "description")     # what a hand edit on the site does
+    before = _acme(lib)
+    capsys.readouterr()
+    assert _run(lib, tmp_path, [e], "--apply") == 0
+    assert "~ Acme: sources for description" in capsys.readouterr().out
+    assert _acme(lib) == before
+    assert lib.get_entity_citations("tool", t["id"], "description")[0]["url"] == "https://acme.example/product"
+    assert _run(lib, tmp_path, [e], "--apply") == 0
+    assert "Vendors to update: 0" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("change,words", [
     ({"set": {"summary": ""}}, "can't be blank"),
     ({"set": {"summary": "x" * 801}}, "limit is 800"),
