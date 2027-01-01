@@ -14057,6 +14057,13 @@ subscription.
   the first boot after deploy). #857 (a gap or trend claim with no figure) stays open. See ARCHITECTURE.md "Round 8" and BRAND.md "Pattern
   line". Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
 
+- **Lint: a gap or trend claim with no figure (#857, 2027-01-01).** `answer_lint.gap_trend_problems`, wired into
+  `lint_answer`, flags (never strips) a sentence that says a gap or trend widens, narrows, grows, shrinks, closes, trends
+  up or down or speeds up, when the sentence has no figure ("the gap widens when you look at top-quartile or AI-native
+  cuts", turn 213). A year, a quartile label or a citation marker is not a figure. Skipped: table rows, "What shifted",
+  and quoted, bold or italic text (metric names and report titles). Flag phrase: "gap or trend claim with no figure".
+  Buddy page copy freshness gate: no copy changed.
+
 - **Answer accuracy, round 9 (2026-12-16, after ask_questions 226 to 229; D1 to D11).** Full write-up in ARCHITECTURE.md "Round 9". D1: a move is
   compared with other reports by what its statistic MEANS (`corroborate.stat_key`, the direction-aware `std.level`), so a p25 on a
   lower-is-better metric (the good end) never meets a printed "bottom quartile" (the bad end); the median matches only the median. D2:

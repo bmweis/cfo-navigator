@@ -157,6 +157,47 @@ def inference_problems(text: str) -> list[dict]:
     return out
 
 
+# A gap or trend claim with no figure (#857, 2027-01-01): turn 213's lead said "the gap widens when you look at
+# top-quartile or AI-native cuts" with no number, so change_claim_problems (needs "from X to Y"), inference_problems
+# and the answer strip all missed it. "narrow"/"wide" as adjectives ("a narrow range") are not verbs and don't match.
+_GAP_TREND = re.compile(
+    r"\b(?:widen(?:s|ed|ing)?|narrow(?:s|ed|ing))\b"
+    r"|\b(?:gap|spread|difference|distance)\s+(?:is\s+|keeps\s+|has\s+been\s+)?"
+    r"(?:grow(?:s|ing)?|shrink(?:s|ing)?|clos(?:es|ing)|grew|shrank|closed|larger|bigger|smaller)\b"
+    r"|\btrend(?:s|ed|ing)?\s+(?:up|down|upward|downward|higher|lower)\b"
+    r"|\b(?:accelerat|decelerat)(?:e|es|ed|ing)\b"
+    r"|\bkeeps?\s+(?:rising|climbing|falling|growing|shrinking)\b", re.I)
+_QUOTED = re.compile(r"\"[^\"\n]*\"|\u201c[^\u201d\n]*\u201d|\*\*[^*\n]+\*\*|_[^_\n]+_")
+
+
+def gap_trend_problems(text: str) -> list[dict]:
+    """Flag-only, whole answer. A sentence that says a gap or trend grows, narrows or speeds up, with no figure in
+    the sentence ("the gap widens when you look at top-quartile or AI-native cuts"). Table rows and the "What
+    shifted" section (its own check) are skipped, and so is anything in quotes, bold or italics, where a metric
+    name or report title can hold "widens". A year, a quartile label or a citation marker is not a figure.
+    Known false positive: a figure-free sentence that restates a computed change from the sentence before it."""
+    out: list[dict] = []
+    inside = False
+    for line in (text or "").split("\n"):
+        if _WHAT_SHIFTED.match(line):
+            inside = True
+            continue
+        if inside and (_HEADING.match(line) or _LEFT_OUT.match(line)):
+            inside = False
+        if inside or line.strip().startswith("|"):
+            continue
+        for sent in _SENTENCE.split(line):
+            bare = _QUOTED.sub(" ", sent)
+            m = _GAP_TREND.search(bare)
+            if not m:
+                continue
+            if _NUMBER.search(_YEAR.sub(" ", _LABEL_NUMBERS.sub(" ", re.sub(r"\[\d+\]", "", bare)))):
+                continue
+            out.append({"phrase": "gap or trend claim with no figure", "snippet": sent.strip()[:200],
+                        "matched": m.group(0)[:80]})
+    return out
+
+
 def what_shifted_problems(text: str, shifts: list | None) -> list[dict]:
     """Flags for the "What shifted" section: it may hold only the computed lines. Any number in it that
     no computed line carries is flagged (recorded, never stripped); so is a section written when there
@@ -1258,7 +1299,7 @@ def lint_answer(text: str, shifts: list | None = None, rows: list | None = None,
     """[{phrase, snippet}] for each likely breach; [] for a clean answer. `shifts` (the computed shift lines
     the turn was given; [] when none) turns on the check that a "up N points" claim matches one of them."""
     flags: list[dict] = (list(what_shifted_problems(text, shifts)) + change_claim_problems(text, shifts) + label_problems(text, rows)
-                         + left_out_cell_problems(text) + table_order_problems(text) + function_share_problems(text, rows) + mix_prose_problems(text, rows) + inference_problems(text) + draft_leak_problems(text) + no_change_claim_problems(text, shifts)
+                         + left_out_cell_problems(text) + table_order_problems(text) + function_share_problems(text, rows) + mix_prose_problems(text, rows) + inference_problems(text) + gap_trend_problems(text) + draft_leak_problems(text) + no_change_claim_problems(text, shifts)
                          + cross_arithmetic_problems(text, shifts) + causal_article_problems(text) + speculative_population_problems(text) + band_opener_problems(text, question) + plan_in_lead_problems(text, rows) + unprinted_statistic_problems(text, rows) + spread_lead_problems(text, rows, question)
                          + (lead_without_figure_problems(text) if rows else []) + mix_lead_problems(text, rows) + scope_range_problems(text, rows) + older_fallback_lead_problems(text, rows) + bottom_line_problems(text, rows, shifts)
                          + statistic_shorthand_problems(text) + article_lead_problems(text, report_numbers) + basis_word_problems(text, rows) + ranking_lead_problems(text, ranking) + held_claim_problems(text, shifts)
