@@ -12732,7 +12732,7 @@ filled from another report); a report printing one group goes to "See the number
   (`answer_repair.build_prompt(pattern=)`): `gap or move stated as a finding without its pattern line` and `order claimed that the pairwise
   counts do not support` (a sentence putting one group above another, or naming one "fastest", when the counts show a split or the other
   order; same-size counts outrank all-size counts). #857 (a trend claim with no figure) is NOT covered by these: it is a different
-  lint and stays open. (A4) `figure_rechecks` (new table, one row per figure `report_slug + row_no`, `turn_ids`, `triggers`,
+  lint (`answer_lint.gap_trend_problems`, added 2027-01-01, flag only). (A4) `figure_rechecks` (new table, one row per figure `report_slug + row_no`, `turn_ids`, `triggers`,
   `check_line`, `checked_at/by`): `webapp.ask_orchestrator.run_ask` writes the figures a check could not confirm after the turn is
   recorded (`Library.record_figure_rechecks`); `/admin/fpa-buddy/figures/recheck` lists them with a manual "Mark checked: matches the report"
   toggle (date and who); a checked row whose stored value or page changes comes back as "Changed since checked"; the Admin badge counts
