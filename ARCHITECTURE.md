@@ -6412,14 +6412,25 @@ passes a bare id, closing what would otherwise be a real gap (an id-based
 lookup bypassing the approved-only rule a slug-based one already
 enforces).
 
-**No server-side search index — confirmed still unnecessary at this
-scale.** `search_software`/`search_communities` are an in-memory, case-
-insensitive substring match over `Library.list_tools(approved_only=True)`/
-`list_communities(approved_only=True)` (name/summary/description, or
-name/demographic/notes for communities) plus an exact category match —
-mirroring the public directory pages' own purely client-side JS filtering
-(`ALL_TOOLS.filter(...)`) rather than introducing a new FTS5 index or any
-other indexing infrastructure for a ~155-tool / ~40-community corpus.
+**No server-side search index: still unnecessary at this scale.** Both search
+tools filter `Library.list_tools(approved_only=True)` /
+`list_communities_for_directory()` in memory.
+
+- **`search_software` uses `linklib/directory_search.py` (2027-01),** the same
+  rules as `/tools/software`. Every word has to match, at the start of a word,
+  with simple endings, hyphens and a short synonym list (ap, accounts payable)
+  evened out. Best match first: name, categories, feature names, summary, then
+  description and agent note; Featured then A to Z breaks ties. When no tool
+  matches every word, the ones matching the most come back, if that is at least
+  half, and each row carries `partial_match: true`.
+- **The page filters in the browser** with `DIRECTORY_SEARCH_JS` from the same
+  module. `tests/test_directory_search.py` runs one query list through both
+  copies and requires the same ids in the same order, so change them together.
+- **Feature names** come from `Library.feature_names_by_tool()`, one query for
+  every vendor, live features only.
+- **`search_communities` is still a whole-phrase substring match** until the
+  communities PR moves it onto the same module.
+
 `limit` is capped at 50 either way.
 
 Deliberately out of scope, per the approved plan: Feed search (parked for
