@@ -11,7 +11,6 @@ import json
 import os
 import pathlib
 import sys
-import tempfile
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -30,8 +29,11 @@ def _iso(minutes_ago=0):
 
 
 @pytest.fixture
-def world(monkeypatch):
-    db = tempfile.mktemp(suffix=".db")
+def world(monkeypatch, tmp_path):
+    # Its own directory: the restore status, log and audit files sit beside the database, so a
+    # database in the shared temp dir let parallel tests (xdist) read and delete each other's
+    # status file, and the interrupted-run test failed about one run in two.
+    db = str(tmp_path / "lib.db")
     monkeypatch.setenv("LINKLIB_DB", db)
     monkeypatch.setenv("LINKLIB_PASSWORD", "adminpass")
     monkeypatch.setenv("LINKLIB_SECRET_KEY", "k")

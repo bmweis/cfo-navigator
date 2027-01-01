@@ -11910,6 +11910,22 @@ a gate. `pytest-xdist`/`-n auto` is what CI itself runs (see
 `.github/workflows/qa.yml`) and is fine to use locally. When CI is down,
 `RUNBOOK.md` §10's substitutes apply.
 
+**Browser tests run in their own CI job (#669, 2027-01-01).** The `tests` job has no
+browser, so every Chromium test skips there. The `browser-tests` job installs
+Chromium (`python -m playwright install --with-deps chromium`) and runs only the
+test files that launch it, with `REQUIRE_CHROMIUM=1`: `tests/conftest.py` then
+reports a "no Chromium"/"no Playwright" skip as a failure. The job is
+informational, not a required check; promote it to `main-protection` only after a
+week of green runs. A PR that changes browser tests quotes this job's result (and,
+while it is red for known failures, which of them it changed).
+Its first runs found 21 tests failing on `main`, fixed in #906: 14 Buddy tests still
+described the 2026-10 folded "Search past questions" line (now hidden while a thread
+is open, with collapsed lists), 5 figures-admin tests didn't open the collapsed
+Reports on file group, a backup-history fixture shared the temp dir across xdist
+workers, and the vendors table really scrolled 3px at 1280 (`_COL_WIDTH_DESCRIPTION`
+440 to 430). Never write a `#` and three or six hex digits in `webapp/app.py`, even in
+a comment: the brand check reads it as a colour.
+
 **When a local single-threaded run is still worth it:** this repo has a real
 hazard around module-level globals leaking between tests within one process (see
 #573's `_checks_cache`/`_checks_computing` race, and the escaped-daemon-thread bug
@@ -13848,6 +13864,8 @@ subscription.
 
 - **One button height, and short collapsed past-questions lists (2026-11, Brian asked for one standard height; 28px is the majority height measured, pending his review of screenshots; change `--control-h` in `_CSS` `:root` to change it everywhere).** The measurement found no single standard before this: 28px (about 480 controls), 36 to 46px (`.btn`), 42px (`.admin-only-page`), 44px (Depth and Sources, the Ask send, Show full answer) and 20px (the feed order arrows), and the feeds row had buttons at 28 and 20, selects at 30 and text inputs at 36. `--control-h` (28px) is the token; one shared rule in `_CSS` forces the height and vertical padding with `!important` on every button class (list in BRAND.md section 5), a `.ctl` class covers icon-only buttons, selects and inputs inside admin tables share it, and an invisible `::after` keeps the 44px touch target. "Button height is the shared standard" on `/admin/checks` (`brand_check.button_height_problems`, `BUTTON_HEIGHT_ALLOWLIST` with reasons) keeps it so; it does not flag an inline vertical padding or font size, because the shared rule overrides them (the rendered-height test is the proof). Not covered, listed not changed: form fields outside a table keep their own height; the header menu button, switch, list-row chevron and the two game pills are allowlisted. **Past questions:** on `/tools/fpa-buddy` the search box stays visible and "All questions (N)" and "Recent conversations (N)" load collapsed, 6 rows (10 for a search); "See all questions" is the new paginated `/tools/fpa-buddy/questions` (10 a page); "See all conversations" is `/ask/history`. The brief's premise that `/ask/history` could serve as the full all-questions list did not hold: it is the asker's own history with their cost and privacy copy, not the shared list, so the shared list got its own page and `/ask/history` stayed (25 conversations a page, no search). A reload with `?c=<id>` and Done open the Recent list to show the highlighted row, since the reader named that conversation. Buddy page copy freshness gate: code-side page copy changed (the list headings now carry counts, the two See all links); stored `ai_surfaces` rows (`fp-a-buddy`, `web-search`) were not checked against production and name neither list. Not run in WebKit (none in this sandbox); Brian checks his iPhone.
 
+- **Benchmarkit win rate and pipeline coverage aliases (2027-01-01).** Benchmarkit B2B Marketing Benchmarks 2025's rows print "Win Rate for New Opportunities" and "Pipeline Coverage Ratio - Last Twelve Months" / "- Last Quarter", which resolved to no metric, so win rate and pipeline coverage questions never reached them (checked against the PDF 2027-01-01; values match). `Library.seed_benchmarkit_aliases` adds the three aliases once (settings flag `benchmarkit_aliases_seeded`; never overwrites an alias, adds one only when its metric is in the registry), run at startup after `seed_pipeline_metrics`. `chart_render.distribution_spec` now labels a bucket by its band when every row in the group shares one segment label (Benchmarkit stores "pipeline coverage bucket" on each bucket), and skips a derived "all buckets" / "sum of" row, so the stored coverage distribution draws as one bar of six buckets instead of collapsing. The pipeline rows are shares of companies, never a median. See `tests/test_benchmarkit_aliases.py`.
+
 - **Computed shifts, pairing fix (2026-11, follow-up to 753 to 767; Part A and the "What shifted" lint of the 2026-11-03 brief).** Ids 44 and 45 showed no computed shift although clear pairs were stored. Reproduced on invented fixtures: (1) the series key used the raw band text, so a band printed "$20-50M" in one edition and "$20M-$50M" in another never paired, with nothing recorded; (2) a public-index row ("top 10", no size band) was dropped as `band_context` before pairing, so a 78 to 73 gross-margin move never formed. Fixed with `figures._band_key` and a separate band-context series; every unpaired candidate is counted by reason (`shifts_unpaired`, admin row); the notes say "COMPUTED SHIFTS: none" with an explicit instruction when there are none; the answer rule bans chaining across publishers; lint flags numbers in "What shifted" that no computed line carries and "directionally consistent". Fixtures only, no stored figure changed. **Not in this PR (proposed split, second PR):** Part B table label/edition integrity (needs the stored High Alpha 2025 function rows, which could not be read cheaply from the read-only MCP), Part C conflicts, Part F counts and shares in two tables, Part G spend ranges, Part H size-order sort key, Part E cost. See `tests/test_shift_pairs.py`.
 
 - **Pairing, the second round, plus label, kind and band-order checks (2026-11, follow-up to 753 to 768; A2, B, F, H of the 2026-11-04 brief).** From ask_questions ids 46 and 47. Cause, read from the stored rows through the read-only MCP: the shift series key held the raw `denominator`, `segment` and `unit` text, which each edition words differently (OpenView 2022 "full-time equivalent employees at end of Q2 2022" vs 2023 "..., end of Q2 2023"; High Alpha 2024 "full-time employees"; Mostly Metrics "revenue" vs "percent of revenue"; "public index, top 10 median"), so total headcount and the top-10 gross margin never paired; the report title was not in the key (the hypothesis did not hold). Fixed with `_denom_key`, `_seg_key`, `_unit_key`; "change ..." data-period rows are deltas and are skipped with a counted reason; "single edition" now means one stored edition only, with "editions exist but metric name / band / segment / statistic differs" counted separately; the 201 vs 200 conflict is skipped in `shifts_skipped` naming metric and report while other pairs still compute (the production rows for it had been collapsed as duplicates before `compute_shifts`, so `shifts_skipped` was empty there; unverified for the real 2024 rows); `what_shifted_problems` ends at a "Left out" line; a flag-only `shifts_outliers` note records an endpoint far from other publishers (the stored 55% S&M figure is not changed). Part B ships on fixtures: `answer_lint.label_problems` flags a swapped edition label, recorded on the admin row, no production label comparison. F: `figures.row_table_kind` and the row-line "table:" tag keep headcount counts, headcount mix (percent of headcount) and spend in separate tables. H: `band_order_note` lists bands smallest to largest. Not in this PR: G, C, E (third PR). No schema change. See `tests/test_shift_pairs_a2.py`, `tests/test_tables_b_f_h.py`.
@@ -14057,6 +14075,13 @@ subscription.
   the first boot after deploy). #857 (a gap or trend claim with no figure) stays open. See ARCHITECTURE.md "Round 8" and BRAND.md "Pattern
   line". Buddy page copy freshness gate: no code-side page copy changed; stored `ai_surfaces` rows not checked against production.
 
+- **Lint: a gap or trend claim with no figure (#857, 2027-01-01).** `answer_lint.gap_trend_problems`, wired into
+  `lint_answer`, flags (never strips) a sentence that says a gap or trend widens, narrows, grows, shrinks, closes, trends
+  up or down or speeds up, when the sentence has no figure ("the gap widens when you look at top-quartile or AI-native
+  cuts", turn 213). A year, a quartile label or a citation marker is not a figure. Skipped: table rows, "What shifted",
+  and quoted, bold or italic text (metric names and report titles). Flag phrase: "gap or trend claim with no figure".
+  Buddy page copy freshness gate: no copy changed.
+
 - **Answer accuracy, round 9 (2026-12-16, after ask_questions 226 to 229; D1 to D11).** Full write-up in ARCHITECTURE.md "Round 9". D1: a move is
   compared with other reports by what its statistic MEANS (`corroborate.stat_key`, the direction-aware `std.level`), so a p25 on a
   lower-is-better metric (the good end) never meets a printed "bottom quartile" (the bad end); the median matches only the median. D2:
@@ -14219,6 +14244,11 @@ subscription.
   a confirm page (`linklib/digest_admin.py`; non-digest articles are refused). It also offers a report data file
   of publish quarters suggested from digests' PUBLISHED dates (`/admin/fpa-buddy/digests/report-quarters.tsv`),
   loaded through the report names preview. Buddy page copy freshness gate: no Buddy copy changed.
+- **Open web keeps a share of the grounding budget (#740, 2027-01-01).** `EFFORT_SETTINGS` gained `web_share`
+  (0.25). With web results present, `_build_source_documents` holds back the smaller of that share and what the web
+  text needs before adding library and feed text, so Exa results reach the model at Standard and Deep. The default
+  `web_share=0` keeps the old order for other callers (the citations golden file is unchanged). See ARCHITECTURE.md
+  "Open web keeps a share of the budget". Buddy page copy freshness gate: no copy changed.
 - **Benchmark reports page, PR 2 (2026-12-31): the "who says what" grid.** `/tools/fpa-buddy/reports/compare?metric=&band=`
   (members and admin only, `_login_redirect` otherwise) shows one row per report for one metric: its own figure, statistic, band,
   period, definition and page, from `find_figures` (`linklib/who_says_what.py`). Planning heuristics, plans, estimates, other

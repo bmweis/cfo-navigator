@@ -1025,6 +1025,19 @@ def _seed_round2_followup():
 
 
 @app.on_event("startup")
+def _seed_benchmarkit_aliases():
+    """Benchmarkit B2B Marketing 2025's win rate and pipeline coverage names as aliases, once. Seeds never overwrite."""
+    lib = _lib()
+    try:
+        lib.seed_pipeline_metrics()          # the pipeline aliases need the Pipeline Coverage row
+        lib.seed_benchmarkit_aliases()
+    except Exception:
+        pass
+    finally:
+        lib.close()
+
+
+@app.on_event("startup")
 def _seed_companion_metrics():
     """ARR growth and Revenue growth as related measures of each other, once (round 6). Never overwrites a stored value."""
     lib = _lib()
@@ -2456,11 +2469,13 @@ _COL_WIDTH_VENDOR = 160       # A short vendor/company label (Railway,
 _REPORT_CARD_BREAKPOINT = 1100  # FP&A Buddy report: below this the table becomes stacked cards, so a landscape
                                 # phone (about 844px) and a portrait iPad keep cards. The five columns need about
                                 # 1,040px (Question 420 + Date 140 + Asker 160 + Settings and Cost ~320).
-_COL_WIDTH_DESCRIPTION = 440   # A one-to-three sentence description that is the point of its row (the Software vendors
+_COL_WIDTH_DESCRIPTION = 430   # A one-to-three sentence description that is the point of its row (the Software vendors
                                # table's Short description). The action buttons never wrap, so this is the widest value
                                # at which View profile, Edit and Delete still fit at 1280px with Primary use and Review
                                # status showing and no sideways scroll (480 scrolls 40px and clips Delete; 420 and 440
                                # both fit). On 420-character summaries the tallest row is 171px at 440 (150px at 480).
+                               # 2027-01-01: 440 now scrolls 3px at 1280 (found by the Chromium CI job): the one-button-height
+                               # rule widened the action buttons a little, so 430 leaves about 7px of room.
 _COL_WIDTH_REPORT_TITLE = 420  # A report or digest title, which can run to 90+
                               # characters (the figures page's Report column,
                               # the digests preview's Title column). The cells

@@ -12629,6 +12629,28 @@ class Library:
         self.set_setting("round2_followup_seeded", "1")
         return {"seeded": True, "drivers_added": d, "aliases_added": a}
 
+    # Benchmarkit B2B Marketing Benchmarks 2025 prints win rate and pipeline coverage under its own names, which resolved to no
+    # metric, so a question never reached those rows (checked against the PDF 2027-01-01).
+    BENCHMARKIT_ALIASES = (("win rate for new opportunities", "Deal Conversion Rate (win rate)"),
+                           ("pipeline coverage ratio - last twelve months", "Pipeline Coverage"),
+                           ("pipeline coverage ratio - last quarter", "Pipeline Coverage"))
+
+    def seed_benchmarkit_aliases(self) -> dict:
+        """Once per database (settings flag benchmarkit_aliases_seeded, never an emptiness check): the aliases in
+        BENCHMARKIT_ALIASES. Seeds never overwrite: an alias that exists, under any metric, is left as it is, and an alias is
+        added only when its metric is in the registry. Returns {"seeded", "aliases_added"}."""
+        if self.get_setting("benchmarkit_aliases_seeded") == "1":
+            return {"seeded": False, "aliases_added": 0}
+        a = 0
+        for alias, canon in self.BENCHMARKIT_ALIASES:
+            if self.conn.execute("SELECT 1 FROM metric_registry WHERE canonical_metric = ?", (canon,)).fetchone() and \
+               not self.conn.execute("SELECT 1 FROM metric_aliases WHERE alias = ?", (alias,)).fetchone():
+                self.conn.execute("INSERT INTO metric_aliases (alias, canonical_metric) VALUES (?, ?)", (alias, canon))
+                a += 1
+        self.conn.commit()
+        self.set_setting("benchmarkit_aliases_seeded", "1")
+        return {"seeded": True, "aliases_added": a}
+
     def seed_voice_prompts(self) -> dict:
         """Populate voice_core/voice_fpa_buddy/voice_matchmaker from their
         current code-default constants, once per database (2026-08

@@ -6894,6 +6894,13 @@ summary target 700, max 1,000; content target 6,000, max 12,000. Over target is
 an amber warning; over max refuses the whole bundle; nothing is shortened.
 There are no partial loads: any row error refuses the bundle.
 
+**Open web keeps a share of the budget (#740, 2027-01-01).** `_build_source_documents` adds library, then feed,
+then web text inside one `global_chars` budget. Before #740 library and feed claimed it first, so at Standard
+(8 × 1,800 of 16,000) Exa got about 100 characters and at Deep (16 × 3,500 over a 40,000 cap) none: turning Open
+web on cost $0.007 a turn and could add nothing the model saw (`ask_questions` id 14). Each effort now carries
+`web_share` (0.25): when web results are present, the smaller of that share and what the web results would use is
+held back before library and feed text is added. `scripts/probe_digest_rank.py` prints the held-back amount.
+
 **The Reader.** Opening a digest uses `_resolve_reader_content`, which serves
 the stored text when it is over 200 characters (no live fetch). A digest
 shorter than that would fall through to a live fetch of its landing page, so
@@ -12732,7 +12739,7 @@ filled from another report); a report printing one group goes to "See the number
   (`answer_repair.build_prompt(pattern=)`): `gap or move stated as a finding without its pattern line` and `order claimed that the pairwise
   counts do not support` (a sentence putting one group above another, or naming one "fastest", when the counts show a split or the other
   order; same-size counts outrank all-size counts). #857 (a trend claim with no figure) is NOT covered by these: it is a different
-  lint and stays open. (A4) `figure_rechecks` (new table, one row per figure `report_slug + row_no`, `turn_ids`, `triggers`,
+  lint (`answer_lint.gap_trend_problems`, added 2027-01-01, flag only). (A4) `figure_rechecks` (new table, one row per figure `report_slug + row_no`, `turn_ids`, `triggers`,
   `check_line`, `checked_at/by`): `webapp.ask_orchestrator.run_ask` writes the figures a check could not confirm after the turn is
   recorded (`Library.record_figure_rechecks`); `/admin/fpa-buddy/figures/recheck` lists them with a manual "Mark checked: matches the report"
   toggle (date and who); a checked row whose stored value or page changes comes back as "Changed since checked"; the Admin badge counts

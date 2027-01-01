@@ -39,6 +39,27 @@ import importlib
 import pytest
 
 
+# Browser tests in CI (#669, 2027-01-01). Every browser test skips itself when it can't launch Chromium, which is
+# why CI ran none of them for months. The `browser-tests` job in .github/workflows/qa.yml installs Chromium and sets
+# REQUIRE_CHROMIUM=1; there, a skip whose reason says Chromium or Playwright is missing is reported as a failure, so
+# a broken install can't pass as green. Everywhere else (the `tests` job, local runs) the skip stays a skip.
+_BROWSER_SKIP_WORDS = ("chromium", "playwright")
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    if os.environ.get("REQUIRE_CHROMIUM") != "1":
+        return
+    rep = outcome.get_result()
+    if not rep.skipped or not isinstance(rep.longrepr, tuple):
+        return
+    reason = str(rep.longrepr[2]).lower()
+    if any(w in reason for w in _BROWSER_SKIP_WORDS):
+        rep.outcome = "failed"
+        rep.longrepr = f"REQUIRE_CHROMIUM=1 but the test skipped: {rep.longrepr[2]}"
+
+
 def pytest_configure(config):
     config.addinivalue_line(
         "markers",
