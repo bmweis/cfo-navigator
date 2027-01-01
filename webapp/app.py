@@ -2269,6 +2269,8 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 .on-navy .disclosure-caret{filter:brightness(0) invert(1);}
 .on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card) .disclosure-caret{filter:none;}
 .on-navy .site-footer{background:#001B4F;}
+/* A full-width white button under white fields reads as one more field. */
+.on-navy form>.btn{justify-self:start;}
 .on-navy .form-error{background:#fee2e2;border-radius:10px;padding:10px 16px;}
 /* A white cut-out edge, like a sticker, so black outlines still read on navy. */
 .on-navy .missing-art{filter:drop-shadow(2px 0 0 #FFFFFF) drop-shadow(-2px 0 0 #FFFFFF) drop-shadow(0 2px 0 #FFFFFF) drop-shadow(0 -2px 0 #FFFFFF);}
