@@ -28175,7 +28175,8 @@ _SCRIPT_REGISTRY = [
       "--framework scripts/seed_data/neobanking_feature_framework.json --apply"]),
     ("load_feature_map.py", "scripts.load_feature_map", "Recurring and actively useful",
      "Loads reviewed features, families and vendor links from two TSV files. Adds what is missing and sets "
-     "families; never changes an existing vendor link, never fills over a definition, never touches a retired "
+     "families, and renames or retires the features a file marks; never changes an existing vendor link, never "
+     "fills over a definition, never touches a retired "
      "feature. Any row that doesn't match the database stops the whole run. Preview by default; --apply writes.",
      "Recurring-manual: run once per reviewed batch.",
      ["LINKLIB_DB (or pass --db)"],

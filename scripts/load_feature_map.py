@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Load reviewed features, families and vendor links from TSV files.
 
-  --features  feature_id, category, feature_name, family[, definition, sort_order]
+  --features  feature_id, category, feature_name, family[, definition, sort_order,
+              new_name, retire]
               With an id: sets that feature's family (and its definition, only if
-              the stored one is blank). Without an id: adds the feature, or uses
-              the live one that already has that name in that category.
+              the stored one is blank). new_name renames it and keeps its vendor
+              links; retire = 1 retires it. Without an id: adds the feature, or
+              uses the live one that already has that name in that category.
   --links     tool_id, tool, category, feature_name, availability, ai_enabled,
               verified_as_of[, source_url, note]
               Adds the link. A link that already exists is left exactly as it is.
+              Use the new name for a feature the same run renames.
 
 Extra columns are ignored. Every row is checked against the database first: an
 id whose name doesn't match, an unknown or retired feature, an unknown vendor, a
@@ -55,32 +58,73 @@ def plan(lib: Library, feature_rows: list[dict], link_rows: list[dict]) -> tuple
 
     new: list[dict] = []
     updates: list[dict] = []
+    retire: list[dict] = []
     seen: set[tuple[str, str]] = set()
     unchanged = 0
+    # Names as they will be after this run, so an added feature or a link can
+    # use a name that a rename or a retirement in the same file frees up.
+    before = dict(live)
+    retiring_ids: set[int] = set()
+    for r in feature_rows:
+        found = by_id.get(int(r["feature_id"])) if r.get("feature_id", "").isdigit() else None
+        old = (r.get("category", ""), r.get("feature_name", "").lower())
+        if not found or found[0] != old[0] or found[1]["name"].lower() != old[1]:
+            continue
+        if r.get("retire") == "1" or r.get("new_name"):
+            if old in live and live[old]["id"] == found[1]["id"]:
+                live.pop(old)
+        if r.get("retire") == "1":
+            retiring_ids.add(found[1]["id"])
     for n, r in enumerate(feature_rows, 2):
         where = f"features line {n}"
         cat, name = r.get("category", ""), r.get("feature_name", "")
-        key = (cat, name.lower())
+        new_name = r.get("new_name", "")
+        final = new_name or name
+        key = (cat, final.lower())
         if cat not in cats or not name:
             problems.append(f"{where}: unknown category or blank name ({cat!r}, {name!r})")
             continue
-        if key in seen:
-            problems.append(f"{where}: {cat} / {name} is listed twice")
+        if key in seen and r.get("retire") != "1":
+            problems.append(f"{where}: {cat} / {final} is listed twice")
             continue
-        seen.add(key)
+        if r.get("retire", "") not in ("", "0", "1"):
+            problems.append(f"{where}: retire must be 1 or blank")
+            continue
+        retiring = r.get("retire") == "1"
+        if (retiring or new_name) and not r.get("feature_id"):
+            problems.append(f"{where}: new_name and retire need a feature_id")
+            continue
+        if retiring and new_name:
+            problems.append(f"{where}: {name} can't be renamed and retired in one row")
+            continue
+        if not retiring:
+            seen.add(key)
         if len(r.get("family", "")) > Library.FEATURE_FAMILY_MAX:
             problems.append(f"{where}: family is over {Library.FEATURE_FAMILY_MAX} characters")
         if r.get("sort_order") and not r["sort_order"].isdigit():
             problems.append(f"{where}: sort_order must be a whole number")
         if r.get("feature_id"):
             found = by_id.get(int(r["feature_id"])) if r["feature_id"].isdigit() else None
-            if not found or found[0] != cat or found[1]["name"].lower() != name.lower():
+            if not found or found[0] != cat or found[1]["name"].lower() not in (name.lower(), final.lower()):
                 problems.append(f"{where}: feature {r['feature_id']} is not {cat} / {name} in this database")
+                continue
+            if retiring:
+                if found[1]["retired_at"]:
+                    unchanged += 1
+                else:
+                    retire.append(found[1])
                 continue
             if found[1]["retired_at"]:
                 problems.append(f"{where}: feature {r['feature_id']} ({name}) is retired")
                 continue
             current = found[1]
+            other = live.get(key) or (before.get(key) if new_name else None)
+            if other and other["id"] in retiring_ids:
+                other = None
+            if other and other["id"] != current["id"]:
+                problems.append(f"{where}: {cat} / {final} is already feature {other['id']}")
+                continue
+            live[key] = current
         elif key in retired:
             problems.append(f"{where}: {cat} / {name} was retired; restore or rename it first")
             continue
@@ -90,6 +134,8 @@ def plan(lib: Library, feature_rows: list[dict], link_rows: list[dict]) -> tuple
             new.append(r)
             continue
         changes = {}
+        if final != current["name"] and new_name:
+            changes["name"] = new_name
         if r.get("family") and r["family"] != current["family"]:
             changes["family"] = r["family"]
         if r.get("definition") and not current["definition"].strip():
@@ -134,22 +180,25 @@ def plan(lib: Library, feature_rows: list[dict], link_rows: list[dict]) -> tuple
             existing += 1
             continue
         links.append(r)
-    return {"cats": cats, "new": new, "updates": updates, "unchanged": unchanged,
+    return {"cats": cats, "new": new, "updates": updates, "retire": retire, "unchanged": unchanged,
             "links": links, "existing_links": existing}, problems
 
 
 def apply(lib: Library, p: dict) -> None:
+    for f in p["retire"]:
+        lib.retire_category_feature(f["id"])
+    for u in p["updates"]:
+        f = u["feature"]
+        if "name" in u or "definition" in u:
+            lib.update_category_feature(f["id"], u.get("name", f["name"]), u.get("definition", f["definition"]),
+                                        f["pointer_note"], f["sort_order"],
+                                        source="script" if "definition" in u else None)
+        if "family" in u:
+            lib.set_category_feature_family(f["id"], u["family"])
     for r in p["new"]:
         lib.add_category_feature(p["cats"][r["category"]], r["feature_name"], r.get("definition", ""),
                                  sort_order=int(r["sort_order"]) if r.get("sort_order") else None,
                                  source="script", family=r.get("family", ""))
-    for u in p["updates"]:
-        f = u["feature"]
-        if "family" in u:
-            lib.set_category_feature_family(f["id"], u["family"])
-        if "definition" in u:
-            lib.update_category_feature(f["id"], f["name"], u["definition"], f["pointer_note"], f["sort_order"],
-                                        source="script")
     ids: dict[tuple[str, str], int] = {}
     for cat, cid in p["cats"].items():
         for f in lib.list_category_features(cid):
@@ -180,6 +229,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Features to add: {len(p['new'])}")
         for r in p["new"]:
             print(f"  + {r['category']} / {r['feature_name']} [{r.get('family') or 'no family'}]")
+        for u in p["updates"]:
+            if "name" in u:
+                print(f"  ~ rename {u['feature']['id']}: {u['feature']['name']} -> {u['name']}")
+        for f in p["retire"]:
+            print(f"  - retire {f['id']}: {f['name']}")
         fams = sum("family" in u for u in p["updates"])
         defs = sum("definition" in u for u in p["updates"])
         print(f"Families to set on existing features: {fams}")
@@ -193,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
         apply(lib, p)
         # Write, then read back: a second plan must have nothing left to do.
         left, problems = plan(lib, _read(args.features), _read(args.links))
-        if problems or left["new"] or left["updates"] or left["links"]:
+        if problems or left["new"] or left["updates"] or left["links"] or left["retire"]:
             print("WRITTEN, but the check afterwards found rows that didn't land.", file=sys.stderr)
             return 1
         print("\nDone. Read back and checked: every row in the files is in the database.")

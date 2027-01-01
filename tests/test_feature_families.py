@@ -251,6 +251,44 @@ def test_one_bad_row_stops_the_whole_run(lib, tmp_path, capsys, change):
     assert [f["name"] for f in lib.list_category_features(_cat(lib), include_retired=True)] == ["Real-time ledger"]
 
 
+def test_rename_keeps_links_and_retire_frees_the_name(lib, tmp_path, capsys):
+    fid, tid = _base(lib)
+    lib.upsert_tool_feature_link(tid, fid, "add_on", 1, "2026-08-19")
+    dup = lib.add_category_feature(_cat(lib), "Live ledger")
+    feats = [{"feature_id": fid, "category": "Ledgers", "feature_name": "Real-time ledger", "new_name": "Live ledger",
+              "retire": ""},
+             {"feature_id": dup, "category": "Ledgers", "feature_name": "Live ledger", "new_name": "", "retire": "1"}]
+    args = ["--features", _tsv(tmp_path / "f.tsv", feats)]
+    assert _run(lib, *args) == 0
+    out = capsys.readouterr().out
+    assert f"~ rename {fid}: Real-time ledger -> Live ledger" in out and f"- retire {dup}: Live ledger" in out
+    assert lib.get_category_feature(fid)["name"] == "Real-time ledger"
+    assert _run(lib, *args, "--apply") == 0
+    f = lib.get_category_feature(fid)
+    assert (f["name"], f["definition"]) == ("Live ledger", "Keep me.")
+    assert [(g["feature_name"], g["availability"]) for g in lib.list_tool_feature_links_with_details(tid)] == [("Live ledger", "add_on")]
+    assert lib.get_category_feature(dup)["retired_at"]
+    capsys.readouterr()
+    assert _run(lib, *args) == 0
+    out = capsys.readouterr().out
+    assert "~ rename" not in out and "- retire" not in out
+
+
+@pytest.mark.parametrize("row", [
+    {"new_name": "Live ledger"},
+    {"feature_id": "", "new_name": "Other name"},
+    {"feature_id": "", "retire": "1"},
+    {"retire": "1", "new_name": "Other name"},
+    {"retire": "yes"},
+])
+def test_a_rename_or_retire_that_cannot_work_stops_the_run(lib, tmp_path, row):
+    fid, _ = _base(lib)
+    lib.add_category_feature(_cat(lib), "Live ledger")
+    feats = [{"feature_id": fid, "category": "Ledgers", "feature_name": "Real-time ledger", **row}]
+    assert _run(lib, "--features", _tsv(tmp_path / "f.tsv", feats), "--apply") == 1
+    assert [f["name"] for f in lib.list_category_features(_cat(lib))] == ["Real-time ledger", "Live ledger"]
+
+
 def test_the_approved_families_file_holds_together():
     with open(_SEED, newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f, delimiter="\t"))
