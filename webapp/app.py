@@ -6719,8 +6719,9 @@ def growth_engine_calculator(request: Request):
   .ger-grid-3{display:grid;grid-template-columns:88px 1fr 1fr 1fr;gap:10px;align-items:center;}
   .ger-modes{display:flex;flex-wrap:wrap;gap:8px;}
   .ger-mode{font:inherit;font-size:14px;font-weight:500;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:999px;padding:0 16px;cursor:pointer;}
+  .on-navy .ger-mode{background:transparent;}
   .ger-mode:hover{background:var(--accent-light);color:var(--ink);}
-  .ger-mode-on{background:var(--accent) !important;color:#fff !important;border-color:var(--accent) !important;}
+  .ger-mode-on{background:var(--accent) !important;color:var(--on-navy) !important;border-color:var(--accent) !important;}
   .ger-in{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:15px;background:var(--bg);}
   .qlabel{font-size:13px;color:var(--ink);font-weight:500;}
   .qhead{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;}
@@ -6761,7 +6762,7 @@ def growth_engine_calculator(request: Request):
 </p>
 </div><!-- /tool-prose -->
 
-<div class="ger-modes on-light" role="tablist" style="margin:0 0 18px;">
+<div class="ger-modes" role="tablist" style="margin:0 0 18px;">
   <button class="ger-mode ger-mode-on" id="tab-point" onclick="setMode('point')">Point in time</button>
   <button class="ger-mode" id="tab-timeline" onclick="setMode('timeline')">Timeline</button>
 </div>
