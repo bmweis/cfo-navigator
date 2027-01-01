@@ -19,8 +19,13 @@ Runway/Abacum/Aleph, FloQast/Numeric.io/Ledge), August 2026.
   vocabulary — tools do not bring their own features; they are mapped against the category's list.
 - A tool-feature link records that vendor's implementation: availability, AI flag, verified date,
   optional note.
-- **No Feature Families.** No grouping layer. Like features sit together via curated sort order
-  within the category — a display concern, not a data model layer.
+- **Each feature carries one family** (`category_features.family`): a short label that puts like
+  features under one heading, such as "Reconciliation" or "Controls & audit". It is a label on the
+  feature, not another table. Rules: one family per feature, 2 to 8 features per family, and the
+  same family name for the same idea in every category. Blank means not sorted yet, and every page
+  still works. A family never changes what a feature means or how a vendor is mapped to it. Decided
+  by Brian on 2027-01-01, reversing the August 2026 rule against families: the lists have grown to
+  20 to 40 features, too long to read flat.
 - New features enter a category's list only through the review gate (§8). This is what makes
   consistency self-enforcing: a new tool cannot reintroduce vocabulary drift because it has no
   channel to.

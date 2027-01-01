@@ -40,8 +40,8 @@ different category's 30-40-line bucket list can be handed in via --framework
 without touching this script.
 
 Usage:
-    python -m scripts.remap_queue_to_framework --db /data/library.db --category Neobanking
-    python -m scripts.remap_queue_to_framework --db /data/library.db --category Neobanking --apply
+    python -m scripts.remap_queue_to_framework --db /data/library.db --category Neobanking \\
+        --framework scripts/seed_data/neobanking_feature_framework.json
     python -m scripts.remap_queue_to_framework --db /data/library.db \\
         --framework scripts/seed_data/some_other_category_framework.json --apply
 """
@@ -117,8 +117,7 @@ def main() -> int:
     ap.add_argument("--category", default=None,
                      help="tool_categories name, e.g. Neobanking. Defaults to the framework "
                           "file's own 'category' field if omitted.")
-    ap.add_argument("--framework", default=os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "seed_data", "neobanking_feature_framework.json"),
+    ap.add_argument("--framework", required=True,
                      help="Path to the target-framework JSON file (see scripts/seed_data/"
                           "neobanking_feature_framework.json for the shape).")
     ap.add_argument("--model", default=None,
@@ -236,7 +235,8 @@ def main() -> int:
             union_links = _union_links(items)
             new_payload = {
                 "category_id": category_id,
-                "feature": {"name": bucket.name, "definition": definition, "pointer_note": ""},
+                "feature": {"name": bucket.name, "definition": definition, "pointer_note": "",
+                            "family": bucket.group},
                 "links": union_links,
             }
             plan_rows.append({"bucket": bucket, "primary": primary, "redundant": redundant,

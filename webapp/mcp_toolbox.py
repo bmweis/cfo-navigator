@@ -407,7 +407,7 @@ def register_toolbox_tools(mcp: FastMCP, lib_factory: Callable[[], Library]) -> 
             # caveats, not public copy, and this tool is callable by any
             # token.
             "key_features": [
-                {"category": f["category_name"], "name": f["feature_name"],
+                {"category": f["category_name"], "family": f.get("feature_family") or "", "name": f["feature_name"],
                  "availability": f.get("availability"), "ai_enabled": bool(f.get("ai_enabled")),
                  "definition": _gated_field(
                      "definition", "Definition", "feature_definition",

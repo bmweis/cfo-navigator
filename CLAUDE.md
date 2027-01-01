@@ -1700,9 +1700,13 @@ library.db            # NOT in git (personal data, large). Lives beside the code
   list renders the governed model, everything else keeps rendering the
   untouched legacy free-text `tool_features` Features card exactly as
   before. `docs/BUILD_PLAN.md`'s Phase 8 (previously "Feature Families",
-  never built) is rewritten to describe this actual model — **there are no
-  Feature Families**: a flat curated list per category, ordered by
-  `sort_order`, is the whole grouping mechanism. Out of scope this phase,
+  never built) is rewritten to describe this actual model: a curated list per
+  category, ordered by `sort_order`. **Since 2027-01 each feature also has one
+  family** (`category_features.family`, '' = not sorted yet), a label only:
+  same family name for the same idea in every category, shown as headings in
+  admin and on the Key features card once a category's list for that vendor
+  has 6+ features in 2+ families. Load reviewed batches with
+  `scripts/load_feature_map.py`. Out of scope this phase,
   unchanged from the original plan's intent: public profile-page
   rendering, the recurring AI scan tool, the public feedback/suggestion UI,
   and a governed-model Compare view. **Admin URL convention, decided in

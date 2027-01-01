@@ -248,9 +248,9 @@ replaced before any of it was built: docs/FEATURE_TAXONOMY.md is now the
 canonical rules document, and the real model is **Category → curated
 feature list (~10-15 per category) → tool-feature link**, with designations
 (availability, AI-enabled, verified date, note) living on the LINK, never on
-the feature. **There are no Feature Families** — no grouping layer above the
-per-category flat list; like features sit together via curated `sort_order`
-within a category, a display concern, not a schema layer. See CLAUDE.md's
+the feature. Since 2027-01 each feature also carries one family, a label
+(`category_features.family`) that groups like features on the page; it is not
+the family model planned below (no family table, no family-level links). See CLAUDE.md's
 "Feature Taxonomy" notes (Phase 0/1 investigation and build) for the full
 history, including why the pilot's three category names didn't map onto the
 existing 15-tag `tool_categories` vocabulary and how that got resolved
@@ -308,8 +308,8 @@ existing 15-tag `tool_categories` vocabulary and how that got resolved
   compare` route's legacy Features comparison row (the `tool_features`
   union-of-names approach) was removed outright in Phase 1b PR 2, not
   migrated — rebuilding a governed-model Compare view against
-  category_features/tool_feature_links (grouped by category rather than a
-  Feature Family header, per the model above) is unscheduled, so the
+  category_features/tool_feature_links (grouped by category, then by the
+  feature's family) is unscheduled, so the
   compare page currently has no feature-comparison row at all.
 
 ---
