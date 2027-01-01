@@ -2137,11 +2137,11 @@ p{margin:0 0 16px;color:var(--ink-soft);}
 .btn-pair{min-width:var(--pair-btn-w);}
 /* Buttons on one public page share one width (BRAND.md section 5): put them in a .btn-set. On a phone they share
    equal columns instead, one per row when two don't fit. */
-:root{--page-btn-w:200px;}
-.btn-set{display:flex;flex-wrap:wrap;gap:12px;}
-.btn-set .btn{width:var(--page-btn-w);}
+:root{--page-btn-w:180px;}
+.btn-set{display:flex;flex-wrap:wrap;gap:10px;}
+.btn-set .btn{width:var(--page-btn-w);padding-left:8px;padding-right:8px;}
 @media (max-width:600px){.btn-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}
-  .btn-set .btn{width:auto;padding-left:8px;padding-right:8px;}}
+  .btn-set .btn{width:auto;}}
 
 /* One button height (BRAND.md section 5). Every button-like control renders at --control-h: the height and
    vertical padding below are !important so an inline style or a page rule cannot change them. The 44px phone
