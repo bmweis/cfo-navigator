@@ -4528,12 +4528,14 @@ def _marker_underline(stroke: float = 4.0, color: str = "var(--seafoam-deep)") -
     is always counted as real, in-flow space — no reliance on a parent's
     padding/line-height/inline-block quirks to avoid overlapping whatever
     follows. Max one per page."""
-    h = max(10, round(stroke * 3.5))
-    mid = h - 6
-    d = f"M2,{mid} Q15,{max(2, mid - 6)} 30,{mid + 2} T60,{mid} T98,{mid + 3}"
+    # The wave swings about 5px each way around the middle, and the box leaves
+    # room for that plus half the stroke, so neither edge gets cut off.
+    h = math.ceil(2 * (5.5 + stroke / 2))
+    mid = h / 2
+    d = f"M2,{mid} Q15,{mid - 8} 30,{mid + 0.5} T60,{mid - 0.5} T98,{mid + 0.5}"
     return (
         f'<svg width="100%" height="{h}" viewBox="0 0 100 {h}" preserveAspectRatio="none" '
-        f'aria-hidden="true" style="display:block;margin-top:4px;">'
+        f'aria-hidden="true" style="display:block;margin-top:4px;overflow:visible;">'
         f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{stroke}" '
         f'stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>'
     )

@@ -412,7 +412,7 @@ undecorated).
 
 1. **Marker-underline** — a single hand-drawn wavy SVG stroke under one word of a
    hero heading. Color `#1F7A66` (seafoam-deep), 3.5–5px stroke depending on heading
-   size, `stroke-linecap:round`. Max **one per page**. Helper: `_marker_underline()`
+   size, `stroke-linecap:round`, never cut off by its box. Max **one per page**. Helper: `_marker_underline()`
    in `webapp/app.py`. Used on the homepage hero and, since 2027-01-01 (Brian's explicit
    call, reversing an earlier revert), on the H1 of About, Thought leadership, Contact,
    the FP&A Buddy sign-in and the missing-page screen. Not the CFO Toolbox landing, the

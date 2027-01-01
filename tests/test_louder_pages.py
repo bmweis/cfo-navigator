@@ -1,6 +1,7 @@
 """The "Louder" voice pass (2027-01-01): main public pages sound like Brian,
 missing pages are real pages, and FP&A Buddy's sign-in says what it is."""
 import importlib
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -117,3 +118,22 @@ def test_contact_asks_and_thanks_in_his_voice(env):
     c = _client(env)
     assert "what\u2019s up" in c.get("/contact").text
     assert "Nothing but net." in c.get("/contact?submitted=1").text
+
+
+# --- the hand-drawn underline ------------------------------------------------
+
+@pytest.mark.parametrize("stroke", [3.5, 4.0, 5.0])
+def test_the_underline_fits_inside_its_own_box(env, stroke):
+    """The wave used to run past its box, which cut its edges flat."""
+    svg = env._marker_underline(stroke)
+    height = float(re.search(r'viewBox="0 0 100 ([\d.]+)"', svg).group(1))
+    n = [float(x) for x in re.findall(r"-?[\d.]+", re.search(r' d="([^"]+)"', svg).group(1))]
+    start, control, end, rest = n[1], n[3], n[5], n[7::2]
+    ys = []
+    for following in [*rest, None]:
+        ys += [(1 - t) ** 2 * start + 2 * t * (1 - t) * control + t * t * end
+               for t in (i / 50 for i in range(51))]
+        if following is not None:
+            start, control, end = end, 2 * end - control, following
+    assert min(ys) - stroke / 2 >= 0
+    assert max(ys) + stroke / 2 <= height
