@@ -28341,7 +28341,8 @@ _SCRIPT_REGISTRY = [
       "python -m scripts.load_tool_products --db /data/library.db --products products.tsv --apply"]),
     ("load_vendor_profiles.py", "scripts.load_vendor_profiles", "Recurring and actively useful",
      "Loads reviewed vendor changes from one JSON file: summary, description, bottom line, agent note, "
-     "category tags, name, URL, and new vendors (added unapproved). Skips and lists any vendor edited on "
+     "category tags, name, URL, and new vendors (added unapproved), and takes a vendor off the public list "
+     "without deleting it. Skips and lists any vendor edited on "
      "the site since the draft was written. Loaded text is marked as not yet verified unless --reviewed is "
      "given. Anything else that doesn't match the database stops the whole run. Preview by default; "
      "--apply writes.",
@@ -28349,6 +28350,15 @@ _SCRIPT_REGISTRY = [
      ["LINKLIB_DB (or pass --db)"],
      ["python -m scripts.load_vendor_profiles --db /data/library.db --file vendors.json",
       "python -m scripts.load_vendor_profiles --db /data/library.db --file vendors.json --apply"]),
+    ("load_community_profiles.py", "scripts.load_community_profiles", "Recurring and actively useful",
+     "Loads reviewed community profile text and its sources from one JSON file. Skips and lists any community "
+     "edited on the site since the draft was written. Loaded profiles are marked for review unless --reviewed "
+     "is given. Anything else that doesn't match the database, or text over a field's limit, stops the whole "
+     "run. Preview by default; --apply writes.",
+     "Recurring-manual: run once per reviewed batch.",
+     ["LINKLIB_DB (or pass --db)"],
+     ["python -m scripts.load_community_profiles --db /data/library.db --file communities.json",
+      "python -m scripts.load_community_profiles --db /data/library.db --file communities.json --apply"]),
     ("dump_communities.py", "scripts.dump_communities", "Recurring and actively useful",
      "Read-only plain listing of every community's name, URL, and slug—no filtering or "
      "formatting. A quick ad hoc lookup tool.",

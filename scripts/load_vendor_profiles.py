@@ -13,6 +13,8 @@ The file is a list. One entry per vendor:
   {"new": true, "set": {"name", "url", "primary_category", "categories", "summary",
    "description", ...}, "sources": {...}}       added unapproved, for review
 
+  {"id": 8, "name": "Ramp", "hide": true}      off the public list, back to pending
+
 Fields in "set": name, url, summary, description, competitive_differentiation,
 agent_taxonomy_note, primary_category, categories (the full list).
 
@@ -92,7 +94,7 @@ def plan(lib: Library, entries: list[dict]) -> tuple[dict, list[str]]:
     cats = {c["name"] for c in lib.list_tool_categories()}
     tools = {t["id"]: t for t in lib.list_tools(approved_only=False)}
     by_url = {normalize_url(t["url"]): t for t in tools.values()}
-    p = {"update": [], "add": [], "edited": [], "unchanged": 0}
+    p = {"update": [], "add": [], "hide": [], "edited": [], "unchanged": 0}
     seen: set = set()
     for n, e in enumerate(entries, 1):
         new, sources = dict(e.get("set") or {}), e.get("sources") or {}
@@ -118,6 +120,15 @@ def plan(lib: Library, entries: list[dict]) -> tuple[dict, list[str]]:
         # On a re-run after a rename the vendor already has its new name.
         if not tool or tool["name"] not in (who, new.get("name")):
             problems.append(f"{where}: vendor {e.get('id')} is not {who!r} in this database")
+            continue
+        if e.get("hide"):
+            if new:
+                bad.append(f"{where}: hide a vendor or change it, not both")
+            elif tool["approved"]:
+                p["hide"].append(tool)
+            else:
+                p["unchanged"] += 1
+            problems += bad
             continue
         if "url" in new:
             other = by_url.get(normalize_url(new["url"]))
@@ -158,6 +169,8 @@ def apply(lib: Library, p: dict, reviewed: bool) -> None:
                                description_needs_verification=flag, source="script")
         _extras(lib, tool_id, s, flag)
         _cite(lib, tool_id, s, a["sources"])
+    for t in p["hide"]:
+        lib.hide_tool(t["id"])
     for u in p["update"]:
         t, s = u["tool"], u["set"]
         _cite(lib, t["id"], u["recite"], u["sources"])
@@ -211,6 +224,9 @@ def main(argv: list[str] | None = None) -> int:
         for u in p["update"]:
             what = sorted(u["set"]) + [f"sources for {k}" for k in u["recite"]]
             print(f"  ~ {u['tool']['name']}: {', '.join(what)}")
+        print(f"Vendors to take off the public list: {len(p['hide'])}")
+        for t in p["hide"]:
+            print(f"  - {t['name']}")
         print(f"Already as listed: {p['unchanged']}")
         print(f"Skipped, edited on the site since the draft: {len(p['edited'])}")
         for name, moved in p["edited"]:
@@ -222,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
         # Write, then read back: a second plan must have nothing left to do.
         left, problems = plan(lib, entries)
         skipped = len(p["edited"])
-        if problems or left["add"] or left["update"] or len(left["edited"]) != skipped:
+        if problems or left["add"] or left["update"] or left["hide"] or len(left["edited"]) != skipped:
             print("WRITTEN, but the check afterwards found vendors that didn't land.", file=sys.stderr)
             return 1
         print("\nDone. Read back and checked: every vendor in the file is in the database"

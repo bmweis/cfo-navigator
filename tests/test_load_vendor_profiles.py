@@ -82,6 +82,18 @@ def test_a_vendor_edited_since_the_draft_is_skipped(lib, tmp_path, capsys):
     assert _acme(lib)["summary"] == "By hand."
 
 
+def test_hiding_a_vendor_keeps_its_record_and_approving_restores_it(lib, tmp_path, capsys):
+    before = _acme(lib)
+    e = {"id": before["id"], "name": "Acme", "hide": True}
+    assert _run(lib, tmp_path, [e], "--apply") == 0
+    assert "  - Acme" in capsys.readouterr().out
+    assert lib.list_tools(approved_only=True) == [] and _acme(lib)["description"] == "Old text."
+    assert _run(lib, tmp_path, [e], "--apply") == 0
+    assert "off the public list: 0" in capsys.readouterr().out
+    lib.approve_tool(before["id"])
+    assert [t["name"] for t in lib.list_tools(approved_only=True)] == ["Acme"]
+
+
 def test_lost_sources_come_back_without_touching_the_text(lib, tmp_path, capsys):
     t = _acme(lib)
     e = _entry(t, {"description": "New text [1]."}, sources={"description": ["https://acme.example/product"]})
@@ -107,6 +119,7 @@ def test_lost_sources_come_back_without_touching_the_text(lib, tmp_path, capsys)
     ({"set": {"description": "Claim [1][2]."}, "sources": {"description": ["https://a.example"]}}, "cites"),
     ({"set": {"description": "Claim [1]."}, "sources": {"description": ["http://a.example"]}}, "https"),
     ({"name": "Other"}, "is not 'Other'"),
+    ({"hide": True}, "not both"),
 ])
 def test_any_problem_writes_nothing(lib, tmp_path, capsys, change, words):
     t = _acme(lib)
