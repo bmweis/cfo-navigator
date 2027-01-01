@@ -56,9 +56,9 @@ measured on the `#F5F4EF` canvas.
    tags, text highlights and the Reader card.** An earlier version used a seafoam fill with a
    border; it read as a category tag sitting next to the tag it resembled, so the fill went.
    One class, `.admin-only`, defined once in the sitewide stylesheet, carries the look;
-   nothing else may. Two size tiers, each taking the tier of the public control it sits
+   nothing else may. Two tiers (both at the one button height since 2026-11, so they differ by radius and padding), each taking the tier of the public control it sits
    beside: **card controls 28px high, 6px radius** (Quick edit, Full edit, Delete, Mark
-   reviewed, Hide, Unhide, Manage links) and **page-level controls 42px high, 10px radius**
+   reviewed, Hide, Unhide, Manage links) and **page-level controls at the one button height (28px, see "One button height"), 10px radius**
    (`.admin-only-page`: the profile Edit button, "+ Add tool"). Border is 1px everywhere.
    Delete keeps its red hover, but only under `@media (hover: hover)` so touch devices never
    get a sticky red, and its existing confirm dialog.

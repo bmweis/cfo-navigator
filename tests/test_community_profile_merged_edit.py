@@ -493,9 +493,7 @@ def _chromium_path():
 
 def test_restore_previous_restores_text_citations_and_drafted_state(client):
     sync_api = pytest.importorskip("playwright.sync_api")
-    exe = _chromium_path()
-    if not exe:
-        pytest.skip("no Chromium available for the Restore previous check")
+    exe = _chromium_path()   # None: Playwright's own installed Chromium (the browser-tests CI job, #669)
     cid, slug = _community(ideal_member="ORIGINAL ideal member.", value_prop="ORIGINAL value prop.")
     html = client.get(f"/tools/communities/{slug}/edit").text
     gen = {"ok": True, "model": "claude-opus-5", "low_confidence": False,
@@ -505,7 +503,7 @@ def test_restore_previous_restores_text_citations_and_drafted_state(client):
     import json
     with sync_api.sync_playwright() as pw:
         try:
-            browser = pw.chromium.launch(executable_path=exe)
+            browser = pw.chromium.launch(executable_path=exe) if exe else pw.chromium.launch()
         except Exception as e:  # pragma: no cover
             pytest.skip(f"Chromium would not launch: {e}")
         page = browser.new_page()

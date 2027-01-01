@@ -133,11 +133,13 @@ def test_tiers_measured_in_chromium(pages):
             page = measure("/tools/software/abacum", ".admin-only", w)
             for n, h, rad, bw, bg, color in page:
                 if n.endswith("Edit"):
-                    assert abs(h - 42) < 0.6 and rad == "10px", (n, h, rad)
+                    # Page-level controls share the one button height (--control-h, 28px, BRAND.md "One button
+                    # height", 2026-11) and keep their 10px radius; the 42px height predates that rule (#669).
+                    assert abs(h - 28) < 0.6 and rad == "10px", (n, h, rad)
                 else:
                     assert abs(h - 28) < 0.6 and rad == "6px", (n, h, rad)
         add = measure("/tools/software", ".admin-only-page")
-        assert any(n == "+ Add tool" and abs(h - 42) < 0.6 for n, h, *_ in add)
+        assert any(n == "+ Add tool" and abs(h - 28) < 0.6 for n, h, *_ in add)
     finally:
         browser.close()
         pw.stop()
