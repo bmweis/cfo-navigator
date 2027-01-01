@@ -14950,7 +14950,7 @@ def admin_software(request: Request, filter: str = ""):
         # ticked under Columns above the table, like the list's own columns.
         blurb = " ".join(strip_citation_markers(t.get("summary") or t["description"] or "").split())
         full = (f'''<details><summary style="cursor:pointer;font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">Full description <span class="disclosure-caret"></span></summary>
-              <div class="narrative-md" style="font-size:13px;line-height:1.5;margin-top:6px;">{render_narrative_markdown(t["description"])}</div></details>'''
+              <div class="narrative-md" style="font-size:13px;line-height:1.5;margin-top:6px;">{render_narrative_markdown(strip_citation_markers(t["description"]))}</div></details>'''
                 if (t["description"] or "").strip() else "")
         return f"""<tr>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;">{_esc(t['created_at'][:10])}</td>
