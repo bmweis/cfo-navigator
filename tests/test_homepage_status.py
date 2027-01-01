@@ -89,7 +89,7 @@ def test_card_is_one_status_box_and_shows_legacy_text_until_first_save(env):
 
 def test_empty_defaults_show_effective_text_not_an_empty_box(env):
     html = _client(env).get("/admin/copy/homepage").text
-    assert "wrapping up my time at Mux" in html
+    assert "I'm CFO at Ready Education." in html
 
 
 def test_save_stamps_time_keeps_legacy_keys_and_renders_link(env):

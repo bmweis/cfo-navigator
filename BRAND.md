@@ -17,8 +17,15 @@ accent layer, used sparingly and never on data-dense surfaces.*
 | A restrained graffiti accent layer (marker-underline, one or two stickers) | Illustration-heavy, an all-over graffiti aesthetic, clip-art |
 | Confident in whitespace | Busy, gradient-heavy, decorative |
 
-The whole system runs on **restraint**. Navy carries the structure, seafoam is a frequent-but-quiet
+The look runs on **restraint**. Navy carries the structure, seafoam is a frequent-but-quiet
 accent, and coral is the rare highlight you notice precisely *because* it's rare.
+
+**The words don't have to be restrained (2027-01-01, Brian's pick of the "Louder" direction).** Headlines,
+buttons, empty states and sign-offs on the main public pages should sound like Brian talking, not like any
+CFO's site. Small nods to what he's into are welcome: 1990s hip-hop, grunge, basketball, snowboarding. Keep
+them small enough that fans catch them and nobody else trips over them, and never use lyrics, logos, album art
+or a likeness. Directories, vendor and community profiles, Buddy's answers, the privacy notice and admin stay
+plain: people go there to check facts.
 
 ---
 
@@ -404,17 +411,19 @@ undecorated).
 
 1. **Marker-underline** — a single hand-drawn wavy SVG stroke under one word of a
    hero heading. Color `#1F7A66` (seafoam-deep), 3.5–5px stroke depending on heading
-   size, `stroke-linecap:round`. Max **one per page**. Helper: `_marker_underline()`
-   in `webapp/app.py`. Currently used **only on the homepage hero** — it's not a
-   sitewide heading treatment; don't extrapolate it onto other pages' H1s without an
-   explicit call to do so (a past over-extrapolation onto About/Thought
-   Leadership/CFO Toolbox landings was reverted).
+   size, `stroke-linecap:round`, never cut off by its box. Max **one per page**. Helper: `_marker_underline()`
+   in `webapp/app.py`. Used on the homepage hero and, since 2027-01-01 (Brian's explicit
+   call, reversing an earlier revert), on the H1 of About, Thought leadership, Contact,
+   the FP&A Buddy sign-in and the missing-page screen. Not the CFO Toolbox landing, the
+   directories, articles, the plain sign-in or admin; adding a page needs the same
+   explicit call.
 2. **Sticker badge** — a small rotated callout: white background, 2px graffiti-ink
    (`#0d0d0d`) border, 4–6° rotation, hard drop-shadow `2px 2px 0 #0d0d0d` (no blur),
    Caveat 700 text at **15px** (hero/header stickers) or **14px** (smaller card-corner
    stickers, e.g. a WIP flag) — Caveat's script letterforms read small at anything
    below that. Lives in a header/hero corner or a card corner only — never inline in
-   body copy. Max **one or two per page**. Helper: `_sticker()` in `webapp/app.py`.
+   body copy. Allowed in the header corner of the FP&A Buddy sign-in (2027-01-01); the
+   form fields themselves stay undecorated. Max **one or two per page**. Helper: `_sticker()` in `webapp/app.py`.
 3. **Card category icons** — 2px-stroke line icons (not flat color squares) inside
    the small badge on a card-row grid — 2-up, 3-up, or 4-up alike, not restricted to
    3-up rows. Fixed background order: seafoam-wash `#EAF7F2` → navy-wash `#EEF1F7`,
@@ -477,9 +486,16 @@ reasoning holding.
    and a quarter tag in a `2px` graffiti-ink box like `.cf-ab-box`. At most two "New this
    quarter" stickers (`_sticker`). At `max-width:430px` the tilt and shadow flatten. Report
    titles run longer than `/current-feed`'s, so check them at 390px before raising the size.
-   Not a license anywhere else.
+   Not a license anywhere else. **The tape look stays on these two lists** (Brian,
+   2027-01-01): a mixtape theme for the whole site was mocked up and turned down so it
+   doesn't get overused.
+7. **The missing-page drawings — a third page-scoped exception, the 404 screen only
+   (2027-01-01).** Four original line drawings (a basketball, a snowboard, an amp, a
+   record with a donut for a label), one per missing address, in coral, ink and white.
+   They live in `_MISSING_PAGE_ART` in `webapp/app.py`. One drawing shows at a time, so
+   the page still has one coral element.
 
-That's the entire graffiti vocabulary, plus the two page-scoped panel
+That's the entire graffiti vocabulary, plus the three page-scoped
 exceptions above. No broader illustration style, no all-over pattern, no
 graffiti marks on admin tables, forms, or the chat UI.
 
@@ -1350,7 +1366,7 @@ or a plain break device, even if it originated as a "pull-quote."
 | Use coral once per screen, as a pop | Spread coral across a layout |
 | Keep status colors for status only | Use `--alert` red as a highlight, or coral as a *system* status/error color |
 | Outfit for headings, DM Sans for body copy — every reading surface, both reader templates included, no exceptions | Introduce a serif or any other third content font, or put body copy in Outfit anywhere |
-| One marker-underline, one or two stickers per page, in a header/hero or card corner | Repeat the graffiti kit decoratively, or put it on admin/data surfaces |
+| One marker-underline (the pages §4 names), one or two stickers per page, in a header/hero or card corner | Repeat the graffiti kit decoratively, or put it on admin/data surfaces |
 | Buttons navy or ghost; admin-only controls outlined in deep seafoam | Make a coral button, or give any button a seafoam fill |
 
 The one sanctioned exception to "buttons navy or ghost": Delete/Reject actions use the

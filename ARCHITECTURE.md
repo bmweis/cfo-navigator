@@ -13545,3 +13545,11 @@ Three wording nits from test run 12 (turns 383, 384, 387), no new mechanism.
 - The ten tool tuples (`_ADMIN_GROUPS`, `_LIBRARY_TOOLS` and the rest), `_reader_admin_quadrants`, `_group_badge`,
   `_badge_for_href`, `tasks.health_warnings` and the nested variant of `_disclosure_group` are deleted. No schema, diagram or
   dependency change.
+
+- **Missing pages and the Buddy sign-in (2027-01-01).** `_missing_page_handler` (`webapp/app.py`, registered for
+  Starlette's `HTTPException`) answers a 404 with a site page when the request is a GET or HEAD whose `Accept` names
+  `text/html`, which only a browser opening a page sends. The status stays 404. Every other status, and every caller
+  that did not ask for HTML (`fetch()`, API clients, images), keeps FastAPI's JSON response. A route's own 404 reason
+  shows under the heading. `GET /login` with a `next` of `/tools/fpa-buddy` explains what Buddy is and links to
+  `/contact?context=buddy-login` for a login; every other `next` keeps the plain sign-in. Tests:
+  `tests/test_louder_pages.py`.

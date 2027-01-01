@@ -381,24 +381,32 @@ def test_status_box_in_normal_flow_not_absolutely_positioned(env):
     assert "top:190px;left:-30px" not in html
 
 
-def test_hero_headline_underlines_strategic_partner_not_last_word(env):
-    """The hero heading used _underline_last_word(), which always accents
-    whatever word happens to end the (admin-editable) headline text — for
-    the default copy that's "scorekeeper.", not the design's intended
-    "strategic partner" mid-sentence accent. Switched to _underline_phrase()
-    targeting "strategic partner" specifically, with a same-behavior
-    fallback to the last word if an admin ever rewrites the headline
-    without that phrase in it."""
-    html = _client(env).get("/").text
-    idx = html.find("<h1")
-    h1_html = html[idx:html.find("</h1>", idx)]
-    assert "<span>strategic partner</span>" in h1_html
-    assert "<span>scorekeeper.</span>" not in h1_html
-    # The rest of the sentence must still render, just not re-escaped twice
-    # and not duplicated around the underlined phrase.
-    assert h1_html.count("strategic partner") == 1
-    assert "leadership team leans on" in h1_html
-    assert "the scorekeeper." in h1_html
+def _h1(html):
+    """The page's heading. Starts from its closing tag: the stylesheet has a
+    comment that also says "<h1>", so the first opening tag isn't the heading."""
+    end = html.index("</h1>")
+    return html[html.rindex("<h1", 0, end):end]
+
+
+def test_hero_headline_underlines_its_phrase_not_the_last_word(env):
+    """The default headline accents "scorer's table", not just "table."."""
+    h1_html = _h1(_client(env).get("/").text)
+    assert "<span>scorer's table</span>" in h1_html
+    assert "Nobody wins the game from the" in h1_html
+    assert h1_html.count("table") == 1
+
+
+@pytest.mark.parametrize("headline, underlined", [
+    ("Be the strategic partner your team leans on.", "strategic partner"),
+    ("Nobody wins the game from the scorer\u2019s table.", "scorer\u2019s table"),
+    ("Something else entirely", "entirely"),
+])
+def test_an_edited_headline_keeps_one_underline(env, headline, underlined):
+    """A curly apostrophe typed on a phone still matches, and a headline with
+    neither phrase falls back to its last word."""
+    html = env._home_headline_html(headline)
+    assert f"<span>{underlined}</span>" in html
+    assert html.count("<svg") == 1
 
 
 # --- Featured-homepage cap of 4 (any mix of types), replacing the deleted
