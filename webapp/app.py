@@ -17697,7 +17697,7 @@ _TL_SHARED_CSS = (
 # own distinct 2-column grid markup, not a user of this class set — kept
 # page-scoped rather than folded into _TL_SHARED_CSS.
 _TL_COLUMN_CSS = (
-    '.tl-cols{display:flex;gap:24px;margin:8px 0 12px;}'
+    '.tl-cols{display:flex;gap:24px;margin:32px 0 12px;}'
     '.tl-col{flex:1;min-width:0;}'
     '.tl-col-head{display:flex;align-items:center;gap:10px;margin-bottom:14px;}'
     '.tl-col-head>div:first-child{margin-bottom:0;}'
