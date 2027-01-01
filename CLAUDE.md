@@ -11910,6 +11910,15 @@ a gate. `pytest-xdist`/`-n auto` is what CI itself runs (see
 `.github/workflows/qa.yml`) and is fine to use locally. When CI is down,
 `RUNBOOK.md` §10's substitutes apply.
 
+**Browser tests run in their own CI job (#669, 2027-01-01).** The `tests` job has no
+browser, so every Chromium test skips there. The `browser-tests` job installs
+Chromium (`python -m playwright install --with-deps chromium`) and runs only the
+test files that launch it, with `REQUIRE_CHROMIUM=1`: `tests/conftest.py` then
+reports a "no Chromium"/"no Playwright" skip as a failure. The job is
+informational, not a required check; promote it to `main-protection` only after a
+week of green runs. A PR that changes browser tests quotes this job's result (and,
+while it is red for known failures, which of them it changed).
+
 **When a local single-threaded run is still worth it:** this repo has a real
 hazard around module-level globals leaking between tests within one process (see
 #573's `_checks_cache`/`_checks_computing` race, and the escaped-daemon-thread bug
