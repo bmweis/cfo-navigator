@@ -181,7 +181,11 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     # The reports the answer cites: the prose's markers, the charts and every table row printed in the collapse.
     cited_slugs = set()
     extra_specs = list(getattr(ps, "extra_charts", None) or [])
-    for spec in (chart, shift_chart, *driver_specs, *extra_specs):
+    # Run 18, finding 1: a share-of-companies distribution is its own chart, with its buckets in "See the numbers".
+    dist_spec = getattr(ps, "distribution_chart", None) or None
+    dist_rows = list(getattr(ps, "distribution_rows", None) or []) if dist_spec else []
+    dist_md = distribution_table(dist_rows, cite) if dist_rows else ""
+    for spec in (chart, shift_chart, *driver_specs, *extra_specs, dist_spec):
         cited_slugs.update(x for x in ((spec or {}).get("slugs") or []) if x)
     if alt_md:
         cited_slugs.update((d["alt"]["slug"]) for d in drv.get("drawn", []) if d.get("alt") and d.get("spec"))
@@ -189,6 +193,8 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     cited_slugs.update(r.get("report_slug") for r in rows if cite(r) in marker_n)
     cite_n = {r.get("report_slug"): cite(r) for r in rows if r.get("report_slug") in cited_slugs and cite(r)}
     src_rows = rows + [r for r in driver_rows if r.get("report_slug") not in {x.get("report_slug") for x in rows}]
+    src_rows += [r for r in dist_rows if r.get("report_slug") not in {x.get("report_slug") for x in src_rows}]
+    cite_n.update({r.get("report_slug"): cite(r) for r in dist_rows if r.get("report_slug") in cited_slugs and cite(r)})
     cite_n.update({r.get("report_slug"): cite(r) for r in driver_rows if r.get("report_slug") in cited_slugs and cite(r)})
     about = tr.about_block([r for r in src_rows if r.get("report_slug") in cited_slugs], cite_n) or about
     shift_md, sinfo = tr.render_shifts("{{shifts}}", shifts, cite, max_lines=max_shift_lines)
@@ -202,6 +208,8 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
         body.append("**Changes between editions**\n\n" + shift_md.strip())
     body.extend(split_md)
     body.extend(alt_md)
+    if dist_md:
+        body.append(dist_md)
     if chart and chart.get("balance"):
         body.append(chart["balance"])
     cmd = companion_md(ps, cite)
@@ -266,7 +274,7 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
     # follow it. Driver charts, the extra charts and the change-between-editions chart stay where they were.
     lead, _sep, rest = prose.partition("\n\n") if chart else (prose, "", "")
     from . import page_tags as _pt
-    chart_pool = list(rows) + list(driver_rows)
+    chart_pool = list(rows) + list(driver_rows) + list(dist_rows)
 
     def _blk(spec):
         t = chart_render.block(spec)
@@ -281,6 +289,8 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
         parts.append(_blk(espec))
     for dspec in driver_specs:
         parts.append(_blk(dspec))
+    if dist_spec:
+        parts.append(_blk(dist_spec))
     if getattr(ps, "definition_block", ""):
         parts.append(ps.definition_block)
         tinfo["definitions"] = getattr(ps, "definition_rec", {})
@@ -322,7 +332,33 @@ def assemble_chart_answer(text: str, ps, shifts: list[dict], cite, wants=None, m
         tinfo["driver_charts"] = [d["dim"] for d in drv.get("drawn", []) if d.get("spec")]
     if shift_chart:
         tinfo["shift_chart"] = True
+    if dist_spec:
+        tinfo["distribution_chart"] = True
     return "\n\n".join(p for p in parts if p), tinfo
+
+
+def distribution_table(rows: list[dict], cite) -> str:
+    """"See the numbers": the buckets a distribution chart draws, one table per report and period, named with the report, period
+    and denominator and cited, so every share the chart carries is also printed with its source (run 18, finding 1)."""
+    groups: dict = {}
+    for r in rows:
+        if tr._cell(r.get("band")).lower() == "all buckets" or tr._cell(r.get("segment")).lower().startswith("sum of"):
+            continue
+        groups.setdefault((r.get("report_slug"), tr._metric_id(r), r.get("data_period")), []).append(r)
+    out = []
+    for _key, grp in groups.items():
+        one_seg = len({tr._cell(r.get("segment")) for r in grp}) == 1 and len({tr._cell(r.get("band")) for r in grp}) > 1
+        label = (lambda r: tr._cell(r.get("band"))) if one_seg else (lambda r: tr._cell(r.get("segment")) or tr._cell(r.get("band")))
+        grp = sorted(grp, key=lambda r: chart_render._bucket_key(label(r)))
+        top = grp[0]
+        n = tr._use(cite, top) if cite else None
+        mark = f" [{n}]" if n else ""
+        den = tr._cell(str(top.get("denominator") or ""))
+        head = (f"**{tr.canonical_display(chart_render.canon(grp))}, share of companies**: {chart_render._short(top)}, "
+                f"{tr._cell(top.get('data_period'))}{', ' + den if den else ''}.{mark}")
+        lines = "\n".join(f"| {label(r)} | {chart_render.fmt(chart_render._num(r))}% | {tr.page_cell([r], cite)} |" for r in grp)
+        out.append(f"{head}\n\n| Bucket | Share of companies | Page |\n| --- | ---: | --- |\n{lines}")
+    return "\n\n".join(out)
 
 
 def chart_reason(rows: list) -> str:

@@ -179,6 +179,7 @@ class Sub:
     documents: list = field(default_factory=list)                # [{"title", "rows"}] this part's rows in each merged document
     picked: list = field(default_factory=list, repr=False)       # rows chosen by the cap (before the documents are built)
     left_out_by_report: dict = field(default_factory=dict)       # {report title: stored rows not sent}
+    distribution_rows: list = field(default_factory=list, repr=False)   # run 18: share-of-companies buckets find_figures set aside
 
 
 @dataclass
@@ -225,6 +226,8 @@ class Prestep:
     chart: dict | None = field(default=None, repr=False)     # the one chart for this turn (chart_render.build_chart), or None
     formulas: list = field(default_factory=list, repr=False)   # formula metrics named in the question (round 2, Part C)
     extra_charts: list = field(default_factory=list, repr=False)  # a formula turn's second input chart (at most two charts in all)
+    distribution_chart: dict | None = field(default=None, repr=False)  # run 18: a share-of-companies distribution, its own chart
+    distribution_rows: list = field(default_factory=list, repr=False)  # the buckets that chart draws (printed in "See the numbers")
     variant_pair: bool = False           # the question asked new customer against expansion: one pair chart, same report
     see_clauses: list = field(default_factory=list)          # lines "See the numbers" ends with when there is a chart: older data, population, left out
     only_line: str = ""                                       # round 12: the one expense line the question names ("sm"), else ""
@@ -297,6 +300,8 @@ class Prestep:
             **({"related": [{"pair": f"{c['asked']}|{c['metric']}", "reason": c.get("reason", "always"),
                              "rows": [r.get("figure_key") for r in c["rows"]]} for c in self.companions if not c["none"]]}
                if any(not c["none"] for c in self.companions) else {}),
+            **({"distribution": {"slugs": list(self.distribution_chart.get("slugs") or []),
+                                 "figure_keys": [r.get("figure_key") for r in self.distribution_rows]}} if self.distribution_chart else {}),
             "drivers": {**(self.drivers_record or {}),
                         **({"dims": self.drivers.get("dims"), "none": self.drivers.get("none"),
                             "drawn": [d["dim"] for d in self.drivers.get("drawn", []) if d.get("spec")]} if self.drivers else {})},
@@ -1397,6 +1402,8 @@ def gather(lib, sub: Sub, *, over_time: bool = False, include_illustrative: bool
         sub.illustrative_ids |= set(res.get("illustrative_ids", ()))
         sub.illustrative_left_out = len(sub.illustrative_ids)
         sub.notes += res["notes"]
+        _dk = {(x.get("report_slug"), x.get("figure_key")) for x in sub.distribution_rows}
+        sub.distribution_rows += [x for x in (res.get("distribution_rows") or []) if (x.get("report_slug"), x.get("figure_key")) not in _dk]
         if not res["rows"]:
             sub.notes.append(f"No stored figure was found for the metric labelled '{m}'"
                              + (f" at {sub.band}" if sub.band else "")
@@ -2389,6 +2396,18 @@ def _plan_turn(lib, question: str, *, tier: str, settings: dict, model: str,
                 ps.chart = rot
             elif len(ps.extra_charts) < 1:
                 ps.extra_charts.append(rot)
+    _dist_pool = [r for s in todo for r in getattr(s, "distribution_rows", None) or []]
+    if _dist_pool:
+        # Run 18, finding 1: a share-of-companies distribution (Benchmarkit's pipeline coverage buckets) is its own chart, drawn under
+        # the answer's other charts, with its buckets printed in "See the numbers". It never replaces the main chart.
+        try:
+            _dspec = chart_render.distribution_spec(_dist_pool)
+            if _dspec:
+                _dslugs = set(_dspec.get("slugs") or [])
+                ps.distribution_chart = _dspec
+                ps.distribution_rows = [r for r in _dist_pool if r.get("report_slug") in _dslugs]
+        except Exception:
+            _log.exception("distribution chart failed; the answer is drawn without it")
     if ps.drivers and (ps.chart or {}).get("kind") not in drivers_mod.CHART_KINDS_OK:
         ps.drivers = {}                  # a driver chart sits under a range chart, a heuristic chart or none; never a multi-line chart
     ps.driver_note = drivers_mod.note(ps.drivers, asked_drivers=bool(_ASKS_DRIVERS.search(" ".join(getattr(x, "text", "") or "" for x in todo)))) if ps.drivers else ""
