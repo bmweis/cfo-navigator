@@ -2470,13 +2470,12 @@ _COL_WIDTH_VENDOR = 160       # A short vendor/company label (Railway,
 _REPORT_CARD_BREAKPOINT = 1100  # FP&A Buddy report: below this the table becomes stacked cards, so a landscape
                                 # phone (about 844px) and a portrait iPad keep cards. The five columns need about
                                 # 1,040px (Question 420 + Date 140 + Asker 160 + Settings and Cost ~320).
-_COL_WIDTH_DESCRIPTION = 430   # A one-to-three sentence description that is the point of its row (the Software vendors
-                               # table's Short description). The action buttons never wrap, so this is the widest value
-                               # at which View profile, Edit and Delete still fit at 1280px with Primary use and Review
-                               # status showing and no sideways scroll (480 scrolls 40px and clips Delete; 420 and 440
-                               # both fit). On 420-character summaries the tallest row is 171px at 440 (150px at 480).
-                               # 2027-01-01: 440 now scrolls 3px at 1280 (found by the Chromium CI job): the one-button-height
-                               # rule widened the action buttons a little, so 430 leaves about 7px of room.
+_COL_WIDTH_DESCRIPTION = 310   # A one-to-three sentence description that is the point of its row (the Software vendors
+                               # table's Short description). A MINIMUM: the column takes any spare width, so it only gets
+                               # this narrow at 1280px with Primary use showing too. The action buttons and, since 2027-01,
+                               # the Review status pill and its button never wrap, so this is what keeps View profile,
+                               # Edit and Delete on screen there with no sideways scroll (it was 430 while the pill and
+                               # button could stack, which took about 110px less).
 _COL_WIDTH_REPORT_TITLE = 420  # A report or digest title, which can run to 90+
                               # characters (the figures page's Report column,
                               # the digests preview's Title column). The cells
@@ -15028,7 +15027,7 @@ def admin_software(request: Request, filter: str = ""):
           <td data-col="software:categories" data-label="Categories" class="admin-table-cell" style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);">{_esc(cats)}</td>
           <td data-col="software:intros" data-label="Intros" class="admin-table-cell" style="padding:10px 12px;border-bottom:1px solid var(--line);">{lead_badge}</td>
           <td data-col="software:review_status" data-label="Review status" class="admin-table-cell" style="padding:10px 12px;border-bottom:1px solid var(--line);">
-            <div class="admin-review-status-group" style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;">{review_pill}{mark_reviewed}</div>
+            <div class="admin-review-status-group" style="display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;">{review_pill}{mark_reviewed}</div>
           </td>
           <td class="admin-table-cell admin-table-actions" data-label="Actions" style="padding:10px 12px;border-bottom:1px solid var(--line);">
             <div class="admin-table-actions-grid" style="display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:6px;">
@@ -15281,7 +15280,7 @@ initAdminScrollHint();
      already repeat(3,auto) with the same fixed-width buttons, so mobile
      needs no override at all any more — one grid shape at every viewport.
      The Review status pill/"Mark reviewed" button pair got the identical
-     treatment in the same follow-up — row+wrap is now the base style
+     treatment in the same follow-up — one unwrapped row is the base style
      (inline, on .admin-review-status-group itself), not just a
      mobile-only override, so this media query has nothing left to add
      for it either. */
@@ -19286,7 +19285,7 @@ def admin_communities(request: Request, filter: str = ""):
   <td data-col="communities:format" data-label="Format" class="admin-table-cell" style="padding:10px 12px;font-size:13px;color:var(--muted);min-width:220px;">{_esc(c['format'] or '—')}</td>
   <td data-col="communities:reach" data-label="Reach" class="admin-table-cell" style="padding:10px 12px;font-size:13px;color:var(--muted);">{_esc(c['reach'] or '—')}</td>
   <td data-col="communities:review_status" data-label="Review status" class="admin-table-cell" style="padding:10px 12px;">
-    <div class="admin-review-status-group" style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;">{review_pill}{mark_reviewed}</div>
+    <div class="admin-review-status-group" style="display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;">{review_pill}{mark_reviewed}</div>
   </td>
   <td class="admin-table-cell admin-table-actions" data-label="Actions" style="padding:10px 12px;min-width:210px;">
     <div class="admin-table-actions-grid" style="display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:6px;">
@@ -19509,7 +19508,7 @@ initAdminScrollHint();
      already repeat(3,auto) with the same fixed-width buttons, so mobile
      needs no override at all any more — one grid shape at every viewport.
      The Review status pill/"Mark reviewed" button pair got the identical
-     treatment in the same follow-up — row+wrap is now the base style
+     treatment in the same follow-up — one unwrapped row is the base style
      (inline, on .admin-review-status-group itself), not just a
      mobile-only override, so this media query has nothing left to add
      for it either. */
