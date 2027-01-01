@@ -2288,10 +2288,20 @@ def distribution_spec(rows: list[dict]) -> dict | None:
             continue
         if "share" not in stat and "share of" not in den and "% of companies" not in den and "percent of companies" not in den:
             continue
-        label = tr._cell(r.get("segment")) or tr._cell(r.get("band"))
-        if not label or label.lower() in ("all", "all sizes", "all respondents"):
-            continue
-        groups.setdefault((r.get("report_slug"), tr._metric_id(r), r.get("data_period"), den), {}).setdefault(label, r)
+        if tr._cell(r.get("band")).lower() == "all buckets" or tr._cell(r.get("segment")).lower().startswith("sum of"):
+            continue            # a derived total row, not a bucket
+        groups.setdefault((r.get("report_slug"), tr._metric_id(r), r.get("data_period"), den), []).append(r)
+    labelled: dict = {}
+    for key, grp in groups.items():
+        # The bucket is the band when every row shares one segment label (Benchmarkit stores "pipeline coverage bucket" on each
+        # bucket and the bucket itself in band), else the printed segment.
+        one_seg = len({tr._cell(r.get("segment")) for r in grp}) == 1 and len({tr._cell(r.get("band")) for r in grp}) > 1
+        for r in grp:
+            label = (tr._cell(r.get("band")) if one_seg else "") or tr._cell(r.get("segment")) or tr._cell(r.get("band"))
+            if not label or label.lower() in ("all", "all sizes", "all respondents"):
+                continue
+            labelled.setdefault(key, {}).setdefault(label, r)
+    groups = labelled
     out, slugs = [], []
     metric = ""
     for key, byl in sorted(groups.items(), key=lambda kv: str(kv[0])):

@@ -1025,6 +1025,19 @@ def _seed_round2_followup():
 
 
 @app.on_event("startup")
+def _seed_benchmarkit_aliases():
+    """Benchmarkit B2B Marketing 2025's win rate and pipeline coverage names as aliases, once. Seeds never overwrite."""
+    lib = _lib()
+    try:
+        lib.seed_pipeline_metrics()          # the pipeline aliases need the Pipeline Coverage row
+        lib.seed_benchmarkit_aliases()
+    except Exception:
+        pass
+    finally:
+        lib.close()
+
+
+@app.on_event("startup")
 def _seed_companion_metrics():
     """ARR growth and Revenue growth as related measures of each other, once (round 6). Never overwrites a stored value."""
     lib = _lib()
