@@ -597,4 +597,5 @@ def test_browser_vendors_actions_fit_at_1280_without_scroll(browser_page):
         .map(o=>o.e.tagName+'.'+(o.e.className||'')+'['+(o.e.getAttribute('data-col')||'')+'] right='+o.r.toFixed(1)+' w='+o.e.getBoundingClientRect().width.toFixed(1));
       return {client:f.clientWidth, scroll:f.scrollWidth, delRight:del.getBoundingClientRect().right, frameRight:fr.right,
               edge:edge, over:over, table:f.querySelector('table').getBoundingClientRect().width}}""")
-    assert r["scroll"] <= r["client"] and r["delRight"] <= r["frameRight"], r
+    assert r["scroll"] <= r["client"] and r["delRight"] <= r["frameRight"], (
+        "client=%s scroll=%s table=%s edge=%s over: %s" % (r["client"], r["scroll"], r["table"], r["edge"], " | ".join(r["over"])))
