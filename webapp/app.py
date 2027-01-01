@@ -1820,6 +1820,7 @@ _CSS = """
   --navy-wash:#EEF1F7;     /* soft navy fill — chip/ghost hovers */
   /* Navy ramp — six sequential steps for a Buddy chart with more than four parts (a coverage distribution); no coral */
   --ramp-1:#002975; --ramp-2:#27458B; --ramp-3:#4E6AA8; --ramp-4:#7487BB; --ramp-5:#9DADD2; --ramp-6:#C9D2E8;
+  --on-navy:#FFFFFF;       /* words on a navy fill (buttons); flips on navy pages, where the fill is white */
   --accent:#002975;        /* legacy name now = navy (keeps old markup working) */
   --accent-light:#EEF1F7;  /* legacy name now = --navy-wash */
   /* Brand — Seafoam/Green (cool accent). deep · mid · base · wash */
@@ -1971,8 +1972,8 @@ a.btn,.site-nav a,.site-header .logo,.site-footer a,a.tp-chip{text-decoration:no
 .site-nav a.active{color:var(--ink);font-weight:600;border-bottom:2px solid var(--seafoam);padding-bottom:3px;}
 .site-nav .sep{width:1px;height:15px;background:var(--line-strong);}
 /* "Sign in" reads as a distinct pill CTA, not just another nav link */
-.site-nav a.nav-cta{background:var(--navy);color:#fff;padding:9px 18px;border-radius:10px;font-weight:600;}
-.site-nav a.nav-cta:hover{background:var(--navy-deep);color:#fff;text-decoration:none;}
+.site-nav a.nav-cta{background:var(--navy);color:var(--on-navy);padding:9px 18px;border-radius:10px;font-weight:600;}
+.site-nav a.nav-cta:hover{background:var(--navy-deep);color:var(--on-navy);text-decoration:none;}
 /* Admin nav/hub count badges — white text on --alert fill. Recolored from
    coral (2026-09): a needs-attention count is a status signal, and per
    BRAND.md status belongs to the --good/--caution/--alert family, coral is
@@ -2127,7 +2128,7 @@ p{margin:0 0 16px;color:var(--ink-soft);}
 .article-atlantic .tool-prose p{line-height:1.75;margin-bottom:22px;}
 
 /* Buttons — primary navy fill, ghost navy outline. Seafoam is NEVER a button. */
-.btn{display:inline-flex;align-items:center;justify-content:center;padding:0 22px;background:var(--navy);color:#fff;border-radius:10px;font:600 15px var(--font-body);border:1px solid var(--navy);cursor:pointer;white-space:nowrap;}
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:0 22px;background:var(--navy);color:var(--on-navy);border-radius:10px;font:600 15px var(--font-body);border:1px solid var(--navy);cursor:pointer;white-space:nowrap;}
 .btn:hover{background:var(--navy-deep);border-color:var(--navy-deep);text-decoration:none;}
 .btn-ghost{background:transparent;color:var(--navy);border:1px solid var(--navy);}
 .btn-ghost:hover{background:var(--accent-light);color:var(--navy);}
@@ -2253,6 +2254,25 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
   .site-nav a.nav-cta{background:transparent;color:rgba(255,255,255,.82);padding:13px 24px;border-radius:0;font-weight:400;}
   .site-nav a.nav-cta:hover{background:rgba(255,255,255,.06);color:#fff;}
 }
+
+/* Navy pages (2027-01-01, Brian's pick): navy ground, white words, white boxes. _page(navy=True) puts .on-navy on
+   <body>. The color tokens are re-pointed there, so every rule that already uses a token follows along. Anything
+   that sits on a white or pale box (.on-light and the list beside it) gets the ordinary values back; those
+   repeat :root, and tests/test_navy_pages.py keeps the two equal. */
+.on-navy{--bg:#002975;--ink:#FFFFFF;--ink-soft:#EEF1F7;--muted:#C9D2E8;--navy:#FFFFFF;--navy-deep:#A3E5D4;--on-navy:#002975;--accent:#FFFFFF;
+  --navy-wash:rgba(255,255,255,.12);--accent-light:rgba(255,255,255,.12);
+  --seafoam-deep:#A3E5D4;--seafoam-wash:rgba(163,229,212,.16);--line:#3F5C9A;--line-strong:#3F5C9A;}
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,[id=pw-nudge-banner],input,textarea,select){
+  --bg:#F5F4EF;--ink:#1a1a1a;--ink-soft:#3a3833;--muted:#6F6A60;--navy:#002975;--navy-deep:#001B4F;--on-navy:#FFFFFF;--accent:#002975;
+  --navy-wash:#EEF1F7;--accent-light:#EEF1F7;
+  --seafoam-deep:#1F7A66;--seafoam-wash:#EAF7F2;--line:#E4E0D6;--line-strong:#D6D1C4;color:var(--ink-soft);}
+.on-navy .disclosure-caret{filter:brightness(0) invert(1);}
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card) .disclosure-caret{filter:none;}
+.on-navy .site-footer{background:#001B4F;}
+.on-navy .form-error{background:#fee2e2;border-radius:10px;padding:10px 16px;}
+/* A white cut-out edge, like a sticker, so black outlines still read on navy. */
+.on-navy .missing-art{filter:drop-shadow(2px 0 0 #FFFFFF) drop-shadow(-2px 0 0 #FFFFFF) drop-shadow(0 2px 0 #FFFFFF) drop-shadow(0 -2px 0 #FFFFFF);}
+@media(max-width:760px){.on-navy .site-nav{background:#001B4F;}}
 
 /* Standard expand/collapse indicator (Phase J1) — one shape, one rotation
    convention, used by every <details>/<summary> disclosure site-wide.
@@ -2837,7 +2857,9 @@ _CHAR_BUDGET_JS = """(function(){
 
 def _page(title: str, active: str, body: str, authed: bool = False,
           role: str | None = None, *, request: Request | None = None,
-          og_description: str | None = None, og_image_slug: str | None = None) -> str:
+          og_description: str | None = None, og_image_slug: str | None = None,
+          navy: bool = False) -> str:
+    # navy: paint the page navy with white boxes (.on-navy in _CSS). Admin never does.
     # role: "admin" | "user" | "guest". Falls back to authed for legacy callers.
     if role is None:
         role = "admin" if authed else "guest"
@@ -2916,7 +2938,7 @@ def _page(title: str, active: str, body: str, authed: bool = False,
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Caveat:wght@700&family=Permanent+Marker&display=swap" rel="stylesheet">
-<style>{_CSS}</style></head><body>
+<style>{_CSS}</style></head><body{' class="on-navy"' if navy else ""}>
 <header class="site-header">
   <a class="logo" href="/">Brian Weisberg</a>
   <button class="nav-toggle" aria-label="Menu" onclick="document.getElementById('nav').classList.toggle('open')">&#9776;</button>
@@ -4784,13 +4806,13 @@ async def _missing_page_handler(request: Request, exc: StarletteHTTPException):
     detail_html = f'<p style="font-size:14px;color:var(--muted);margin:0 0 20px;">{_esc(detail)}</p>' if detail else ""
     heading, line, art = _missing_page_art(request.url.path)
     body = f"""<div class="page page-form" style="text-align:center;">
-<svg width="110" height="110" viewBox="0 0 80 80" fill="none" stroke="#0d0d0d" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" style="display:block;margin:0 auto 20px;">{art}</svg>
+<svg width="110" height="110" viewBox="0 0 80 80" fill="none" stroke="#0d0d0d" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" class="missing-art" style="display:block;margin:0 auto 20px;">{art}</svg>
 <h1 style="line-height:1.2;">{_underline_phrase(heading, heading, 3.5)}</h1>
 <p style="color:var(--ink-soft);margin:8px 0 20px;">{line}</p>
 {detail_html}
 <a href="/" class="btn">Back to home</a>
 </div>"""
-    return HTMLResponse(_page("Page not found", "", body, role=_role(request), request=request), status_code=404)
+    return HTMLResponse(_page("Page not found", "", body, role=_role(request), request=request, navy=True), status_code=404)
 
 
 # ---------------------------------------------------------------------------
@@ -4809,7 +4831,7 @@ def login_page(request: Request, next: str = "", error: str = "", reset: str = "
         # Send them to the homepage instead, which anyone can always reach.
         dest = safe_next if (safe_next and _is_authed(request)) else "/"
         return RedirectResponse(dest, status_code=303)
-    err = ('<p style="color:#b91c1c;font-size:14px;margin:0 0 16px;">That didn&rsquo;t work—check your details and try again.</p>'
+    err = ('<p class="form-error" style="color:#b91c1c;font-size:14px;margin:0 0 16px;">That didn&rsquo;t work—check your details and try again.</p>'
            if error else "")
     reset_notice = ('<p style="background:#d1fae5;color:#065f46;border-radius:10px;padding:10px 16px;'
                      'font-size:14px;margin:0 0 16px;">Password updated—sign in with your new password.</p>'
@@ -4840,7 +4862,7 @@ def login_page(request: Request, next: str = "", error: str = "", reset: str = "
 </form>
 <p style="margin:18px 0 0;"><a href="/forgot-password" style="font-size:13px;color:var(--muted);">Forgot your password?</a></p>
 </div>"""
-    return HTMLResponse(_page("Sign in—Brian Weisberg", "", body, request=request))
+    return HTMLResponse(_page("Sign in—Brian Weisberg", "", body, request=request, navy=True))
 
 
 @app.get("/forgot-password", response_class=HTMLResponse)
@@ -4855,7 +4877,7 @@ reset link is on its way—it expires in 1 hour. If we don&rsquo;t have an email
 notified and will reset it for you directly.</p>
 <p><a href="/login" style="font-size:14px;">&larr; Back to sign in</a></p>
 </div>"""
-        return HTMLResponse(_page("Forgot password—Brian Weisberg", "", body, request=request))
+        return HTMLResponse(_page("Forgot password—Brian Weisberg", "", body, request=request, navy=True))
     body = """<div class="page page-form">
 <h1>Forgot your password?</h1>
 <p style="color:var(--muted);margin:4px 0 28px;">Enter your username and we&rsquo;ll email you a reset link.</p>
@@ -4866,7 +4888,7 @@ notified and will reset it for you directly.</p>
 </form>
 <p style="margin:18px 0 0;"><a href="/login" style="font-size:13px;color:var(--muted);">&larr; Back to sign in</a></p>
 </div>"""
-    return HTMLResponse(_page("Forgot password—Brian Weisberg", "", body, request=request))
+    return HTMLResponse(_page("Forgot password—Brian Weisberg", "", body, request=request, navy=True))
 
 
 @app.post("/forgot-password")
@@ -4932,8 +4954,8 @@ def reset_password_page(request: Request, token: str = "", error: str = ""):
 Request a new one below.</p>
 <p><a href="/forgot-password" class="btn" style="display:inline-block;">Request a new link</a></p>
 </div>"""
-        return HTMLResponse(_page("Link expired—Brian Weisberg", "", body, request=request))
-    err = ('<p style="color:#b91c1c;font-size:14px;margin:0 0 16px;">Password must be at least 8 characters.</p>'
+        return HTMLResponse(_page("Link expired—Brian Weisberg", "", body, request=request, navy=True))
+    err = ('<p class="form-error" style="color:#b91c1c;font-size:14px;margin:0 0 16px;">Password must be at least 8 characters.</p>'
            if error else "")
     body = f"""<div class="page page-form">
 <h1>Set a new password</h1>
@@ -4946,7 +4968,7 @@ Request a new one below.</p>
   <button type="submit" class="btn">Set new password</button>
 </form>
 </div>"""
-    return HTMLResponse(_page("Reset password—Brian Weisberg", "", body, request=request))
+    return HTMLResponse(_page("Reset password—Brian Weisberg", "", body, request=request, navy=True))
 
 
 @app.post("/reset-password")
@@ -5031,12 +5053,12 @@ def change_password_page(request: Request, error: str = ""):
 <p style="color:var(--muted);margin:4px 0 20px;">Your password has been changed.</p>
 <p><a href="/" style="font-size:14px;">&larr; Back to the site</a></p>
 </div>"""
-        return HTMLResponse(_page("Password updated—Brian Weisberg", "", body, authed=_is_authed(request), request=request))
+        return HTMLResponse(_page("Password updated—Brian Weisberg", "", body, authed=_is_authed(request), request=request, navy=True))
     err = ""
     if error == "current":
-        err = '<p style="color:#b91c1c;font-size:14px;margin:0 0 16px;">That current password isn&rsquo;t right—try again.</p>'
+        err = '<p class="form-error" style="color:#b91c1c;font-size:14px;margin:0 0 16px;">That current password isn&rsquo;t right—try again.</p>'
     elif error == "short":
-        err = '<p style="color:#b91c1c;font-size:14px;margin:0 0 16px;">New password must be at least 8 characters.</p>'
+        err = '<p class="form-error" style="color:#b91c1c;font-size:14px;margin:0 0 16px;">New password must be at least 8 characters.</p>'
     body = f"""<div class="page page-form">
 <h1>Change your password</h1>
 <p style="color:var(--muted);margin:4px 0 28px;">Enter your current password and choose a new one.</p>
@@ -5049,7 +5071,7 @@ def change_password_page(request: Request, error: str = ""):
   <button type="submit" class="btn">Update password</button>
 </form>
 </div>"""
-    return HTMLResponse(_page("Change password—Brian Weisberg", "", body, authed=_is_authed(request), request=request))
+    return HTMLResponse(_page("Change password—Brian Weisberg", "", body, authed=_is_authed(request), request=request, navy=True))
 
 
 @app.post("/change-password")
@@ -5419,13 +5441,13 @@ def homepage(request: Request):
   </div>
 </div>
 </div>"""
-    return HTMLResponse(_page("Home", "Home", body, role=_role(request), request=request,
+    return HTMLResponse(_page("Home", "Home", body, role=_role(request), request=request, navy=True,
                                og_description=_esc_attr_normalize(_hero_og_description(homepage_headline, homepage_subhead))))
 
 
 # About's personal side. Code, not an admin setting: it changes about as often
 # as Brian's hobbies do.
-_OFF_THE_CLOCK_HTML = """<div style="background:var(--seafoam-wash);border-radius:14px;padding:20px 24px;margin-top:28px;">
+_OFF_THE_CLOCK_HTML = """<div class="on-light" style="background:var(--seafoam-wash);border-radius:14px;padding:20px 24px;margin-top:28px;">
   <h2 style="margin:0 0 8px;">Off the clock</h2>
   <p style="margin:0;">Hoops. MF DOOM, The Roots and J Dilla. Nirvana and Foo Fighters. Snowboards and skateboards. Street art. A Jeep Wrangler. Whatever the 3D printer is making. Dinner with no recipe.</p>
 </div>"""
@@ -5471,7 +5493,7 @@ def about_page(request: Request):
 </div>
 </div>
 </div>"""
-    return HTMLResponse(_page("About—Brian Weisberg", "About", body, role=_role(request), request=request))
+    return HTMLResponse(_page("About—Brian Weisberg", "About", body, role=_role(request), request=request, navy=True))
 
 
 # Seed data for scripts/migrate_ai_surfaces.py only — the four cards below
@@ -6651,7 +6673,7 @@ function toggleTLDesc(btn, descId) {
 }
 </script>"""
     body += "</div>"
-    return HTMLResponse(_page("Thought leadership—Brian Weisberg", "Thought leadership", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Thought leadership—Brian Weisberg", "Thought leadership", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/growth-engine-ratio")
@@ -9084,7 +9106,7 @@ def contact_page(request: Request, submitted: str = "", message: str = "", conte
 <p>Thanks for reaching out. I'll get back to you shortly.</p>
 <a href="/" class="btn btn-ghost" style="margin-top:8px;">Back to home</a>
 </div>"""
-        return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request, navy=True))
 
     if not message and context in _CONTACT_CONTEXT_PREFIXES:
         message = _CONTACT_CONTEXT_PREFIXES[context]
@@ -9113,7 +9135,7 @@ def contact_page(request: Request, submitted: str = "", message: str = "", conte
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/contact")

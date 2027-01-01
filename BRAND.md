@@ -13,7 +13,7 @@ accent layer, used sparingly and never on data-dense surfaces.*
 | We are | We are not |
 |---|---|
 | Editorial, structured, considered | Flashy, trendy, startup-loud |
-| Warm and human (off-white, not cold white) | Sterile / corporate-blue SaaS |
+| Warm and human (navy pages with white and cream boxes, not cold white) | Sterile / corporate-blue SaaS |
 | A restrained graffiti accent layer (marker-underline, one or two stickers) | Illustration-heavy, an all-over graffiti aesthetic, clip-art |
 | Confident in whitespace | Busy, gradient-heavy, decorative |
 
@@ -239,6 +239,29 @@ states, soft panels), ~10% — really less — coral (one highlight per screen).
 | Coral-deep `#B14A30` on canvas | 4.9:1 | ✅ AA for normal text (use sparingly) |
 | Seafoam `#A3E5D4` as a fill behind navy | — | ✅ Tag/badge background only |
 
+### 2.7 Navy pages
+
+Since 2027-01-01 (Brian's pick, "navy all over") the public site runs the palette the other way round: navy
+`#002975` is the page, white carries the headlines, and content sits in white boxes. It ships a group of pages
+at a time. First group: Home, About, Thought leadership, Contact, the sign-in and password pages, and the
+missing-page screen. Next: the CFO Toolbox and directories, then articles and FP&A Buddy. Admin stays on the
+off-white canvas.
+
+- **How:** `_page(..., navy=True)` puts `.on-navy` on `<body>`, which re-points the color tokens. Use the tokens as
+  usual and the page follows; don't hard-code white or navy for words.
+- **Light boxes:** cards, inputs and tinted panels keep their white or pale fill. A new one gets `.on-light`, which puts
+  the ordinary token values back inside it.
+- **Buttons** flip: white with navy words on navy, navy with white words inside a light box. Hover on navy is seafoam.
+- **Accents on navy** use base seafoam `#A3E5D4` (underline, small labels), never seafoam-deep. Coral stays graphics only.
+- **Long reads** go in a cream `#F5F4EF` box, dark words on light, so nobody reads an article in white on navy.
+
+| On navy `#002975` | Ratio |
+|---|---|
+| White `#FFFFFF` headlines and links | 13.3:1 |
+| Navy-wash `#EEF1F7` body copy | 11.8:1 |
+| Seafoam `#A3E5D4` labels and underline | 9.3:1 |
+| Ramp-6 `#C9D2E8` secondary text | 8.8:1 |
+
 ---
 
 ## 3. Typography
@@ -411,7 +434,7 @@ and never on data-dense surfaces (admin tables, forms, chat UI stay completely
 undecorated).
 
 1. **Marker-underline** — a single hand-drawn wavy SVG stroke under one word of a
-   hero heading. Color `#1F7A66` (seafoam-deep), 3.5–5px stroke depending on heading
+   hero heading. Color `#1F7A66` (seafoam-deep; `#A3E5D4` on navy pages), 3.5–5px stroke depending on heading
    size, `stroke-linecap:round`, never cut off by its box. Max **one per page**. Helper: `_marker_underline()`
    in `webapp/app.py`. Used on the homepage hero and, since 2027-01-01 (Brian's explicit
    call, reversing an earlier revert), on the H1 of About, Thought leadership, Contact,
@@ -1362,7 +1385,7 @@ or a plain break device, even if it originated as a "pull-quote."
 
 | ✅ Do | 🚫 Don't |
 |---|---|
-| Let navy + off-white do most of the work | Reach for color to fill space |
+| Let navy, white and cream do most of the work | Reach for color to fill space |
 | Use coral once per screen, as a pop | Spread coral across a layout |
 | Keep status colors for status only | Use `--alert` red as a highlight, or coral as a *system* status/error color |
 | Outfit for headings, DM Sans for body copy — every reading surface, both reader templates included, no exceptions | Introduce a serif or any other third content font, or put body copy in Outfit anywhere |
@@ -1420,6 +1443,7 @@ colors for status only," §6, still holds everywhere else).
   --navy-wash:#EEF1F7;     /* soft navy fill — chip/ghost hovers */
   /* Navy ramp — six sequential steps for a Buddy chart with more than four parts (a coverage distribution); no coral */
   --ramp-1:#002975; --ramp-2:#27458B; --ramp-3:#4E6AA8; --ramp-4:#7487BB; --ramp-5:#9DADD2; --ramp-6:#C9D2E8;
+  --on-navy:#FFFFFF;       /* words on a navy fill (buttons); flips on navy pages, where the fill is white */
   --accent:#002975;        /* legacy name now = navy (keeps old markup working) */
   --accent-light:#EEF1F7;  /* legacy name now = --navy-wash */
   /* Brand — Seafoam/Green (cool accent). deep · mid · base · wash */

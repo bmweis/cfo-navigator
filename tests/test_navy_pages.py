@@ -1,0 +1,78 @@
+"""Navy pages (2027-01-01): navy ground, white words, white boxes. The color
+tokens are re-pointed under .on-navy and put back inside a light box."""
+import importlib
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def env(monkeypatch, tmp_path):
+    monkeypatch.setenv("LINKLIB_DB", str(tmp_path / "l.db"))
+    monkeypatch.setenv("LINKLIB_PASSWORD", "pw")
+    monkeypatch.setenv("LINKLIB_SECRET_KEY", "test-secret")
+    monkeypatch.setenv("LINKLIB_SITES_OPML", str(tmp_path / "s.opml"))
+    import webapp.app as a
+    importlib.reload(a)
+    return a
+
+
+def _client(a):
+    return TestClient(a.app, base_url="https://testserver")
+
+
+def _tokens(block):
+    block = re.sub(r"/\*.*?\*/", "", block, flags=re.S)
+    return {k: v.strip() for k, v in re.findall(r"(--[\w-]+):([^;]+);", block)}
+
+
+def _blocks(css):
+    root = re.search(r":root\{(.*?)\n\}", css, re.S).group(1)
+    navy = re.search(r"\n\.on-navy\{(.*?)\}", css, re.S).group(1)
+    light = re.search(r"\n\.on-navy :is\(\.on-light,[^{]*select\)\{(.*?)\}", css, re.S).group(1)
+    return _tokens(root), _tokens(navy), _tokens(light)
+
+
+def _luminance(value):
+    parts = [int(value[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(a, b):
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+@pytest.mark.parametrize("path", ["/", "/about", "/thought-leadership", "/contact", "/contact?submitted=1",
+                                  "/login", "/forgot-password", "/reset-password?token=nope"])
+def test_the_main_public_pages_are_navy(env, path):
+    assert '<body class="on-navy">' in _client(env).get(path).text
+
+
+def test_a_missing_page_is_navy(env):
+    html = _client(env).get("/no-such-page", headers={"accept": "text/html"}).text
+    assert '<body class="on-navy">' in html and 'class="missing-art"' in html
+
+
+def test_admin_stays_light(env):
+    client = _client(env)
+    client.post("/login", data={"username": "admin", "password": "pw"})
+    for path in ("/admin", "/admin/copy/homepage"):
+        assert 'class="on-navy"' not in client.get(path).text
+
+
+def test_a_light_box_puts_back_every_color_navy_changes(env):
+    root, navy, light = _blocks(env._CSS)
+    assert set(light) == set(navy)
+    wrong = {k: (v, root[k]) for k, v in light.items() if v.lower() != root[k].lower()}
+    assert not wrong
+
+
+def test_words_on_navy_are_readable(env):
+    _, navy, _ = _blocks(env._CSS)
+    for token in ("--ink", "--ink-soft", "--muted", "--navy", "--seafoam-deep"):
+        assert _contrast(navy[token], navy["--bg"]) >= 4.5, token
+    assert _contrast(navy["--on-navy"], navy["--navy"]) >= 4.5
+    assert _contrast(navy["--on-navy"], navy["--navy-deep"]) >= 4.5
