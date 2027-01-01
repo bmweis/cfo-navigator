@@ -70,9 +70,10 @@ from starlette.concurrency import run_in_threadpool
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
-from linklib import asked_again, compare, display_time as _display_time, gates, homepage_status as _hs, tool_labels
+from linklib import asked_again, compare, directory_search, display_time as _display_time, gates, homepage_status as _hs, tool_labels
 from linklib.citations import citation_problem
 from linklib.db import DuplicateURLError, Library, normalize_url
+from linklib.directory_search import DIRECTORY_SEARCH_JS as _DIRECTORY_SEARCH_JS
 from linklib.voice_mechanics import norm_for_compare
 from webapp import buddy_example as _BUDDY_EXAMPLE
 from linklib.voice_review import (
@@ -9411,6 +9412,7 @@ def tools_directory(request: Request, warn: str = ""):
     try:
         tools = lib.list_tools(approved_only=True)
         categories = lib.list_tool_categories()
+        feature_names = lib.feature_names_by_tool()
     finally:
         lib.close()
 
@@ -9437,6 +9439,8 @@ def tools_directory(request: Request, warn: str = ""):
             "slug": t["slug"],
             "logo_url": _tool_logo_url(t),
             "categories": t["categories"],
+            # Search text only, never shown on the card.
+            "feature_names": feature_names.get(t["id"], []),
             # Issue #624 PR 2: the card shows only the primary; the full set
             # still ships because the category filter and search match any tag.
             "primary_category": t.get("primary_category") or "",
@@ -9621,7 +9625,13 @@ Not sure which tool's for you? {(
 </style>
 
 <script>{_GENERATE_DESC_JS}
+{_DIRECTORY_SEARCH_JS}
 var ALL_TOOLS = {tools_json};
+var DS_WEIGHTS = {_json.dumps(directory_search.SOFTWARE_WEIGHTS)};
+// Set by filtered(): a typed query puts the best match first, and "closest"
+// means no tool matched every word.
+var searchRanked = false;
+var searchClosest = false;
 var AUTHED = {'true' if authed else 'false'};
 var MEMBER = {'true' if is_member else 'false'};
 // Badge copy generated from linklib.gates' single source (Gate-Extraction
@@ -9672,6 +9682,32 @@ function confirmDelete(form) {{
   return confirm('Delete ' + form.dataset.toolname + '?');
 }}
 
+// Featured first, then alphabetical. The order with no search, and the
+// tie-breaker with one.
+function defaultOrder(tools) {{
+  return tools.slice().sort(function(a, b) {{
+    if (a.promoted && !b.promoted) return -1;
+    if (!a.promoted && b.promoted) return 1;
+    return esc(a.name).localeCompare(esc(b.name));
+  }});
+}}
+
+// Same fields and weights as directory_search.software_fields. Kept on the
+// tool so typing doesn't re-read every description; a quick edit clears it.
+function toolSearchFields(t) {{
+  if (!t.searchFields) {{
+    t.searchFields = [
+      [DS_WEIGHTS.name, t.name],
+      [DS_WEIGHTS.categories, (t.categories || []).join(' ')],
+      [DS_WEIGHTS.features, (t.feature_names || []).join(' | ')],
+      [DS_WEIGHTS.summary, t.summary],
+      [DS_WEIGHTS.description, t.description],
+      [DS_WEIGHTS.agent, t.agent_taxonomy_note]
+    ].map(function(f) {{ return [f[0], dsNormalize(f[1])]; }});
+  }}
+  return t.searchFields;
+}}
+
 function renderTools(tools) {{
   var grid = document.getElementById('tool-grid');
   var empty = document.getElementById('tool-empty');
@@ -9686,18 +9722,14 @@ function renderTools(tools) {{
     return;
   }}
   empty.style.display = 'none';
-  // Promoted tools first, then alphabetical within each group
-  var sorted = tools.slice().sort(function(a, b) {{
-    if (a.promoted && !b.promoted) return -1;
-    if (!a.promoted && b.promoted) return 1;
-    return esc(a.name).localeCompare(esc(b.name));
-  }});
+  var sorted = searchRanked ? tools : defaultOrder(tools);
   var totalPages = Math.ceil(sorted.length / PAGE_SIZE);
   if (currentPage >= totalPages) currentPage = totalPages - 1;
   if (currentPage < 0) currentPage = 0;
   var pageStart = currentPage * PAGE_SIZE;
   var pageItems = sorted.slice(pageStart, pageStart + PAGE_SIZE);
-  count.textContent = sorted.length + ' tool' + (sorted.length === 1 ? '' : 's')
+  count.textContent = (searchClosest ? 'No exact match. Closest: ' : '')
+    + sorted.length + ' tool' + (sorted.length === 1 ? '' : 's')
     + (totalPages > 1 ? ' · showing ' + (pageStart + 1) + '–' + (pageStart + pageItems.length) : '');
   if (totalPages > 1) {{
     pagination.style.display = 'flex';
@@ -9883,6 +9915,7 @@ async function saveQuickEdit(id) {{
       t.vendor_name = d.tool.vendor_name;
       t.vendor_email = d.tool.vendor_email;
       t.has_warm_intro = d.tool.has_warm_intro;
+      t.searchFields = null;
     }}
     renderTools(filtered());
   }} catch (e) {{
@@ -9891,8 +9924,7 @@ async function saveQuickEdit(id) {{
 }}
 
 function filtered() {{
-  var q = (document.getElementById('tool-search').value || '').toLowerCase();
-  return ALL_TOOLS.filter(function(t) {{
+  var inFilters = ALL_TOOLS.filter(function(t) {{
     if (advisorOnly && !t.advisor) return false;
     if (activeCats.size > 0) {{
       var cats = t.categories || [];
@@ -9901,18 +9933,14 @@ function filtered() {{
       if (!hit && activeCats.has('__uncategorized__') && cats.length === 0) hit = true;
       if (!hit) return false;
     }}
-    if (!q) return true;
-    // Radical-transparency review standard: Description/Agent taxonomy
-    // text is visible content for every viewer now (see descUnverified
-    // above), so it's searchable for every viewer too — an unverified
-    // field used to be excluded from search-match text for a visitor,
-    // matching the old hide-from-visitors render gate; that gate is gone,
-    // so this exclusion would now be a visitor/admin inconsistency with no
-    // purpose, not a real gate.
-    var descMatchText = (t.summary || '') + ' ' + t.description;
-    var taxonomyMatchText = t.agent_taxonomy_note || '';
-    return (t.name + ' ' + descMatchText + ' ' + (t.categories || []).join(' ') + ' ' + taxonomyMatchText).toLowerCase().indexOf(q) !== -1;
+    return true;
   }});
+  // Radical-transparency review standard: Description/Agent taxonomy text is
+  // visible content for every viewer, so it's searched for every viewer too.
+  var found = directorySearch(defaultOrder(inFilters), document.getElementById('tool-search').value, toolSearchFields);
+  searchRanked = found.active;
+  searchClosest = found.closest;
+  return found.items;
 }}
 
 function syncButtons() {{

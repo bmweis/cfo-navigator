@@ -81,7 +81,7 @@ from typing import Callable
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 
-from linklib import compare, gates, tool_labels
+from linklib import compare, directory_search, gates, tool_labels
 from linklib.db import Library
 
 from webapp.mcp_server import require_caller
@@ -299,41 +299,40 @@ def register_toolbox_tools(mcp: FastMCP, lib_factory: Callable[[], Library]) -> 
     @mcp.tool()
     async def search_software(ctx: Context, query: str = "", category: str = "",
                             limit: int = _DEFAULT_SEARCH_LIMIT) -> list[dict]:
-        """Search the CFO Toolbox software directory — mirrors `/tools/
-        software`'s own client-side filtering (there's no server-side
-        search today; this replicates the same simple substring/category
-        match over the same approved-only tool list). `query` matches
-        case-insensitively against name/summary/description; `category`
-        matches one of the tool's own category tags exactly (case-
-        sensitive, matching the site's own curated category names).
-        Returns approved tools only — same as the public directory.
-        `limit` is capped at 50. Any valid token, any role."""
+        """Search the CFO Toolbox software directory with the same rules as
+        `/tools/software` (`linklib.directory_search`): every word of `query`
+        has to match somewhere in the name, categories, feature names,
+        summary, description or agent note, and the best match comes first.
+        When no tool matches every word, the closest ones come back with
+        `partial_match` true. `category` matches one of the tool's own
+        category tags exactly (case-sensitive, matching the site's own
+        curated category names). Returns approved tools only, same as the
+        public directory. `limit` is capped at 50. Any valid token, any
+        role."""
         require_caller(ctx, lib_factory)
         limit = max(1, min(int(limit), _MAX_SEARCH_RESULTS))
         lib = lib_factory()
         try:
             tools = lib.list_tools(approved_only=True)
+            feature_names = lib.feature_names_by_tool()
         finally:
             lib.close()
-        out = []
-        for t in tools:
-            if category and category not in (t.get("categories") or []):
-                continue
-            if not _matches(query, t.get("name"), t.get("summary"), t.get("description")):
-                continue
-            out.append({
-                "id": t["id"], "slug": t["slug"], "name": t["name"],
-                "profile_url": f"/tools/software/{t['slug']}",
-                "categories": t.get("categories") or [],
-                # Primary use (issue #624): additive. `categories` keeps its
-                # meaning (the full set); this names the main one, "" if none yet.
-                "primary_category": t.get("primary_category") or "",
-                "summary": (t.get("summary") or "").strip(),
-                "promoted": bool(t.get("promoted")), "advisor": bool(t.get("advisor")),
-            })
-            if len(out) >= limit:
-                break
-        return out
+        tools = [{**t, "feature_names": feature_names.get(t["id"], [])} for t in tools
+                 if not category or category in (t.get("categories") or [])]
+        if query.strip():   # the page's tie-breaker: Featured, then A to Z
+            tools.sort(key=lambda t: (not t.get("promoted"), t["name"].lower()))
+        hits, closest = directory_search.search(tools, query, directory_search.software_fields)
+        return [{
+            "id": t["id"], "slug": t["slug"], "name": t["name"],
+            "profile_url": f"/tools/software/{t['slug']}",
+            "categories": t.get("categories") or [],
+            # Primary use (issue #624): additive. `categories` keeps its
+            # meaning (the full set); this names the main one, "" if none yet.
+            "primary_category": t.get("primary_category") or "",
+            "summary": (t.get("summary") or "").strip(),
+            "promoted": bool(t.get("promoted")), "advisor": bool(t.get("advisor")),
+            "partial_match": closest,
+        } for t in hits[:limit]]
 
     @mcp.tool()
     async def get_software(ctx: Context, slug_or_id: str) -> dict:
