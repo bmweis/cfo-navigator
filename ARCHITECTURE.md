@@ -6894,6 +6894,13 @@ summary target 700, max 1,000; content target 6,000, max 12,000. Over target is
 an amber warning; over max refuses the whole bundle; nothing is shortened.
 There are no partial loads: any row error refuses the bundle.
 
+**Open web keeps a share of the budget (#740, 2027-01-01).** `_build_source_documents` adds library, then feed,
+then web text inside one `global_chars` budget. Before #740 library and feed claimed it first, so at Standard
+(8 × 1,800 of 16,000) Exa got about 100 characters and at Deep (16 × 3,500 over a 40,000 cap) none: turning Open
+web on cost $0.007 a turn and could add nothing the model saw (`ask_questions` id 14). Each effort now carries
+`web_share` (0.25): when web results are present, the smaller of that share and what the web results would use is
+held back before library and feed text is added. `scripts/probe_digest_rank.py` prints the held-back amount.
+
 **The Reader.** Opening a digest uses `_resolve_reader_content`, which serves
 the stored text when it is over 200 characters (no live fetch). A digest
 shorter than that would fall through to a live fetch of its landing page, so

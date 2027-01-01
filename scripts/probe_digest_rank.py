@@ -160,6 +160,9 @@ def render(results: list[dict], watch: dict[int, str], lib: ReadOnlyLib, questio
         if r["left"] < LOW_LEFT_CHARS:
             out.append(f"WARNING: only {max(r['left'], 0):,} characters are left for feed and web sources at "
                        f"{r['depth']} depth; they will be dropped or cut.")
+        if s.get("web_share"):
+            out.append(f"with Open web on, up to {int(s['global_chars'] * s['web_share']):,} characters are held back for "
+                       f"web results before library and feed text is added (#740)")
         shown = {row["id"] for row in r["rows"]}
         missing = [i for i in watch if i not in shown]
         if missing:

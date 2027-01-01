@@ -14213,6 +14213,11 @@ subscription.
   a confirm page (`linklib/digest_admin.py`; non-digest articles are refused). It also offers a report data file
   of publish quarters suggested from digests' PUBLISHED dates (`/admin/fpa-buddy/digests/report-quarters.tsv`),
   loaded through the report names preview. Buddy page copy freshness gate: no Buddy copy changed.
+- **Open web keeps a share of the grounding budget (#740, 2027-01-01).** `EFFORT_SETTINGS` gained `web_share`
+  (0.25). With web results present, `_build_source_documents` holds back the smaller of that share and what the web
+  text needs before adding library and feed text, so Exa results reach the model at Standard and Deep. The default
+  `web_share=0` keeps the old order for other callers (the citations golden file is unchanged). See ARCHITECTURE.md
+  "Open web keeps a share of the budget". Buddy page copy freshness gate: no copy changed.
 - **Benchmark reports page, PR 2 (2026-12-31): the "who says what" grid.** `/tools/fpa-buddy/reports/compare?metric=&band=`
   (members and admin only, `_login_redirect` otherwise) shows one row per report for one metric: its own figure, statistic, band,
   period, definition and page, from `find_figures` (`linklib/who_says_what.py`). Planning heuristics, plans, estimates, other

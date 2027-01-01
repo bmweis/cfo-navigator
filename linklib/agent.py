@@ -62,9 +62,9 @@ EFFORT_SETTINGS: dict[str, dict] = {
     # source_chars: per-source grounding budget (summary + archived-text excerpt).
     # global_chars: hard cap on TOTAL grounding text per answer, so a query that
     #   retrieves many long articles can't balloon the prompt (cost guard).
-    "quick":    {"model": "claude-haiku-4-5-20251001", "max_library": 4,  "max_feed": 3,  "max_web": 2, "max_tokens": 700,  "source_chars": 900,  "global_chars": 6000},
-    "standard": {"model": "claude-sonnet-4-6",         "max_library": 8,  "max_feed": 5,  "max_web": 4, "max_tokens": 2500, "source_chars": 1800, "global_chars": 16000},
-    "deep":     {"model": "claude-opus-4-8",           "max_library": 16, "max_feed": 8,  "max_web": 6, "max_tokens": 4000, "source_chars": 3500, "global_chars": 40000},
+    "quick":    {"model": "claude-haiku-4-5-20251001", "max_library": 4,  "max_feed": 3,  "max_web": 2, "max_tokens": 700,  "source_chars": 900,  "global_chars": 6000, "web_share": 0.25},
+    "standard": {"model": "claude-sonnet-4-6",         "max_library": 8,  "max_feed": 5,  "max_web": 4, "max_tokens": 2500, "source_chars": 1800, "global_chars": 16000, "web_share": 0.25},
+    "deep":     {"model": "claude-opus-4-8",           "max_library": 16, "max_feed": 8,  "max_web": 6, "max_tokens": 4000, "source_chars": 3500, "global_chars": 40000, "web_share": 0.25},
 }
 
 # Conversation cost guards — invisible and server-enforced, so a monetized user
@@ -865,7 +865,8 @@ def _ground_body(h: dict, source_chars: int) -> str:
 
 def _build_source_documents(lib_hits: list[dict], feed_items: list[dict],
                             exa_hits: list[dict] | None = None,
-                            source_chars: int = 1800, global_chars: int = 16000
+                            source_chars: int = 1800, global_chars: int = 16000,
+                            web_share: float = 0.0,
                             ) -> tuple[list[dict], list[dict]]:
     """Build Citations-API `document` content blocks for the retrieved sources.
 
@@ -885,10 +886,24 @@ def _build_source_documents(lib_hits: list[dict], feed_items: list[dict],
     `source_chars` of grounding text and the running total is capped at
     `global_chars`. A source whose budget is exhausted (or that has no text at
     all) is skipped entirely — an empty document block is worse than none.
+
+    web_share (#740, 2027-01-01): library and feed text used to claim the
+    budget first, so at Standard and Deep open-web results got about 100
+    characters or none at all. With web_share > 0 and web results present,
+    up to that share of `global_chars` is held back for web text: the
+    reserve is the smaller of the share and what the web results would
+    actually use, so short Exa highlights never cost library text they
+    don't need. The ask path passes its effort's `web_share` (0.25); the
+    default 0 keeps the pre-#740 order for other callers.
     """
     doc_blocks: list[dict] = []
     sent_docs: list[dict] = []
     used = 0
+    web_reserve = 0
+    if web_share > 0 and exa_hits:
+        need = sum(min(len((item.get("summary") or "").strip()), source_chars) for item in exa_hits)
+        web_reserve = min(int(global_chars * web_share), need)
+    lib_feed_cap = global_chars - web_reserve
 
     def _add(title: str, url: str, kind: str, body: str,
              article_id: int | None = None, provider: str | None = None,
@@ -923,20 +938,20 @@ def _build_source_documents(lib_hits: list[dict], feed_items: list[dict],
         sent_docs.append(doc)
 
     for h in lib_hits:
-        if used >= global_chars:
+        if used >= lib_feed_cap:
             break
         _add(h.get("title", ""), h.get("url", ""), "library",
-             _ground_body(h, min(source_chars, global_chars - used)),
+             _ground_body(h, min(source_chars, lib_feed_cap - used)),
              article_id=h.get("id"), own_content=bool(h.get("is_own_content")),
              label=make_label(author=h.get("author"), source=h.get("source"), title=h.get("title"),
                               year=h.get("published_at"), url=h.get("url"),
                               kind="report" if DIGEST_TAG in (h.get("tags") or []) else "article"))
 
     for item in feed_items:
-        if used >= global_chars:
+        if used >= lib_feed_cap:
             break
         _add(item.get("title", ""), item.get("url", ""), "feed",
-             (item.get("summary") or "")[: min(source_chars, global_chars - used)],
+             (item.get("summary") or "")[: min(source_chars, lib_feed_cap - used)],
              label=make_label(author=item.get("author"), source=item.get("source"), title=item.get("title"),
                               year=item.get("published_at"), url=item.get("url")))
 
@@ -1213,6 +1228,7 @@ def answer_question(
     pre_sent = [d["sent"] for d in pre_docs]
     source_chars = settings.get("source_chars", 1800)
     global_chars = settings.get("global_chars", 16000)
+    web_share = settings.get("web_share", 0.0)
     if split_used:
         # Each sub-query keeps its own character budget (nothing is divided
         # across them); a hit an earlier sub-query already sent is skipped.
@@ -1233,14 +1249,16 @@ def answer_question(
             b, sd = _build_source_documents(fresh, [], None, source_chars=source_chars, global_chars=global_chars)
             doc_blocks += b
             sent_docs += sd
-        b, sd = _build_source_documents([], feed_items, exa_hits, source_chars=source_chars, global_chars=global_chars)
+        b, sd = _build_source_documents([], feed_items, exa_hits, source_chars=source_chars, global_chars=global_chars,
+                                        web_share=web_share)
         doc_blocks += b
         sent_docs += sd
         prestep_log = prestep.log()
         common["prestep"] = prestep_log
     else:
         doc_blocks, sent_docs = _build_source_documents(
-            lib_hits, feed_items, exa_hits, source_chars=source_chars, global_chars=global_chars)
+            lib_hits, feed_items, exa_hits, source_chars=source_chars, global_chars=global_chars,
+            web_share=web_share)
         doc_blocks = pre_blocks + doc_blocks
         sent_docs = pre_sent + sent_docs
 
