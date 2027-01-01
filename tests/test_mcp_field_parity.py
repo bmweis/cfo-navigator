@@ -22,7 +22,7 @@ def live_server(monkeypatch):
     yield from _base.live_server.__wrapped__(monkeypatch)
 
 
-_TABLES = ("tools", "communities", "community_profiles", "tool_feature_links")
+_TABLES = ("tools", "communities", "community_profiles", "tool_feature_links", "tool_products")
 
 
 def _columns(table: str) -> dict[str, str]:
@@ -121,6 +121,10 @@ def _seed_everything(db_path: str, *, needs_review: int = 0):
         lib.upsert_tool_feature_link(t["id"], fid, "native", 1, _sentinel("verified_as_of"),
                                      note=_sentinel("note"), source_url="https://" + _sentinel("source_url").lower() + ".example",
                                      public_note="Public vendor text.")
+        lib.set_tool_products(t["id"], [{
+            "name": "Parity Close", "category_ids": [cat], "sold_as": "add_on", "requires": "Parity Ledger",
+            "source_url": "https://vendor.example/pricing", "verified_as_of": "2027-01-01",
+            "note": _sentinel("note")}])
     lib.close()
     return tools[0], tools[1], comms[0], comms[1]
 
@@ -201,6 +205,7 @@ def test_admin_only_entries_never_reach_a_member_token(live_server):
     scope = {
         "tools": [out["get_software"], out["compare_software"]],
         "tool_feature_links": [out["get_software"]["key_features"]],
+        "tool_products": [out["get_software"]["products"]],
         "communities": [out["get_community"], out["compare_communities"]],
         "community_profiles": [out["get_community"], out["compare_communities"]],
     }

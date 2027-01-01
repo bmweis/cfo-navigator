@@ -4200,6 +4200,31 @@ def _by_family(rows: list[dict], key: str) -> list[tuple[str, list[dict]]]:
     return sorted(groups.items(), key=lambda g: g[0] == "")
 
 
+def _software_products_card(products: list[dict]) -> str:
+    """Public "Products" card: the separate products one vendor sells, and
+    whether each can be bought by itself. Nothing renders for a vendor with no
+    products listed (most sell one thing, which is the profile itself)."""
+    if not products:
+        return ""
+
+    def _row(p: dict) -> str:
+        label = _esc(tool_labels.sold_as_label(p))
+        if p["source_url"]:
+            label = f'<a href="{_esc(p["source_url"])}" target="_blank" rel="noopener">{label}</a>'
+        checked = ""
+        if p["verified_as_of"]:
+            d = datetime.strptime(p["verified_as_of"], "%Y-%m-%d")
+            checked = f' <span class="tp-product-checked">Checked {d.strftime("%b")} {d.day}, {d.year}</span>'
+        cats = f'<span class="tp-product-cats">{_esc(", ".join(p["categories"]))}</span>' if p["categories"] else ""
+        return (f'<li><span class="tp-product-name">{_esc(p["name"])}</span>{cats}'
+                f'<span class="tp-product-sold">{label}{checked}</span></li>')
+
+    return f"""<div class="tp-card">
+  <h2 class="tp-card-h">{_esc(tool_labels.PRODUCTS)}</h2>
+  <ul class="tp-product-list">{"".join(_row(p) for p in products)}</ul>
+</div>"""
+
+
 def _software_key_features_card(feature_links: list[dict], *, authed: bool = False,
                                 tool_name: str = "") -> str:
     """Public "Key features" card (Feature Taxonomy Phase 2) — ALWAYS
@@ -9438,6 +9463,7 @@ def tools_directory(request: Request, warn: str = ""):
         tools = lib.list_tools(approved_only=True)
         categories = lib.list_tool_categories()
         feature_names = lib.feature_names_by_tool()
+        product_names = lib.product_names_by_tool()
     finally:
         lib.close()
 
@@ -9465,7 +9491,7 @@ def tools_directory(request: Request, warn: str = ""):
             "logo_url": _tool_logo_url(t),
             "categories": t["categories"],
             # Search text only, never shown on the card.
-            "feature_names": feature_names.get(t["id"], []),
+            "feature_names": feature_names.get(t["id"], []) + product_names.get(t["id"], []),
             # Issue #624 PR 2: the card shows only the primary; the full set
             # still ships because the category filter and search match any tag.
             "primary_category": t.get("primary_category") or "",
@@ -10549,6 +10575,7 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
         tool = lib.get_tool_by_slug(slug)
         competitors = lib.list_tool_competitors(tool["id"]) if tool else []
         feature_links = lib.list_tool_feature_links_with_details(tool["id"]) if tool else []
+        products = lib.list_tool_products(tool["id"]) if tool else []
         agent_taxonomy_citations = (
             lib.get_entity_citations("tool", tool["id"], "agent_taxonomy") if tool else []
         )
@@ -10691,6 +10718,7 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     # instance) — a single-category tool's card stays a flat list, no
     # redundant sub-heading repeating what the tool already is.
     features_card = _software_key_features_card(feature_links, authed=authed, tool_name=tool["name"])
+    products_card = _software_products_card(products)
 
     # Category tags: Phase F4 moved these from their own right-column card
     # to sit next to the Visit/Compare/Edit button group; the Sidebar
@@ -10984,6 +11012,7 @@ function submitIntroForm() {{
 {description_card}
 {agent_taxonomy_block}"""
     sidebar_col = f"""{screenshot_block}
+{products_card}
 {features_card}
 {competitors_block}"""
     main_band = f"""<div class="tp-band">
@@ -11084,6 +11113,14 @@ function submitIntroForm() {{
 .tp-card .tp-fd-full .tp-fd-label{{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--navy);margin:0 0 2px;}}
 .tp-card .tp-fd-full .tp-fd-label-vendor{{margin-top:10px;}}
 .tp-fd-pointer{{font-style:italic;}}
+.tp-product-list{{list-style:none;margin:0;padding:0;}}
+.tp-product-list li{{padding:10px 0;border-top:1px solid var(--line);}}
+.tp-product-list li:first-child{{padding-top:0;border-top:0;}}
+.tp-product-list li:last-child{{padding-bottom:0;}}
+.tp-product-name{{display:block;font-size:14px;font-weight:600;color:var(--ink);}}
+.tp-product-cats,.tp-product-sold{{display:block;font-size:13px;color:var(--muted);}}
+.tp-product-sold a{{color:var(--navy);font-weight:500;}}
+.tp-product-checked{{white-space:nowrap;}}
 .tp-feature-group+.tp-feature-group{{margin-top:18px;}}
 .tp-feature-family+.tp-feature-family{{margin-top:14px;}}
 .tp-feature-family-h{{font-family:var(--font-body);font-size:13px;font-weight:600;color:var(--navy);margin:0 0 2px;}}
@@ -21350,17 +21387,90 @@ def admin_tools_edit(request: Request, slug: str, screenshot_captured: str = "",
                       research_reason: str = "", research_url: str = "",
                       app_screenshot_captured: str = "",
                       logo_refetched: str = "", logo_refetch_msg: str = "",
-                      feature_links_error: str = ""):
+                      feature_links_error: str = "", products_error: str = ""):
     return _tool_edit_page(request, slug, screenshot_captured, research_refreshed, research_reason,
                            research_url, app_screenshot_captured, logo_refetched, logo_refetch_msg,
-                           feature_links_error)
+                           feature_links_error, products_error=products_error)
+
+
+# Blank rows under the saved ones on the Products editor.
+_PRODUCT_BLANK_ROWS = 3
+
+
+def _tool_products_editor_html(tool: dict, products: list[dict], categories: list[dict], error: str = "") -> str:
+    """The edit page's Products section: one row per product plus blank rows.
+    Clearing a name removes that product. The browser asks for the page and
+    date as soon as a row claims how a product is sold; the server checks the
+    same rule (Library.clean_tool_product)."""
+    th = ("padding:6px 8px;text-align:left;font-size:10.5px;color:var(--muted);font-weight:600;"
+          "text-transform:uppercase;letter-spacing:.05em;")
+    inp = ("width:100%;box-sizing:border-box;padding:5px 6px;border:1px solid var(--line);border-radius:7px;"
+           "font:inherit;font-size:12.5px;background:#fff;")
+    td = "padding:8px;vertical-align:top;"
+    options = {"unknown": "Vendor doesn\u2019t say", "standalone": "Sold on its own",
+               "add_on": "Needs another product", "bundle": "Only as a full package"}
+    ids = {c["name"]: c["id"] for c in categories}
+
+    def _row(i: int, p: dict) -> str:
+        names = sorted(set(tool["categories"] or []) | set(p.get("categories") or []), key=str.lower)
+        boxes = "".join(
+            f'<label style="display:flex;gap:6px;align-items:baseline;font-size:12.5px;margin:0 0 3px;">'
+            f'<input type="checkbox" name="product_{i}_category" value="{ids[n]}"'
+            f'{" checked" if ids[n] in (p.get("category_ids") or []) else ""}>{_esc(n)}</label>'
+            for n in names if n in ids)
+        opts = "".join(f'<option value="{k}"{" selected" if p.get("sold_as", "unknown") == k else ""}>{_esc(v)}</option>'
+                       for k, v in options.items())
+        sold = p.get("sold_as", "unknown")
+        need_page = " required" if sold != "unknown" else ""
+        need_other = " required" if sold == "add_on" else ""
+        return f"""<tr style="border-top:1px solid var(--line);">
+  <td style="{td}min-width:140px;"><input name="product_{i}_name" value="{_esc(p.get("name", ""))}" maxlength="{Library.TOOL_PRODUCT_NAME_MAX}" aria-label="Product name" style="{inp}"></td>
+  <td style="{td}min-width:150px;">{boxes}</td>
+  <td style="{td}min-width:160px;"><select name="product_{i}_sold_as" aria-label="How it is sold" onchange="productSoldAs(this)" style="{inp}">{opts}</select></td>
+  <td style="{td}min-width:130px;"><input name="product_{i}_requires" value="{_esc(p.get("requires", ""))}" maxlength="{Library.TOOL_PRODUCT_NAME_MAX}" aria-label="Product it needs"{need_other} style="{inp}"></td>
+  <td style="{td}min-width:160px;"><input type="url" name="product_{i}_source_url" value="{_esc(p.get("source_url", ""))}" placeholder="https://" pattern="https://.*" aria-label="Vendor pricing or product page"{need_page} style="{inp}"></td>
+  <td style="{td}"><input type="date" name="product_{i}_verified_as_of" value="{_esc(p.get("verified_as_of", ""))}" aria-label="Date checked"{need_page} style="{inp}width:130px;"></td>
+  <td style="{td}min-width:160px;"><textarea name="product_{i}_note" rows="2" maxlength="{Library.TOOL_PRODUCT_NOTE_MAX}" aria-label="Internal note" style="{inp}background:var(--bg);resize:vertical;">{_esc(p.get("note", ""))}</textarea></td>
+</tr>"""
+
+    rows = list(products) + [{}] * _PRODUCT_BLANK_ROWS
+    heads = "".join(f'<th style="{th}">{h}</th>' for h in (
+        "Product", "Used for", "How it&rsquo;s sold", "Needs", "Pricing or product page", "Checked", "Internal note"))
+    error_html = (f'<p role="alert" style="background:var(--coral-wash);color:var(--navy);border-radius:10px;'
+                  f'padding:10px 16px;font-size:14px;margin:12px 0 0;">{_esc(error)}</p>' if error else "")
+    return f"""<details class="features-group"{' open' if error else ''} style="margin-top:32px;padding-top:24px;border-top:1px solid var(--line);">
+  <summary style="list-style:none;cursor:pointer;display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+    <h2 style="font-size:16px;font-weight:600;margin:0;">{_esc(tool_labels.PRODUCTS)}</h2>
+    <span class="disclosure-caret"></span>
+  </summary>
+  <p style="font-size:13px;color:var(--muted);margin:12px 0 0;">For a vendor that sells separate products. Say a product is sold on its own, needs another, or comes only as a package when the vendor&rsquo;s pricing or product page says so, and add that page and the date. Otherwise leave it at &ldquo;Vendor doesn&rsquo;t say.&rdquo; Clear a name to remove the product.</p>
+  {error_html}
+  <form method="post" action="/admin/tools/software/{tool['id']}/products/save">
+    <input type="hidden" name="product_rows" value="{len(rows)}">
+    <div class="table-frame" style="overflow-x:auto;overflow-y:hidden;margin-top:12px;"><table style="width:100%;min-width:{_TABLE_FLOOR_XWIDE}px;border-collapse:collapse;">
+      <thead><tr style="background:var(--bg);">{heads}</tr></thead>
+      <tbody>{"".join(_row(i, p) for i, p in enumerate(rows))}</tbody></table></div>
+    <div style="margin-top:16px;"><button type="submit" class="btn btn-ghost" style="font-size:13px;padding:7px 16px;">Save products</button></div>
+  </form>
+  <script>
+  function productSoldAs(sel) {{
+    var row = sel.closest('tr'), claims = sel.value !== 'unknown', needs = sel.value === 'add_on';
+    row.querySelector('[name$="_source_url"]').required = claims;
+    row.querySelector('[name$="_verified_as_of"]').required = claims;
+    var other = row.querySelector('[name$="_requires"]');
+    other.required = needs;
+    if (!needs) other.value = '';
+  }}
+  </script>
+</details>"""
 
 
 def _tool_edit_page(request: Request, slug: str, screenshot_captured: str = "", research_refreshed: str = "",
                     research_reason: str = "", research_url: str = "",
                     app_screenshot_captured: str = "",
                     logo_refetched: str = "", logo_refetch_msg: str = "",
-                    feature_links_error: str = "", form=None, refusal: list | None = None):
+                    feature_links_error: str = "", form=None, refusal: list | None = None,
+                    products_error: str = ""):
     """Render the Software edit page. `form` (a submitted form) and `refusal`
     (a list of over-limit fields) are set only when a save was refused for
     going over a hard limit: the page is rebuilt from what was submitted so
@@ -21374,6 +21484,7 @@ def _tool_edit_page(request: Request, slug: str, screenshot_captured: str = "", 
         tool_id = tool["id"] if tool else None
         categories = lib.list_tool_categories()
         competitors = lib.list_tool_competitors(tool_id) if tool else []
+        products = lib.list_tool_products(tool_id) if tool else []
         suggestions = lib.suggest_tool_competitors(tool_id) if tool else []
         other_tools = [
             t for t in lib.list_tools(approved_only=True)
@@ -21599,6 +21710,8 @@ def _tool_edit_page(request: Request, slug: str, screenshot_captured: str = "", 
     <div style="margin-top:16px;"><button type="submit" class="btn btn-ghost" style="font-size:13px;padding:7px 16px;">Save {_esc(tool_labels.KEY_FEATURES.lower())}</button></div>
   </form>
 </details>"""
+
+    _products_html = _tool_products_editor_html(tool, products, categories, products_error)
 
     _screenshot_banner_html = ""
     if screenshot_captured == "1":
@@ -22010,6 +22123,8 @@ def _tool_edit_page(request: Request, slug: str, screenshot_captured: str = "", 
 
   {_app_screenshot_in_form_html}
 </div>
+
+{_products_html}
 
 {_governed_features_html}
 
@@ -22813,6 +22928,38 @@ async def admin_tools_feature_links_save(request: Request, tool_id: int):
     finally:
         lib.close()
     return RedirectResponse(f"/tools/software/{tool['slug']}/edit", status_code=303)
+
+
+@app.post("/admin/tools/software/{tool_id}/products/save")
+async def admin_tools_products_save(request: Request, tool_id: int):
+    """Saves the Products section of the tool edit page: the submitted rows
+    become the vendor's full list. One bad row refuses the whole save."""
+    if not _is_authed(request):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    form = await request.form()
+    lib = _lib()
+    try:
+        tool = lib.get_tool(tool_id)
+        if not tool:
+            raise HTTPException(status_code=404, detail="Tool not found")
+        edit_url = f"/tools/software/{tool['slug']}/edit"
+        try:
+            known = {c["id"] for c in lib.list_tool_categories()}
+            rows = []
+            for i in range(min(int(form.get("product_rows") or 0), 100)):
+                if not (form.get(f"product_{i}_name") or "").strip():
+                    continue
+                row = {k: form.get(f"product_{i}_{k}") or "" for k in
+                       ("name", "sold_as", "requires", "source_url", "verified_as_of", "note")}
+                row["category_ids"] = [int(c) for c in form.getlist(f"product_{i}_category")
+                                       if c.isdigit() and int(c) in known]
+                rows.append(row)
+            lib.set_tool_products(tool_id, rows)
+        except ValueError as e:
+            return RedirectResponse(f"{edit_url}?products_error={quote(f'{e} Nothing was saved.')}", status_code=303)
+    finally:
+        lib.close()
+    return RedirectResponse(edit_url, status_code=303)
 
 
 @app.post("/admin/tools/software/{tool_id}/delete")
@@ -28182,6 +28329,15 @@ _SCRIPT_REGISTRY = [
      ["LINKLIB_DB (or pass --db)"],
      ["python -m scripts.load_feature_map --db /data/library.db --features scripts/seed_data/feature_families.tsv",
       "python -m scripts.load_feature_map --db /data/library.db --features scripts/seed_data/feature_families.tsv --apply"]),
+    ("load_tool_products.py", "scripts.load_tool_products", "Recurring and actively useful",
+     "Loads the separate products a vendor sells, and how each is sold, from one reviewed TSV file. Adds "
+     "what is missing and leaves a product that is already there as it is. Refuses a claim with no vendor "
+     "page or date behind it. Any row that doesn't match the database stops the whole run. Preview by "
+     "default; --apply writes.",
+     "Recurring-manual: run once per reviewed batch.",
+     ["LINKLIB_DB (or pass --db)"],
+     ["python -m scripts.load_tool_products --db /data/library.db --products products.tsv",
+      "python -m scripts.load_tool_products --db /data/library.db --products products.tsv --apply"]),
     ("dump_communities.py", "scripts.dump_communities", "Recurring and actively useful",
      "Read-only plain listing of every community's name, URL, and slug—no filtering or "
      "formatting. A quick ad hoc lookup tool.",
@@ -28716,7 +28872,7 @@ _TABLE_GROUPS: list[tuple[str, list[str]]] = [
     ("Users and auth", ["users", "password_reset_requests", "read_later", "api_tokens"]),
     ("Toolbox—Software", ["tools", "tool_categories", "tool_leads", "tool_audit_log",
                              "tool_competitors", "tool_name_dedupe_decisions",
-                             "benchmarks", "category_features", "tool_feature_links",
+                             "benchmarks", "category_features", "tool_feature_links", "tool_products",
                              "feature_review_queue"]),
     ("Toolbox—Communities", ["communities", "community_audit_log", "community_categories",
                                 "community_competitors", "community_profiles",
