@@ -269,18 +269,6 @@ COMMUNITIES = [
         "notes": "Explicitly welcomes both part-time and full-time CFOs.",
         "categories": ["Free vendor-sponsored", "Fractional CFO"],
     },
-    {
-        "name": "Proformative",
-        "url": "https://www.proformative.com",
-        "demographic": "Corporate finance & accounting professionals",
-        "cost_band": "Free",
-        "sponsorship_type": "Vendor-sponsored",
-        "sponsor_name": "Informa TechTarget",
-        "access": "Open",
-        "format": "Online Q&A forum + webinars",
-        "notes": "No longer an independent community—acquired by Argyle Executive Forum in 2016, now operated by Informa TechTarget; content now channels to CFO Dive. Historically 600,000+ registered members.",
-        "categories": ["Free vendor-sponsored"],
-    },
     # Tier 4 — Women/DEI-focused finance communities
     {
         "name": "FIF Collective (Females in Finance)",
