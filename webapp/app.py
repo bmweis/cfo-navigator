@@ -9599,10 +9599,11 @@ def _toolkit_demo(slug: str) -> tuple[str, str]:
     )
     policy = (f"default-src 'none'; script-src {hashes}; style-src 'unsafe-inline'; font-src data:; "
               "img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
-    # A standalone page has no site stylesheet, so the bar reads the site's navy from it here.
-    navy = re.search(r"--navy:\s*([^;]+);", _CSS).group(1)
+    # A standalone page has no site stylesheet, so the bar reads the site's deep navy from it here.
+    navy = re.search(r"--navy-deep:\s*([^;]+);", _CSS).group(1)
     link = "color:#fff;font-weight:600;text-decoration:none;"
     bar = ('<div style="display:flex;justify-content:space-between;gap:16px;background:' + navy + ';padding:10px 20px;'
+           'border-bottom:1px solid rgba(255,255,255,.18);'
            'font-size:13px;line-height:1.5;">'
            f'<a href="/tools#steal-these" style="{link}">&larr; CFO Toolbox</a>'
            f'<a href="{_toolkit_repo_url(folder)}" target="_blank" rel="noopener" style="{link}">Get it on GitHub</a></div>')

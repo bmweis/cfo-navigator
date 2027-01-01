@@ -178,6 +178,10 @@ def test_the_demos_run_under_their_policy(server):
                 page.wait_for_selector("main table, main svg, main button")
                 assert "ample data" in page.inner_text("body")
                 assert problems == [], (slug, width, problems)
+                # Navy ground like the site, and one width for the buttons that show.
+                assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(0, 41, 117)", slug
+                widths = page.eval_on_selector_all("button.btn", "els => els.filter(e => e.offsetWidth).map(e => e.offsetWidth)")
+                assert widths and len(set(widths)) == 1, (slug, width, widths)
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (slug, width)
                 page.close()
     finally:
