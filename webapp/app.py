@@ -2269,6 +2269,11 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 .on-navy .disclosure-caret{filter:brightness(0) invert(1);}
 .on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card) .disclosure-caret{filter:none;}
 .on-navy .site-footer{background:#001B4F;}
+/* Long reads: a cream box, dark words on light. On a wide screen the box grows past the reading column by its own
+   padding, so the lines stay as long as they were. */
+.on-navy .article-sheet{background:var(--bg);border-radius:14px;padding:32px 40px 24px;}
+@media(min-width:900px){.on-navy .tool-prose>.article-sheet{margin-left:-40px;margin-right:-40px;}}
+@media(max-width:600px){.on-navy .article-sheet{padding:22px 18px 12px;margin-left:-10px;margin-right:-10px;}}
 /* A full-width white button under white fields reads as one more field. */
 .on-navy form>.btn{justify-self:start;}
 .on-navy .form-error{background:#fee2e2;border-radius:10px;padding:10px 16px;}
@@ -5813,7 +5818,8 @@ def how_this_is_built(request: Request):
 <div class="oc-body" style="color:var(--ink-soft);margin:-4px 0 10px;font-size:16px;line-height:1.65;">{_render_original_content_markdown(intro_copy)}</div>
 <p style="margin:0 0 28px;"><a href="#where-ai-shows-up" style="font-size:14px;font-weight:600;color:var(--navy);">Skip to how the tooling works &rarr;</a></p>
 
-<h2>Why I built this</h2>
+<div class="on-light article-sheet">
+<h2 style="margin-top:0;">Why I built this</h2>
 <div class="oc-body">{_render_original_content_markdown(why_copy)}</div>
 
 <h2 id="where-ai-shows-up" style="margin-top:8px;">Where AI shows up</h2>
@@ -5830,8 +5836,9 @@ def how_this_is_built(request: Request):
 <div class="oc-body" style="border-top:1px solid var(--line);margin-top:34px;padding-top:18px;font-size:14px;color:var(--muted);">{_render_original_content_markdown(footnote_copy)}</div>
 </div>
 </div>
+</div>
 <style>{_OC_ARTICLE_CSS}</style>"""
-    return HTMLResponse(_page("How this is built—Brian Weisberg", "About", body, role=_role(request), request=request))
+    return HTMLResponse(_page("How this is built—Brian Weisberg", "About", body, role=_role(request), request=request, navy=True))
 
 
 def _ai_surface_article_body(row: dict) -> str:
@@ -5846,7 +5853,7 @@ def _ai_surface_article_body(row: dict) -> str:
 <div class="tool-prose">
 <p style="margin:0 0 12px;"><a href="/how-this-is-built" style="font-size:13px;color:var(--muted);">&larr; How this is built</a></p>
 <h1 style="margin:0 0 36px;">{_esc(row["title"])}</h1>
-<div class="oc-body">{body_html}</div>
+<div class="on-light article-sheet"><div class="oc-body">{body_html}</div></div>
 </div>
 </div>"""
 
@@ -5871,7 +5878,7 @@ def ai_surface_article(request: Request, slug: str):
     # ai_surfaces.teaser is stored as plain text, unlike original_content.teaser
     # (pre-encoded HTML entities) — _esc_attr_normalize() handles both
     # conventions correctly with one rule. See its own docstring.
-    return HTMLResponse(_page(f'{row["title"]}—Brian Weisberg', "About", body, role=_role(request),
+    return HTMLResponse(_page(f'{row["title"]}—Brian Weisberg', "About", body, role=_role(request), navy=True,
                                request=request, og_description=_esc_attr_normalize(row["teaser"]),
                                og_image_slug=slug))
 
@@ -6754,12 +6761,12 @@ def growth_engine_calculator(request: Request):
 </p>
 </div><!-- /tool-prose -->
 
-<div class="ger-modes" role="tablist" style="margin:0 0 18px;">
+<div class="ger-modes on-light" role="tablist" style="margin:0 0 18px;">
   <button class="ger-mode ger-mode-on" id="tab-point" onclick="setMode('point')">Point in time</button>
   <button class="ger-mode" id="tab-timeline" onclick="setMode('timeline')">Timeline</button>
 </div>
 
-<div class="ger-card" style="background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px 32px;margin:0 0 40px;">
+<div class="ger-card on-light" style="background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px 32px;margin:0 0 40px;">
   <div id="panel-point">
   <div style="display:grid;gap:20px;">
 
@@ -7301,7 +7308,7 @@ function loadTimelineExample() {
 // Build the timeline table up front so its rows exist before the user switches tabs.
 renderTL();
 </script>"""
-    return HTMLResponse(_page("Growth Engine Ratio calculator—Brian Weisberg", "Thought leadership", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Growth Engine Ratio calculator—Brian Weisberg", "Thought leadership", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/finops-ai-hackathon")
@@ -7350,7 +7357,7 @@ def original_content_article(request: Request, slug: str):
     # convention and ai_surfaces'/homepage's plain-text convention correctly
     # with one shared rule. See its own docstring for why a plain _esc()
     # call would double-escape this field specifically.
-    return HTMLResponse(_page(f'{row["title"]}—Brian Weisberg', "Thought leadership", body, role=_role(request),
+    return HTMLResponse(_page(f'{row["title"]}—Brian Weisberg', "Thought leadership", body, role=_role(request), navy=True,
                                request=request, og_description=_esc_attr_normalize(row["teaser"]),
                                og_image_slug=slug))
 
@@ -9199,7 +9206,7 @@ def privacy_page(request: Request):
     body = """<div class="page page-form">
 <h1>Privacy notice</h1>
 <p style="color:var(--muted);margin-top:-8px;"><em>Last updated: October 4, 2026</em></p>
-
+<div class="on-light article-sheet">
 <p>This site (bmweis.com) is a personal project. It doesn't run ads, doesn't sell data, and doesn't share what it collects with anyone outside what's described below.</p>
 
 <h2>What this covers</h2>
@@ -9238,8 +9245,9 @@ def privacy_page(request: Request):
 
 <hr style="border:none;border-top:1px solid var(--line);margin:32px 0;">
 <p style="font-size:13px;color:var(--muted);font-style:italic;">This is a plain-language description of what the site actually does, written by the person who built it&mdash;not a substitute for legal advice.</p>
+</div>
 </div>"""
-    return HTMLResponse(_page("Privacy—Brian Weisberg", "", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Privacy—Brian Weisberg", "", body, role=_role(request), request=request, navy=True))
 
 
 # ---------------------------------------------------------------------------
@@ -17645,7 +17653,7 @@ def _original_content_article_body(row: dict) -> str:
 {tag_html}
 <h1 style="margin:0 0 8px;">{_esc(row["title"])}</h1>
 <p style="color:var(--muted);font-size:14px;margin:0 0 36px;">{date_bits}</p>
-<div class="oc-body">{body_html}</div>
+<div class="on-light article-sheet"><div class="oc-body">{body_html}</div></div>
 </div>
 </div>"""
 

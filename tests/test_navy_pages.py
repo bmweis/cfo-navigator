@@ -46,7 +46,8 @@ def _contrast(a, b):
 
 
 @pytest.mark.parametrize("path", ["/", "/about", "/thought-leadership", "/contact", "/contact?submitted=1",
-                                  "/login", "/forgot-password", "/reset-password?token=nope"])
+                                  "/login", "/forgot-password", "/reset-password?token=nope", "/privacy",
+                                  "/how-this-is-built", "/thought-leadership/growth-engine-calculator"])
 def test_the_main_public_pages_are_navy(env, path):
     assert '<body class="on-navy">' in _client(env).get(path).text
 
@@ -54,6 +55,17 @@ def test_the_main_public_pages_are_navy(env, path):
 def test_a_missing_page_is_navy(env):
     html = _client(env).get("/no-such-page", headers={"accept": "text/html"}).text
     assert '<body class="on-navy">' in html and 'class="missing-art"' in html
+
+
+@pytest.mark.parametrize("path", ["/how-this-is-built", "/privacy"])
+def test_long_reads_sit_in_a_cream_box(env, path):
+    assert 'class="on-light article-sheet"' in _client(env).get(path).text
+
+
+def test_an_article_is_navy_with_its_body_in_a_cream_box(env):
+    body = env._original_content_article_body({"title": "T", "body_md": "Words.", "tag_label": "", "date_label": ""})
+    box = body.index('class="on-light article-sheet"')
+    assert body.index("<h1") < box < body.index("Words.")
 
 
 def test_admin_stays_light(env):
