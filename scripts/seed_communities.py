@@ -97,7 +97,7 @@ COMMUNITIES = [
         "categories": ["CFO-specific invite-only"],
     },
     {
-        "name": "Evanta CFO Community",
+        "name": "Gartner CFO Community (Evanta)",
         "url": "https://www.evanta.com/cfo",
         "demographic": "CFOs at large enterprises",
         "cost_band": "Free",
@@ -247,18 +247,6 @@ COMMUNITIES = [
         "categories": ["Free vendor-sponsored"],
     },
     {
-        "name": "FP&A Community (Datarails)",
-        "url": "https://www.datarails.com/community",
-        "demographic": "FP&A professionals & finance leaders",
-        "cost_band": "Free",
-        "sponsorship_type": "Vendor-sponsored",
-        "sponsor_name": "Datarails",
-        "access": "Application (3+ years experience)",
-        "format": "Slack + resource hub",
-        "notes": "Member count not published.",
-        "categories": ["Free vendor-sponsored"],
-    },
-    {
         "name": "Finance Alliance",
         "url": "https://www.financealliance.io",
         "demographic": "CFOs, VPs Finance, and Finance Directors/Managers",
@@ -280,18 +268,6 @@ COMMUNITIES = [
         "format": "Slack",
         "notes": "Explicitly welcomes both part-time and full-time CFOs.",
         "categories": ["Free vendor-sponsored", "Fractional CFO"],
-    },
-    {
-        "name": "Proformative",
-        "url": "https://www.proformative.com",
-        "demographic": "Corporate finance & accounting professionals",
-        "cost_band": "Free",
-        "sponsorship_type": "Vendor-sponsored",
-        "sponsor_name": "Informa TechTarget",
-        "access": "Open",
-        "format": "Online Q&A forum + webinars",
-        "notes": "No longer an independent community—acquired by Argyle Executive Forum in 2016, now operated by Informa TechTarget; content now channels to CFO Dive. Historically 600,000+ registered members.",
-        "categories": ["Free vendor-sponsored"],
     },
     # Tier 4 — Women/DEI-focused finance communities
     {

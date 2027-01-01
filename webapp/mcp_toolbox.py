@@ -315,9 +315,10 @@ def register_toolbox_tools(mcp: FastMCP, lib_factory: Callable[[], Library]) -> 
         try:
             tools = lib.list_tools(approved_only=True)
             feature_names = lib.feature_names_by_tool()
+            product_names = lib.product_names_by_tool()
         finally:
             lib.close()
-        tools = [{**t, "feature_names": feature_names.get(t["id"], [])} for t in tools
+        tools = [{**t, "feature_names": feature_names.get(t["id"], []) + product_names.get(t["id"], [])} for t in tools
                  if not category or category in (t.get("categories") or [])]
         if query.strip():   # the page's tie-breaker: Featured, then A to Z
             tools.sort(key=lambda t: (not t.get("promoted"), t["name"].lower()))
@@ -352,7 +353,12 @@ def register_toolbox_tools(mcp: FastMCP, lib_factory: Callable[[], Library]) -> 
         the `n` of a citation), and the `advisor` boolean is the advisor
         fact (Brian is a formal advisor to this vendor). `warm_intro_available`
         says whether the page offers a Warm Intro button; the vendor's
-        contact details are never returned. Any valid token, any role."""
+        contact details are never returned. `products` lists the separate
+        products this vendor sells, when it sells more than one: `sold_as` is
+        "standalone" (can be bought by itself), "add_on" (needs the product in
+        `requires`), "bundle" (only as a full package) or "unknown" (the
+        vendor doesn't say), with the vendor page behind it and the date it
+        was checked. Any valid token, any role."""
         caller = require_caller(ctx, lib_factory)
         authed = caller.get("role") == "admin"
         lib = lib_factory()
@@ -362,6 +368,7 @@ def register_toolbox_tools(mcp: FastMCP, lib_factory: Callable[[], Library]) -> 
                 raise ToolError(f"no such approved tool: {slug_or_id!r}")
             competitors = lib.list_tool_competitors(tool["id"])
             feature_links = lib.list_tool_feature_links_with_details(tool["id"])
+            products = lib.list_tool_products(tool["id"])
             description_citations = lib.get_entity_citations("tool", tool["id"], "description")
             taxonomy_citations = lib.get_entity_citations("tool", tool["id"], "agent_taxonomy")
         finally:
@@ -395,6 +402,12 @@ def register_toolbox_tools(mcp: FastMCP, lib_factory: Callable[[], Library]) -> 
                 [{"id": c["id"], "slug": c["slug"], "name": c["name"],
                   "profile_url": f"/tools/software/{c['slug']}"} for c in competitors],
                 authed),
+            "products": [
+                {"name": p["name"], "categories": p["categories"], "sold_as": p["sold_as"],
+                 "sold_as_label": tool_labels.sold_as_label(p), "requires": p["requires"],
+                 "source_url": p["source_url"], "checked_on": p["verified_as_of"]}
+                for p in products
+            ],
             # Each feature carries its full category-level definition (same
             # gated-field shape as description/bottom_line, profile-page
             # empty copy) and pointer_note, so FP&A Buddy and other MCP

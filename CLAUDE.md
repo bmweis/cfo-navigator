@@ -1706,7 +1706,10 @@ library.db            # NOT in git (personal data, large). Lives beside the code
   same family name for the same idea in every category, shown as headings in
   admin and on the Key features card once a category's list for that vendor
   has 6+ features in 2+ families. Load reviewed batches with
-  `scripts/load_feature_map.py`. Out of scope this phase,
+  `scripts/load_feature_map.py`. **A vendor that sells separate products
+  lists them in `tool_products`** (2027-01; rules in docs/FEATURE_TAXONOMY.md):
+  anything but "the vendor doesn't say" needs the vendor's page and a checked
+  date. Load with `scripts/load_tool_products.py`. Out of scope this phase,
   unchanged from the original plan's intent: public profile-page
   rendering, the recurring AI scan tool, the public feedback/suggestion UI,
   and a governed-model Compare view. **Admin URL convention, decided in
