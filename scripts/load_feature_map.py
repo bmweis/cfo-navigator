@@ -10,6 +10,8 @@
   --links     tool_id, tool, category, feature_name, availability, ai_enabled,
               verified_as_of[, source_url, note]
               Adds the link. A link that already exists is left exactly as it is.
+              tool_id may be blank for a vendor just added, if only one vendor
+              has that exact name.
               Use the new name for a feature the same run renames.
 
 Extra columns are ignored. Every row is checked against the database first: an
@@ -154,7 +156,12 @@ def plan(lib: Library, feature_rows: list[dict], link_rows: list[dict]) -> tuple
     existing = 0
     for n, r in enumerate(link_rows, 2):
         where = f"links line {n}"
-        tool = tools.get(int(r["tool_id"])) if r.get("tool_id", "").isdigit() else None
+        if r.get("tool_id"):
+            tool = tools.get(int(r["tool_id"])) if r["tool_id"].isdigit() else None
+        else:
+            named = [t for t in tools.values() if t["name"] == r.get("tool")]
+            tool = named[0] if len(named) == 1 else None
+            r["tool_id"] = str(tool["id"]) if tool else ""
         cat, name = r.get("category", ""), r.get("feature_name", "")
         key = (cat, name.lower())
         bad = len(problems)

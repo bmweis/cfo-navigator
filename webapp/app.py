@@ -21429,7 +21429,8 @@ def _tool_products_editor_html(tool: dict, products: list[dict], categories: lis
   <td style="{td}min-width:160px;"><select name="product_{i}_sold_as" aria-label="How it is sold" onchange="productSoldAs(this)" style="{inp}">{opts}</select></td>
   <td style="{td}min-width:130px;"><input name="product_{i}_requires" value="{_esc(p.get("requires", ""))}" maxlength="{Library.TOOL_PRODUCT_NAME_MAX}" aria-label="Product it needs"{need_other} style="{inp}"></td>
   <td style="{td}min-width:160px;"><input type="url" name="product_{i}_source_url" value="{_esc(p.get("source_url", ""))}" placeholder="https://" pattern="https://.*" aria-label="Vendor pricing or product page"{need_page} style="{inp}"></td>
-  <td style="{td}"><input type="date" name="product_{i}_verified_as_of" value="{_esc(p.get("verified_as_of", ""))}" aria-label="Date checked"{need_page} style="{inp}width:130px;"></td>
+  <td style="{td}"><input type="date" name="product_{i}_verified_as_of" value="{_esc(p.get("verified_as_of", ""))}" aria-label="Date checked"{need_page}
+    style="width:130px;max-width:100%;min-width:0;min-height:27px;-webkit-appearance:none;appearance:none;padding:5px 6px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12.5px;background:#fff;box-sizing:border-box;"></td>
   <td style="{td}min-width:160px;"><textarea name="product_{i}_note" rows="2" maxlength="{Library.TOOL_PRODUCT_NOTE_MAX}" aria-label="Internal note" style="{inp}background:var(--bg);resize:vertical;">{_esc(p.get("note", ""))}</textarea></td>
 </tr>"""
 
@@ -28338,6 +28339,16 @@ _SCRIPT_REGISTRY = [
      ["LINKLIB_DB (or pass --db)"],
      ["python -m scripts.load_tool_products --db /data/library.db --products products.tsv",
       "python -m scripts.load_tool_products --db /data/library.db --products products.tsv --apply"]),
+    ("load_vendor_profiles.py", "scripts.load_vendor_profiles", "Recurring and actively useful",
+     "Loads reviewed vendor changes from one JSON file: summary, description, bottom line, agent note, "
+     "category tags, name, URL, and new vendors (added unapproved). Skips and lists any vendor edited on "
+     "the site since the draft was written. Loaded text is marked as not yet verified unless --reviewed is "
+     "given. Anything else that doesn't match the database stops the whole run. Preview by default; "
+     "--apply writes.",
+     "Recurring-manual: run once per reviewed batch.",
+     ["LINKLIB_DB (or pass --db)"],
+     ["python -m scripts.load_vendor_profiles --db /data/library.db --file vendors.json",
+      "python -m scripts.load_vendor_profiles --db /data/library.db --file vendors.json --apply"]),
     ("dump_communities.py", "scripts.dump_communities", "Recurring and actively useful",
      "Read-only plain listing of every community's name, URL, and slug—no filtering or "
      "formatting. A quick ad hoc lookup tool.",
