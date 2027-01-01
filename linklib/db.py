@@ -7075,12 +7075,6 @@ class Library:
         self.conn.execute("UPDATE tools SET approved=1 WHERE id=?", (tool_id,))
         self.conn.commit()
 
-    def hide_tool(self, tool_id: int) -> None:
-        """Take a vendor off the public directory without deleting it: it goes back
-        to the pending list with everything it had, and approving it restores it."""
-        self.conn.execute("UPDATE tools SET approved=0, updated_at=? WHERE id=?", (_now(), tool_id))
-        self.conn.commit()
-
     def count_pending_tools(self) -> int:
         return self.conn.execute("SELECT COUNT(*) FROM tools WHERE approved=0").fetchone()[0]
 

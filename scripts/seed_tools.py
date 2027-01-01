@@ -691,12 +691,6 @@ TOOLS = [
         "categories": ["Revenue"],
     },
     {
-        "name": "Togai (acquired by Zuora)",
-        "url": "https://www.togai.com",
-        "description": "Usage metering and rating engine with a low-code builder for configuring pricing on raw event data. Now part of Zuora's Billing/Revenue suite as a standalone consumption offering.",
-        "categories": ["Revenue"],
-    },
-    {
         "name": "DigitalRoute",
         "url": "https://www.digitalroute.com",
         "description": "Usage data management and monetization for telco, SaaS, and IoT billing at high volume. Built for complex, high-throughput usage-based revenue models rather than simple per-seat billing.",
@@ -831,12 +825,6 @@ TOOLS = [
         "name": "Teamohana",
         "url": "https://www.teamohana.com",
         "description": "Headcount management: a single source of truth for open reqs, planned hires, and budget vs. actuals, connecting HRIS and ATS data to the finance model.",
-        "categories": ["Headcount Planning"],
-    },
-    {
-        "name": "Knoetic",
-        "url": "https://www.knoetic.com",
-        "description": "People analytics for CHROs and CFOs: combines HRIS data with a peer network for benchmarking headcount, attrition, and compensation, giving finance and people teams shared context for headcount decisions.",
         "categories": ["Headcount Planning"],
     },
     # ERP additions

@@ -28341,8 +28341,8 @@ _SCRIPT_REGISTRY = [
       "python -m scripts.load_tool_products --db /data/library.db --products products.tsv --apply"]),
     ("load_vendor_profiles.py", "scripts.load_vendor_profiles", "Recurring and actively useful",
      "Loads reviewed vendor changes from one JSON file: summary, description, bottom line, agent note, "
-     "category tags, name, URL, and new vendors (added unapproved), and takes a vendor off the public list "
-     "without deleting it. Skips and lists any vendor edited on "
+     "category tags, name, URL, and new vendors (added unapproved), and deletes a vendor the file marks for "
+     "deletion. Skips and lists any vendor edited on "
      "the site since the draft was written. Loaded text is marked as not yet verified unless --reviewed is "
      "given. Anything else that doesn't match the database stops the whole run. Preview by default; "
      "--apply writes.",
