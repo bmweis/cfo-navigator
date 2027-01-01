@@ -67,8 +67,21 @@ def test_pending_vendor_without_a_summary_falls_back_to_plain_description(admin)
     assert "First line. Second line." in table and "[1]" not in table
 
 
+def test_pending_descriptions_are_hidden_until_ticked_under_columns(admin):
+    lib = _lib()
+    lib.add_tool("Newco", "Body.", "https://newco.example", ["ERP"], approved=0, summary="Runs the ledger.")
+    lib.close()
+    html = admin.get("/admin/tools/software").text
+    table = _pending_table(html)
+    assert '<div data-col="software-pending:summary" style="display:none;">' in table
+    box = re.search(r'<input[^>]*id="colpick-software-pending-summary"[^>]*>', table).group(0)
+    assert not re.search(r"(?<!\.)\bchecked\b", box)
+    assert """initColPicker('software-pending', ["summary"], []);""" in html
+
+
 def test_empty_pending_row_spans_the_table(admin):
     table = _pending_table(admin.get("/admin/tools/software").text)
+    assert "colpick-software-pending-summary" not in table   # nothing to show or hide
     assert 'colspan="5"' in table and "No pending submissions." in table
 
 

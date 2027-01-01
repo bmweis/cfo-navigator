@@ -84,7 +84,8 @@ def test_bare_tables_keep_their_right_border_inside_the_frame_at_390(env, tmp_pa
     try:
         got = page.evaluate("""(heading) => {
             const h = [...document.querySelectorAll('h2')].find(e => e.textContent.trim() === heading);
-            const wrap = h.nextElementSibling; const t = wrap.querySelector('table');
+            let wrap = h.nextElementSibling; if (wrap.tagName === 'DETAILS') wrap = wrap.nextElementSibling;  // the Columns picker
+            const t = wrap.querySelector('table');
             const vw = document.documentElement.clientWidth;
             return {isFrame: wrap.classList.contains('table-frame'),
                     frameRight: Math.round(wrap.getBoundingClientRect().right), vw,

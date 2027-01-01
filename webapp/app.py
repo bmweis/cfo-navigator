@@ -14946,7 +14946,8 @@ def admin_software(request: Request, filter: str = ""):
         # none. Three lines at most (.admin-pending-summary), so one long profile
         # can't push every other row off the screen. The full text opens in the
         # row: a pending vendor has no profile or edit page to link to (both
-        # routes serve approved rows only).
+        # routes serve approved rows only). Hidden until Short description is
+        # ticked under Columns above the table, like the list's own columns.
         blurb = " ".join(strip_citation_markers(t.get("summary") or t["description"] or "").split())
         full = (f'''<details><summary style="cursor:pointer;font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">Full description <span class="disclosure-caret"></span></summary>
               <div class="narrative-md" style="font-size:13px;line-height:1.5;margin-top:6px;">{render_narrative_markdown(t["description"])}</div></details>'''
@@ -14955,8 +14956,10 @@ def admin_software(request: Request, filter: str = ""):
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;">{_esc(t['created_at'][:10])}</td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);">
             <a href="{_esc(t['url'])}" target="_blank" rel="noopener" title="{_esc(t['url'])}" style="font-weight:600;">{_esc(t['name'])}</a>
-            <div class="admin-pending-summary" title="{_esc(blurb)}">{_esc(blurb) or '—'}</div>
-            {full}
+            <div data-col="software-pending:summary" style="display:none;">
+              <div class="admin-pending-summary" title="{_esc(blurb)}">{_esc(blurb) or '—'}</div>
+              {full}
+            </div>
           </td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);">{_esc(cats)}</td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);">{_esc(t['submitted_by'] or '—')}</td>
@@ -15042,6 +15045,8 @@ def admin_software(request: Request, filter: str = ""):
           </td>
         </tr>"""
 
+    pending_cols = [("summary", "Short description")]
+    pending_columns = _admin_column_picker_html("software-pending", pending_cols, default_visible=()) if pending else ""
     pending_rows = "".join(_tool_row(t) for t in pending) or \
         '<tr><td colspan="5" style="padding:20px;color:var(--muted);">No pending submissions.</td></tr>'
     # Parenthesized deliberately: `A or B if C else D` parses as
@@ -15128,6 +15133,7 @@ def admin_software(request: Request, filter: str = ""):
 <style>.admin-pending-summary{{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;
 font-size:13px;line-height:1.45;color:var(--muted);margin:3px 0 4px;}}</style>
 <h2 style="font-size:16px;font-weight:600;margin:0 0 12px;">Pending submissions</h2>
+{pending_columns}
 <div class="table-frame" style="overflow-x:auto;overflow-y:hidden;margin-bottom:40px;">
 <table style="width:100%;min-width:{_TABLE_FLOOR_WIDE}px;">
 <thead><tr style="background:var(--accent-light);">
@@ -15163,6 +15169,7 @@ font-size:13px;line-height:1.45;color:var(--muted);margin:3px 0 4px;}}</style>
 </div>
 <script>
 initColPicker('software', {json.dumps([k for k, _ in software_cols])}, {json.dumps(list(software_default_cols))});
+initColPicker('software-pending', {json.dumps([k for k, _ in pending_cols])}, []);
 applySortFilter('software');
 initAdminScrollHint();
 </script>

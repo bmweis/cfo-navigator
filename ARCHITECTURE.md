@@ -1652,9 +1652,10 @@ to `narrative_review_log` and leaves an already verified field's stamp alone.
 The single-row "Mark reviewed" button still clears only `needs_review`. On
 Communities, "Reviewed" does what that page's "Mark reviewed" button does. The
 "N need review" links count approved rows only, the rows they open. A pending
-vendor's row shows its Short description in at most three lines, with the full
+vendor's row can show its Short description in at most three lines, with the full
 description folded under it, because neither the profile nor the edit page
-opens before approval. Tests: `tests/test_admin_review_queue.py`.
+opens before approval. It's off until ticked under that table's own Columns picker
+(`software-pending`), which saves a view the same way the approved list's does. Tests: `tests/test_admin_review_queue.py`.
 
 **Bulk delete (both tables).** `_admin_bulk_panel_html` takes an opt-in
 `show_delete_button` flag (both Software and Communities pass it) that
