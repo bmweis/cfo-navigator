@@ -26,6 +26,12 @@ Runway/Abacum/Aleph, FloQast/Numeric.io/Ledge), August 2026.
   still works. A family never changes what a feature means or how a vendor is mapped to it. Decided
   by Brian on 2027-01-01, reversing the August 2026 rule against families: the lists have grown to
   20 to 40 features, too long to read flat.
+- **One vendor, one profile, several products** (`tool_products`, 2027-01). When a vendor sells
+  separate products for separate categories, each is a line on its profile, never a second vendor.
+  The line says one of four things: sold on its own, needs another product of theirs, sold only as
+  a full package, or the vendor doesn't say. The first three need the vendor's own pricing or
+  product page and the date it was checked. Without a page that says so, it stays "doesn't say."
+  Features stay mapped to the vendor, not to a product.
 - New features enter a category's list only through the review gate (§8). This is what makes
   consistency self-enforcing: a new tool cannot reintroduce vocabulary drift because it has no
   channel to.

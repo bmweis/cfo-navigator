@@ -22,8 +22,26 @@ BOTTOM_LINE = "Bottom line"
 COMPETITORS = "Competitors"
 # Added with the label audit (follow-up to PR 2a.2).
 KEY_FEATURES = "Key features"
+# The separate products one vendor sells, and how each can be bought.
+PRODUCTS = "Products"
 APP_SCREENSHOT = "App screenshot"
 HOMEPAGE_SCREENSHOT = "Homepage screenshot"
+
+# tool_products.sold_as -> what a visitor reads. "{requires}" is the vendor's
+# other product this one needs. "unknown" is the only value allowed without a
+# vendor page behind it (Library.clean_tool_product).
+SOLD_AS = {
+    "standalone": "Sold on its own",
+    "add_on": "Needs {requires}",
+    "bundle": "Sold only as a full package",
+    "unknown": "Vendor doesn\u2019t say if it\u2019s sold on its own",
+}
+
+
+def sold_as_label(product: dict) -> str:
+    """The public words for one product row's sold_as value."""
+    return SOLD_AS[product["sold_as"]].format(requires=product.get("requires") or "")
+
 
 # Primary use (issue #624): the one required category, the main reason someone
 # buys the tool. The checkboxes beside it are the optional secondary tags.

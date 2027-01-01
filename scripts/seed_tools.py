@@ -37,7 +37,7 @@ TOOLS = [
     },
     {
         "name": "Abacum",
-        "url": "https://www.abacum.io",
+        "url": "https://www.abacum.ai",
         "description": "AI-native FP&A for finance teams: consolidates data across the business for budgeting, forecasting, scenario modeling, and management reporting in one connected model.",
         "categories": ["FP&A"],
     },
@@ -67,13 +67,13 @@ TOOLS = [
     },
     {
         "name": "Zip",
-        "url": "https://ziphq.com",
+        "url": "https://zip.com",
         "description": "Procurement intake and orchestration: a single front door for purchase requests, automated approval routing, and connections to your ERP and CLM systems.",
         "categories": ["Procurement/Spend"],
     },
     {
         "name": "Concourse",
-        "url": "https://www.concourse.co",
+        "url": "https://www.concourse.ai",
         "description": "AI agents for corporate finance teams: connects to your ERP, CRM, and data warehouse to generate reports, forecasts, and variance analysis through natural language instead of SQL.",
         "categories": ["FP&A"],
     },
@@ -216,8 +216,8 @@ TOOLS = [
         "categories": ["Procurement/Spend"],
     },
     {
-        "name": "Teampay (acquired by PayStand)",
-        "url": "https://www.teampay.com",
+        "name": "Teampay",
+        "url": "https://www.paystand.com/expenses",
         "description": "Distributed spend management with conversational intake: employees request purchases via chat, approvals route automatically, and spend hits corporate cards with built-in controls.",
         "categories": ["Procurement/Spend"],
     },
@@ -309,12 +309,12 @@ TOOLS = [
     },
     {
         "name": "Sage Intacct",
-        "url": "https://www.sageintacct.com",
+        "url": "https://www.sage.com/en-us/sage-business-cloud/intacct/",
         "description": "Cloud ERP and accounting for mid-market businesses, part of Sage. Provides multi-entity consolidation, project accounting, revenue recognition, and financial reporting with deep integrations across the finance stack.",
         "categories": ["ERP"],
     },
     {
-        "name": "NetSuite (acquired by Oracle)",
+        "name": "NetSuite",
         "url": "https://www.netsuite.com",
         "description": "Cloud ERP and the dominant mid-market to enterprise accounting and operations system, owned by Oracle. Covers financial management, inventory, CRM, and ecommerce in one suite.",
         "categories": ["ERP"],
@@ -623,7 +623,7 @@ TOOLS = [
     },
     # Contract Management additions
     {
-        "name": "Dealhub",
+        "name": "DealHub",
         "url": "https://dealhub.io",
         "description": "CPQ and contract lifecycle management: connects guided selling, quoting, eSign, and contract management in one revenue workflow, so finance can govern deal terms and track obligations.",
         "categories": ["Legal and Contracting"],
@@ -688,12 +688,6 @@ TOOLS = [
         "name": "Amberflo",
         "url": "https://www.amberflo.io",
         "description": "Cloud metering and usage-based billing. Handles real-time usage ingestion, pricing plan configuration, and customer-facing usage dashboards for teams shifting from seat-based to consumption pricing.",
-        "categories": ["Revenue"],
-    },
-    {
-        "name": "Togai (acquired by Zuora)",
-        "url": "https://www.togai.com",
-        "description": "Usage metering and rating engine with a low-code builder for configuring pricing on raw event data. Now part of Zuora's Billing/Revenue suite as a standalone consumption offering.",
         "categories": ["Revenue"],
     },
     {
@@ -792,7 +786,7 @@ TOOLS = [
     },
     {
         "name": "Farseer",
-        "url": "https://www.farseer.io",
+        "url": "https://www.farseer.com",
         "description": "FP&A and integrated business planning covering budgeting, forecasting, consolidation, and management reporting, with particular strength in Central/Eastern European markets and multi-entity, multi-currency planning.",
         "categories": ["FP&A"],
     },
@@ -831,12 +825,6 @@ TOOLS = [
         "name": "Teamohana",
         "url": "https://www.teamohana.com",
         "description": "Headcount management: a single source of truth for open reqs, planned hires, and budget vs. actuals, connecting HRIS and ATS data to the finance model.",
-        "categories": ["Headcount Planning"],
-    },
-    {
-        "name": "Knoetic",
-        "url": "https://www.knoetic.com",
-        "description": "People analytics for CHROs and CFOs: combines HRIS data with a peer network for benchmarking headcount, attrition, and compensation, giving finance and people teams shared context for headcount decisions.",
         "categories": ["Headcount Planning"],
     },
     # ERP additions

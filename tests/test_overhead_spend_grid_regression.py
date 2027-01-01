@@ -609,11 +609,12 @@ def test_every_type_date_input_sitewide_has_containment():
     import webapp.app as appmod
     source = inspect.getsource(appmod)
     tags = re.findall(r'<input type="date"[^>]*>', source)
-    # Sanity: this must find all three known sites (Add-a-charge Date,
-    # overhead-details inline-edit Date, Feature Taxonomy verified_as_of) —
+    # Sanity: this must find all four known sites (Add-a-charge Date,
+    # overhead-details inline-edit Date, Feature Taxonomy verified_as_of, a
+    # vendor product's checked date) —
     # if this count ever drops, either a site was removed (update this
     # test) or the regex stopped matching (a real regression in coverage).
-    assert len(tags) == 3, tags
+    assert len(tags) == 4, tags
     min_heights = []
     for tag in tags:
         style = _style_of(tag)
@@ -627,11 +628,12 @@ def test_every_type_date_input_sitewide_has_containment():
         mh = _declared_min_height(style)
         assert mh is not None, tag
         min_heights.append(mh)
-    # The three known sites' own measured sibling-text-input heights
-    # (43px Add-a-charge, 37px overhead-details, 27px Feature Taxonomy) —
+    # The known sites' own measured sibling-text-input heights (43px
+    # Add-a-charge, 37px overhead-details, 27px Feature Taxonomy and vendor
+    # products, which share one table style) —
     # pinned here so this test still catches a value silently drifting
     # even though it can't distinguish which tag is which by name alone.
-    assert sorted(min_heights) == [27, 37, 43]
+    assert sorted(min_heights) == [27, 27, 37, 43]
 
 
 def test_scroll_hint_has_a_real_gap_and_breathing_room(admin_client):
