@@ -143,8 +143,10 @@ def apply(lib: Library, p: dict, reviewed: bool) -> None:
 
 
 def _cite(lib: Library, community_id: int, name: str, sources: list[str]) -> None:
-    lib.set_entity_citations("community", community_id, "community_profile",
-                             [{"url": s, "title": name} for s in sources])
+    cites = [{"url": s, "title": name} for s in sources]
+    # New text with no sources must not keep the old text's list.
+    if not lib.set_generated_entity_citations("community", community_id, "community_profile", cites):
+        lib.clear_entity_citations("community", community_id, "community_profile")
 
 
 def main(argv: list[str] | None = None) -> int:
