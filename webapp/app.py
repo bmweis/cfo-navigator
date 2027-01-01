@@ -13410,6 +13410,12 @@ function stopGenAnim(hostId) {
 # that embeds this block.
 _MARK_AI_DRAFTED_JS = _MARK_AI_DRAFTED_JS.replace("__ADMIN_UNVERIFIED_BADGE__", gates.BADGE_TEXT_ADMIN)
 _GENERATE_DESC_JS = _MARK_AI_DRAFTED_JS + """
+// Hides the Sources list while the description has no [n] marker, which is
+// when a save would drop the sources.
+function syncDescriptionSources(ev) {
+  var el = document.getElementById('description-sources');
+  if (el) el.hidden = !/\\[\\d{1,2}\\]/.test(ev.target.value);
+}
 async function generateDescription(name, url, descId, statusId, summaryId, errBoxId, hostId) {
   name = (name || '').trim();
   url = (url || '').trim();
@@ -13451,9 +13457,10 @@ async function generateDescription(name, url, descId, statusId, summaryId, errBo
     showSaveAndMarkVerified('description', 'description-verify-badge', 'description-verify-action');
     // A hand-edit to the description after this Generate call clears the
     // AI-drafted-this-session flag the moment the admin types. It leaves the
-    // citations and the Sources list alone: the server decides from the [n]
-    // markers left in the text whether the sources are still needed, the
-    // same as the community profile. One-time listener: re-attached on the
+    // citations alone: the server decides from the [n] markers left in the
+    // text whether the sources are still needed, the same as the community
+    // profile. syncDescriptionSources shows the Sources list by that same
+    // rule. One-time listener: re-attached on the
     // next successful Generate, since a fresh draft needs the same guard.
     // Also retracts the just-shown Save-and-mark-verified action: once the
     // field is no longer AI-drafted-this-session, an ordinary Save clears
@@ -13468,6 +13475,7 @@ async function generateDescription(name, url, descId, statusId, summaryId, errBo
         descEl.removeEventListener('input', onEdit);
       }
       descEl.addEventListener('input', onEdit);
+      descEl.addEventListener('input', syncDescriptionSources);
     })();
     status.textContent = d.low_confidence
       ? 'Drafted from a fallback fetch (the direct page fetch needed help rendering). Verify facts before saving.'
