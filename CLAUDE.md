@@ -14208,6 +14208,11 @@ subscription.
   changes, which `report_meta.parse_meta_tsv` already allowed, and names every column. The export is
   `report-details-YYYY-MM-DD.tsv`. The members-only Buddy page's teaser line links "Benchmark reports" next to "How it
   works". Buddy page copy freshness gate: the teaser line is code-side; stored `ai_surfaces` rows not checked.
+- **Digests list and delete (2027-01-01).** `/admin/fpa-buddy/digests` now lists each stored digest with its
+  report and published month, flags digests that match no loaded report, and deletes one digest at a time behind
+  a confirm page (`linklib/digest_admin.py`; non-digest articles are refused). It also offers a report data file
+  of publish quarters suggested from digests' PUBLISHED dates (`/admin/fpa-buddy/digests/report-quarters.tsv`),
+  loaded through the report names preview. Buddy page copy freshness gate: no Buddy copy changed.
 - **Benchmark reports page, PR 2 (2026-12-31): the "who says what" grid.** `/tools/fpa-buddy/reports/compare?metric=&band=`
   (members and admin only, `_login_redirect` otherwise) shows one row per report for one metric: its own figure, statistic, band,
   period, definition and page, from `find_figures` (`linklib/who_says_what.py`). Planning heuristics, plans, estimates, other

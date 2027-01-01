@@ -27481,7 +27481,7 @@ _FPA_BUDDY_FIGURES_TOOLS = [
 ]
 # Benchmark tools: separate pages that are not sections of the figures page.
 _FPA_BUDDY_TOOL_PAGES = [
-    ("/admin/fpa-buddy/digests",      "Benchmark digests",   "Load digests of third-party benchmark reports into the Archive from a text bundle, so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs; each digest is stored as written and skipped by every automatic rewrite."),
+    ("/admin/fpa-buddy/digests",      "Benchmark digests",   "Load, list and delete digests of third-party benchmark reports in the Archive, so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs; each digest is stored as written and skipped by every automatic rewrite."),
     ("/admin/fpa-buddy/figures/recheck", "Figures to recheck", "Stored figures that FP&amp;A Buddy could not confirm in another report: a big gap between groups, or a large move between editions, seen nowhere else. Mark one checked once you have opened the report at the page shown."),
     ("/admin/fpa-buddy/figures/definitions", "Metric definitions", "The &ldquo;How these differ&rdquo; notes shown when a metric is stored under more than one definition (gross and net magic number, Rule of 40 on free cash flow or EBITDA). Draft until you approve; only approved text is shown in an answer."),
 ]
@@ -39760,12 +39760,13 @@ def _digest_notice(text: str, kind: str = "error") -> str:
             f'font-size:14px;margin:0 0 16px;">{text}</p>')
 
 
-def _digests_form_page(*, bundle: str = "", error: str = "", status: int = 200) -> HTMLResponse:
+def _digests_form_page(*, bundle: str = "", error: str = "", status: int = 200, notice_ok: str = "") -> HTMLResponse:
     from linklib import digests as _dg
     from linklib.embeddings import DOCUMENT_MAX_CHARS
     from linklib.agent import EFFORT_SETTINGS
     std = EFFORT_SETTINGS["standard"]["source_chars"]
-    notice = _digest_notice(_esc(error)) if error else ""
+    notice = (_digest_notice(_esc(error)) if error else "") + (_digest_notice(_esc(notice_ok), "info") if notice_ok else "")
+    listing = _digests_list_html()
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Benchmark digests</h1>
@@ -39782,7 +39783,7 @@ def _digests_form_page(*, bundle: str = "", error: str = "", status: int = 200) 
     <span style="font-size:12.5px;color:var(--muted);">Use the file or the box, not both. Preview writes nothing.</span>
   </div>
 </form>
-
+{listing}
 <h2 style="font-size:16px;margin:32px 0 10px;">Bundle format</h2>
 <p style="font-size:13.5px;color:var(--muted);margin:0 0 10px;">Digests are separated by a line holding only <code>=====</code>. The headers come first, one line each, then <code>CONTENT:</code> on its own line and the markdown, which runs to the next separator or the end of the file. The publisher in the example is invented.</p>
 <pre style="max-width:900px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:12.5px;line-height:1.5;overflow-x:auto;margin:0 0 14px;">{_esc(_DIGEST_FORMAT_EXAMPLE)}</pre>
@@ -39892,6 +39893,119 @@ async def _digest_bundle_from_request(request: Request) -> tuple[str, str]:
         except UnicodeDecodeError:
             return "", "The file is not UTF-8 text."
     return pasted, ""
+
+
+def _digests_list_html() -> str:
+    """The stored digests (2027-01-01): one row each with its report, published month and a Delete link, plus the
+    report quarters that the digests' dates suggest (linklib.digest_admin). Reads only."""
+    from linklib import digest_admin as _da
+    lib = _lib()
+    try:
+        rows = _da.list_digests(lib)
+        sug = _da.suggest_published(lib)
+    finally:
+        lib.close()
+    n_orphan = sum(1 for r in rows if not r["report_slug"])
+    trs = "".join(
+        f'<tr><td style="padding:8px 12px;font-size:13px;vertical-align:top;"><a href="/read/{r["id"]}">{_esc(r["title"])}</a></td>'
+        f'<td style="padding:8px 12px;font-size:13px;vertical-align:top;">'
+        + (_esc(r["report"]) if r["report_slug"] else '<span style="color:var(--alert);font-weight:600;">No loaded report</span>')
+        + f'</td><td style="padding:8px 12px;font-size:13px;vertical-align:top;white-space:nowrap;">{_esc(r["published"])}</td>'
+        f'<td style="padding:8px 12px;font-size:13px;vertical-align:top;"><a href="/admin/fpa-buddy/digests/{r["id"]}/delete" '
+        f'style="color:var(--alert);">Delete</a></td></tr>'
+        for r in rows)
+    table = (f"""<div class="table-frame" style="overflow-x:auto;overflow-y:hidden;max-width:900px;">
+<table style="width:100%;min-width:{_TABLE_FLOOR_NARROW}px;"><thead><tr style="background:var(--accent-light);">
+<th style="{_DIGEST_TH}">Digest</th><th style="{_DIGEST_TH}">Report</th><th style="{_DIGEST_TH}">Published</th><th style="{_DIGEST_TH}">Actions</th>
+</tr></thead><tbody>{trs}</tbody></table></div>""" if rows else
+             '<p style="font-size:14px;color:var(--muted);margin:0;">No digests are stored yet.</p>')
+    orphan = (f'<p style="font-size:13.5px;color:var(--ink-soft);margin:8px 0 0;">{n_orphan} digest{"s" if n_orphan != 1 else ""} '
+              'match no loaded report by landing page. A deleted report leaves its digests behind, so check these first.</p>'
+              if n_orphan else "")
+    n_s = len(sug["suggested"])
+    quarters = (f"""<h2 style="font-size:16px;margin:32px 0 10px;">Report quarters from digests</h2>
+<p style="font-size:13.5px;color:var(--ink-soft);max-width:900px;margin:0 0 10px;line-height:1.6;">{n_s} report{"s" if n_s != 1 else ""} with no publish quarter
+{"has" if n_s == 1 else "have"} one from their digests' published dates. {len(sug["year_only"])} only have a year, {len(sug["disagree"])} have digests
+that disagree, {len(sug["no_digest"])} have no digest, and {sug["already_set"]} already have a quarter. The file lists report_slug and published only,
+so loading it through <a href="/admin/fpa-buddy/figures">Report names</a> changes nothing else. Preview shows every change first.</p>
+""" + ('<p style="margin:0;"><a class="btn btn-ghost" href="/admin/fpa-buddy/digests/report-quarters.tsv" style="font-size:14px;padding:9px 20px;">Download suggested quarters</a></p>'
+       if n_s else ""))
+    return f"""<h2 style="font-size:16px;margin:32px 0 10px;">Stored digests ({len(rows)})</h2>
+{table}{orphan}{quarters}"""
+
+
+def _digest_delete_page(article_id: int, *, error: str = "", status: int = 200) -> HTMLResponse:
+    lib = _lib()
+    try:
+        from linklib import digest_admin as _da
+        ok = _da.is_digest(lib, article_id)
+        art = lib.get_article(article_id) if ok else None
+    finally:
+        lib.close()
+    if not art:
+        return _digests_form_page(error=f"#{article_id} is not a stored digest.", status=404)
+    notice = _digest_notice(_esc(error)) if error else ""
+    body = f"""<div class="page page-standard">
+<p style="margin:0 0 4px;"><a href="/admin/fpa-buddy/digests" style="font-size:13px;color:var(--muted);">&larr; Benchmark digests</a></p>
+<h1>Delete this digest?</h1>
+{notice}
+<p style="font-size:15px;margin:0 0 6px;"><strong>{_esc(art.get("title") or "")}</strong></p>
+<p style="font-size:13.5px;color:var(--muted);margin:0 0 16px;word-break:break-all;">{_esc(art.get("url") or "")}</p>
+<p style="font-size:14px;color:var(--ink-soft);max-width:760px;line-height:1.6;margin:0 0 16px;">FP&amp;A Buddy stops answering from it. The report's figures stay. This can't be undone, but loading the digest's bundle again brings it back.</p>
+<form method="post" action="/admin/fpa-buddy/digests/{article_id}/delete" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+  <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;background:var(--alert);border-color:var(--alert);">Delete digest</button>
+  <a href="/admin/fpa-buddy/digests" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;">Keep it</a>
+</form>
+</div>"""
+    return HTMLResponse(_page("Delete digest—Admin", "Admin", body, authed=True), status_code=status)
+
+
+@app.get("/admin/fpa-buddy/digests/report-quarters.tsv")
+async def admin_digests_quarters_tsv(request: Request):
+    """The report quarters suggested from digests' published dates, as a report data file (report_slug, published)
+    for the Report names preview and load. Writes nothing."""
+    gate = _digest_gate(request, post=False)
+    if gate is not None:
+        return gate
+    from linklib import digest_admin as _da
+
+    def _work():
+        lib = _lib()
+        try:
+            return _da.suggest_published_tsv(lib)
+        finally:
+            lib.close()
+    text = await run_in_threadpool(_work)
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return Response(text, media_type="text/tab-separated-values; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="report-quarters-{day}.tsv"'})
+
+
+@app.get("/admin/fpa-buddy/digests/{article_id}/delete", response_class=HTMLResponse)
+def admin_digest_delete_confirm(request: Request, article_id: int):
+    gate = _digest_gate(request, post=False)
+    if gate is not None:
+        return gate
+    return _digest_delete_page(article_id)
+
+
+@app.post("/admin/fpa-buddy/digests/{article_id}/delete", response_class=HTMLResponse)
+def admin_digest_delete(request: Request, article_id: int):
+    """Deletes one digest article after the confirm page. Admin session only (the save token is refused), one at a
+    time. Refuses any article that is not tagged benchmark-digest. One archive-audit row."""
+    _digest_gate(request, post=True)
+    from linklib import digest_admin as _da
+    lib = _lib()
+    try:
+        if not _da.is_digest(lib, article_id):
+            return _digests_form_page(error=f"#{article_id} is not a stored digest, so nothing was deleted.", status=404)
+        art = lib.get_article(article_id) or {}
+        lib.delete_article(article_id)
+        _log_archive_audit(lib, request, "delete", article_id, detail=f"digest delete: {art.get('url') or ''}")
+    finally:
+        lib.close()
+    backup.maybe_backup(DB_PATH)
+    return _digests_form_page(notice_ok=f"Deleted digest #{article_id}: {art.get('title') or ''}")
 
 
 @app.get("/admin/fpa-buddy/digests", response_class=HTMLResponse)
