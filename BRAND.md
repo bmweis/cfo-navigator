@@ -556,8 +556,8 @@ graffiti marks on admin tables, forms, or the chat UI.
   disclosure, at every nesting level, loads collapsed** — nesting goes three
   deep on `/admin` today (CFO Toolbox → Reader → a quadrant), so "collapsed by default" has to
   hold for a group that only ever renders inside another one. The one approved exception is the
-  vendor page (Brian, 2027-01-01). Every box there is a group-level disclosure (`_tp_fold`) that loads
-  **open**: the boxes are the page's content, and closing one is the reader's choice. Inside Key features,
+  vendor and community profile pages (Brian, 2027-01-01). Every box there is a group-level disclosure (`_tp_fold`) that loads
+  **open**: the boxes are the page's content, and closing one is the reader's choice. Inside a vendor's Key features,
   each category is an item-level disclosure with its feature count; the vendor's primary category loads
   open and the others load collapsed.
 - **Tables** — one format for every table on the site (2026-09): a

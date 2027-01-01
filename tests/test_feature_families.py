@@ -178,15 +178,24 @@ def test_features_close_the_main_column_and_every_box_folds_open(app):
     assert [col.count('<details class="tp-fold" open><summary>') for col in (main, side)] == [4, 2]
 
 
-def test_community_page_boxes_do_not_fold(app):
+def test_every_community_box_folds_and_loads_open(app):
     client, appmod = app
     lib = appmod._lib()
     try:
-        cid = lib.add_community("Peers", "https://peers.example.com", "d", "$", ["FP&A"], approved=1)
-        slug = lib.get_community(cid)["slug"]
+        bare = lib.add_community("Bare", "https://bare.example.com", "d", "$", ["FP&A"], approved=1)
+        full = lib.add_community("Peers", "https://peers.example.com", "d", "$", ["FP&A"], approved=1)
+        lib.upsert_community_profile(full, verdict_summary="Best for peers.", ideal_member="Controllers.")
+        slugs = [lib.get_community(c)["slug"] for c in (bare, full)]
     finally:
         lib.close()
-    assert 'class="tp-fold"' not in client.get(f"/tools/communities/{slug}").text
+    for slug in slugs:
+        html = client.get(f"/tools/communities/{slug}").text
+        band = html[html.index('<div class="tp-band">'):html.index("<style>", html.index('<div class="tp-band">'))]
+        main, side = band.split('<div class="tp-col-stack">')[1:3]
+        # Bottom line and the five profile groups; then Screenshot, Program details, Similar communities.
+        assert [c.count('<details class="tp-fold" open><summary>') for c in (main, side)] == [6, 3]
+        assert band.count('class="tp-card-h"') == band.count('<summary><h2 class="tp-card-h"')
+        assert ".tp-fold>summary{display:flex" in html
 
 
 @pytest.mark.parametrize("size,across", [((1280, 900), 2), ((390, 844), 1)])

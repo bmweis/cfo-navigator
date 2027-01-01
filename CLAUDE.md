@@ -6625,9 +6625,9 @@ never reads as something to tap.
   Competitors, each independently scannable (`sidebar_col`). (Superseded
   2027-01 for one card: Key features, by then up to 50 features long, moved
   to the end of the main column, two across, with one fold per category, and
-  the sidebar is screenshot -> Products -> Competitors. Every box on the page
-  opens and closes through `_tp_fold`, and loads open. The Community profile
-  page shares `_empty_state_card` and `_screenshot_card_html` but doesn't fold.) The hero
+  the sidebar is screenshot -> Products -> Competitors. Every box on this page
+  and on the Community profile page opens and closes through `_tp_fold`, and
+  loads open.) The hero
   (logo/name/tags/subhead/review-status/actions) is now full-width above
   the two-column band — screenshot no longer sits beside it the way it
   used to (that was hero-paired-with-screenshot; it now opens the sidebar

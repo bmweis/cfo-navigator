@@ -2971,7 +2971,7 @@ def _sticker(text: str, *, rotate: float = 5, top: str = "-10px",
 
 
 def _tp_fold(head_html: str, body_html: str) -> str:
-    """One box on a vendor page that a reader can close and open again: its
+    """One box on a vendor or community page that a reader can close and open again: its
     heading is the summary, with the chevron at the right (BRAND.md's
     group-level disclosure). Loads open, so nothing on the page is hidden
     until the reader hides it."""
@@ -2979,7 +2979,27 @@ def _tp_fold(head_html: str, body_html: str) -> str:
             f'<span class="disclosure-caret" aria-hidden="true"></span></summary>{body_html}</details>')
 
 
-def _empty_state_card(title: str, text: str, fold: bool = False) -> str:
+# Shared by the vendor and community profile pages (spliced into an f-string, so plain braces).
+_TP_FOLD_CSS = """.tp-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;}
+.tp-fold>summary .tp-card-h{margin:0;min-width:0;}
+.tp-fold[open]>summary{margin-bottom:14px;}
+.tp-fold>summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:3px;}
+/* The top padding keeps the chevron clear of the Featured sticker on this corner. */
+.tp-shot-card .tp-fold>summary{padding:12px 8px 0;}
+.tp-shot-card .tp-fold:not([open])>summary{padding-bottom:12px;}"""
+
+
+def _tp_bottom_line(text: str, badge: str) -> str:
+    """The seafoam "Bottom line" callout that opens a vendor or community page."""
+    head = ('<div style="font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;'
+            f'color:var(--seafoam-deep);">Bottom line{badge}</div>')
+    body = ('<div class="narrative-md" style="color:var(--navy);font-size:16px;line-height:1.5;'
+            f'overflow-wrap:break-word;word-break:break-word;">{render_narrative_markdown(text)}</div>')
+    return ('<div style="background:var(--seafoam-wash);border-top:2px solid var(--seafoam-mid);'
+            f'border-radius:0 0 10px 10px;padding:18px 22px;">{_tp_fold(head, body)}</div>')
+
+
+def _empty_state_card(title: str, text: str) -> str:
     """Visitor-and-admin-visible placeholder for a whole profile-page
     section that's never been generated/populated at all (Software and
     Communities profile pages). Originally a dashed floating box, admin-only
@@ -2996,11 +3016,10 @@ def _empty_state_card(title: str, text: str, fold: bool = False) -> str:
     (see `_empty_state_text` below) — this helper only renders whatever
     string it's given. Distinct from a single empty field inside an
     otherwise-populated section, which shows muted "No details available"
-    text inline — that case predates this standard and needed no change.
-    `fold` is for the vendor page, where every box opens and closes."""
+    text inline — that case predates this standard and needed no change."""
     head = f'<h2 class="tp-card-h">{_esc(title)}</h2>'
     line = f'<p style="margin:0;color:var(--muted);font-style:italic;">{_esc(text)}</p>'
-    return f'<div class="tp-card">{_tp_fold(head, line) if fold else head + line}</div>'
+    return f'<div class="tp-card">{_tp_fold(head, line)}</div>'
 
 
 def _empty_state_text(visitor_text: str, admin_suffix: str = "", authed: bool = False) -> str:
@@ -3574,7 +3593,7 @@ def _screenshot_slot_caption(url: str, captured_at: str, label: str) -> str:
     return f"{label} screenshot, manually set—no capture date"
 
 
-def _screenshot_card_html(entity: dict, featured_sticker: str = "", fold: bool = False) -> str:
+def _screenshot_card_html(entity: dict, featured_sticker: str = "") -> str:
     """Renders the .tp-shot-card for a tool or community profile page.
     Single-screenshot records (the common case at launch — no app screenshot
     curated yet) render exactly as before Phase E: one frame, one caption, no
@@ -3625,9 +3644,7 @@ def _screenshot_card_html(entity: dict, featured_sticker: str = "", fold: bool =
                        '}</script>')
         card_class = "tp-card tp-shot-card has-app"
 
-    body_html = f"{slides_html}\n  {toggle_html}"
-    if fold:
-        body_html = _tp_fold(f'<h2 class="tp-card-h">{_esc(tool_labels.SCREENSHOT)}</h2>', body_html)
+    body_html = _tp_fold(f'<h2 class="tp-card-h">{_esc(tool_labels.SCREENSHOT)}</h2>', slides_html + toggle_html)
     return f"""<div class="{card_class}">
   {featured_sticker}
   {body_html}
@@ -10649,7 +10666,7 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     else:
         _comp_copy = gates.EMPTY_COPY["tool_competitors"]
         competitors_block = _empty_state_card("Competitors", _empty_state_text(
-            _comp_copy.visitor_text, _comp_copy.admin_suffix, authed), fold=True)
+            _comp_copy.visitor_text, _comp_copy.admin_suffix, authed))
 
     # "Bottom line" callout — same seafoam treatment as the Communities
     # profile page's verdict_summary callout (Phase 3b), replacing the old
@@ -10676,19 +10693,11 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     differentiation_block = ""
     if (tool.get("competitive_differentiation") or "").strip():
         _diff_badge = _review_state_badge(_diff_unverified, authed, "tp-verify")
-        _diff_head = ('<div style="font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;'
-                      f'color:var(--seafoam-deep);">Bottom line{_diff_badge}</div>')
-        _diff_body = ('<div class="narrative-md" style="color:var(--navy);font-size:16px;line-height:1.5;'
-                      'overflow-wrap:break-word;word-break:break-word;">'
-                      f"{render_narrative_markdown(tool['competitive_differentiation'])}</div>")
-        differentiation_block = f"""<div style="background:var(--seafoam-wash);border-top:2px solid var(--seafoam-mid);
-  border-radius:0 0 10px 10px;padding:18px 22px;">
-  {_tp_fold(_diff_head, _diff_body)}
-</div>"""
+        differentiation_block = _tp_bottom_line(tool['competitive_differentiation'], _diff_badge)
     else:
         _diff_copy = gates.EMPTY_COPY["tool_differentiation"]
         differentiation_block = _empty_state_card("Bottom line", _empty_state_text(
-            _diff_copy.visitor_text, _diff_copy.admin_suffix, authed), fold=True)
+            _diff_copy.visitor_text, _diff_copy.admin_suffix, authed))
 
     # Radical-transparency review standard (supersedes the old Abacum-
     # fabrication-finding publish gate): `agent_taxonomy_needs_verification`
@@ -10727,7 +10736,7 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     else:
         _at_copy = gates.EMPTY_COPY["tool_agent_taxonomy"]
         agent_taxonomy_block = _empty_state_card(tool_labels.EYEBROW_AGENT, _empty_state_text(
-            _at_copy.visitor_text, _at_copy.admin_suffix, authed), fold=True)
+            _at_copy.visitor_text, _at_copy.admin_suffix, authed))
 
     # Key features card (Feature Taxonomy Phase 2) — replaces the legacy
     # free-text tool_features card (retired outright in Phase 1b PR 2, see
@@ -10772,7 +10781,7 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
                      if cats else "")
 
     featured_sticker = _sticker("Featured", rotate=8, top="-14px", right="-16px", size=14) if tool.get("promoted") else ""
-    screenshot_block = _screenshot_card_html(tool, featured_sticker, fold=True)
+    screenshot_block = _screenshot_card_html(tool, featured_sticker)
 
     advisor_mark_html = '<span class="tp-fn-mark">*</span>' if tool.get("advisor") else ""
     footnote_block = ""
@@ -11020,7 +11029,7 @@ function submitIntroForm() {{
         # wording (see CLAUDE.md's transparency-standard note).
         _desc_copy = gates.EMPTY_COPY["tool_description"]
         description_card = _empty_state_card("Description", _empty_state_text(
-            _desc_copy.visitor_text, _desc_copy.admin_suffix, authed), fold=True)
+            _desc_copy.visitor_text, _desc_copy.admin_suffix, authed))
 
     # Main column (narrative, continuous flow) vs. sidebar (reference/lookup
     # content) — the same "reference sidebar" pattern the Community profile
@@ -11099,13 +11108,7 @@ function submitIntroForm() {{
 .tp-card-h{{font-family:var(--font-head);font-weight:600;font-size:18px;color:var(--ink);margin:0 0 14px;letter-spacing:-0.01em;}}
 .tp-card-h small{{display:block;font-family:var(--font-body);font-weight:500;font-size:12px;color:var(--muted);
   text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;}}
-.tp-fold>summary{{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;}}
-.tp-fold>summary .tp-card-h{{margin:0;min-width:0;}}
-.tp-fold[open]>summary{{margin-bottom:14px;}}
-.tp-fold>summary:focus-visible{{outline:2px solid var(--accent);outline-offset:4px;border-radius:3px;}}
-/* The top padding keeps the chevron clear of the Featured sticker on this corner. */
-.tp-shot-card .tp-fold>summary{{padding:12px 8px 0;}}
-.tp-shot-card .tp-fold:not([open])>summary{{padding-bottom:12px;}}
+{_TP_FOLD_CSS}
 .tp-card p{{font-size:15px;line-height:1.7;color:var(--ink-soft);margin:0;overflow-wrap:break-word;word-break:break-word;}}
 {_NARRATIVE_MD_CSS}
 .tp-shot-card{{padding:12px;text-align:center;position:relative;overflow:visible;}}
@@ -13024,11 +13027,8 @@ def tools_community_profile(request: Request, slug: str):
     # unchanged by this standard, since it was already visitor-visible.
     verdict_block = ""
     if (_display_profile.get("verdict_summary") or "").strip():
-        verdict_block = f"""<div style="background:var(--seafoam-wash);border-top:2px solid var(--seafoam-mid);
-  border-radius:0 0 10px 10px;padding:18px 22px;margin-bottom:22px;">
-  <div style="font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--seafoam-deep);margin-bottom:6px;">Bottom line{_profile_badge}</div>
-  <div class="narrative-md" style="color:var(--navy);font-size:16px;line-height:1.5;overflow-wrap:break-word;word-break:break-word;">{render_narrative_markdown(_display_profile['verdict_summary'])}</div>
-</div>"""
+        verdict_block = ('<div style="margin-bottom:22px;">'
+                         f"{_tp_bottom_line(_display_profile['verdict_summary'], _profile_badge)}</div>")
     else:
         _comm_bl_copy = gates.EMPTY_COPY["community_bottom_line"]
         verdict_block = (f'<div style="margin-bottom:22px;">'
@@ -13070,8 +13070,7 @@ def tools_community_profile(request: Request, slug: str):
                 if not (_display_profile.get(key) or "").strip()
             )
             cards.append(f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(group_title)}{_profile_badge}</h2>
-  {sections}{missing}
+  {_tp_fold(f'<h2 class="tp-card-h">{_esc(group_title)}{_profile_badge}</h2>', sections + missing)}
 </div>""")
         else:
             # "This section hasn't been researched." is a deliberate
@@ -13124,8 +13123,7 @@ def tools_community_profile(request: Request, slug: str):
     details_card = ""
     if detail_rows:
         details_card = f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(compare.PROGRAM_DETAILS_TITLE)}</h2>
-  {''.join(detail_rows)}
+  {_tp_fold(f'<h2 class="tp-card-h">{_esc(compare.PROGRAM_DETAILS_TITLE)}</h2>', ''.join(detail_rows))}
 </div>"""
 
     # Similar communities—same tp-chip-row treatment as Software's
@@ -13138,8 +13136,7 @@ def tools_community_profile(request: Request, slug: str):
             for s in similar_communities
         )
         similar_communities_block = f"""<div class="tp-card">
-  <h2 class="tp-card-h">Similar communities</h2>
-  <div class="tp-chip-row">{similar_chips}</div>
+  {_tp_fold('<h2 class="tp-card-h">Similar communities</h2>', f'<div class="tp-chip-row">{similar_chips}</div>')}
 </div>"""
     else:
         # Extrapolated from the approved Competitors visitor-counterpart
@@ -13207,6 +13204,7 @@ def tools_community_profile(request: Request, slug: str):
 .tp-admin-divider{{width:1px;align-self:stretch;background:var(--line-strong);margin:0 2px;}}
 .tp-card{{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px;}}
 .tp-card-h{{font-family:var(--font-head);font-weight:600;font-size:18px;color:var(--ink);margin:0 0 14px;letter-spacing:-0.01em;}}
+{_TP_FOLD_CSS}
 .tp-card p{{font-size:15px;line-height:1.7;color:var(--ink-soft);margin:0;overflow-wrap:break-word;word-break:break-word;}}
 {_NARRATIVE_MD_CSS}
 .tp-shot-card{{padding:12px;text-align:center;position:relative;overflow:visible;}}
