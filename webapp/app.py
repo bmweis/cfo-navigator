@@ -13317,23 +13317,11 @@ function markAiCitations(citations, model) {
 // The Sources list for a fresh draft: the server renders it with the same
 // helper the saved view uses (_citations_list_html) and the Generate route
 // sends it back as sources_html, so the [n] markers can be checked before
-// Save. clearGeneratedSources only removes a list Generate put there, never
-// the saved one the page was rendered with.
+// Save.
 function showGeneratedSources(id, html) {
   var el = document.getElementById(id);
   if (!el) return;
   el.innerHTML = html || '';
-  el.dataset.generated = '1';
-}
-function clearGeneratedSources(id) {
-  var el = document.getElementById(id);
-  if (el && el.dataset.generated) { el.innerHTML = ''; delete el.dataset.generated; }
-}
-function clearAiCitations() {
-  var el = document.getElementById('ai-drafted-citations');
-  if (el) el.value = '';
-  var modelEl = document.getElementById('ai-drafted-citations-model');
-  if (modelEl) modelEl.value = '';
 }
 // Confidence indicator (2026-08) — the model's own self-reported "confident"
 // flag from a generation call (Description/Competitive differentiation so
@@ -13461,11 +13449,11 @@ async function generateDescription(name, url, descId, statusId, summaryId, errBo
     // badge/button already covers both fields, same as the server-rendered
     // version does via description_needs_verification.
     showSaveAndMarkVerified('description', 'description-verify-badge', 'description-verify-action');
-    // A hand-edit to the description after this Generate call means its
-    // text no longer matches what the citations above actually ground—
-    // clear the AI-drafted-this-session flag and the citations together the
-    // moment the admin types, so a save right after doesn't ship stale
-    // citations against edited text. One-time listener: re-attached on the
+    // A hand-edit to the description after this Generate call clears the
+    // AI-drafted-this-session flag the moment the admin types. It leaves the
+    // citations and the Sources list alone: the server decides from the [n]
+    // markers left in the text whether the sources are still needed, the
+    // same as the community profile. One-time listener: re-attached on the
     // next successful Generate, since a fresh draft needs the same guard.
     // Also retracts the just-shown Save-and-mark-verified action: once the
     // field is no longer AI-drafted-this-session, an ordinary Save clears
@@ -13476,8 +13464,6 @@ async function generateDescription(name, url, descId, statusId, summaryId, errBo
       if (!descEl) return;
       function onEdit() {
         unmarkAiDrafted('description');
-        clearAiCitations();
-        clearGeneratedSources('description-sources');
         hideSaveAndMarkVerified('description-verify-badge', 'description-verify-action');
         descEl.removeEventListener('input', onEdit);
       }
@@ -13536,6 +13522,16 @@ def _community_citation_action(submitted_texts, fresh_citations: list, stored_ci
     if not _profile_text_has_citation_markers(submitted_texts):
         return "clear" if stored_citations else "none"
     return "keep"
+
+
+def _submitted_description_citations(form, description: str, ai_drafted) -> list[dict]:
+    """The sources a Generate click on this page handed back, when this save
+    should store them: the draft as generated, or the draft edited by hand
+    afterwards with at least one `[n]` still in it. The payload is empty
+    unless Generate ran, and is validated either way."""
+    if "description" not in ai_drafted and not _profile_text_has_citation_markers([description]):
+        return []
+    return _validate_citations_payload(form.get("ai_drafted_citations") or "")
 
 
 # Phase G PR 2: (entity_type, field_name) pairs that no longer get a
@@ -21272,10 +21268,7 @@ async def admin_tools_new_submit(request: Request, background_tasks: BackgroundT
         int(ai_low_confidence["description"]) if "description" in ai_drafted and "description" in ai_low_confidence
         else None
     )
-    description_citations = (
-        _validate_citations_payload(form.get("ai_drafted_citations") or "")
-        if "description" in ai_drafted else []
-    )
+    description_citations = _submitted_description_citations(form, description, ai_drafted)
     citations_model = (form.get("ai_drafted_citations_model") or "").strip()
     lib = _lib()
     try:
@@ -22226,18 +22219,7 @@ async def admin_tools_edit_submit(request: Request, slug: str):
         if "competitive_differentiation" in ai_drafted and "competitive_differentiation" in ai_low_confidence
         else None
     )
-    # Citations-API grounding fix, Phase 2 — same "fresh draft this submit"
-    # gate as description_needs_verification/description_confident above:
-    # citations persist only when this exact save follows a Generate click
-    # for description (the browser-carried, server-validated payload — see
-    # _validate_citations_payload — is trusted only in that case); any other
-    # save (a hand-edit, or a resave that never touched Generate) clears
-    # them, same "editing/saving is itself a confirmation" convention
-    # update_tool_agent_taxonomy already applies to its own citations.
-    description_citations = (
-        _validate_citations_payload(form.get("ai_drafted_citations") or "")
-        if "description" in ai_drafted else []
-    )
+    description_citations = _submitted_description_citations(form, description, ai_drafted)
     citations_model = (form.get("ai_drafted_citations_model") or "").strip()
     lib = _lib()
     try:
@@ -22251,17 +22233,19 @@ async def admin_tools_edit_submit(request: Request, slug: str):
                         description_low_confidence=description_low_confidence,
                         clear_description_verification_stamp=bool(description_needs_verification),
                         source="admin-edit", primary_category=primary_category)
-        # Three branches (issue #634): fresh validated citations from this
-        # submit's Generate write; otherwise clear only if the description's
-        # text actually changed (`tool` is the row as it was BEFORE this
-        # save); otherwise leave the stored rows alone. The hidden
-        # ai-drafted-citations field is empty on every fresh page load, so
-        # "no fresh citations" alone can't mean "the text changed" — an
-        # unrelated save used to wipe them. Description only: summary has
-        # no citations of its own.
-        if "description" in ai_drafted and description_citations:
+        # Three branches: fresh validated citations from this submit's
+        # Generate write; otherwise a changed description clears its stored
+        # sources only when it has no [n] marker left, or is a new draft that
+        # came back with no sources (`tool` is the row as it was BEFORE this
+        # save); otherwise the stored rows stay. An edited description that
+        # still cites [1] still needs its source list (2027-01; any edit used
+        # to clear it and leave the markers pointing at nothing). Same rule
+        # as the community profile. An unrelated save never touches them
+        # (issue #634). Description only: summary has no citations.
+        if description_citations:
             lib.set_generated_entity_citations("tool", tool_id, "description", description_citations, model=citations_model)
-        elif norm_for_compare(tool.get("description")) != norm_for_compare(description):
+        elif (norm_for_compare(tool.get("description")) != norm_for_compare(description)
+              and ("description" in ai_drafted or not _profile_text_has_citation_markers([description]))):
             lib.clear_entity_citations("tool", tool_id, "description")
         lib.update_tool_differentiation(tool_id, competitive_differentiation,
                                         needs_verification=competitive_differentiation_needs_verification,

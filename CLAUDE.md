@@ -954,7 +954,11 @@ library.db            # NOT in git (personal data, large). Lives beside the code
   description textarea clears both the AI-drafted flag and the citations
   the moment the admin types over a fresh draft, so a save right after
   hand-editing doesn't ship citations grounding text that no longer
-  exists. **Also fixes a real pre-existing gap, as its own commit, per
+  exists. **Superseded 2027-01:** both vendor fields now follow the
+  community profile's rule. An edit keeps the sources while at least one
+  `[n]` is left in the text and clears them once none is, and a draft
+  edited before saving keeps the sources that came with it (see
+  `_submitted_description_citations`). **Also fixes a real pre-existing gap, as its own commit, per
   explicit direction rather than silently bundled in**: the "Add software"
   form never carried the `ai-drafted-fields`/`ai-drafted-confidence`
   hidden inputs at all, so a brand-new tool created straight from a
