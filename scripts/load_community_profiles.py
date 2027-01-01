@@ -9,6 +9,8 @@ The file is a list. One entry per community:
    "set": {"ideal_member": "...", ...},         the new text
    "sources": ["https://..."]}                  [1] in the text is the first one
 
+  {"id": 10, "url": "https://...", "delete": true}   deleted for good, with its profile
+
 A community has one source list, shared by every field, so "sources" is always the
 full list for the whole profile. Leave it out for a profile with no [n] marks.
 
@@ -43,12 +45,22 @@ def _sources(lib: Library, community_id: int) -> list[str]:
 def plan(lib: Library, entries: list[dict]) -> tuple[dict, list[str]]:
     """What the file would do, and every problem found. Writes nothing."""
     problems: list[str] = []
-    p = {"update": [], "edited": [], "unchanged": 0}
+    p = {"update": [], "delete": [], "edited": [], "unchanged": 0}
     seen: set = set()
     for n, e in enumerate(entries, 1):
         cid, new, sources = e.get("id"), e.get("set") or {}, e.get("sources") or []
         com = lib.get_community(cid)
         old = lib.get_community_profile(cid)
+        if e.get("delete"):
+            if new:
+                problems.append(f"entry {n}: delete a community or change it, not both")
+            elif not com:
+                p["unchanged"] += 1                # already deleted on an earlier run
+            elif normalize_url(com["url"]) != normalize_url(e.get("url") or ""):
+                problems.append(f"entry {n}: community {cid} is {com['name']!r} at {com['url']}, not {e.get('url')!r}")
+            else:
+                p["delete"].append(com)
+            continue
         if not com or not old or normalize_url(com["url"]) != normalize_url(e.get("url") or ""):
             problems.append(f"entry {n}: community {cid} at {e.get('url')!r} has no profile in this database")
             continue
@@ -87,6 +99,9 @@ def plan(lib: Library, entries: list[dict]) -> tuple[dict, list[str]]:
 
 
 def apply(lib: Library, p: dict, reviewed: bool) -> None:
+    for c in p["delete"]:
+        lib.clear_entity_citations("community", c["id"], "community_profile")
+        lib.delete_community(c["id"])
     for u in p["update"]:
         cid, old = u["community"]["id"], u["old"]
         if u["changes"]:
@@ -118,6 +133,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Communities to update: {len(p['update'])}")
         for u in p["update"]:
             print(f"  ~ {u['community']['name']}: {', '.join(u['changes'] + ['sources'] * u['recite'])}")
+        print(f"Communities to DELETE for good: {len(p['delete'])}")
+        for c in p["delete"]:
+            print(f"  - {c['name']}")
         print(f"Already as listed: {p['unchanged']}")
         print(f"Skipped, edited on the site since the draft: {len(p['edited'])}")
         for name, moved in p["edited"]:
@@ -129,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
         # Write, then read back: a second plan must have nothing left to do.
         left, problems = plan(lib, entries)
         skipped = len(p["edited"])
-        if problems or left["update"] or len(left["edited"]) != skipped:
+        if problems or left["update"] or left["delete"] or len(left["edited"]) != skipped:
             print("WRITTEN, but the check afterwards found profiles that didn't land.", file=sys.stderr)
             return 1
         print("\nDone. Read back and checked: every profile in the file is in the database"

@@ -247,18 +247,6 @@ COMMUNITIES = [
         "categories": ["Free vendor-sponsored"],
     },
     {
-        "name": "FP&A Community (Datarails)",
-        "url": "https://www.datarails.com/community",
-        "demographic": "FP&A professionals & finance leaders",
-        "cost_band": "Free",
-        "sponsorship_type": "Vendor-sponsored",
-        "sponsor_name": "Datarails",
-        "access": "Application (3+ years experience)",
-        "format": "Slack + resource hub",
-        "notes": "Member count not published.",
-        "categories": ["Free vendor-sponsored"],
-    },
-    {
         "name": "Finance Alliance",
         "url": "https://www.financealliance.io",
         "demographic": "CFOs, VPs Finance, and Finance Directors/Managers",

@@ -71,6 +71,21 @@ def test_a_profile_edited_since_the_draft_is_skipped(lib, tmp_path, capsys):
     assert _profile(lib)["value_prop"] == "By hand."
 
 
+def test_delete_removes_the_named_community_once(lib, tmp_path, capsys):
+    lib.add_community("Keeper", "https://keeper.example", "CFOs", "Free", ["Treasury"], approved=1)
+    e = {"id": 1, "url": URL, "delete": True}
+    assert _run(lib, tmp_path, [e]) == 0
+    assert "DELETE for good: 1\n  - Guild" in capsys.readouterr().out and _profile(lib)
+    assert _run(lib, tmp_path, [{**e, "url": "https://other.example"}], "--apply") == 1 and _profile(lib)
+    assert _run(lib, tmp_path, [{**e, "set": {"value_prop": "New."}}], "--apply") == 1 and _profile(lib)
+    assert _run(lib, tmp_path, [e], "--apply") == 0
+    assert lib.get_community(1) is None and _profile(lib) is None and loader._sources(lib, 1) == []
+    assert lib.get_community(2)["name"] == "Keeper"
+    capsys.readouterr()
+    assert _run(lib, tmp_path, [e], "--apply") == 0                # safe to re-run
+    assert "Already as listed: 1" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("new,change,words", [
     ({"value_prop": "x" * 801}, {}, "limit is 800"),
     ({"slug": "x"}, {}, "unknown field"),
