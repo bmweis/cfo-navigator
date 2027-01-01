@@ -67,6 +67,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import markdown as _markdown
 
 from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.exception_handlers import http_exception_handler
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
@@ -4579,6 +4581,18 @@ def _underline_phrase(text: str, phrase: str, stroke: float = 4.0, color: str = 
     return f"{_esc(before)}{underlined}{_esc(after)}"
 
 
+# The words the homepage headline underlines, first match wins; with none of
+# them in the admin-edited headline, the last word. Both apostrophes, because a
+# phone keyboard types the curly one.
+_HOME_UNDERLINE_PHRASES = ("strategic partner", "scorer's table", "scorer\u2019s table")
+
+
+def _home_headline_html(headline: str) -> str:
+    """The homepage hero heading with its one marker-underlined phrase."""
+    phrase = next((p for p in _HOME_UNDERLINE_PHRASES if p in headline.lower()), _HOME_UNDERLINE_PHRASES[0])
+    return _underline_phrase(headline, phrase)
+
+
 def _card_icon(index: int, svg_path: str, size: int = 34) -> str:
     """2px-stroke line-icon badge for a card-row grid (2-up, 3-up, or 4-up).
     Cycles seafoam-wash -> navy-wash by `index` (coral dropped from this
@@ -4719,6 +4733,66 @@ _ICON_HALF_CIRCLE = '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 1
 
 
 # ---------------------------------------------------------------------------
+# Missing pages
+# ---------------------------------------------------------------------------
+
+# Four headings, each with its own original line drawing (BRAND.md section 4,
+# item 7): hoops, snowboarding, grunge, hip-hop. Nods, not copies: no lyrics,
+# logos, album art or likenesses. Coral and ink only, all brand tokens.
+_MISSING_PAGE_ART = (
+    ("Air ball.", "That page isn&rsquo;t here. Take it back up top and try again.",
+     '<circle cx="40" cy="40" r="36" fill="#E8704F"/>'
+     '<path d="M4 40H76M40 4V76M14 15C32 30 32 50 14 65M66 15C48 30 48 50 66 65"/>'),
+    ("Caught an edge.", "That page isn&rsquo;t here. Dust off the snow and drop in again.",
+     '<g transform="rotate(28 40 40)"><rect x="27" y="2" width="26" height="76" rx="13" fill="#E8704F"/>'
+     '<rect x="31" y="20" width="18" height="11" rx="3" fill="#FFFFFF"/><rect x="31" y="49" width="18" height="11" rx="3" fill="#FFFFFF"/></g>'),
+    ("Never mind.", "That page isn&rsquo;t here. All you&rsquo;ll get from this one is feedback.",
+     '<path d="M28 16V9H52V16"/><rect x="4" y="16" width="72" height="56" rx="4" fill="#E8704F"/>'
+     '<circle cx="15" cy="25" r="2.5"/><circle cx="25" cy="25" r="2.5"/><circle cx="35" cy="25" r="2.5"/><path d="M58 25H66"/>'
+     '<rect x="11" y="34" width="58" height="31" rx="2" fill="#FFFFFF"/>'
+     '<path d="M11 50L27 34M11 65L42 34M26 65L57 34M41 65L69 37M56 65L69 52" stroke-width="1.5"/>'),
+    ("Things fall apart.", "Including this link. That page isn&rsquo;t here.",
+     '<circle cx="40" cy="40" r="36" fill="#0d0d0d"/><g stroke="#FFFFFF" stroke-width="1"><circle cx="40" cy="40" r="30"/>'
+     '<circle cx="40" cy="40" r="25"/></g><circle cx="40" cy="40" r="18" fill="#F4A98F"/><circle cx="40" cy="40" r="6" fill="#FFFFFF"/>'
+     '<path d="M30 33L33 31M46 29L49 31M52 41L51 45M40 53L36 52M29 45L28 41"/>'),
+)
+
+
+def _missing_page_art(path: str) -> tuple[str, str, str]:
+    """Which of the four a missing address gets: the same one every time, so a
+    reload never changes the joke."""
+    return _MISSING_PAGE_ART[sum(path.encode()) % len(_MISSING_PAGE_ART)]
+
+
+def _wants_html_page(request: Request) -> bool:
+    """A browser opening a page, as opposed to fetch(), an API client or an
+    <img>: only the first sends text/html in Accept."""
+    return request.method in ("GET", "HEAD") and "text/html" in request.headers.get("accept", "").lower()
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _missing_page_handler(request: Request, exc: StarletteHTTPException):
+    """A missing page reads like the rest of the site. Still a 404, and every
+    other error, and every caller that did not ask for HTML, keeps FastAPI's
+    own JSON response."""
+    if exc.status_code != 404 or not _wants_html_page(request):
+        return await http_exception_handler(request, exc)
+    # A route's own reason ("Tool not found") is worth showing; the framework's
+    # default says nothing the heading doesn't.
+    detail = exc.detail if isinstance(exc.detail, str) and exc.detail != "Not Found" else ""
+    detail_html = f'<p style="font-size:14px;color:var(--muted);margin:0 0 20px;">{_esc(detail)}</p>' if detail else ""
+    heading, line, art = _missing_page_art(request.url.path)
+    body = f"""<div class="page page-form" style="text-align:center;">
+<svg width="110" height="110" viewBox="0 0 80 80" fill="none" stroke="#0d0d0d" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" style="display:block;margin:0 auto 20px;">{art}</svg>
+<h1>{_underline_phrase(heading, heading, 3.5)}</h1>
+<p style="color:var(--ink-soft);margin:8px 0 20px;">{line}</p>
+{detail_html}
+<a href="/" class="btn">Back to home</a>
+</div>"""
+    return HTMLResponse(_page("Page not found", "", body, role=_role(request), request=request), status_code=404)
+
+
+# ---------------------------------------------------------------------------
 # Auth
 # ---------------------------------------------------------------------------
 
@@ -4739,9 +4813,20 @@ def login_page(request: Request, next: str = "", error: str = "", reset: str = "
     reset_notice = ('<p style="background:#d1fae5;color:#065f46;border-radius:10px;padding:10px 16px;'
                      'font-size:14px;margin:0 0 16px;">Password updated—sign in with your new password.</p>'
                      if reset else "")
+    # A visitor who clicked FP&A Buddy lands here with no idea what it is or how
+    # to get in, so that one sign-in says both.
+    if urlsplit(safe_next or "").path == "/tools/fpa-buddy":
+        intro = (f'<div style="position:relative;">{_sticker("members only", rotate=4, top="-36px", right="0", size=14)}'
+                 f'<h1>{_underline_phrase("Buddy\u2019s got a guest list", "guest list", 3.5)}</h1></div>'
+                 '<p style="color:var(--muted);margin:4px 0 28px;">FP&amp;A Buddy answers real finance questions and shows its sources. '
+                 'Got a login? Come on in. If not, <a href="/contact?context=buddy-login">ask me for one</a>.</p>')
+        button = "Let me in"
+    else:
+        intro = ('<h1>Sign in</h1>'
+                 '<p style="color:var(--muted);margin:4px 0 28px;">Sign in with your username and password.</p>')
+        button = "Sign in"
     body = f"""<div class="page page-form">
-<h1>Sign in</h1>
-<p style="color:var(--muted);margin:4px 0 28px;">Sign in with your username and password.</p>
+{intro}
 {reset_notice}
 {err}
 <form method="post" action="/login" style="display:grid;gap:16px;">
@@ -4750,7 +4835,7 @@ def login_page(request: Request, next: str = "", error: str = "", reset: str = "
          style="width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:15px;background:#fff;">
   <input name="password" type="password" required autocomplete="current-password" placeholder="Password"
          style="width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:15px;background:#fff;">
-  <button type="submit" class="btn">Sign in</button>
+  <button type="submit" class="btn">{button}</button>
 </form>
 <p style="margin:18px 0 0;"><a href="/forgot-password" style="font-size:13px;color:var(--muted);">Forgot your password?</a></p>
 </div>"""
@@ -5050,29 +5135,26 @@ def _avatar(size: int = 140, border_width: int = 3) -> str:
 # bio — admin-editable at /admin/copy/homepage and /admin/copy/about
 # respectively (settings keys below); these are the fallback used when no
 # override has been saved.
-_HOMEPAGE_HEADLINE_DEFAULT = "Be the strategic partner your leadership team leans on—not just the scorekeeper."
-_HOMEPAGE_SUBHEAD_DEFAULT = ("Finance used to mean keeping score: close the books, build the model, report what "
-                              "happened. The job now is building something solid enough to trust and flexible "
-                              "enough to move fast on—GTM efficiency, headcount and org design, mentorship, and "
-                              "the cross-functional calls finance gets pulled into as a company scales. This is "
-                              "where I share what building that's taught me, plus the CFO Toolbox and Digital "
-                              "Library I built along the way.")
+_HOMEPAGE_HEADLINE_DEFAULT = "Nobody wins the game from the scorer's table."
+_HOMEPAGE_SUBHEAD_DEFAULT = """Finance used to mean keeping score: close the books, build the model, report what happened. Now you're on the floor with everybody else.
+
+This is what I've learned out there, plus the tools I use. It started with curiosity about AI and got a little out of hand."""
 _HOMEPAGE_TEASER_DEFAULT = ("Brian Weisberg—CFO who builds and invests in finance functions designed to scale "
                              "past the next 10x, not just the next quarter.")
 _HOMEPAGE_EXPANDED_DEFAULT = """I'm wrapping up my time at Mux over the next couple of weeks and actively exploring what's next—early stage, growth stage, or something I haven't done yet.
 
 If you're building something and think I could help, let's talk."""
-_ABOUT_COPY_DEFAULT = """I've spent 15 years doing one thing well: building.
+_ABOUT_COPY_DEFAULT = """I've spent 20+ years doing one thing well: building.
 
 Finance functions from scratch. Trust with boards, teams, and the room outside the room. Systems that let people sail instead of row.
 
-Right now that shows up in three places at once. Building it inside Mux. Advising early-stage companies selling into the office of the CFO, who need someone who's sat in that seat. And showing up for the finance community itself, as a voice (or shoulder) on where AI earns its keep in finance versus where it's just hype.
+Right now that shows up in three places at once. Building it at Ready Education, where I'm CFO. Advising early-stage companies selling into the office of the CFO, who need someone who's sat in that seat. And showing up for the finance community itself, as a voice (or shoulder) on where AI earns its keep in finance versus where it's just hype.
 
 Different rooms, same instinct: see around corners, take action early, think a few steps ahead, bring the people around me into it. I was <a href="/how-this-is-built" style="color:var(--navy);">AI-native before AI-native was a thing</a>, and I still read more from other finance and AI thinkers than I write myself.
 
 None of that's abstract. I led finance through two acquisitions—Ansible to Red Hat, Tidelift to Sonar—both LOI to close in under 45 days. At Tidelift I took the company from under a dozen people to 70-plus, raised $73.5M through Series B and C, and built the payment infrastructure behind it. I'm a founding member of The F Suite, a network of 1,000-plus CFOs, and I host The Cash Flow Show with OnlyCFO. Earned secrets—the kind you only get from being in the room—are the throughline in all of it.
 
-I'm looking for the next place to put that to work. Could be early stage. Could be growth. Could be something I haven't done yet."""
+If you're building a finance team, or something finance teams need, come say hi."""
 
 
 _hs_warn_style = ("background:#fef3c7;border:1px solid #fde68a;color:#92400e;border-radius:10px;"
@@ -5277,7 +5359,7 @@ def homepage(request: Request):
 <div class="home-grid">
   <div class="home-hero-block" style="min-width:0;padding-top:8px;">
     <div style="font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-bottom:18px;">A CFO, for CFOs</div>
-    <h1 style="margin:0 0 22px;font-family:var(--font-head);font-weight:700;font-size:clamp(32px,3.6vw,46px);line-height:1.1;">{_underline_phrase(homepage_headline, "strategic partner")}</h1>
+    <h1 style="margin:0 0 22px;font-family:var(--font-head);font-weight:700;font-size:clamp(32px,3.6vw,46px);line-height:1.1;">{_home_headline_html(homepage_headline)}</h1>
     {_copy_paragraphs_html(homepage_subhead, style="font-size:18px;line-height:1.65;color:var(--ink-soft);margin:0 0 12px;")}
     <a href="/how-this-is-built" style="display:inline-block;margin-top:4px;font-family:var(--font-body);font-weight:600;font-size:15px;color:var(--navy);">See how AI powers this site &rarr;</a>
   </div>
@@ -5340,6 +5422,14 @@ def homepage(request: Request):
                                og_description=_esc_attr_normalize(_hero_og_description(homepage_headline, homepage_subhead))))
 
 
+# About's personal side. Code, not an admin setting: it changes about as often
+# as Brian's hobbies do.
+_OFF_THE_CLOCK_HTML = """<div style="background:var(--seafoam-wash);border-radius:14px;padding:20px 24px;margin-top:28px;">
+  <h2 style="margin:0 0 8px;">Off the clock</h2>
+  <p style="margin:0;">Hoops. MF DOOM, The Roots and J Dilla. Nirvana and Foo Fighters. Snowboards and skateboards. Street art. A Jeep Wrangler. Whatever the 3D printer is making. Dinner with no recipe.</p>
+</div>"""
+
+
 @app.get("/about", response_class=HTMLResponse)
 def about_page(request: Request):
     lib = _lib()
@@ -5350,14 +5440,19 @@ def about_page(request: Request):
     body = f"""<div class="page page-standard">
 <div class="tool-prose">
 <div style="display:flex;align-items:flex-start;gap:32px;flex-wrap:wrap;margin-bottom:28px;">
-  {_avatar(140)}
-  <div>
-    <div style="font:600 11.5px var(--font-body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:10px;">CFO &middot; Boston, MA</div>
-    <h1 style="margin:0 0 4px;font-size:42px;letter-spacing:-0.025em;line-height:1.05;">Brian Weisberg</h1>
+  <div style="position:relative;flex-shrink:0;">
+    {_avatar(140)}
+    {_sticker("Boston, MA", rotate=-5, top="112px", right="-16px")}
+  </div>
+  <div style="flex:1 1 300px;min-width:0;">
+    <div style="font:600 11.5px var(--font-body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:10px;">Brian Weisberg &middot; CFO</div>
+    <h1 style="margin:0 0 4px;font-size:clamp(32px,5vw,42px);letter-spacing:-0.025em;line-height:1.1;">{_underline_last_word("I build things. Finance teams, mostly.")}</h1>
   </div>
 </div>
 
 {_render_original_content_markdown(about_copy)}
+
+{_OFF_THE_CLOCK_HTML}
 
 <div style="display:grid;grid-template-columns:2fr 3fr;gap:10px;margin-top:32px;">
   <img src="/static/speaking-close.jpg" alt="Brian Weisberg speaking on stage"
@@ -5365,11 +5460,11 @@ def about_page(request: Request):
   <img src="/static/speaking-wide.jpg" alt="Brian Weisberg on stage at the Abacum AI Summit"
     style="width:100%;height:200px;object-fit:cover;object-position:center 30%;border-radius:10px;display:block;">
 </div>
-<p style="font-size:12px;color:var(--muted);margin:8px 0 24px;font-style:italic;">Abacum AI Summit &middot; New York &middot; April 2026</p>
+<p style="font-size:12px;color:var(--muted);margin:8px 0 24px;font-style:italic;">Rider: Brian Weisberg. Spot: Abacum AI Summit, New York, April 2026.</p>
 
 <div style="display:flex;gap:12px;flex-wrap:wrap;">
   <a href="/thought-leadership" class="btn">Thought leadership</a>
-  <a href="/contact" class="btn btn-ghost">Get in touch</a>
+  <a href="/contact" class="btn btn-ghost">Say what&rsquo;s up</a>
   <a href="/how-this-is-built" class="btn btn-ghost">How this is built</a>
   <a href="https://linkedin.com/in/bmw-cfo" target="_blank" rel="noopener" class="btn btn-ghost">LinkedIn</a>
 </div>
@@ -6518,9 +6613,15 @@ def thought_leadership(request: Request):
         '<style>'
         + _TL_SHARED_CSS + _TL_COLUMN_CSS +
         '</style>'
-        '<h1>Thought leadership</h1>'
-        '<p style="max-width:680px;color:var(--muted);margin:4px 0 24px;">Writing, talks, podcasts, and press&mdash;from a tech CFO working in the thick of the business.</p>'
+        f'<h1>{_underline_phrase("Stuff I\u2019ve said out loud", "out loud", 3.5)}</h1>'
+        '<p style="max-width:680px;color:var(--muted);margin:4px 0 24px;">Writing, talks, podcasts, and press from a CFO who&rsquo;s still in the thick of it.</p>'
+        # The sticker follows the cards in the markup so it paints over the
+        # first one. left:120px stays on that card's top edge at every column
+        # width (the grid's floor is 220px).
+        '<div style="position:relative;">'
         + _oc_featured_cards_html(original_content_live)
+        + (_sticker("start here", rotate=5, top="-16px", right=None, left="120px", size=14) if original_content_live else "")
+        + '</div>'
     )
 
     columns_html = "".join(
@@ -8927,6 +9028,8 @@ visible at a glance, side by side.</p>
 # from (visible in the admin inbox preview) without a schema change. Add
 # an entry here, never invent a raw string at a call site.
 _CONTACT_CONTEXT_PREFIXES = {
+    "buddy-login": "FP&A Buddy login: ",
+    "missing-tool": "A tool you're missing: ",
     "resource-suggestion": "Resource suggestion: ",
 }
 
@@ -8976,8 +9079,8 @@ def _spam_blocked_line(counts: dict[str, int]) -> str:
 def contact_page(request: Request, submitted: str = "", message: str = "", context: str = ""):
     if submitted == "1":
         body = """<div class="page page-form">
-<h1>Thanks for reaching out.</h1>
-<p>I'll get back to you shortly.</p>
+<h1>Nothing but net.</h1>
+<p>Thanks for reaching out. I'll get back to you shortly.</p>
 <a href="/" class="btn btn-ghost" style="margin-top:8px;">Back to home</a>
 </div>"""
         return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request))
@@ -8986,8 +9089,8 @@ def contact_page(request: Request, submitted: str = "", message: str = "", conte
         message = _CONTACT_CONTEXT_PREFIXES[context]
 
     body = f"""<div class="page page-form">
-<h1>Get in touch</h1>
-<p style="color:var(--muted);margin:4px 0 32px;">I'm always happy to connect with finance leaders, founders, and operators.</p>
+<h1>{_underline_phrase("Say what\u2019s up", "what\u2019s up", 3.5)}</h1>
+<p style="color:var(--muted);margin:4px 0 32px;">Finance question, vendor headache, or a book I should be reading. Send it over.</p>
 <form method="post" action="/contact" style="display:grid;gap:16px;">
   <div>
     <label style="display:block;font-size:14px;font-weight:500;color:var(--navy);margin-bottom:6px;">Name</label>
@@ -9005,7 +9108,7 @@ def contact_page(request: Request, submitted: str = "", message: str = "", conte
     style="position:absolute;left:-9999px;width:1px;height:1px;" aria-hidden="true">
   <input type="hidden" name="ts" value="{_contact_form_stamp()}">
   <div>
-    <button type="submit" class="btn">Send message</button>
+    <button type="submit" class="btn">Send it</button>
   </div>
 </form>
 </div>"""
@@ -9583,7 +9686,7 @@ Not sure which tool's for you? {(
     style="font-size:13px;padding:6px 16px;background:var(--seafoam);color:var(--navy);border-color:var(--seafoam);">Compare &rarr;</a>
 </div>
 
-<p id="tool-empty" style="display:none;color:var(--muted);padding:32px 0;">No tools match your search.</p>
+<p id="tool-empty" style="display:none;color:var(--muted);padding:32px 0;">Nothing matches that. Try fewer words, or <a href="/contact?context=missing-tool">tell me what I&rsquo;m missing</a>.</p>
 
 <div style="margin-top:28px;padding-top:20px;border-top:1px solid var(--line);">
   <p style="font-size:13px;color:var(--muted);margin-bottom:16px;">&#129305; Formal advisor to these companies.</p>
