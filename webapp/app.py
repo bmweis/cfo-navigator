@@ -39915,7 +39915,7 @@ def _digests_list_html() -> str:
         for r in rows)
     table = (f"""<div class="table-frame" style="overflow-x:auto;overflow-y:hidden;max-width:900px;">
 <table style="width:100%;min-width:{_TABLE_FLOOR_NARROW}px;"><thead><tr style="background:var(--accent-light);">
-<th style="{_DIGEST_TH}">Digest</th><th style="{_DIGEST_TH}">Report</th><th style="{_DIGEST_TH}">Published</th><th style="{_DIGEST_TH}"></th>
+<th style="{_DIGEST_TH}">Digest</th><th style="{_DIGEST_TH}">Report</th><th style="{_DIGEST_TH}">Published</th><th style="{_DIGEST_TH}">Actions</th>
 </tr></thead><tbody>{trs}</tbody></table></div>""" if rows else
              '<p style="font-size:14px;color:var(--muted);margin:0;">No digests are stored yet.</p>')
     orphan = (f'<p style="font-size:13.5px;color:var(--ink-soft);margin:8px 0 0;">{n_orphan} digest{"s" if n_orphan != 1 else ""} '
