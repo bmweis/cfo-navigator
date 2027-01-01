@@ -2301,6 +2301,10 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 .on-navy :is(.sdr-rank-pill,.sdr-boat-pill).sdr-active{box-shadow:0 0 0 2px #FFFFFF;}
 .on-navy :is([id=tool-compare-bar],[id=comm-compare-bar]){background:#001B4F!important;border:1px solid #3F5C9A;}
 @media(max-width:760px){.on-navy .site-nav{background:#001B4F;}}
+/* Admin: the header alone is navy, the page under it stays light (Brian, 2027-01-01). */
+.site-header.on-navy{background:var(--bg);}
+/* The red count is 2:1 on navy, so the pill turns white with the red number (6.7:1). */
+.on-navy .site-nav .task-badge{background:#FFFFFF;color:var(--alert);}
 
 /* Standard expand/collapse indicator (Phase J1) — one shape, one rotation
    convention, used by every <details>/<summary> disclosure site-wide.
@@ -2847,7 +2851,8 @@ def _page(title: str, active: str, body: str, authed: bool = False,
           role: str | None = None, *, request: Request | None = None,
           og_description: str | None = None, og_image_slug: str | None = None,
           navy: bool = False) -> str:
-    # navy: paint the page navy with white boxes (.on-navy in _CSS). Admin never does.
+    # navy: paint the page navy with white boxes (.on-navy in _CSS). Admin never does:
+    # active="Admin" gets the navy header over a light page.
     # role: "admin" | "user" | "guest". Falls back to authed for legacy callers.
     if role is None:
         role = "admin" if authed else "guest"
@@ -2927,7 +2932,7 @@ def _page(title: str, active: str, body: str, authed: bool = False,
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Caveat:wght@700&family=Permanent+Marker&display=swap" rel="stylesheet">
 <style>{_CSS}</style></head><body{' class="on-navy"' if navy else ""}>
-<header class="site-header">
+<header class="site-header{' on-navy' if active == "Admin" and not navy else ""}">
   <a class="logo" href="/">Brian Weisberg</a>
   <button class="nav-toggle" aria-label="Menu" onclick="document.getElementById('nav').classList.toggle('open')">&#9776;</button>
   <nav class="site-nav" id="nav">{nav}</nav>
@@ -6429,14 +6434,14 @@ def admin_ai_surfaces(request: Request, status: str = ""):
   one yet.
 </p>
 </div>"""
-    return HTMLResponse(_page("AI surfaces—Admin", "", body, authed=True))
+    return HTMLResponse(_page("AI surfaces—Admin", "Admin", body, authed=True))
 
 
 @app.get("/admin/ai-surfaces/new", response_class=HTMLResponse)
 def admin_ai_surfaces_new(request: Request):
     if not _is_authed(request):
         return _login_redirect(request)
-    return HTMLResponse(_page("Add AI surface—Admin", "",
+    return HTMLResponse(_page("Add AI surface—Admin", "Admin",
                               _ai_surface_form_page("Add an explainer", "/admin/ai-surfaces/new",
                                                     {"status": "draft"}, "", "Add explainer"),
                               authed=True))
@@ -6452,7 +6457,7 @@ async def admin_ai_surfaces_new_submit(request: Request):
     try:
         def _reject(message: str):
             return HTMLResponse(_page(
-                "Add AI surface—Admin", "",
+                "Add AI surface—Admin", "Admin",
                 _ai_surface_form_page("Add an explainer", "/admin/ai-surfaces/new", v, message, "Add explainer"),
                 authed=True), status_code=400)
 
@@ -6488,7 +6493,7 @@ def admin_ai_surfaces_edit(request: Request, item_id: int):
         raise HTTPException(status_code=404, detail="AI surface not found")
     values = dict(it)
     values["body_md"] = values["body_md"] or ""
-    return HTMLResponse(_page(f"Edit {it['title']}—Admin", "",
+    return HTMLResponse(_page(f"Edit {it['title']}—Admin", "Admin",
                               _ai_surface_form_page(f"Edit {it['title']}", f"/admin/ai-surfaces/{item_id}/edit",
                                                     values, "", "Save changes", show_preview=True),
                               authed=True))
@@ -6507,7 +6512,7 @@ async def admin_ai_surfaces_edit_submit(request: Request, item_id: int):
 
         def _reject(message: str):
             return HTMLResponse(_page(
-                f"Edit {v['title']}—Admin", "",
+                f"Edit {v['title']}—Admin", "Admin",
                 _ai_surface_form_page(f"Edit {v['title']}", f"/admin/ai-surfaces/{item_id}/edit",
                                      v, message, "Save changes", show_preview=True),
                 authed=True), status_code=400)
@@ -12708,7 +12713,7 @@ def admin_compare_summary_feedback(request: Request):
 </table>
 </div>
 </div>"""
-    return HTMLResponse(_page("Compare summary feedback—Admin", "", body, role=_role(request)))
+    return HTMLResponse(_page("Compare summary feedback—Admin", "Admin", body, role=_role(request)))
 
 
 @app.post("/admin/compare-summary-feedback/{feedback_id}/mark-reviewed")
@@ -15547,7 +15552,7 @@ thead .admin-sticky-col{{background:var(--accent-light);z-index:3;}}
 }}
 </style>
 </div>"""
-    return HTMLResponse(_page("Software vendors—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page("Software vendors—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 # ---------------------------------------------------------------------------
@@ -15669,7 +15674,7 @@ def admin_tool_name_duplicates(request: Request, msg: str = ""):
 {candidates_html}
 {decisions_html}
 </div>"""
-    return HTMLResponse(_page("Name-duplicate check—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page("Name-duplicate check—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 @app.post("/admin/tools/software/name-duplicates/merge")
@@ -17052,7 +17057,7 @@ def admin_resources(request: Request):
   Change it there instead. <strong>Coverage and Pricing</strong> aren&rsquo;t synced, so edits to those are safe.
 </p>
 </div>"""
-    return HTMLResponse(_page("Resources—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page("Resources—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 @app.get("/admin/tools/resources/new", response_class=HTMLResponse)
@@ -17070,7 +17075,7 @@ def admin_resources_new(request: Request):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Add resource—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page("Add resource—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 @app.post("/admin/tools/resources/new")
@@ -17118,7 +17123,7 @@ def admin_resources_edit(request: Request, benchmark_id: int):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page(f"Edit {_esc(b['name'])}—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page(f"Edit {_esc(b['name'])}—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 @app.post("/admin/tools/resources/{benchmark_id}/edit")
@@ -18035,7 +18040,7 @@ initAdminScrollHint();
   anything here.
 </p>
 </div>"""
-    return HTMLResponse(_page("Third-party content—Admin", "", body, authed=True))
+    return HTMLResponse(_page("Third-party content—Admin", "Admin", body, authed=True))
 
 
 def _home_slot_titles(rows: list[dict]) -> str:
@@ -18114,7 +18119,7 @@ def admin_thought_leadership_new(request: Request):
         return _login_redirect(request)
     body = _tl_form_page("Add a thought leadership entry", "/admin/thought-leadership/third-party/new",
                           {}, "", "Add entry")
-    return HTMLResponse(_page("Add thought leadership entry—Admin", "", body, authed=True))
+    return HTMLResponse(_page("Add thought leadership entry—Admin", "Admin", body, authed=True))
 
 
 def _tl_form_values(form) -> dict:
@@ -18167,7 +18172,7 @@ async def admin_thought_leadership_new_submit(request: Request):
             body = _tl_form_page("Add a thought leadership entry", "/admin/thought-leadership/third-party/new",
                                   v, _home_slot_refusal_message("highlight", _others, Library.HOME_HIGHLIGHTS_CAP),
                                   "Add entry")
-            return HTMLResponse(_page("Add thought leadership entry—Admin", "", body, authed=True), status_code=400)
+            return HTMLResponse(_page("Add thought leadership entry—Admin", "Admin", body, authed=True), status_code=400)
         # display_order left as None (blank on the add form) auto-assigns
         # the next value for this type — see Library.add_thought_leadership.
         lib.add_thought_leadership(v["type"], v["title"], v["url"], v["venue"], v["date_label"],
@@ -18195,7 +18200,7 @@ def admin_thought_leadership_edit(request: Request, item_id: int):
     # already-_esc()'d fragment here would double-escape (e.g. "&amp;amp;"),
     # the same bug Original Content Phase 3 found and fixed in
     # admin_original_content_edit (see CLAUDE.md).
-    return HTMLResponse(_page(f"Edit {it['title']}—Admin", "", body, authed=True))
+    return HTMLResponse(_page(f"Edit {it['title']}—Admin", "Admin", body, authed=True))
 
 
 @app.post("/admin/thought-leadership/third-party/{item_id}/edit")
@@ -18219,7 +18224,7 @@ async def admin_thought_leadership_edit_submit(request: Request, item_id: int):
                                   f"/admin/thought-leadership/third-party/{item_id}/edit",
                                   v, _home_slot_refusal_message("highlight", _others, Library.HOME_HIGHLIGHTS_CAP),
                                   "Save changes")
-            return HTMLResponse(_page("Edit thought leadership entry—Admin", "", body, authed=True), status_code=400)
+            return HTMLResponse(_page("Edit thought leadership entry—Admin", "Admin", body, authed=True), status_code=400)
         # The edit form always prefills display_order with the current
         # value, so a blank submission here is a deliberate clear — treat
         # it as 0 rather than re-triggering the add-only auto-assign.
@@ -18628,14 +18633,14 @@ initAdminScrollHint();
 </script>
 {no_body_note}
 </div>"""
-    return HTMLResponse(_page("Original content—Admin", "", body, authed=True))
+    return HTMLResponse(_page("Original content—Admin", "Admin", body, authed=True))
 
 
 @app.get("/admin/thought-leadership/original/new", response_class=HTMLResponse)
 def admin_original_content_new(request: Request):
     if not _is_authed(request):
         return _login_redirect(request)
-    return HTMLResponse(_page("Add original content—Admin", "",
+    return HTMLResponse(_page("Add original content—Admin", "Admin",
                               _oc_form_page("Add a piece", "/admin/thought-leadership/original/new",
                                            {"status": "draft"}, "", "Add piece"),
                               authed=True))
@@ -18651,7 +18656,7 @@ async def admin_original_content_new_submit(request: Request):
     try:
         def _reject(message: str):
             return HTMLResponse(_page(
-                "Add original content—Admin", "",
+                "Add original content—Admin", "Admin",
                 _oc_form_page("Add a piece", "/admin/thought-leadership/original/new", v, message, "Add piece"),
                 authed=True), status_code=400)
 
@@ -18704,7 +18709,7 @@ def admin_original_content_edit(request: Request, item_id: int):
     # _page() escapes its own title argument internally — passing an
     # already-_esc()'d fragment here would double-escape (e.g. "&amp;amp;"),
     # the same class of bug CLAUDE.md's "Speaking &amp; Events" fix covers.
-    return HTMLResponse(_page(f"Edit {it['title']}—Admin", "",
+    return HTMLResponse(_page(f"Edit {it['title']}—Admin", "Admin",
                               _oc_form_page(f"Edit {it['title']}", f"/admin/thought-leadership/original/{item_id}/edit",
                                            values, "", "Save changes", show_preview=True),
                               authed=True))
@@ -18727,7 +18732,7 @@ async def admin_original_content_edit_submit(request: Request, item_id: int):
             # since a reject only fires when some other field failed
             # validation, and the common case leaves slug unchanged anyway.
             return HTMLResponse(_page(
-                f"Edit {v['title']}—Admin", "",
+                f"Edit {v['title']}—Admin", "Admin",
                 _oc_form_page(f"Edit {v['title']}", f"/admin/thought-leadership/original/{item_id}/edit",
                              v, message, "Save changes", show_preview=True),
                 authed=True), status_code=400)
@@ -19802,7 +19807,7 @@ thead .admin-sticky-col{{background:var(--accent-light);z-index:3;}}
 }}
 </style>
 </div>"""
-    return HTMLResponse(_page("Communities—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page("Communities—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 # Field allowlist for the Communities bulk-edit panel — same server-side gate
@@ -20103,7 +20108,7 @@ def admin_communities_new(request: Request):
 </form>
 </div>
 <script>{_GENERATE_LISTING_JS}</script>"""
-    return HTMLResponse(_page("Add community—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page("Add community—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 @app.post("/admin/tools/communities/new")
@@ -20602,7 +20607,7 @@ async function generateCommunityCompetitorMatches(communityId, statusId, errBoxI
 </style>
 <script>{_GENERATE_LISTING_JS}{_GENERATE_PROFILE_JS}{_APP_SCREENSHOT_CROP_JS}</script>
 <script>{_CP_GROUPS_JS}</script>"""
-    return HTMLResponse(_page(f"Edit {_esc(c['name'])}—CFO Toolbox Admin", "", body, authed=True, request=request))
+    return HTMLResponse(_page(f"Edit {_esc(c['name'])}—CFO Toolbox Admin", "Admin", body, authed=True, request=request))
 
 
 @app.post("/tools/communities/{slug}/edit")
@@ -21405,7 +21410,7 @@ def _tool_new_page(request: Request, form=None, refusal: list | None = None):
 </form>
 </div>
 <script>{_GENERATE_DESC_JS}</script>"""
-    return HTMLResponse(_page("Add software—CFO Toolbox", "", body, authed=True))
+    return HTMLResponse(_page("Add software—CFO Toolbox", "Admin", body, authed=True))
 
 
 # The fields the on-add background job drafts. This list is the single source
@@ -22510,7 +22515,7 @@ async function generateCompetitorMatches(toolId, statusId, errBoxId, hostId) {{
   }}
 }}
 </script>"""
-    return HTMLResponse(_page(f"Edit {_esc(tool['name'])}—CFO Toolbox", "", body, authed=True, request=request))
+    return HTMLResponse(_page(f"Edit {_esc(tool['name'])}—CFO Toolbox", "Admin", body, authed=True, request=request))
 
 
 @app.post("/tools/software/{slug}/edit")
@@ -45948,7 +45953,7 @@ def backup_now_route(request: Request, token: str | None = None):
         return PlainTextResponse(text + "\n", status_code=status_code)
     body = f"""<div class="page page-standard"><h1>Backup</h1><p>{msg}</p>
   <p style="margin-top:1rem;"><a href="/read?view=saved">Back to Archive →</a></p></div>"""
-    return HTMLResponse(_page("Backup", "", body, authed=True), status_code=status_code)
+    return HTMLResponse(_page("Backup", "Admin", body, authed=True), status_code=status_code)
 
 
 @app.get("/bookmarklet", response_class=PlainTextResponse)

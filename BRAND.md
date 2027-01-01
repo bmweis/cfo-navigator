@@ -246,8 +246,8 @@ Since 2027-01-01 (Brian's pick, "navy all over") the public site runs the palett
 at a time. First group: Home, About, Thought leadership and its articles, the calculator, How this is built,
 Contact, Privacy, the sign-in and password pages, the missing-page screen, every FP&A Buddy page, the current
 feed and the suggest-a-piece form. Second group: the CFO Toolbox, the software and community directories, their
-profiles, compare pages, matchmakers and forms, Resources, and Sail, don't row. Admin and the reader stay on the
-off-white canvas.
+profiles, compare pages, matchmakers and forms, Resources, and Sail, don't row. The reader stays on the
+off-white canvas. Admin pages stay off-white too, under a navy header.
 
 - **How:** `_page(..., navy=True)` puts `.on-navy` on `<body>`, which re-points the color tokens. Use the tokens as
   usual and the page follows; don't hard-code white or navy for words.
@@ -255,6 +255,8 @@ off-white canvas.
   the ordinary token values back inside it.
 - **Buttons** flip: white with navy words on navy, navy with white words inside a light box. Hover on navy is seafoam.
 - **Accents on navy** use base seafoam `#A3E5D4` (underline, small labels), never seafoam-deep. Coral stays graphics only.
+- **Admin:** `_page(..., active="Admin")` puts `.on-navy` on the header only. Every admin page passes it, which also marks
+  Admin as the current page in the menu. The red count turns white with a red number on navy (6.7:1; red on navy is 2:1).
 - **Long reads** go in a cream `#F5F4EF` box, dark words on light, so nobody reads an article in white on navy. The title and
   byline stay on navy above it. Markup: `class="on-light article-sheet"`.
 - **FP&A Buddy** keeps its own colors inside light boxes: the question card, the example, past questions, and the
@@ -540,9 +542,6 @@ graffiti marks on admin tables, forms, or the chat UI.
   hover fill, `#fca5a5` reject border. This is a semantic status color communicating
   "irreversible/dangerous," the same category as `--alert`, not a decorative button color —
   see `AUX_COLORS` in `linklib/brand_check.py` for the exact values.
-- **One button width per page** (2027-01, Brian: "buttons use a consistent width when on the same page"). Size
-  them all to the longest label. Compact row buttons inside a table share a width of their own. The admin home is the
-  first page built to it (160px, `_ADMIN_HOME_CSS`); apply it to each page as it is next worked on.
 - **One button height** (2026-11, Brian asked for one standard height, icon-only included; 28px is the majority height measured and is one line to change, `--control-h`). Every button-like
   control renders at the token `--control-h` (**28px**). Padding, font size and radius may differ by style,
   the height may not. It is one shared rule in `webapp/app.py`'s `_CSS` (`.btn`, `.btn-ghost`, `.admin-only`,
@@ -562,7 +561,8 @@ graffiti marks on admin tables, forms, or the chat UI.
   Put a page's buttons in a `.btn-set`: each is `--page-btn-w` (**180px**, so four fit the reading column), and on a phone they share equal
   columns. Don't set a width, padding or font size on one button to make it stand out; the navy fill does that.
   First used on About and the Growth Engine calculator. A row that holds more than buttons sets one width for its own:
-  a profile's top row (132px), the directory pager and the compare bar (112px). Two buttons in a table cell keep `.btn-pair`. The
+  a profile's top row (132px), the directory pager and the compare bar (112px), the admin home (160px,
+  `_ADMIN_HOME_CSS`). Two buttons in a table cell keep `.btn-pair`. The
   header's Sign in and the inline row-action buttons below are not part of the set.
 - **Inline row-action buttons** — a third, smaller button style for compact per-row actions inside
   a list or card (e.g. "Quick edit" / "Full edit" / "Delete" / "Generate" on a Toolbox card, "Edit
