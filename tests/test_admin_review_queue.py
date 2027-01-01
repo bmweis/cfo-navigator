@@ -52,7 +52,9 @@ def test_pending_vendor_shows_its_summary_and_folds_the_description(admin):
     lib.close()
     table = _pending_table(admin.get("/admin/tools/software").text)
     assert "Runs the ledger." in table
-    fold = table[table.index("<details>"):table.index("</details>")]
+    # The Columns picker above the table is a <details class=...> that closes first.
+    start = table.index("<details>")
+    fold = table[start:table.index("</details>", start)]
     assert "A very long profile body" in fold and table.count("A very long profile body") == 1
     assert ">Description</th>" not in table
     assert f"/tools/software/{slug}" not in table   # neither page opens before approval
