@@ -1,9 +1,12 @@
 """FP&A Buddy: what the page does while a conversation is open.
 
 Three things change when a thread appears, and all three undo when it clears:
-the illustrative example is hidden (and the form takes the full width),
-"Search past questions" folds to one line, and the new conversation shows up
-in "Recent conversations" without a reload. The same file also pins the
+the illustrative example is hidden (and the layout becomes one column), the
+"Search past questions" section and its lists are hidden (the page is a chat
+while a conversation is open), and the new conversation shows up in "Recent
+conversations" without a reload. In the empty state the search box never
+folds; "All questions" and "Recent conversations" under it are disclosures
+that load collapsed (Brian's rule: every expandable list loads collapsed). The same file also pins the
 bubble visibility rules from the earlier review that only had indirect
 coverage (a first turn that hits the cap, a failed first ask, one bubble that
 always sits under the latest reply).
@@ -138,7 +141,13 @@ def _display(pg, sel):
 
 
 def _pq_open(pg):
-    return pg.evaluate("document.getElementById('past-questions').open")
+    """The "All questions" list under the search box (a <details>)."""
+    return pg.evaluate("document.getElementById('pq-all').open")
+
+
+def _one_column(pg):
+    return pg.evaluate("""() => getComputedStyle(document.querySelector('.fpa-intro-layout'))
+      .gridTemplateColumns.trim().split(/\\s+/).length === 1""")
 
 
 def _page_cols(pg):
@@ -149,68 +158,56 @@ def _page_cols(pg):
     }""")
 
 
-# --- the empty state is untouched -------------------------------------------
+# --- the empty state ----------------------------------------------------------
 
-def test_empty_state_shows_the_example_and_the_past_questions_open(live):
+def test_empty_state_shows_the_example_the_search_and_a_collapsed_list(live):
     pg = live()
     assert _display(pg, ".fpa-intro-area-example") != "none"
     assert pg.evaluate("document.getElementById('fpa-page').classList.contains('fpa-thread-open')") is False
-    assert _pq_open(pg) is True
+    assert pg.is_visible("#past-questions input[name=pq]")
+    assert _pq_open(pg) is False
     # Two columns: the question box is about half the layout.
     cols = _page_cols(pg)
     assert cols["question"] < cols["layout"] * 0.6
 
 
-def test_empty_state_past_questions_cannot_be_folded(live):
+def test_empty_state_search_never_folds_and_the_list_opens_on_a_tap(live):
     pg = live()
-    # Even a keyboard toggle (Enter on the summary) leaves it open.
-    pg.focus("#past-questions > summary")
-    pg.keyboard.press("Enter")
-    pg.wait_for_timeout(100)
+    # The search box is not inside a disclosure: the section has no summary of its own.
+    assert pg.locator("#past-questions > summary").count() == 0
+    pg.click("#pq-all > summary")
     assert _pq_open(pg) is True
     assert pg.locator("#past-questions .ask-hist-answer").count() == 1
+    pg.click("#pq-all > summary")
+    assert _pq_open(pg) is False
+    assert pg.is_visible("#past-questions input[name=pq]")
 
 
-# --- a thread open: example gone, past questions folded ----------------------
+# --- a thread open: example gone, past questions hidden -----------------------
 
-def test_first_answer_hides_the_example_and_folds_past_questions(live):
+def test_first_answer_hides_the_example_and_the_past_question_lists(live):
     pg = live()
     _ask(pg, "First question")
     pg.wait_for_selector("#fu")
     assert pg.evaluate("document.getElementById('fpa-page').classList.contains('fpa-thread-open')") is True
     assert _display(pg, ".fpa-intro-area-example") == "none"
-    assert _pq_open(pg) is False
-    # One line: the summary is all that shows.
-    assert pg.evaluate("document.getElementById('past-questions').getBoundingClientRect().height") < 48
-    assert pg.is_visible("#past-questions > summary")
-    assert not pg.is_visible("#past-questions .ask-hist-answer")
-    # And the form is one full-width column now.
-    cols = _page_cols(pg)
-    assert cols["question"] > cols["layout"] * 0.95
+    assert not pg.is_visible("#past-questions")
+    assert not pg.is_visible("#ask-recent")
+    assert _one_column(pg)
 
 
-def test_the_folded_line_opens_and_closes_on_a_tap(live):
+def test_a_list_the_reader_opened_is_collapsed_when_a_thread_opens(live):
     pg = live()
+    pg.click("#pq-all > summary")
+    assert _pq_open(pg) is True
     _ask(pg, "First question")
     pg.wait_for_selector("#fu")
-    pg.click("#past-questions > summary")
-    assert _pq_open(pg) is True
-    assert pg.is_visible("#past-questions .ask-pq-row")
-    pg.click("#past-questions > summary")
     assert _pq_open(pg) is False
+    pg.evaluate("resetConvo()")
+    assert _pq_open(pg) is False          # it comes back collapsed, like a fresh load
 
 
-def test_a_second_top_question_does_not_refold_what_the_reader_opened(live):
-    pg = live()
-    _ask(pg, "First question")
-    pg.wait_for_selector("#fu")
-    pg.click("#past-questions > summary")
-    _ask(pg, "Second question", conv="c2")
-    pg.wait_for_selector("#fu")
-    assert _pq_open(pg) is True
-
-
-def test_starting_a_new_question_brings_the_example_and_open_list_back(live):
+def test_starting_a_new_question_brings_the_example_and_the_search_back(live):
     pg = live()
     pg.evaluate("window.__next = {followups_left: 0}")
     _ask(pg, "Last one")
@@ -219,7 +216,8 @@ def test_starting_a_new_question_brings_the_example_and_open_list_back(live):
     pg.click("#fu .fu-limit a")
     assert pg.locator("#ask-thread .ask-answer").count() == 0
     assert _display(pg, ".fpa-intro-area-example") != "none"
-    assert _pq_open(pg) is True
+    assert pg.is_visible("#past-questions input[name=pq]")
+    assert _pq_open(pg) is False
     assert pg.evaluate("document.getElementById('fpa-page').classList.contains('fpa-thread-open')") is False
 
 
@@ -227,28 +225,34 @@ def test_opening_a_recent_conversation_does_the_same(live):
     pg = live()
     pg.evaluate("""() => { window.__convos = [{conversation_id: 'c9', first_question: 'Earlier question',
       turns: 1, last_at: new Date().toISOString(), capped: false}]; loadRecent(); }""")
-    pg.wait_for_selector(".ask-recent-item")
+    pg.wait_for_selector(".ask-recent-item", state="attached")
+    pg.click("#recent-list > summary")       # Recent conversations loads collapsed
     pg.click(".ask-recent-item")
     pg.wait_for_selector("#fu-q")
     assert _display(pg, ".fpa-intro-area-example") == "none"
-    assert _pq_open(pg) is False
+    assert not pg.is_visible("#past-questions")
 
 
 def test_a_phone_gets_the_same_rules(live):
     pg = live(width=390, height=844)
     assert _display(pg, ".fpa-intro-area-example") != "none"
-    assert _pq_open(pg) is True
+    assert pg.is_visible("#past-questions input[name=pq]")
+    assert _pq_open(pg) is False
     _ask(pg, "First question")
     pg.wait_for_selector("#fu")
     assert _display(pg, ".fpa-intro-area-example") == "none"
-    assert _pq_open(pg) is False
+    assert not pg.is_visible("#past-questions")
     assert pg.evaluate("document.documentElement.scrollWidth") <= 390
 
 
 def test_a_search_the_reader_just_ran_stays_open_when_the_thread_arrives(live):
     pg = live(query="?pq=peers")
+    # The server opens the list for a search; this page was fetched without one.
+    pg.evaluate("document.getElementById('pq-all').open = true")
     _ask(pg, "First question")
     pg.wait_for_selector("#fu")
+    assert _pq_open(pg) is True
+    pg.evaluate("resetConvo()")
     assert _pq_open(pg) is True
 
 
@@ -278,16 +282,16 @@ def test_a_new_conversation_appears_in_recent_without_a_reload_or_a_second_reque
     assert pg.evaluate("window.__list_count") == 1          # updated in place, not refetched
     items = pg.locator("#ask-recent .ask-recent-item")
     assert items.count() == 1
-    assert "Brand new question" in items.first.inner_text()
-    assert "1 turn" in items.first.inner_text()
-    assert pg.locator("#ask-recent .ask-section-label").inner_text() == "Recent conversations"
+    assert "Brand new question" in items.first.text_content()
+    assert "1 turn" in items.first.text_content()
+    assert "Recent conversations (1)" in pg.locator("#recent-list > summary").text_content()
 
 
 def test_a_follow_up_moves_its_conversation_to_the_top_with_the_new_count(live):
     pg = live()
     pg.evaluate("""() => { window.__convos = [{conversation_id: 'old', first_question: 'An older one',
       turns: 3, last_at: new Date(Date.now() - 86400000).toISOString(), capped: false}]; loadRecent(); }""")
-    pg.wait_for_selector(".ask-recent-item")
+    pg.wait_for_selector(".ask-recent-item", state="attached")
     _ask(pg, "Fresh question", conv="c2")
     pg.wait_for_selector("#fu")
     pg.fill("#fu-q", "And a follow-up")
@@ -296,13 +300,15 @@ def test_a_follow_up_moves_its_conversation_to_the_top_with_the_new_count(live):
     pg.wait_for_function("!document.querySelector('.ask-loading')")
     cids = pg.evaluate("Array.from(document.querySelectorAll('#ask-recent .ask-recent-item')).map(e => e.dataset.cid)")
     assert cids == ["c2", "old"]
-    first = pg.locator("#ask-recent .ask-recent-item").first.inner_text()
+    first = pg.locator("#ask-recent .ask-recent-item").first.text_content()
     assert "Fresh question" in first and "2 turns" in first     # label stays the first question
 
 
 def test_the_list_never_grows_past_the_servers_five(live):
     pg = live()
     for i in range(7):
+        if i:
+            pg.evaluate("resetConvo()")     # the entry box is hidden while a thread is open
         _ask(pg, "Question %d" % i, conv="c%d" % (10 + i))
         pg.wait_for_selector("#fu")
     cids = pg.evaluate("Array.from(document.querySelectorAll('#ask-recent .ask-recent-item')).map(e => e.dataset.cid)")
@@ -326,7 +332,7 @@ def test_the_refreshed_list_is_what_start_a_new_question_reveals(live):
     assert pg.evaluate("getComputedStyle(document.getElementById('ask-recent')).display") == "none"
     pg.evaluate("resetConvo()")
     assert pg.evaluate("getComputedStyle(document.getElementById('ask-recent')).display") == "block"
-    assert "Brand new question" in pg.inner_text("#ask-recent")
+    assert "Brand new question" in pg.text_content("#ask-recent")
 
 
 def test_a_capped_turn_that_was_not_recorded_adds_nothing(live):
@@ -349,7 +355,8 @@ def test_a_first_turn_that_hits_the_cap_shows_the_limit_state_without_a_conversa
 
 def test_a_failed_first_ask_leaves_no_bubble(live):
     pg = live()
-    pg.evaluate("window.__fail = true")
+    # A lost response is retried by id before the failure line shows; keep that short here.
+    pg.evaluate("window.__fail = true; window.__askRecover = {pollMs: 20, graceMs: 20, maxMs: 300}")
     pg.fill("#ask-q", "Will fail")
     pg.click("#ask-btn")
     pg.wait_for_selector("#ask-thread .ask-answer")
