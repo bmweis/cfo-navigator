@@ -549,6 +549,11 @@ graffiti marks on admin tables, forms, or the chat UI.
   Sail, Don't Row game pills. The primary `.btn` and the Buddy Depth and Sources buttons used to be 36 to 46px
   and 44px; they are 28px now. "Button height is the shared standard" on `/admin/checks` fails on a rule or an
   inline style that sets its own button height. To change the height everywhere, edit the one token.
+- **One button width per page** (2027-01, Brian: "buttons use a consistent width when on the same page").
+  Put a page's buttons in a `.btn-set`: each is `--page-btn-w` (**200px**), and on a phone they share equal
+  columns. Don't set a width, padding or font size on one button to make it stand out; the navy fill does that.
+  First used on About and the Growth Engine calculator. Two buttons in a table cell keep `.btn-pair`. The
+  header's Sign in and the inline row-action buttons below are not part of the set.
 - **Inline row-action buttons** — a third, smaller button style for compact per-row actions inside
   a list or card (e.g. "Quick edit" / "Full edit" / "Delete" / "Generate" on a Toolbox card, "Edit
   tags" on the reader). `--muted` text, `--line` border (not navy), radius 6px, ~12px font,

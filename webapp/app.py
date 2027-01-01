@@ -2135,6 +2135,13 @@ p{margin:0 0 16px;color:var(--ink-soft);}
 /* Two buttons side by side in one actions cell share one width (round 4, A7), so Approve and Reject line up. */
 :root{--pair-btn-w:96px;}
 .btn-pair{min-width:var(--pair-btn-w);}
+/* Buttons on one public page share one width (BRAND.md section 5): put them in a .btn-set. On a phone they share
+   equal columns instead, one per row when two don't fit. */
+:root{--page-btn-w:200px;}
+.btn-set{display:flex;flex-wrap:wrap;gap:12px;}
+.btn-set .btn{width:var(--page-btn-w);}
+@media (max-width:600px){.btn-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}
+  .btn-set .btn{width:auto;padding-left:8px;padding-right:8px;}}
 
 /* One button height (BRAND.md section 5). Every button-like control renders at --control-h: the height and
    vertical padding below are !important so an inline style or a page rule cannot change them. The 44px phone
@@ -5492,7 +5499,7 @@ def about_page(request: Request):
 </div>
 <p style="font-size:12px;color:var(--muted);margin:8px 0 24px;font-style:italic;">Rider: Brian Weisberg. Spot: Abacum AI Summit, New York, April 2026.</p>
 
-<div style="display:flex;gap:12px;flex-wrap:wrap;">
+<div class="btn-set">
   <a href="/thought-leadership" class="btn">Thought leadership</a>
   <a href="/contact" class="btn btn-ghost">Say what&rsquo;s up</a>
   <a href="/how-this-is-built" class="btn btn-ghost">How this is built</a>
@@ -6829,9 +6836,9 @@ def growth_engine_calculator(request: Request):
       </div>
     </div>
 
-    <div>
-      <button onclick="calcGER()" class="btn" style="padding:12px 28px;font-size:16px;">Calculate my ratio</button>
-      <button onclick="loadExample()" class="btn btn-ghost" style="margin-left:12px;">Load worked example</button>
+    <div class="btn-set">
+      <button onclick="calcGER()" class="btn">Calculate my ratio</button>
+      <button onclick="loadExample()" class="btn btn-ghost">Load worked example</button>
     </div>
   </div>
 
@@ -6875,9 +6882,9 @@ def growth_engine_calculator(request: Request):
       <span class="qhead">Quarter</span><span class="qhead">Revenue</span><span class="qhead">GTM spend</span><span class="qhead">R&amp;D spend</span>
     </div>
     <div id="tl-rows" style="display:grid;gap:8px;"></div>
-    <div style="margin-top:22px;">
-      <button onclick="calcTimeline()" class="btn" style="padding:12px 28px;font-size:16px;">Plot timeline</button>
-      <button onclick="loadTimelineExample()" class="btn btn-ghost" style="margin-left:12px;">Load example</button>
+    <div class="btn-set" style="margin-top:22px;">
+      <button onclick="calcTimeline()" class="btn">Plot timeline</button>
+      <button onclick="loadTimelineExample()" class="btn btn-ghost">Load example</button>
     </div>
     <div id="tl-result" style="display:none;margin-top:26px;padding-top:24px;border-top:1px solid var(--line);"></div>
   </div>

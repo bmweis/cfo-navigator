@@ -68,6 +68,19 @@ def test_an_article_is_navy_with_its_body_in_a_cream_box(env):
     assert body.index("<h1") < box < body.index("Words.")
 
 
+@pytest.mark.parametrize("path,sets,buttons", [
+    ("/about", 1, 4), ("/thought-leadership/growth-engine-calculator", 2, 4)])
+def test_buttons_on_one_page_share_a_width(env, path, sets, buttons):
+    """BRAND.md section 5, one button width per page: every button sits in a .btn-set and none sets its own size."""
+    html = _client(env).get(path).text
+    page = html[html.index("<main"):html.index("</main>")]
+    groups = re.findall(r'<div class="btn-set"[^>]*>(.*?)</div>', page, re.S)
+    assert len(groups) == sets
+    tags = re.findall(r'<(?:a|button)\b[^>]*class="btn[ "][^>]*>', "".join(groups))
+    assert len(tags) == buttons == len(re.findall(r'class="btn[ "]', page))
+    assert not [t for t in tags if "style=" in t]
+
+
 def test_admin_stays_light(env):
     client = _client(env)
     client.post("/login", data={"username": "admin", "password": "pw"})
