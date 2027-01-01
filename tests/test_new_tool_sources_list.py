@@ -66,7 +66,7 @@ def server(monkeypatch):
             os.remove(db + ext)
 
 
-def test_sources_list_appears_after_generate_and_clears_on_hand_edit(server):
+def test_sources_list_appears_after_generate_and_follows_the_markers_on_hand_edit(server):
     p, b = _chromium()
     try:
         pg = b.new_page()
@@ -84,10 +84,16 @@ def test_sources_list_appears_after_generate_and_clears_on_hand_edit(server):
         assert "sources" in box.inner_text().lower() and "cfo.ai" in box.inner_text()
         # The hidden field Save reads is unchanged: same citations, same shape.
         assert "https://cfo.ai/" in pg.input_value("#ai-drafted-citations")
-        # A hand-edit clears the citations Save would send, so the list goes too.
+        # An edit that still cites [1] keeps the sources Save will store.
+        pg.fill("#tool-desc", "Does X well [1].")
+        assert "https://cfo.ai/" in pg.input_value("#ai-drafted-citations")
+        assert pg.input_value("#ai-drafted-fields") == "summary"
+        assert box.is_visible()
+        # With no marker left, Save stores no sources, so the list goes too.
         pg.fill("#tool-desc", "Hand written.")
-        assert pg.input_value("#ai-drafted-citations") == ""
-        assert pg.locator("#description-sources").inner_text().strip() == ""
+        assert not box.is_visible()
+        pg.fill("#tool-desc", "Hand written [1].")
+        assert box.is_visible()
     finally:
         b.close()
         p.stop()

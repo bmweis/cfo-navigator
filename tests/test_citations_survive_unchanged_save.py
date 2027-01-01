@@ -4,8 +4,8 @@ Rule under test (three branches, per field): fresh validated citations
 arriving with the save are written; otherwise the citations are cleared only
 if the field's text actually changed (voice_mechanics.norm_for_compare:
 whitespace-only edits, CRLF vs LF, NULL vs "" and spaced-em-dash
-normalization all count as unchanged); otherwise the stored rows are left
-alone. Covers the three sites: Library.update_tool_agent_taxonomy, the tool
+normalization all count as unchanged) and no [n] marker is left in it;
+otherwise the stored rows are left alone. Covers the three sites: Library.update_tool_agent_taxonomy, the tool
 edit route's Description branch, and the community profile route.
 
 The route/DB tests deliberately import nothing new, so the identical file
@@ -109,6 +109,12 @@ def test_agent_taxonomy_hand_edited_note_clears_citations(client):
     assert _cites("tool", tid, "agent_taxonomy") == []
 
 
+def test_agent_taxonomy_hand_edit_that_still_cites_keeps_citations(client):
+    tid, slug = _tool(note="Drafted note [1].")
+    _edit(client, slug, agent_taxonomy_note="A note a human tightened [1].")
+    assert _cites("tool", tid, "agent_taxonomy") == CITES
+
+
 def test_agent_taxonomy_library_method_unchanged_vs_changed(app_module):
     tid, _ = _tool()
     lib = _lib()
@@ -175,11 +181,36 @@ def test_description_changed_without_citations_clears(client):
     assert _cites("tool", tid, "description") == []
 
 
+def test_description_hand_edit_that_still_cites_keeps_citations(client):
+    tid, slug = _tool(description="Old description [1].")
+    _edit(client, slug, description="Old description, one typo fixed [1].")
+    assert _cites("tool", tid, "description") == CITES
+    _edit(client, slug, description="Rewritten with no sources.")
+    assert _cites("tool", tid, "description") == []
+
+
+def test_description_draft_edited_before_saving_keeps_the_drafts_own_citations(client):
+    """Typing over a fresh draft drops it from ai_drafted_fields; its sources
+    still arrive, and must replace the old ones while the text cites them."""
+    tid, slug = _tool(description="Old description [1].")
+    _edit(client, slug, description="Fresh draft [1], then edited.", ai_drafted_fields="summary",
+          ai_drafted_citations=FRESH_JSON, ai_drafted_citations_model="claude-opus-5")
+    assert [c["url"] for c in _cites("tool", tid, "description")] == ["https://fresh.example"]
+    _edit(client, slug, description="Edited until nothing is cited.", ai_drafted_citations=FRESH_JSON)
+    assert _cites("tool", tid, "description") == []
+
+
 def test_description_fresh_draft_with_zero_citations_and_changed_text_clears(client):
     tid, slug = _tool()
     _edit(client, slug, description="Ungrounded new draft.",
           ai_drafted_fields="description,summary", ai_drafted_citations="[]")
     assert _cites("tool", tid, "description") == []
+    lib = _lib()
+    lib.set_entity_citations("tool", tid, "description", CITES, model="m")
+    lib.close()
+    _edit(client, slug, description="New draft, [1] typed by the model.",
+          ai_drafted_fields="description", ai_drafted_citations="[]")
+    assert _cites("tool", tid, "description") == []          # never the old sources under a new draft
 
 
 def test_description_crlf_and_whitespace_only_is_unchanged(client):

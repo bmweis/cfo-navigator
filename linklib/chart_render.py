@@ -2275,6 +2275,21 @@ def _bucket_key(label: str) -> tuple:
     return (nums[0] if nums else 1e8, nums[1] if len(nums) > 1 else 0.0)
 
 
+def bucket_rows(grp: list[dict]):
+    """(rows, label function) for one report's distribution. When three or more rows share one segment label and differ by band
+    (Benchmarkit stores "pipeline coverage bucket" on each bucket and the bucket itself in band), those rows are the buckets,
+    labelled by band, and a row with another segment is a total the report adds up from them ("pipeline coverage above 4x", 14 +
+    11 = 25) and is left out (test run 19: that one row made the last-twelve-months bar disappear). Otherwise every row is a
+    bucket, labelled by its printed segment, else its band."""
+    by_seg: dict = {}
+    for r in grp:
+        by_seg.setdefault(tr._cell(r.get("segment")), []).append(r)
+    seg, rows = max(by_seg.items(), key=lambda kv: len(kv[1]))
+    if len(rows) >= 3 and len({tr._cell(r.get("band")) for r in rows}) == len(rows) and 2 * len(rows) > len(grp):
+        return rows, (lambda r: tr._cell(r.get("band")))
+    return list(grp), (lambda r: tr._cell(r.get("segment")) or tr._cell(r.get("band")))
+
+
 def distribution_spec(rows: list[dict]) -> dict | None:
     """A distribution the report prints as shares of companies in buckets (Benchmarkit's pipeline coverage ratio, the share of
     companies in each coverage bucket): one stacked bar per report and period, the buckets in their printed order, adding to
@@ -2293,11 +2308,9 @@ def distribution_spec(rows: list[dict]) -> dict | None:
         groups.setdefault((r.get("report_slug"), tr._metric_id(r), r.get("data_period"), den), []).append(r)
     labelled: dict = {}
     for key, grp in groups.items():
-        # The bucket is the band when every row shares one segment label (Benchmarkit stores "pipeline coverage bucket" on each
-        # bucket and the bucket itself in band), else the printed segment.
-        one_seg = len({tr._cell(r.get("segment")) for r in grp}) == 1 and len({tr._cell(r.get("band")) for r in grp}) > 1
+        grp, label_of = bucket_rows(grp)
         for r in grp:
-            label = (tr._cell(r.get("band")) if one_seg else "") or tr._cell(r.get("segment")) or tr._cell(r.get("band"))
+            label = label_of(r)
             if not label or label.lower() in ("all", "all sizes", "all respondents"):
                 continue
             labelled.setdefault(key, {}).setdefault(label, r)
