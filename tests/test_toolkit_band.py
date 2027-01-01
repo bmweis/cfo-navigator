@@ -158,6 +158,9 @@ def test_the_band_lays_out_at_each_width(server):
             page.goto(f"{server}/tools")
             tops = page.eval_on_selector_all(".toolkit-card", "els => els.map(e => Math.round(e.getBoundingClientRect().top))")
             assert len(tops) == 6 and tops.count(tops[0]) == across, (width, tops)
+            # Brian's rule: buttons on one page share a width.
+            widths = page.eval_on_selector_all(".toolkit-actions .btn", "els => els.map(e => Math.round(e.getBoundingClientRect().width))")
+            assert len(widths) == 9 and len(set(widths)) == 1, (width, widths)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), width
             page.close()
     finally:

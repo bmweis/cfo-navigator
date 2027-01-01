@@ -9568,6 +9568,7 @@ def _toolkit_band_html() -> str:
 .toolkit-grid{{display:grid;grid-template-columns:1fr;gap:16px;}}
 .toolkit-card{{display:flex;flex-direction:column;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--navy) 15%,transparent);border-radius:14px;padding:20px;}}
 .toolkit-actions{{display:flex;gap:10px;margin-top:auto;padding-top:16px;}}
+.toolkit-actions .btn{{min-width:var(--pair-btn-w);}}
 @media(min-width:640px){{.toolkit-grid{{grid-template-columns:1fr 1fr;}}}}
 @media(min-width:1000px){{.toolkit-grid{{grid-template-columns:repeat(3,1fr);}}}}
 </style>
