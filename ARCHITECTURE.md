@@ -4746,6 +4746,9 @@ Details worth knowing:
   `norm_for_compare` against the row as it was before the save), since
   the hidden field is empty on every fresh page load and an unrelated
   resave used to wipe them. Same rule as `update_tool_agent_taxonomy`.
+  **Superseded 2027-01:** both fields now keep their sources through an edit
+  while at least one `[n]` is left in the text, `clearAiCitations()` is gone,
+  and a list stored without `n` is numbered on read (`get_entity_citations`).
   **A hand-edit to the description textarea after Generate is now also
   detected client-side**, not just at save time: a new one-time `input`
   listener calls `unmarkAiDrafted('description')` (removing it from both

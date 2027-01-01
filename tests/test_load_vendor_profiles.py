@@ -53,7 +53,7 @@ def test_updates_only_what_is_listed_and_keeps_the_rest(lib, tmp_path, capsys):
     assert (got["primary_category"], sorted(got["categories"])) == ("Close", ["Billing", "Close"])
     assert got["description_needs_verification"] == 1 and got["needs_review"] == 1
     cites = lib.get_entity_citations("tool", t["id"], "description")
-    assert json.dumps(cites).count("https://acme.example/product") == 1
+    assert cites == [{"n": 1, "title": "", "url": "https://acme.example/product"}]
     capsys.readouterr()
     assert _run(lib, tmp_path, [e], "--apply") == 0          # safe to re-run, rename included
     assert "Vendors to update: 0" in capsys.readouterr().out
@@ -96,6 +96,18 @@ def test_delete_removes_the_named_vendor_and_its_sources_once(lib, tmp_path, cap
     capsys.readouterr()
     assert _run(lib, tmp_path, [e], "--apply") == 0          # safe to re-run
     assert "Already as listed: 1" in capsys.readouterr().out
+
+
+def test_sources_stored_without_numbers_read_back_numbered(lib):
+    """The first load stored url and title only, and pages printed "[None]"."""
+    t = _acme(lib)
+    stored = [{"url": "https://a.example", "title": ""}, {"url": "https://b.example", "title": "B"}]
+    lib.set_entity_citations("tool", t["id"], "description", stored)
+    got = lib.get_entity_citations("tool", t["id"], "description")
+    assert [(c["n"], c["url"]) for c in got] == [(1, "https://a.example"), (2, "https://b.example")]
+    numbered = [{"n": 4, "url": "https://a.example", "title": "A"}]
+    lib.set_entity_citations("tool", t["id"], "description", numbered)
+    assert lib.get_entity_citations("tool", t["id"], "description") == numbered
 
 
 def test_lost_sources_come_back_without_touching_the_text(lib, tmp_path, capsys):

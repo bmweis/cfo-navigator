@@ -157,7 +157,7 @@ def plan(lib: Library, entries: list[dict]) -> tuple[dict, list[str]]:
 def _cite(lib: Library, tool_id: int, new: dict | list, sources: dict) -> None:
     for field, stored_as in CITED.items():
         if field in new:
-            cites = [{"url": u, "title": ""} for u in sources.get(field) or []]
+            cites = [{"n": i, "title": "", "url": u} for i, u in enumerate(sources.get(field) or [], 1)]
             # New text with no sources must not keep the old text's list.
             if not lib.set_generated_entity_citations("tool", tool_id, stored_as, cites):
                 lib.clear_entity_citations("tool", tool_id, stored_as)

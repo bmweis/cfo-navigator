@@ -218,6 +218,24 @@ def test_preview_writes_nothing_then_apply_then_nothing_left(lib, tmp_path, caps
     assert "Features to add: 0" in out and "Vendor links to add: 0" in out
 
 
+def test_replace_definition_swaps_a_stored_definition_only_when_asked(lib, tmp_path, capsys):
+    fid, _ = _base(lib)
+    row = {"feature_id": fid, "category": "Ledgers", "feature_name": "Real-time ledger", "definition": "New words.",
+           "replace_definition": "1"}
+    args = ["--features", _tsv(tmp_path / "f.tsv", [row])]
+    assert _run(lib, *args) == 0
+    out = capsys.readouterr().out
+    assert "Definitions to replace: 1" in out and "New words." in out
+    assert lib.get_category_feature(fid)["definition"] == "Keep me."
+    assert _run(lib, *args, "--apply") == 0
+    assert lib.get_category_feature(fid)["definition"] == "New words."
+    capsys.readouterr()
+    assert _run(lib, *args) == 0
+    assert "Definitions to replace: 0" in capsys.readouterr().out
+    bad = _tsv(tmp_path / "b.tsv", [{**row, "replace_definition": "yes"}])
+    assert _run(lib, "--features", bad, "--apply") == 1
+
+
 def test_an_existing_link_is_never_changed(lib, tmp_path):
     fid, tid = _base(lib)
     lib.upsert_tool_feature_link(tid, fid, "add_on", 0, "2026-08-19", note="Brian's own")

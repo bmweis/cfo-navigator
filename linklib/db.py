@@ -3866,12 +3866,19 @@ class Library:
 
     def get_entity_citations(self, entity_type: str, entity_id: int, field_name: str) -> list[dict]:
         """The full, uncapped citation list for one field, or [] if it was
-        never grounded (hand-written, or drafted with nothing to cite)."""
+        never grounded (hand-written, or drafted with nothing to cite).
+
+        A list stored with no numbers is numbered here by position, which is
+        what its `[n]` markers mean: the first profile loaders (2027-01)
+        stored url and title only, and every page printed "[None]"."""
         row = self.conn.execute(
             "SELECT citations_json FROM entity_citations WHERE entity_type=? AND entity_id=? AND field_name=?",
             (entity_type, entity_id, field_name),
         ).fetchone()
-        return json.loads(row["citations_json"]) if row else []
+        citations = json.loads(row["citations_json"]) if row else []
+        if all(c.get("n") is None for c in citations):
+            citations = [{"n": i, **{k: v for k, v in c.items() if k != "n"}} for i, c in enumerate(citations, 1)]
+        return citations
 
     # -- Narrative-field "Mark verified" audit trail (Phase G) — distinct from
     # field_reviews above; see the narrative_review_log schema comment for why
