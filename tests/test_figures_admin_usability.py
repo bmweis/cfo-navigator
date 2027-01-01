@@ -475,11 +475,18 @@ def browser_page(env):
     ctx.route(ORIGIN + "/**", handle)
     page = ctx.new_page()
     page.goto(ORIGIN + "/admin/fpa-buddy/figures")
+    _open_reports(page)
     try:
         yield appmod, page, posts, ctx, browser
     finally:
         browser.close()
         pw.stop()
+
+
+def _open_reports(page):
+    """The Reports on file table sits in an admin group that loads collapsed (every group on the page does)."""
+    if not page.evaluate("document.getElementById('grp-reports').open"):
+        page.click("#grp-reports > summary")
 
 
 def _visible(page, slug):
@@ -556,6 +563,7 @@ def test_browser_390px_inline_edit_stacks_its_inputs_and_does_not_scroll_sideway
     appmod, page, posts, ctx, browser = browser_page
     page.set_viewport_size({"width": 390, "height": 844})
     page.reload()
+    _open_reports(page)
     row = page.locator('tr[data-slug="beta-2025"]')
     row.get_by_role("button", name="Edit").click()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
@@ -583,5 +591,10 @@ def test_browser_vendors_actions_fit_at_1280_without_scroll(browser_page):
     page.reload()
     r = page.evaluate("""()=>{const f=document.querySelector('#cmp-scroll-wrap');
       const del=[...document.querySelectorAll('tbody button')].filter(x=>/Delete/.test(x.textContent))[0];
-      return {client:f.clientWidth, scroll:f.scrollWidth, delRight:del.getBoundingClientRect().right, frameRight:f.getBoundingClientRect().right}}""")
+      const fr=f.getBoundingClientRect(), edge=fr.left+f.clientLeft+f.clientWidth;
+      const over=[...f.querySelectorAll('*')].map(e=>({e, r:e.getBoundingClientRect().right}))
+        .filter(o=>o.r>edge+0.5).sort((a,b)=>b.r-a.r).slice(0,6)
+        .map(o=>o.e.tagName+'.'+(o.e.className||'')+'['+(o.e.getAttribute('data-col')||'')+'] right='+o.r.toFixed(1)+' w='+o.e.getBoundingClientRect().width.toFixed(1));
+      return {client:f.clientWidth, scroll:f.scrollWidth, delRight:del.getBoundingClientRect().right, frameRight:fr.right,
+              edge:edge, over:over, table:f.querySelector('table').getBoundingClientRect().width}}""")
     assert r["scroll"] <= r["client"] and r["delRight"] <= r["frameRight"], r
