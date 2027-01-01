@@ -199,6 +199,22 @@ def test_only_two_boxes_and_both_load_closed(quiet):
         assert f'href="{href}"' in behind
 
 
+def test_every_button_on_the_home_is_covered_by_the_one_width_rule(quiet):
+    """Brian's rule: buttons on one page share one width. A button added outside
+    these two containers would miss it."""
+    lib = quiet._lib()
+    try:
+        lib.save_contact("Jane", "jane@x.com", "hi")
+        lib.set_setting("models_last_reviewed", "")
+    finally:
+        lib.close()
+    html = _home(quiet)
+    quick = html[html.index('<div class="home-quick">'):html.index("</div>", html.index('<div class="home-quick">'))]
+    todos = "".join(re.findall(r'<ul class="home-todo on-light">.*?</ul>', html, re.S))
+    assert html.count('class="btn') == quick.count('class="btn') + todos.count('class="btn')
+    assert ".home-quick .btn,.home-todo .btn" in quiet._ADMIN_HOME_CSS
+
+
 def test_home_in_chromium_at_phone_and_desktop_widths(quiet):
     """No sideways scroll, lists side by side on a desktop and stacked on a
     phone, and the Reader link opens the save-articles box."""
@@ -230,6 +246,9 @@ def test_home_in_chromium_at_phone_and_desktop_widths(quiet):
             pg = browser.new_page(viewport={"width": width, "height": 900})
             pg.set_content(page_html)
             assert pg.evaluate("document.documentElement.scrollWidth") <= width, width
+            widths = pg.evaluate("[...document.querySelectorAll('.home-quick .btn, .home-todo .btn')]"
+                                 ".map(b => [b.getBoundingClientRect().width, b.scrollWidth <= b.clientWidth])")
+            assert len(widths) > 7 and {tuple(w) for w in widths} == {(160, True)}, widths     # one width, no cut label
             first_row = pg.evaluate(tops)
             assert first_row.count(first_row[0]) >= columns, (width, first_row)
             if columns == 1:

@@ -13896,7 +13896,7 @@ def _inbox_mark_read_html(created: list[str], read_through: str, noun: str, acti
     return (f'<form method="post" action="{action}" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;'
             f'margin:0 0 18px;"><input type="hidden" name="through" value="{_esc(max(new))}">'
             f'<strong style="font-size:15px;">{_plural(len(new), f"new {noun}")}</strong>'
-            f'<button type="submit" class="btn btn-ghost" style="font-size:13px;">Mark as read</button></form>')
+            f'<button type="submit" class="btn btn-ghost" style="font-size:13px;width:140px;">Mark as read</button></form>')
 
 
 def _inbox_mark_read(setting: str, through: str) -> None:
@@ -13998,7 +13998,7 @@ def admin_contacts(request: Request):
 {_inbox_mark_read_html([c['created_at'] for c in contacts], read_through, "message", "/admin/inbox/contact-submissions/mark-read")}
 <form method="post" action="/admin/inbox/contact-submissions/delete">
 <div style="display:flex;align-items:center;gap:12px;margin:24px 0 12px;">
-  <button type="submit" class="btn btn-ghost" style="font-size:13px;padding:6px 16px;"
+  <button type="submit" class="btn btn-ghost" style="font-size:13px;padding:6px 16px;width:140px;"
     onclick="return document.querySelectorAll('.contact-row-cb:checked').length &amp;&amp; confirm('Delete ' + document.querySelectorAll('.contact-row-cb:checked').length + ' selected submission(s)?');">Delete selected</button>
 </div>
 {_ADMIN_SCROLL_HINT_HTML}
@@ -32782,7 +32782,14 @@ def _home_rows_html(rows: list[dict]) -> str:
     return "".join(out)
 
 
+# Every button on the home is one width (Brian, 2027-01-01: "buttons use a
+# consistent width when on the same page"). 160px holds the longest label,
+# "Add a community", and still fits two to a row on a phone.
+# Admin keeps the light palette while the public pages go navy. Colors here are
+# all tokens, and the white boxes carry .on-light, the class that keeps a box's
+# dark-on-light values on a navy page, so nothing here depends on that choice.
 _ADMIN_HOME_CSS = """
+.home-quick .btn,.home-todo .btn,#pw-nudge-banner .btn{width:160px;padding:0 10px;box-sizing:border-box;flex:none;}
 .home-quick{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 30px;}
 .home-h{font-size:17px;margin:0 0 10px;display:flex;align-items:center;gap:8px;}
 .home-todo{list-style:none;margin:0 0 28px;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;}
@@ -32791,7 +32798,7 @@ _ADMIN_HOME_CSS = """
 .home-todo li>div{flex:1 1 260px;min-width:0;}
 .home-todo p{margin:0;font-size:15px;line-height:1.45;color:var(--ink);}
 .home-todo small{display:block;margin-top:2px;font-size:13px;line-height:1.45;color:var(--muted);}
-.home-time .home-todo{background:transparent;}
+.home-time .home-todo{background:var(--bg);}
 .home-time .home-todo p{color:var(--ink-soft);}
 .home-queues{font-size:13px;color:var(--muted);margin:-16px 0 30px;line-height:1.8;}
 .home-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:26px 28px;margin:34px 0 30px;}
@@ -32833,13 +32840,13 @@ def admin_page(request: Request):
                        for href, name, what in items)
 
     quick = "".join(f'<a href="{href}" class="btn btn-ghost">{_esc(name)}</a>' for href, name in _ADMIN_HOME_QUICK)
-    needs_body = (f'<ul class="home-todo">{_home_rows_html(needs)}</ul>' if needs else
-                  '<ul class="home-todo"><li><div><p>Nothing needs you right now.</p></div></li></ul>')
+    needs_body = (f'<ul class="home-todo on-light">{_home_rows_html(needs)}</ul>' if needs else
+                  '<ul class="home-todo on-light"><li><div><p>Nothing needs you right now.</p></div></li></ul>')
     queues = ", ".join(f'<a href="{href}" title="{_esc(what)}">{_esc(name)}</a>'
                        for href, name, what in _ADMIN_HOME_QUEUES)
     later_html = (f'<section class="home-time" aria-labelledby="home-time">'
                   f'<h2 class="home-h" id="home-time">When you have time</h2>'
-                  f'<ul class="home-todo">{_home_rows_html(later)}</ul></section>' if later else "")
+                  f'<ul class="home-todo on-light">{_home_rows_html(later)}</ul></section>' if later else "")
     groups = "".join(f'<section><h2 class="home-h">{_esc(gname)}</h2><ul class="home-links">{_links(items)}</ul></section>'
                      for gname, items in _ADMIN_HOME_GROUPS)
     behind = _disclosure_group(

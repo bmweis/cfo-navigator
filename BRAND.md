@@ -493,6 +493,9 @@ graffiti marks on admin tables, forms, or the chat UI.
   hover fill, `#fca5a5` reject border. This is a semantic status color communicating
   "irreversible/dangerous," the same category as `--alert`, not a decorative button color —
   see `AUX_COLORS` in `linklib/brand_check.py` for the exact values.
+- **One button width per page** (2027-01, Brian: "buttons use a consistent width when on the same page"). Size
+  them all to the longest label. Compact row buttons inside a table share a width of their own. The admin home is the
+  first page built to it (160px, `_ADMIN_HOME_CSS`); apply it to each page as it is next worked on.
 - **One button height** (2026-11, Brian asked for one standard height, icon-only included; 28px is the majority height measured and is one line to change, `--control-h`). Every button-like
   control renders at the token `--control-h` (**28px**). Padding, font size and radius may differ by style,
   the height may not. It is one shared rule in `webapp/app.py`'s `_CSS` (`.btn`, `.btn-ghost`, `.admin-only`,
