@@ -445,21 +445,13 @@ def test_admin_nav_links_to_the_merged_page_and_not_the_old_three(env):
     assert "/admin/system/ai-usage\"" not in body
 
 
-def test_fpa_buddy_tools_no_longer_carries_exa_settings(env):
-    hrefs = [href for href, _, _ in env._FPA_BUDDY_TOOLS]
-    assert "/admin/exa-settings" not in hrefs
-
-
-def test_system_group_has_exactly_one_ai_card(env):
-    """System split into Configuration/Health and maintenance (PR 11,
-    2026-09) — AI configuration and usage landed in Configuration."""
-    config_items = next(items for gname, _, items in env._ADMIN_GROUPS if gname == "Configuration")
-    hrefs = [href for href, _, _ in config_items]
+def test_admin_home_has_exactly_one_ai_link(env):
+    """One page for models, prices and the Exa switch, so one link to it."""
+    hrefs = [h for _g, items in env._ADMIN_HOME_GROUPS for h, _n, _w in items]
+    hrefs += [h for h, _n, _w in env._ADMIN_HOME_BEHIND + env._ADMIN_HOME_QUEUES]
     assert hrefs.count("/admin/system/ai") == 1
-    assert "/admin/system/model" not in hrefs
-    assert "/admin/system/ai-usage" not in hrefs
-    all_hrefs = [href for _, _, items in env._ADMIN_GROUPS for href, _, _ in items]
-    assert all_hrefs.count("/admin/system/ai") == 1
+    for gone in ("/admin/system/model", "/admin/system/ai-usage", "/admin/exa-settings"):
+        assert gone not in hrefs
 
 
 # -- inverted guard: proven to catch a real violation, not just pass --------

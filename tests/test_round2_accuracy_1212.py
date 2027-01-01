@@ -380,7 +380,7 @@ def test_the_admin_page_lists_saves_and_approves_notes(tmp_path, monkeypatch):
     too_long = c.post("/admin/fpa-buddy/figures/definitions/save", data={"metric": "Magic Number", "key": "ratio_gross_new_arr",
                       "label": "x" * 80, "how": "h", "when": "w", "action": "save"})
     assert too_long.status_code == 400 and "Nothing was saved" in too_long.text
-    assert "/admin/fpa-buddy/figures/definitions" in [h for h, *_ in a._FPA_BUDDY_TOOL_PAGES]
+    assert "/admin/fpa-buddy/figures/definitions" in a._hub_nav_all_hrefs()
 
 
 # --- 12: ratio units across editions -------------------------------------------------------------------------------
@@ -423,7 +423,7 @@ def test_badge_approved_and_rejected_phrases_do_not_count_and_the_count_clears_o
     assert lib.count_pending_question_phrases() == 1
 
 
-def test_badge_is_in_the_hub_map_rolls_into_the_buddy_group_and_viewing_the_page_does_not_clear_it(tmp_path, monkeypatch):
+def test_waiting_phrases_reach_the_admin_home_and_viewing_the_page_does_not_clear_them(tmp_path, monkeypatch):
     monkeypatch.setenv("LINKLIB_DB", str(tmp_path / "w.db"))
     monkeypatch.setenv("LINKLIB_PASSWORD", "pw")
     monkeypatch.setenv("LINKLIB_SECRET_KEY", "k")
@@ -446,7 +446,7 @@ def test_badge_is_in_the_hub_map_rolls_into_the_buddy_group_and_viewing_the_page
     for _ in range(2):
         assert c.get(href).status_code == 200
     assert counts().get(href) == 1                                                # viewing never clears it
-    assert href in [h for h, _, _ in a._FPA_BUDDY_TOOLS]                          # the group badge sums its children's hrefs
+    assert "recognize 1 phrase" in c.get("/admin").text                           # and the home says what it is
 
 
 # --- addendum 13: a repair sees every rendered row and never claims something is missing (turn 196) ------------------

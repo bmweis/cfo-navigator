@@ -167,8 +167,7 @@ def test_stale_backup_warns_on_admin_and_checks(env):
     c = _admin(env)
     _seed_backup(env, 40)
     page, rows = _warning_and_rows(env, c)
-    assert 'id="admin-health-warning"' in page and "No successful backup in over 26 hours" in page
-    assert page.index('id="admin-health-warning"') < page.index('class="admin-cols"')
+    assert "been backed up in over a day" in page and "No successful backup in over 26 hours" in page
     assert rows["Backup is recent"]["ok"] is False
     assert rows["No recent email failures"]["ok"] is True
 
@@ -179,11 +178,12 @@ def test_recent_email_failure_warns_and_old_or_dismissed_do_not(env):
     _seed_email_failure(env, 10)
     _seed_email_failure(env, 1, resolved=True)
     page, rows = _warning_and_rows(env, c)
-    assert 'id="admin-health-warning"' not in page
     assert rows["No recent email failures"]["ok"] is True
+    assert "been backed up" not in page
+    assert "1 email didn&rsquo;t send." in page          # undismissed, so still listed on the home, however old
     _seed_email_failure(env, 2)
     page, rows = _warning_and_rows(env, c)
-    assert "1 email failed to send in the last 7 days" in page
+    assert "2 emails didn&rsquo;t send." in page
     assert rows["No recent email failures"]["ok"] is False
 
 

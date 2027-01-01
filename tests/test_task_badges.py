@@ -29,14 +29,11 @@ def _mark_all_freshness_reviewed(db_path: str) -> None:
     """A fresh Library starts with pricing_last_verified/models_last_reviewed/
     exa_pricing_last_verified all empty — which is honest (nobody has
     reviewed them yet) but means every never-touched test DB now
-    contributes 3 to the /admin/checks badge (2026-09: see
-    webapp.tasks._stale_admin_checks_reminders). Real and correct in
-    production — a genuinely never-reviewed table SHOULD show as pending —
-    but noise in a test asserting an otherwise-clean badge baseline that
-    has nothing to do with pricing/model freshness. Tests that care about
-    an exact badge count/absence call this in setup to establish "already
-    reviewed" as the clean baseline, same as a real admin clicking "Mark
-    reviewed" three times on day one would."""
+    has reminders due (webapp.tasks.reminders_due), listed under "When you
+    have time" on the admin home. Tests that care about that list being
+    empty call this in setup to establish "already reviewed" as the clean
+    baseline, same as a real admin clicking "Mark reviewed" on day one
+    would."""
     from datetime import datetime, timezone
     lib = Library(db_path)
     try:
@@ -255,52 +252,15 @@ def test_open_task_counts_reflects_email_failure(lib):
     assert counts["/admin/inbox/email-failures"] == 1
 
 
-# --- badge rendering: always a real count (PR 28, 2026-09) -------------------
-# DOT_ONLY_HREFS (an "all-or-none sources get a dot, not a count" rule) is
-# retired from webapp.tasks entirely — the admin page always shows a real
-# count now, even for a source with no per-item drill-down, per Brian's
-# explicit call. The nav bar's own presence-only dot is a separate mechanism
-# (see test_contacts_badge_clears_after_viewing_at_every_level below) and is
-# unaffected.
+# DOT_ONLY_HREFS (an "all-or-none sources get a dot, not a count" rule) was
+# retired from webapp.tasks in PR 28 (2026-09): every badge is a real count.
 
 def test_dot_only_hrefs_is_retired():
     from webapp import tasks
     assert not hasattr(tasks, "DOT_ONLY_HREFS")
 
 
-def test_badge_for_href_always_renders_a_count(monkeypatch):
-    monkeypatch.setenv("LINKLIB_DB", tempfile.mktemp(suffix=".db"))
-    import importlib, webapp.app as appmod
-    importlib.reload(appmod)
-    assert appmod._badge_for_href("/admin/inbox/contact-submissions", 3) == '<span class="task-badge">3</span>'
-    assert appmod._badge_for_href("/admin/inbox/toolbox-intros", 1) == '<span class="task-badge">1</span>'
-    assert appmod._badge_for_href("/admin/inbox/contact-submissions", 0) == ""
-    assert appmod._badge_for_href("/admin/tools/software", 2) == '<span class="task-badge">2</span>'
-    assert appmod._badge_for_href("/admin/inbox/email-failures", 1) == '<span class="task-badge">1</span>'
-    assert appmod._badge_for_href("/admin/tools/software", 0) == ""
-
-
-def test_group_badge_sums_every_href_into_one_count(monkeypatch):
-    monkeypatch.setenv("LINKLIB_DB", tempfile.mktemp(suffix=".db"))
-    import importlib, webapp.app as appmod
-    importlib.reload(appmod)
-    counts = {"/admin/inbox/contact-submissions": 2, "/admin/inbox/toolbox-intros": 1, "/admin/inbox/email-failures": 0}
-    hrefs = ["/admin/inbox/contact-submissions", "/admin/inbox/toolbox-intros", "/admin/inbox/email-failures"]
-    assert appmod._group_badge(counts, hrefs) == '<span class="task-badge">3</span>'
-
-    counts2 = {"/admin/inbox/contact-submissions": 1, "/admin/inbox/email-failures": 2}
-    hrefs2 = ["/admin/inbox/contact-submissions", "/admin/inbox/email-failures"]
-    assert appmod._group_badge(counts2, hrefs2) == '<span class="task-badge">3</span>'
-
-
-def test_group_badge_empty_when_nothing_pending(monkeypatch):
-    monkeypatch.setenv("LINKLIB_DB", tempfile.mktemp(suffix=".db"))
-    import importlib, webapp.app as appmod
-    importlib.reload(appmod)
-    assert appmod._group_badge({}, ["/admin/inbox/contact-submissions", "/admin/tools/software"]) == ""
-
-
-# --- end-to-end: badge clears at every level after viewing --------------------
+# --- end-to-end: what clears the red number -----------------------------------
 
 @pytest.fixture
 def admin_client(monkeypatch):
@@ -329,49 +289,84 @@ def test_admin_pages_are_never_cached(admin_client):
     assert r3.headers.get("cache-control") != "no-store"
 
 
-def test_contacts_badge_clears_after_viewing_at_every_level(admin_client):
+def _number(client) -> int:
+    """The red number on the nav's Admin link (0 when there is none)."""
+    html = client.get("/admin").text
+    m = re.search(r'href="/admin"[^>]*>Admin<span class="task-badge">(\d+)</span>', html)
+    return int(m.group(1)) if m else 0
+
+
+def _through(html: str) -> str:
+    return re.search(r'name="through" value="([^"]+)"', html).group(1)
+
+
+@pytest.mark.parametrize("path,noun", [("/admin/inbox/contact-submissions", "message"),
+                                       ("/admin/inbox/toolbox-intros", "intro request")])
+def test_inbox_clears_on_mark_as_read_not_on_view(admin_client, path, noun):
+    """Opening Messages or Intro requests used to clear the red number before
+    anything was read. Only the button does now (2027-01), and something that
+    arrives after the page loaded stays new."""
     client, appmod, db = admin_client
-    _mark_all_freshness_reviewed(db)   # isolate this test from the /admin/checks reminders
     from linklib.db import Library
-    lib = Library(db)
-    lib.save_contact("Jane", "jane@x.com", "hi there")
-    lib.close()
 
-    r1 = client.get("/admin")
-    # 2026-09: the nav badge is a real number now, not a presence dot (see
-    # webapp/tasks.py's module docstring) — with exactly one open task in
-    # play here, both the nav total and the card read "1".
-    assert r1.text.count('<span class="task-badge">1</span>') >= 2  # nav + card
-    assert '<span class="task-badge">1</span>' in r1.text           # card shows a real count now (PR 28)
+    def arrive(name):
+        lib = Library(db)
+        try:
+            if noun == "message":
+                lib.save_contact(name, "jane@x.com", "hi there")
+            else:
+                tools = lib.list_tools(approved_only=False)
+                tool_id = tools[0]["id"] if tools else lib.add_tool(
+                    "A", "desc", "https://a.example", [], approved=1, needs_review=0)
+                lib.save_tool_lead(tool_id, "A", name, "jane@x.com", "Acme", "50-200")
+        finally:
+            lib.close()
 
-    client.get("/admin/inbox/contact-submissions")   # visiting clears the read-state
+    arrive("Jane")
+    assert _number(client) == 1
+    page = client.get(path).text
+    assert f"1 new {noun}</strong>" in page and ">New</span>" in page
+    assert _number(client) == 1                                    # viewing changed nothing
 
-    r2 = client.get("/admin")
-    assert '<span class="task-badge">1</span>' not in r2.text
-    assert 'class="task-badge"' not in r2.text   # nav total is also 0 now — no badge renders at all
+    arrive("Sam")                                                  # lands after the page was read
+    r = client.post(f"{path}/mark-read", data={"through": _through(page)}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == path
+    assert _number(client) == 1                                    # Jane read, Sam still new
+
+    client.post(f"{path}/mark-read", data={"through": _through(client.get(path).text)})
+    assert _number(client) == 0
+    page = client.get(path).text
+    assert "Mark as read" not in page and ">New</span>" not in page
 
 
-def test_tool_leads_badge_clears_after_viewing(admin_client):
+def test_mark_as_read_never_moves_back_or_past_now(admin_client):
     client, appmod, db = admin_client
-    _mark_all_freshness_reviewed(db)   # isolate this test from the /admin/checks reminders
     from linklib.db import Library
-    lib = Library(db)
-    # needs_review=0 (a brand-new tool otherwise defaults to 1, per add_tool's
-    # own docstring) so the only open task in play here is the lead itself —
-    # otherwise a lingering count_tools_needing_attention()>0 would keep the
-    # global nav dot lit after the lead-specific dot clears below, unrelated
-    # to what this test is actually about.
-    tool_id = lib.add_tool("A", "desc", "https://a.example", [], approved=1, needs_review=0)
-    lib.save_tool_lead(tool_id, "A", "Jane", "jane@x.com", "Acme", "50-200")
-    lib.close()
+    path, key = "/admin/inbox/contact-submissions/mark-read", "admin_viewed_contacts"
 
-    r1 = client.get("/admin")
-    assert '<span class="task-badge">1</span>' in r1.text
+    def stored():
+        lib = Library(db)
+        try:
+            return lib.get_setting(key)
+        finally:
+            lib.close()
 
-    client.get("/admin/inbox/toolbox-intros")   # unfiltered view clears it
+    client.post(path, data={"through": "9999-01-01T00:00:00+00:00"})
+    now = stored()
+    assert now and now < "2999"                                    # capped, so a later message still shows
+    client.post(path, data={"through": "2001-01-01T00:00:00+00:00"})
+    assert stored() == now
+    client.post(path, data={})
+    assert stored() == now
 
-    r2 = client.get("/admin")
-    assert 'class="task-badge"' not in r2.text   # .task-dot is retired — no badge at all once clean
+
+def test_mark_as_read_is_admin_only(admin_client):
+    _client_, appmod, _db = admin_client
+    from fastapi.testclient import TestClient
+    anon = TestClient(appmod.app)
+    for path in ("/admin/inbox/contact-submissions/mark-read", "/admin/inbox/toolbox-intros/mark-read"):
+        r = anon.post(path, data={"through": "2001-01-01"}, follow_redirects=False)
+        assert r.status_code in (302, 303) and "/login" in r.headers["location"]
 
 
 def test_pending_tool_badge_only_clears_on_approval_not_view(admin_client):
@@ -447,14 +442,24 @@ def test_open_task_counts_reflects_pending_feature_review_queue_item(lib):
     assert counts["/admin/tools/software/feature-review-queue"] == 1
 
 
-def test_open_task_counts_reflects_content_backfill_needs(lib):
+def test_article_flags_are_housekeeping_not_an_open_task(lib):
+    """2027-01: ten of these were most of a red 12 with nothing urgent in it."""
     from webapp import tasks
     from linklib.db import Article
     art = Article(url="https://x.example/needs-check", title="t", source="s")
     aid = lib.upsert(art)
     lib.set_content_check_flag(aid, True, "too-thin")
-    counts = tasks.open_task_counts(lib)
-    assert counts["/admin/reader/backfill-content"] == 1
+    assert tasks.article_flag_count(lib) == 1
+    assert "/admin/reader/backfill-content" not in tasks.open_task_counts(lib)
+
+
+def test_dated_reminders_are_housekeeping_not_open_tasks(lib, monkeypatch):
+    from webapp import tasks
+    monkeypatch.setattr(tasks, "_failing_checks_count", lambda: 0)
+    assert {"models", "exa"} <= set(tasks.reminders_due(lib))      # never reviewed on a new database
+    assert "/admin/checks" not in tasks.open_task_counts(lib)
+    monkeypatch.setattr(tasks, "_failing_checks_count", lambda: 2)
+    assert tasks.open_task_counts(lib)["/admin/checks"] == 2       # a failing check is one
 
 
 def test_open_task_counts_reflects_name_duplicates(lib):
@@ -482,197 +487,6 @@ def test_reject_community_deletes_pending_submission(admin_client):
         assert lib.get_community(community_id) is None
     finally:
         lib.close()
-
-
-def _group_label_index(text: str, label: str) -> int:
-    """Locate a group's own heading `>{label}<` inside its `_disclosure_group`
-    summary span, not some other coincidental occurrence of the same text
-    elsewhere on the page. Needed specifically for "CFO Toolbox": the public
-    nav bar's own `<a href="/tools">CFO Toolbox</a>` link renders *before*
-    the admin groups in document order and also matches a bare `>CFO
-    Toolbox<` substring search, so a naive `text.index(label)` finds the nav
-    link, not the group heading — `rfind("<details", ...)` from there then
-    walks back into an unrelated `<details>` (or, worse, the literal text
-    "<details" inside a CSS comment in the page's <style> block), producing
-    a false-passing assertion rather than a real one. Searching only after
-    `<h1>Admin</h1>` (the admin body's own start, always after the nav in
-    document order) sidesteps this for every group label, not just this
-    one."""
-    body_start = text.index("<h1>Admin</h1>")
-    return text.index(label, body_start)
-
-
-# --- default-collapsed admin menus, badge stays visible collapsed ----------
-# (2026-09 — reverses the 2026-08 "a nonzero badge auto-expands its group"
-# fix below, per Brian's explicit call: badges ARE the review-inbox signal,
-# and auto-expanding on top of that duplicated it as an intrusive default
-# rather than adding a genuinely different safeguard. The 2026-08 fix's own
-# root cause — LiveFlow/Liveflow and a Runway name-duplicate pair sat
-# correctly detected and correctly badge-counted, but nobody noticed because
-# the Software sub-group carrying that badge was collapsed, two disclosure
-# levels deep, with only a small number on its summary row to hint at it —
-# is still guarded against here, just by a different mechanism: the group's
-# own badge only ever hides once its <details> is OPENED
-# (`.admin-group[open] > summary .group-badge{display:none;}`), so a
-# collapsed-by-default group with something pending still shows its badge
-# number, unhidden, right on the summary row. See CLAUDE.md. (PR 28, 2026-09:
-# the selector itself was a real bug until this point — the descendant form
-# `.admin-group[open] .group-badge` matched every badge nested under an
-# open group, including a still-collapsed CHILD group's own badge; scoped
-# to `> summary` so opening a parent can only ever hide its own badge. See
-# test_opening_a_group_does_not_hide_a_collapsed_child_groups_badge below.)
-
-def test_all_groups_start_collapsed_even_with_a_nonzero_badge(admin_client):
-    client, appmod, db = admin_client
-    from linklib.db import Library
-    lib = Library(db)
-    lib.add_tool("LiveFlow", "desc", "https://liveflow.example", ["ERP"], approved=1)
-    lib.add_tool("Liveflow", "desc", "https://liveflow2.example", ["Financial Reporting"], approved=1)
-    lib.close()
-
-    r = client.get("/admin")
-    # Every top-level group's <details>, and the nested Software sub-group's
-    # own <details>, must render collapsed on load — including Inbox (always
-    # open pre-2026-09) and Software (carrying a real pending name-duplicate
-    # badge here, which used to force it open too).
-    for label in (">Inbox<", ">CFO Toolbox<", ">Software<"):
-        idx = _group_label_index(r.text, label)
-        details_start = r.text.rfind("<details", 0, idx)
-        tag_end = r.text.index(">", details_start)
-        assert " open" not in r.text[details_start:tag_end], label
-
-
-def test_group_with_zero_badge_also_stays_collapsed(admin_client):
-    """Control case — a group with nothing pending starts collapsed too,
-    same as always."""
-    client, appmod, db = admin_client
-    r = client.get("/admin")
-    idx = _group_label_index(r.text, ">Software<")
-    details_start = r.text.rfind("<details", 0, idx)
-    tag_end = r.text.index(">", details_start)
-    assert " open" not in r.text[details_start:tag_end]
-
-
-def test_group_badge_still_visible_while_collapsed(admin_client):
-    """The real regression guard replacing the old auto-expand fix: a
-    collapsed group carrying a real pending item still shows its badge
-    number on the summary row (`.group-badge` only hides once the group is
-    OPENED — see the CSS rule `.admin-group[open] > summary .group-badge
-    {display:none;}` — so collapsed-by-default never hides a pending
-    badge)."""
-    client, appmod, db = admin_client
-    from linklib.db import Library
-    lib = Library(db)
-    lib.add_tool("LiveFlow", "desc", "https://liveflow.example", ["ERP"], approved=1)
-    lib.add_tool("Liveflow", "desc", "https://liveflow2.example", ["Financial Reporting"], approved=1)
-    lib.close()
-
-    r = client.get("/admin")
-    idx = _group_label_index(r.text, ">Software<")
-    details_start = r.text.rfind("<details", 0, idx)
-    details_end = r.text.index("</details>", idx)
-    # The Software sub-group's own badge markup must appear before its body
-    # content starts, i.e. inside the (collapsed) summary row.
-    summary_end = r.text.index("</summary>", details_start)
-    assert "task-badge" in r.text[details_start:summary_end]
-    assert details_end > summary_end
-
-
-def test_nested_group_badge_shows_through_collapsed_parent(admin_client):
-    """The exact condition the incident comment describes, re-verified now
-    that EVERY group (not just non-badged ones) defaults to collapsed: a
-    real pending item inside Software (nested two levels deep — CFO Toolbox
-    -> Software -> the tool itself) must still be visible from the admin
-    hub's top level without expanding anything, since a native <details>
-    hides its entire body — including a nested <details> and that nested
-    group's OWN badge span — the moment its parent is collapsed.
-
-    The mechanism that satisfies this isn't Software's own badge "showing
-    through" — it structurally can't, since it lives inside CFO Toolbox's
-    collapsed body. It's that CFO Toolbox's own group-level badge already
-    aggregates every href nested inside it (see `toolbox_hrefs` in
-    admin_page(), which folds in `software_hrefs`), so CFO Toolbox's own
-    <summary> — which stays visible regardless of its own open/closed state
-    — already reflects Software's pending count without needing Software's
-    <details> to be open at all."""
-    client, appmod, db = admin_client
-    from linklib.db import Library
-    lib = Library(db)
-    lib.add_tool("A", "desc", "https://a.example", [], approved=0)
-    lib.close()
-
-    r = client.get("/admin")
-
-    # Both CFO Toolbox's and Software's own <details> render collapsed.
-    for label in (">CFO Toolbox<", ">Software<"):
-        idx = _group_label_index(r.text, label)
-        details_start = r.text.rfind("<details", 0, idx)
-        tag_end = r.text.index(">", details_start)
-        assert " open" not in r.text[details_start:tag_end], label
-
-    # CFO Toolbox's own summary row (visible without expanding anything)
-    # already carries a nonzero badge reflecting Software's pending tool.
-    idx = _group_label_index(r.text, ">CFO Toolbox<")
-    details_start = r.text.rfind("<details", 0, idx)
-    summary_end = r.text.index("</summary>", details_start)
-    toolbox_summary = r.text[details_start:summary_end]
-    assert "task-badge" in toolbox_summary
-
-    m = re.search(r'<span class="task-badge">(\d+)</span>', toolbox_summary)
-    assert m is not None
-    assert int(m.group(1)) >= 1  # the pending tool (deduped to 1, see the badge-dedup tests)
-
-
-# --- PR 28 (2026-09): the badge-hiding CSS scoping bug ----------------------
-# `.admin-group[open] .group-badge{display:none;}` was a descendant selector
-# that matched every `.group-badge` nested under an open `.admin-group`, at
-# any depth — not just that group's own summary. Opening CFO Toolbox (which
-# nests Software/Community/FP&A Buddy/Reader as still-collapsed sub-groups)
-# hid every one of THEIR badges too, even though none of them were open.
-# Fixed by scoping the rule to `> summary` — a child combinator that can
-# only ever reach the group's own <summary>, never a nested sub-group's
-# (which lives in the sibling <div> after <summary>, not inside it).
-
-def test_group_badge_css_rule_is_scoped_to_its_own_summary(admin_client):
-    """The literal CSS rule shipped on the page must be the scoped
-    `> summary` form, not the old bare-descendant form that caused the bug."""
-    client, appmod, db = admin_client
-    r = client.get("/admin")
-    assert ".admin-group[open] > summary .group-badge{display:none;}" in r.text
-    assert ".admin-group[open] .group-badge{display:none;}" not in r.text
-
-
-def test_opening_a_group_does_not_hide_a_collapsed_child_groups_badge(admin_client):
-    """Direct regression test for the scoping bug itself: CFO Toolbox and its
-    nested Software sub-group both carry real, nonzero badges. Rendering the
-    page with CFO Toolbox's own `open` attribute forced on (simulating what
-    the browser does the instant a visitor expands it) must still leave
-    Software's own badge markup intact and visible in the response — the old
-    descendant selector would have hidden it via CSS the moment CFO Toolbox
-    was open, even though Software itself stays collapsed. TestClient can't
-    evaluate CSS, so this asserts on the one thing that actually decides the
-    bug in either direction: the shipped selector text (covered by the test
-    above) plus proof that Software's badge markup is still there,
-    independent of CFO Toolbox's own open/closed state, for the CSS rule to
-    correctly leave alone."""
-    client, appmod, db = admin_client
-    from linklib.db import Library
-    lib = Library(db)
-    lib.add_tool("A", "desc", "https://a.example", [], approved=0)  # gives Software a real badge
-    lib.close()
-
-    r = client.get("/admin")
-    idx = _group_label_index(r.text, ">Software<")
-    details_start = r.text.rfind("<details", 0, idx)
-    details_end = r.text.index("</details>", idx)
-    summary_end = r.text.index("</summary>", details_start)
-    # Software's own badge lives inside ITS OWN summary — the scoped CSS rule
-    # (`.admin-group[open] > summary .group-badge`) can only ever match a
-    # badge inside the summary of the SAME <details> that carries [open], so
-    # this markup being present and unconditional (not swapped out depending
-    # on CFO Toolbox's state) is what the fix guarantees.
-    assert "task-badge" in r.text[details_start:summary_end]
-    assert details_end > summary_end
 
 
 # --- _failing_checks_count() re-entrancy + concurrent-miss dedup (2026-09) --

@@ -144,20 +144,14 @@ def test_feeds_sub_routes_moved(env):
 
 
 def test_hub_nav_has_no_orphans_after_the_move(env):
-    """The backup card's move between hub-nav groups (_LIBRARY_TOOLS ->
-    System) shouldn't create a new orphan, and the five renamed pages
-    should still be carded wherever they were before."""
+    """None of the renamed pages dropped off the admin home."""
     assert env.hub_nav_orphans() == []
 
 
-def test_archive_backup_card_lives_under_system_group(env):
-    """System split into Configuration/Health and maintenance (PR 11,
-    2026-09) — Archive backup landed in Health and maintenance."""
-    health_items = next(items for gname, _gdesc, items in env._ADMIN_GROUPS
-                         if gname == "Health and maintenance")
-    hrefs = [href for href, _title, _desc in health_items]
-    assert "/admin/library-backup" in hrefs
-    assert not any(href == "/admin/library-backup" for href, _t, _d in env._LIBRARY_TOOLS)
+def test_archive_backup_is_linked_behind_the_scenes_not_under_reader(env):
+    assert "/admin/library-backup" in [h for h, _n, _w in env._ADMIN_HOME_BEHIND]
+    reader = dict(env._ADMIN_HOME_GROUPS)["Reader"]
+    assert "/admin/library-backup" not in [h for h, _n, _w in reader]
 
 
 def test_library_page_index_stays_clean(env):

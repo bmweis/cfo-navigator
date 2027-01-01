@@ -320,11 +320,10 @@ Exceptions:
 
 **Not exempt, despite reading like a named concept at first glance:**
 - **"Thought Leadership"** sentence-cases to "Thought leadership" (nav link, the public page's own
-  header, and the admin hub-nav GROUP name) — it never made the named-product list above. The
-  admin page/card once titled "Thought leadership" itself was relabeled "Third-party content" in
-  the Admin URL restructure (group A, 2026-09) once it moved inside a "Thought leadership" hub-nav
-  group alongside Original content and Sail, don't row settings — same page/group-name-collision
-  reasoning as never letting a page be titled the same as the section it lives inside.
+  header) — it never made the named-product list above. The admin page/card once titled
+  "Thought leadership" itself was relabeled "Third-party content" in the Admin URL restructure
+  (group A, 2026-09), by the same reasoning as never letting a page be titled the same as the
+  section it lives inside. (The admin home links it as "Talks, podcasts, and press" since 2027-01.)
 - **"Warm Intro" and other CTA text** sentence-case the same way ("Warm intro") — a CTA's wording
   isn't a named feature just because it recurs across pages.
 - **Software Matchmaker / Community Matchmaker** sentence-case to "Software matchmaker" / "Community
@@ -546,16 +545,16 @@ graffiti marks on admin tables, forms, or the chat UI.
   The one confirmed exception is `.sdr-outcome-title` (Sail, don't row's game-over overlay,
   800 weight) — deliberately bolder, verified side-by-side against the 600-weight standard and kept
   distinct because it's a single bespoke result overlay, not a family of cards sharing a role.
-- **Disclosure/accordion** — two variants. *Group-level* (top-level Admin sections, e.g. `/admin`
-  index groups, and the Reader group's quadrants nested inside CFO Toolbox): bordered/boxed row,
+- **Disclosure/accordion** — two variants. *Group-level* (e.g. "Behind the scenes" on the admin
+  home, Live checks, the benchmark page's four groups): bordered/boxed row,
   bold all-caps label + muted item count left-aligned, arrow right-aligned, points right collapsed
   / down expanded. *Item-level* (nested toggles within a section, e.g. capture-method
   instructions): bordered box, arrow left-aligned before the label. Don't invent a third variant —
   pick group or item based on hierarchy depth. The group-level row is one shared component,
   `_disclosure_group` in `webapp/app.py`; reuse it rather than rebuilding the markup. **Every
-  disclosure, at every nesting level, loads collapsed** — no exceptions, and nesting goes three
-  deep on `/admin` today (CFO Toolbox → Reader → a quadrant), so "collapsed by default" has to
-  hold for a group that only ever renders inside another one.
+  disclosure, at every nesting level, loads collapsed** — no exceptions. Don't nest a group inside
+  a group: `/admin` once went three deep, and the 2027-01 admin home replaced that with open lists
+  of links. An item-level toggle inside a group is as deep as it goes.
 - **Tables** — one format for every table on the site (2026-09): a
   light-blue `--accent-light` header row with 13px sentence-case header
   text, **white rows** (`--surface`), a `--line` rule between rows, and a
@@ -633,7 +632,7 @@ graffiti marks on admin tables, forms, or the chat UI.
 The site has exactly two arrow indicators, both drawn at one size, `--indicator-size` (14px, the measured size
 of the admin hub triangle it was matched to: ink about 12 by 13px; §7). No page sets its own size.
 
-1. **Disclosure chevron.** Only for a box the user or admin expands and collapses (admin hub groups, every
+1. **Disclosure chevron.** Only for a box the user or admin expands and collapses (the admin home's two boxes, every
    `<details>`, the Buddy past-question and turn rows, the Reader category rows, the Sources disclosure, the
    answer footers, the thought-leadership "More" toggle). A navy stroked chevron (`--indicator-disclosure-img`,
    the same shape as the dropdown chevron turned a quarter): **right when closed, down when open**, turned 90
@@ -1167,11 +1166,9 @@ exists to prevent:
 
 - **Toolbox landing tiles** (`/tools`, `.toolbox-grid`) — a fixed
   `1fr`→`1fr 1fr` grid, always exactly 4 tiles.
-- **Admin hub group cards** (`.admin-cols`, top-level and nested) — a
-  fixed `1fr`→`1fr 1fr` grid of always-6 top-level groups, and a
-  single-column list for nested items with no `grid-template-columns` at
-  all. These are `<details>` accordion sections, not a card-row grid to
-  begin with — catalog size changes a badge number, never the layout.
+- **Admin home link lists** (`.home-groups`) — always five short lists of
+  text links, `auto-fit` columns of at least 210px. Lists, not cards, and
+  the number of lists never changes with the data.
 - **Homepage sidebar panel and Recent highlights** — the Toolbox panel is
   one fixed-360px card, nothing to distribute; Recent highlights is a
   one row of three equal columns, full content width under both homepage columns (a container query: three columns at 960px of container width or more, so cards are at least about 300px, else one), capped at 3 hand-curated featured pieces (`Library.HOME_HIGHLIGHTS_CAP`), summaries shown in full, no clamp (any mix

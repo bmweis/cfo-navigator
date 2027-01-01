@@ -8316,6 +8316,9 @@ shell" hypothesis raised during the same live-proof round.
 
 ### Admin nav restructure, Library page cleanup, and page-width fixes (Phase 6)
 
+*The `/admin` layout in this section, and in every later note about hub groups, cards, quadrants and
+group badges, is history: the 2027-01 admin home replaced it. See "Admin home" at the end of this file.*
+
 Three related but distinct pieces, shipped as one PR because the second and
 third are coupled (Library's own management entry point moves as part of
 the nav restructure).
@@ -12004,9 +12007,9 @@ in UTC like the other admin log times. A startup hook writes the stamp once if
 it is missing, so the first deploy counts as confirmed today. The
 "Homepage status is current" row on `/admin/checks` (`checks.homepage_status_check`,
 a "Live + CI" row in the Voice and copy theme) reads that one settings row, is
-not behind `cached_static_check`, and renders no routes. The Admin badge counts it
-once, through `tasks._stale_admin_checks_reminders` (a live settings read).
-The row is a "Live + CI" row, so the failing-checks count (`_compute_failing_checks_count`) already counts it; it is deliberately not also in `_stale_admin_checks_reminders`, or it would count twice.
+not behind `cached_static_check`, and renders no routes. Since 2027-01 an old note
+is housekeeping: the row carries `badge: False`, so it never reaches the red
+number, and `tasks.reminders_due` lists it under "When you have time" on `/admin`.
 
 
 **Homepage polish (2026-10).** (1) The Toolbox card's MCP line is plain muted text
@@ -13099,7 +13102,7 @@ filled from another report); a report printing one group goes to "See the number
 
 ### Admin Buddy regroup, PR 1 (2026-12-19)
 
-The benchmark admin moved out of Reader and into a top-level **FP&A Buddy** hub group. Routes: the Reader-prefixed figures and digests routes are now
+(The hub groups described here were replaced by the 2027-01 admin home, see "Admin home"; the routes stand.) The benchmark admin moved out of Reader and into a top-level **FP&A Buddy** hub group. Routes: the Reader-prefixed figures and digests routes are now
 `/admin/fpa-buddy/figures*` and `/admin/fpa-buddy/digests*` (37 route handlers, a pure prefix swap,
 no redirects). The hub group is assembled in `admin_page()` from `_FPA_BUDDY_TOOLS` (Answers), `_FPA_BUDDY_REPORT_TOOLS`,
 `_FPA_BUDDY_METRIC_TOOLS` and `_FPA_BUDDY_SETTINGS_TOOLS`; its `_ADMIN_GROUPS` entry has no items of its own. Cards for one
@@ -13473,10 +13476,10 @@ order from the rendered page's `<h2 id>` order.
 
 - **One rule, three readers.** `webapp.tasks.backup_warning` (Drive
   configured and no successful backup in 26 hours) and `email_warning` (any
-  undismissed `email_failures` row from the last 7 days) drive the warning
-  line above the groups on `/admin` and the "Backup is recent" and "No recent
-  email failures" rows on `/admin/checks`. Both rows carry `badge: False`,
-  because each problem already counts on its own admin card.
+  undismissed `email_failures` row from the last 7 days) drive the "Backup is
+  recent" and "No recent email failures" rows on `/admin/checks`. Both rows
+  carry `badge: False`, because each problem has its own line under "Needs you"
+  on `/admin` (the amber line that stood above the old groups is gone, 2027-01).
 - **Google errors keep their reason.** `email_utils.GoogleAPIError` stores
   status, reason and message from Google's error body in
   `email_failures.detail`, with configured secrets and the access token
@@ -13513,3 +13516,32 @@ Three wording nits from test run 12 (turns 383, 384, 387), no new mechanism.
 - **Guard lines and charts record pages (2026-12-28 rider).** `figures.intermediate_guard` returns the newest edition's `page`; `answer_shape` records it through `page_tags.line_scope` tied to the guard line (earlier editions are other reports and record nothing). `page_tags.record_chart(cite, spec, block_text, pool)` runs for every chart block in `assemble_chart_answer` (main, extra, driver, shift): `chart_rows` takes the pool rows (`ps.table_rows` plus driver rows) of the chart's `slugs` whose `value_num` equals a number on the chart row AND whose band or group matches that chart row's own label as printed (`page_tags._label_verdict`), and records them through `cite.use(row, chart)` with the block text as the line, so `finalize` drops the page when the block is not in the final text. The chart JSON does not change. A chart row that two stored rows still tie on records no page. Limitation: specs carry no figure keys, so a pair of rows that agree on report, value and label cannot be told apart.
 
 - **A page value that is not a page number is a section (2026-12-28, second add-on, #889).** `figures.page_text` and `pages_text` prefixed "p." to anything, so `bvp-nasdaq-emerging-cloud-index` rows would print "p. sheet Historic" and `metrics-ref-*` rows "p. Using NBA Metrics". A cleaned `page` value that is not a number or a range ("11", "11-12") is a section: it prints as stored when it already names its kind (sheet, section, tab, chapter, appendix, table, chart, figure, slide, exhibit, worksheet), else as `section "Using NBA Metrics"`. A source entry lists its pages first, then its sections ("pp. 16 and 26, sheet Historic"); the Page column does the same; a section never gets `#page=`. Same rule in the live JS twin (`srcPagesText`, `srcPageUrl`). `page_clean` strips the "p" prefix only before a number or after "p."/"pp.", so a word like "pricing" is never cut. **Departure from the brief, which said "no digit":** the stored BVP value is "sheet EMCLOUD D7" (digits, but a sheet cell), so the rule is "not a page number" rather than "no digit"; it prints as stored. Real values in `tests/test_round21_sections.py` (figures 8680, 7278, 32880). Buddy page copy freshness gate (rule 6): no copy changed; stored `ai_surfaces` rows not checked.
+
+## Admin home (2027-01)
+
+`/admin` answers two questions in order: what needs Brian, and where is the page for X. No URL changed.
+
+| Part | What it is | Read from |
+| --- | --- | --- |
+| Quick buttons | The jobs done most often | `_ADMIN_HOME_QUICK` |
+| Needs you | One sentence per source with something waiting, with a button to its page, things that broke first | `tasks.open_task_counts` for the numbers, `_NEEDS_YOU` for the words and order |
+| Review pages | The four queues, linked even when empty | `_ADMIN_HOME_QUEUES` |
+| When you have time | Housekeeping: over-limit profile text, article flags, and the dated reminders. Hidden when empty | `_when_you_have_time_rows` (`tasks.article_flag_count`, `tasks.reminders_due`, `_profile_fields_over_limit`) |
+| Five link lists | Inbox, Directory, FP&A Buddy, Reader, Site content. Open text, one level deep | `_ADMIN_HOME_GROUPS` |
+| Behind the scenes | The sixth list, in a box that loads closed | `_ADMIN_HOME_BEHIND` |
+| Save articles from any page | The bookmarklet and Share Sheet how-to, in a box that loads closed (`#save-articles`) | `_save_articles_howto_html` |
+
+- **The red number is the "Needs you" list.** The nav badge and the heading both print `sum(open_task_counts(lib).values())`.
+  `tests/test_admin_home.py` fails if a source is added there without a sentence in `_NEEDS_YOU`. Link lists carry no badges.
+- **Housekeeping is not counted.** `/admin/reader/backfill-content` left `open_task_counts`, `/admin/checks` there is failing
+  checks only, and the "Homepage status is current" row has `badge: False`. The list is worked out on `/admin` alone, so the
+  badge, which every admin page renders, costs less than it did.
+- **Messages and Intro requests clear on a button.** `GET /admin/inbox/contact-submissions` and `GET /admin/inbox/toolbox-intros`
+  used to move their read line (`settings.admin_viewed_contacts`, `settings.admin_viewed_tool_leads`) on view. Now only
+  `POST /admin/inbox/contact-submissions/mark-read` and `POST /admin/inbox/toolbox-intros/mark-read` do, to the newest row that
+  was on the page (`through`), never back and never past now. Rows after the line carry a "New" tag.
+- **Orphan check.** `_hub_nav_all_hrefs()` reads the same lists the page renders, so a page missing from the home still fails
+  "Hub-nav orphans". `/admin/tools/software/name-duplicates` is linked now and is no longer an exception.
+- The ten tool tuples (`_ADMIN_GROUPS`, `_LIBRARY_TOOLS` and the rest), `_reader_admin_quadrants`, `_group_badge`,
+  `_badge_for_href`, `tasks.health_warnings` and the nested variant of `_disclosure_group` are deleted. No schema, diagram or
+  dependency change.

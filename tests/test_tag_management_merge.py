@@ -146,34 +146,16 @@ def test_every_tagging_style_action_works_from_the_merged_page(env):
         assert "my guide" not in client.get(NEW_PATH).text
 
 
-def test_hub_nav_has_one_card_where_there_were_two(env):
-    hrefs = [href for href, _t, _d in env._LIBRARY_TOOLS]
-    assert NEW_PATH in hrefs
-    assert "/admin/library/tags" not in hrefs
-    assert "/admin/library/tag-style" not in hrefs
-
-
 def test_hub_nav_has_no_orphans(env):
     assert env.hub_nav_orphans() == []
 
 
-def test_reader_box_renders_the_merged_card(env):
-    """Was /admin/library; that page was retired in PR 9 and its quadrants
-    are a Reader group on /admin now."""
+def test_admin_home_has_one_link_where_there_were_two_pages(env):
     with _admin_client(env) as client:
         html = client.get("/admin").text
-    assert f'href="{NEW_PATH}"' in html
-    assert "Tag cleanup and style" in html
+    assert html.count(f'href="{NEW_PATH}"') == 1
     assert '/admin/library/tags"' not in html
     assert '/admin/library/tag-style"' not in html
-
-
-def test_enrich_archive_description_updated(env):
-    hrefs = {href: desc for href, _t, desc in env._LIBRARY_TOOLS}
-    assert hrefs["/admin/reader/enrich"] == (
-        "Uses Claude to draft a summary and tags for each saved article. "
-        "This is where new tags get created."
-    )
 
 
 def test_page_index_stays_clean(env):
