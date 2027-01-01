@@ -11103,8 +11103,9 @@ function submitIntroForm() {{
 .tp-fold>summary .tp-card-h{{margin:0;min-width:0;}}
 .tp-fold[open]>summary{{margin-bottom:14px;}}
 .tp-fold>summary:focus-visible{{outline:2px solid var(--accent);outline-offset:4px;border-radius:3px;}}
-.tp-shot-card .tp-fold>summary{{padding:4px 8px 0;}}
-.tp-shot-card .tp-fold:not([open])>summary{{padding-bottom:4px;}}
+/* The top padding keeps the chevron clear of the Featured sticker on this corner. */
+.tp-shot-card .tp-fold>summary{{padding:12px 8px 0;}}
+.tp-shot-card .tp-fold:not([open])>summary{{padding-bottom:12px;}}
 .tp-card p{{font-size:15px;line-height:1.7;color:var(--ink-soft);margin:0;overflow-wrap:break-word;word-break:break-word;}}
 {_NARRATIVE_MD_CSS}
 .tp-shot-card{{padding:12px;text-align:center;position:relative;overflow:visible;}}

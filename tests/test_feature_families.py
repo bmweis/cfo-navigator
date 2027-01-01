@@ -153,7 +153,7 @@ def _vendor_with_two_categories(appmod):
         lib.add_tool_category("Ledgers")
         lib.add_tool_category("Cards desk")
         tid = lib.add_tool("Acme", "A ledger.", "https://acme.example.com", ["Ledgers", "Cards desk"], approved=1,
-                           primary_category="Ledgers")
+                           promoted=1, primary_category="Ledgers")
         for cat, names in (("Ledgers", "ABCD"), ("Cards desk", "EF")):
             for n in names:
                 fid = lib.add_category_feature(_cat(lib, cat), f"Feature {n}", definition="What it does.")
@@ -219,6 +219,10 @@ def test_browser_boxes_open_and_close_and_features_sit_side_by_side(app, size, a
         assert box.locator(".tp-card-h").first.is_visible()
         box.locator("summary").first.click()
         assert page.locator(".narrative-md", has_text="A ledger.").first.is_visible()
+        # The Featured sticker hangs over the screenshot box's corner, clear of its chevron.
+        sticker = page.get_by_text("Featured", exact=True).first.bounding_box()
+        chevron = page.locator(".tp-shot-card .disclosure-caret").bounding_box()
+        assert sticker["y"] + sticker["height"] <= chevron["y"]
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         browser.close()
 
