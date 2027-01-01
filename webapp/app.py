@@ -2269,16 +2269,19 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 .on-navy{--bg:#002975;--ink:#FFFFFF;--ink-soft:#EEF1F7;--muted:#C9D2E8;--navy:#FFFFFF;--navy-deep:#A3E5D4;--on-navy:#002975;--accent:#FFFFFF;
   --navy-wash:rgba(255,255,255,.12);--accent-light:rgba(255,255,255,.12);
   --seafoam-deep:#A3E5D4;--seafoam-wash:rgba(163,229,212,.16);--line:#3F5C9A;--line-strong:#3F5C9A;}
-.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,[id=pw-nudge-banner],input,textarea,select){
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,[id=pw-nudge-banner],input,textarea,select){
   --bg:#F5F4EF;--ink:#1a1a1a;--ink-soft:#3a3833;--muted:#6F6A60;--navy:#002975;--navy-deep:#001B4F;--on-navy:#FFFFFF;--accent:#002975;
   --navy-wash:#EEF1F7;--accent-light:#EEF1F7;
   --seafoam-deep:#1F7A66;--seafoam-wash:#EAF7F2;--line:#E4E0D6;--line-strong:#D6D1C4;color:var(--ink-soft);}
 .on-navy .disclosure-caret{filter:brightness(0) invert(1);}
-.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card) .disclosure-caret{filter:none;}
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart) .disclosure-caret{filter:none;}
 .on-navy .site-footer{background:#001B4F;}
 /* Long reads: a cream box, dark words on light. On a wide screen the box grows past the reading column by its own
    padding, so the lines stay as long as they were. */
 .on-navy .article-sheet{background:var(--bg);border-radius:14px;padding:32px 40px 24px;}
+/* Buddy: the past questions and the open conversation each sit in the same cream box. */
+.on-navy :is(.ask-pq,[id=ask-thread]:not(:empty)){background:var(--bg);border-radius:14px;padding:24px 28px 20px;}
+@media(max-width:600px){.on-navy :is(.ask-pq,[id=ask-thread]:not(:empty)){padding:16px 12px 12px;}}
 @media(min-width:900px){.on-navy .tool-prose>.article-sheet{margin-left:-40px;margin-right:-40px;}}
 @media(max-width:600px){.on-navy .article-sheet{padding:22px 18px 12px;margin-left:-10px;margin-right:-10px;}}
 /* A full-width white button under white fields reads as one more field. */
@@ -6149,7 +6152,7 @@ def current_feed(request: Request):
 <p style="color:var(--muted);font-size:13px;margin:16px 0 0;">Have something you think I should add to the list? <a href="/contact">Send me the demo track</a> and you might see it show up on a future update.</p>
 </div>
 <style>{_CURRENT_FEED_CSS}</style>"""
-    return HTMLResponse(_page("Current Feed—Brian Weisberg", "About", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Current Feed—Brian Weisberg", "About", body, role=_role(request), request=request, navy=True))
 
 
 _AI_SURFACE_SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -9289,7 +9292,7 @@ def library_submit_page(request: Request, submitted: str = ""):
 <p>I review every suggestion personally. If it's a fit for the archive, it'll join the collection.</p>
 <a href="/" class="btn btn-ghost" style="margin-top:8px;">Back to home</a>
 </div>"""
-        return HTMLResponse(_page("Suggestion received—Brian Weisberg", "", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Suggestion received—Brian Weisberg", "", body, role=_role(request), request=request, navy=True))
 
     body = """<div class="page page-form">
 <h1>Suggest a piece for the archive</h1>
@@ -9326,7 +9329,7 @@ def library_submit_page(request: Request, submitted: str = ""):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Suggest a piece—Brian Weisberg", "", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Suggest a piece—Brian Weisberg", "", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/library/submit")
@@ -27160,7 +27163,7 @@ function highlightRecent() {{
 }}
 </script>"""
 
-    return HTMLResponse(_page("FP&A Buddy—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("FP&A Buddy—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/fpa-buddy/questions", response_class=HTMLResponse)
@@ -27208,7 +27211,8 @@ def fpa_buddy_questions(request: Request, pq: str = "", helpful: str = "", page:
 <div class="ask-list-page">
 <p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
 <h1>{heading} ({total})</h1>
-<form method="get" action="/tools/fpa-buddy/questions" class="ask-pq-form" style="margin:14px 0;">
+<div class="on-light article-sheet" style="margin-top:14px;">
+<form method="get" action="/tools/fpa-buddy/questions" class="ask-pq-form" style="margin:0 0 14px;">
   <input type="search" name="pq" value="{_esc(pq)}" placeholder="Search past questions&hellip;"
     style="padding:10px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;background:#fff;">
   <button type="submit" name="helpful" value="{keep}" class="ask-ctl ask-ctl-sm ask-ctl-w">Search</button>
@@ -27216,6 +27220,7 @@ def fpa_buddy_questions(request: Request, pq: str = "", helpful: str = "", page:
 </form>
 {rows_html}
 {pager}
+</div>
 </div>
 <style>
 {_ASK_CTL_CSS}
@@ -27228,7 +27233,7 @@ function resumeConvoById(id) {{ location.href = '/tools/fpa-buddy?resume=' + enc
 </script>
 </div>"""
     return HTMLResponse(_page("Past questions—FP&A Buddy—Brian Weisberg", "CFO Toolbox", body,
-                              role=_role(request), request=request))
+                              role=_role(request), request=request, navy=True))
 
 
 @app.post("/ask/similar")
@@ -27667,11 +27672,13 @@ def ask_history(request: Request, page: int = 1):
 <p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
 <h1>Your FP&amp;A Buddy history</h1>
 <p style="color:var(--muted);margin:4px 0 22px;">Every question you&rsquo;ve asked, with the answer and what it cost. Others can&rsquo;t see this page or your usage&mdash;it&rsquo;s yours alone. Unless you mark a question private, it may also appear in the <a href="/tools/fpa-buddy#past-questions">past questions list</a> for other users to browse, without your name. See the <a href="/privacy">privacy policy</a>.</p>
+<div class="on-light article-sheet">
 <div style="background:var(--navy-wash);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:22px;font-size:14px;">
   <strong>${spent:.2f}</strong> of <strong>${cap:.2f}</strong> used this month &middot; <span style="color:var(--muted);">${all_time:.2f} all time</span>
 </div>
 {rows_html}
 {pager_html}
+</div>
 </div>
 <style>
 {_ASK_CTL_CSS}
@@ -27680,7 +27687,7 @@ def ask_history(request: Request, page: int = 1):
 .convo-chip{{display:inline-flex;align-items:center;margin-top:10px;font-size:12px;font-weight:600;color:var(--navy);background:var(--seafoam);border-radius:999px;padding:4px 12px;}}
 </style>
 </div>"""
-    return HTMLResponse(_page("Your FP&A Buddy history—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Your FP&A Buddy history—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/save")
@@ -29848,7 +29855,7 @@ def fpa_buddy_reports_page(request: Request):
 </div>
 <style>{_REPORTS_PAGE_CSS}</style>
 </div>"""
-    return HTMLResponse(_page("Benchmark reports—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Benchmark reports—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/fpa-buddy/reports/compare", response_class=HTMLResponse)
@@ -29867,7 +29874,7 @@ def fpa_buddy_reports_compare(request: Request, metric: str = "", band: str = ""
     finally:
         lib.close()
     opts = "".join(f'<option value="{_esc(m)}"{" selected" if m == metric else ""}>{_esc(m)}</option>' for m in metrics)
-    picker = f"""<form method="get" action="/tools/fpa-buddy/reports/compare" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:16px 0 20px;">
+    picker = f"""<form method="get" action="/tools/fpa-buddy/reports/compare" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 20px;">
 <label style="display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:4px;">Metric
 <select name="metric" style="font-size:16px;padding:8px 10px;min-width:240px;"><option value="">Pick a metric</option>{opts}</select></label>
 <label style="display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:4px;">Company size (optional)
@@ -29898,8 +29905,10 @@ def fpa_buddy_reports_compare(request: Request, metric: str = "", band: str = ""
 <p style="margin:0 0 4px;"><a href="/tools/fpa-buddy/reports" style="font-size:13px;color:var(--muted);">&larr; Benchmark reports</a></p>
 <h1>Who says what</h1>
 <p style="color:var(--ink-soft);margin:-4px 0 0;font-size:15px;line-height:1.6;">Each report's own figure for one metric, side by side, with its band, period, definition and page.</p>
+<div class="on-light article-sheet" style="margin-top:18px;">
 {picker}
 {result}
+</div>
 </div>
 <style>
 .ws-grid{{border-collapse:collapse;width:100%;min-width:760px;background:#fff;border:1px solid var(--line);}}
@@ -29908,7 +29917,7 @@ def fpa_buddy_reports_compare(request: Request, metric: str = "", band: str = ""
 .ws-v{{font-weight:700;white-space:nowrap;}}
 </style>
 </div>"""
-    return HTMLResponse(_page("Who says what—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Who says what—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/fpa-buddy/how-it-works", response_class=HTMLResponse)
@@ -30068,6 +30077,7 @@ def fpa_buddy_how_it_works(request: Request):
 <p style="color:var(--ink-soft);margin:-4px 0 24px;font-size:15px;line-height:1.6;">Ask it a finance question and it answers from sources I picked, with citations you can check.</p>
 <p style="color:var(--ink-soft);margin:-16px 0 24px;font-size:15px;line-height:1.6;">That second part is the point. Most AI tools ask you to trust the answer. This one makes every claim traceable to a real passage in a real source, by a mechanism the model can't talk its way around.</p>
 
+<div class="on-light article-sheet">
 <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:20px;">
 <section>
 <h3 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 8px;">Where the answers come from</h3>
@@ -30128,6 +30138,7 @@ def fpa_buddy_how_it_works(request: Request):
 </section>
 </div>
 </div>
+</div>
 
 <style>
 .cc-table{{border-collapse:collapse;width:100%;min-width:680px;background:#fff;border:1px solid var(--line);border-radius:10px;}}
@@ -30135,7 +30146,7 @@ def fpa_buddy_how_it_works(request: Request):
 thead .cc-cell{{border-bottom:2px solid var(--line);}}
 </style>
 </div>"""
-    return HTMLResponse(_page("How FP&A Buddy works—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("How FP&A Buddy works—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 def _enrich_model_label(model_id: str) -> str:

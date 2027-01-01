@@ -22,6 +22,13 @@ def _client(a):
     return TestClient(a.app, base_url="https://testserver")
 
 
+def _signed_in(a):
+    client = _client(a)
+    r = client.post("/login", data={"username": "admin", "password": "pw"}, follow_redirects=False)
+    assert r.status_code == 303 and "error" not in r.headers["location"]
+    return client
+
+
 def _tokens(block):
     block = re.sub(r"/\*.*?\*/", "", block, flags=re.S)
     return {k: v.strip() for k, v in re.findall(r"(--[\w-]+):([^;]+);", block)}
@@ -50,6 +57,33 @@ def _contrast(a, b):
                                   "/how-this-is-built", "/thought-leadership/growth-engine-calculator"])
 def test_the_main_public_pages_are_navy(env, path):
     assert '<body class="on-navy">' in _client(env).get(path).text
+
+
+@pytest.mark.parametrize("path", ["/tools/fpa-buddy", "/tools/fpa-buddy/questions", "/ask/history", "/tools/fpa-buddy/reports",
+                                  "/tools/fpa-buddy/reports/compare", "/tools/fpa-buddy/how-it-works",
+                                  "/current-feed", "/library/submit"])
+def test_buddy_and_the_reading_list_are_navy(env, path):
+    client = _signed_in(env)
+    assert '<body class="on-navy">' in client.get(path).text
+
+
+@pytest.mark.parametrize("path", ["/tools/fpa-buddy/questions", "/ask/history", "/tools/fpa-buddy/reports/compare",
+                                  "/tools/fpa-buddy/how-it-works"])
+def test_buddy_lists_and_tables_sit_in_a_cream_box(env, path):
+    client = _signed_in(env)
+    html = client.get(path).text
+    assert html.index("<h1") < html.index('class="on-light article-sheet"')
+
+
+def test_every_white_box_on_the_buddy_page_is_a_light_box(env):
+    """The question card, the example, past questions and the open conversation keep their ordinary colors."""
+    light = re.search(r"\n\.on-navy :is\((\.on-light,[^{]*)\)\{", env._CSS).group(1).split(",")
+    client = _signed_in(env)
+    html = client.get("/tools/fpa-buddy").text
+    for selector, markup in ((".ask-card", 'class="ask-card"'), (".ask-example", 'class="ask-example"'),
+                             (".ask-sim", 'class="ask-sim '), (".ask-pq", 'class="ask-section ask-pq"'),
+                             ("[id=ask-thread]", 'id="ask-thread"')):
+        assert selector in light and markup in html
 
 
 def test_a_missing_page_is_navy(env):
@@ -82,8 +116,7 @@ def test_buttons_on_one_page_share_a_width(env, path, sets, buttons):
 
 
 def test_admin_stays_light(env):
-    client = _client(env)
-    client.post("/login", data={"username": "admin", "password": "pw"})
+    client = _signed_in(env)
     for path in ("/admin", "/admin/copy/homepage"):
         assert 'class="on-navy"' not in client.get(path).text
 

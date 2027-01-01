@@ -244,8 +244,9 @@ states, soft panels), ~10% — really less — coral (one highlight per screen).
 Since 2027-01-01 (Brian's pick, "navy all over") the public site runs the palette the other way round: navy
 `#002975` is the page, white carries the headlines, and content sits in white boxes. It ships a group of pages
 at a time. First group: Home, About, Thought leadership and its articles, the calculator, How this is built,
-Contact, Privacy, the sign-in and password pages, and the missing-page screen. Next: the CFO Toolbox and
-directories, then FP&A Buddy. Admin stays on the off-white canvas.
+Contact, Privacy, the sign-in and password pages, the missing-page screen, every FP&A Buddy page, the current
+feed and the suggest-a-piece form. Next: the CFO Toolbox and directories. Admin and the reader stay on the
+off-white canvas.
 
 - **How:** `_page(..., navy=True)` puts `.on-navy` on `<body>`, which re-points the color tokens. Use the tokens as
   usual and the page follows; don't hard-code white or navy for words.
@@ -255,6 +256,9 @@ directories, then FP&A Buddy. Admin stays on the off-white canvas.
 - **Accents on navy** use base seafoam `#A3E5D4` (underline, small labels), never seafoam-deep. Coral stays graphics only.
 - **Long reads** go in a cream `#F5F4EF` box, dark words on light, so nobody reads an article in white on navy. The title and
   byline stay on navy above it. Markup: `class="on-light article-sheet"`.
+- **FP&A Buddy** keeps its own colors inside light boxes: the question card, the example, past questions, and the
+  open conversation (one cream box around the whole chat). Lists and tables go in the same cream box. The two
+  tape panels (current feed, benchmark reports) keep their paper color and sit straight on navy.
 
 | On navy `#002975` | Ratio |
 |---|---|
