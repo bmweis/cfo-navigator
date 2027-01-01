@@ -40,7 +40,7 @@ def test_old_routes_are_gone_and_new_ones_exist(env):
     assert not [p for p in paths if p.startswith(OLD)], "an old /admin/reader/figures or digests route is still registered"
     moved = [(m, r.path) for r in env.app.routes if isinstance(r, APIRoute)
              for m in sorted(r.methods - {"HEAD"}) if r.path.startswith(("/admin/fpa-buddy/figures", "/admin/fpa-buddy/digests"))]
-    assert len(moved) == 37     # 34 figures route handlers + 3 digests ones, unchanged in number
+    assert len(moved) == 40     # 34 figures route handlers + 6 digests ones (3 load, plus list-and-delete confirm, delete and quarters file, 2027-01-01)
     client = _admin_client(env)
     for old in ("/admin/reader/figures", "/admin/reader/digests", "/admin/reader/figures/recheck", "/admin/reader/figures/definitions"):
         assert client.get(old, follow_redirects=False).status_code == 404, old     # no redirect
