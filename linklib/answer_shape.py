@@ -347,8 +347,7 @@ def distribution_table(rows: list[dict], cite) -> str:
         groups.setdefault((r.get("report_slug"), tr._metric_id(r), r.get("data_period")), []).append(r)
     out = []
     for _key, grp in groups.items():
-        one_seg = len({tr._cell(r.get("segment")) for r in grp}) == 1 and len({tr._cell(r.get("band")) for r in grp}) > 1
-        label = (lambda r: tr._cell(r.get("band"))) if one_seg else (lambda r: tr._cell(r.get("segment")) or tr._cell(r.get("band")))
+        grp, label = chart_render.bucket_rows(grp)
         grp = sorted(grp, key=lambda r: chart_render._bucket_key(label(r)))
         top = grp[0]
         n = tr._use(cite, top) if cite else None
