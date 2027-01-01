@@ -15126,9 +15126,9 @@ def admin_software(request: Request, filter: str = ""):
   <a href="/admin/tools/software/new" class="btn admin-header-add-btn" style="font-size:14px;padding:8px 18px;">+ Add software</a>
 </p>
 
-<h2 style="font-size:16px;font-weight:600;margin:0 0 12px;">Pending submissions</h2>
 <style>.admin-pending-summary{{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;
 font-size:13px;line-height:1.45;color:var(--muted);margin:3px 0 4px;}}</style>
+<h2 style="font-size:16px;font-weight:600;margin:0 0 12px;">Pending submissions</h2>
 <div class="table-frame" style="overflow-x:auto;overflow-y:hidden;margin-bottom:40px;">
 <table style="width:100%;min-width:{_TABLE_FLOOR_WIDE}px;">
 <thead><tr style="background:var(--accent-light);">
