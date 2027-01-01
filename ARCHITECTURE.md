@@ -6826,6 +6826,23 @@ page only loads them. No AI call and no fetch happen on this path.
 | Audit | One `archive_audit_log` row per load (`_log_archive_audit`, action `add`, no item id, detail lists the counts and the URLs), the same one-summary-row convention as the bulk tag operations. |
 | Probe | `scripts/probe_digest_rank.py` (read-only; see below) |
 
+**List and delete (2027-01-01).** Below the load form, the page lists every stored digest
+(`linklib/digest_admin.list_digests`): its title (linked to `/read/<id>`), the report it belongs to and its
+published month, with a Delete link. A digest belongs to a report when its URL without `digest` matches the
+report's landing URL (`figures.resolve_landings`) after dropping the scheme, a leading `www.` and a trailing
+slash; when two editions share a landing page, the report year in the digest title decides, and otherwise none
+matches. A digest that matches no loaded report is flagged, because deleting a report leaves its digests behind.
+`GET /admin/fpa-buddy/digests/{id}/delete` is a confirm page that writes nothing; `POST` deletes that one
+article through `Library.delete_article`, refuses any article not tagged `benchmark-digest` (404), and writes
+one `archive_audit_log` row (action `delete`). Admin session only; the save token gets 401.
+
+**Report quarters from digests (2027-01-01).** Each digest's PUBLISHED date is the earlier pass at report
+publication dates. `digest_admin.suggest_published` gives a quarter ("2Q'25") for each benchmark report with no
+`published` value when all its dated digests agree; a January 1 date is read as a bare year and never becomes a
+quarter. `GET /admin/fpa-buddy/digests/report-quarters.tsv` downloads those as a report data file
+(`report_slug`, `published` only), loaded through the existing report names preview and load. Nothing here writes
+a report.
+
 **Identity and overwrite.** A digest's identity is `normalize_url(URL)`.
 `?digest=<slug>` survives normalization (the `#fragment` and `source`, `ref`,
 `amp`, `utm_*` parameters do not), so two digests of one report stay two rows.
