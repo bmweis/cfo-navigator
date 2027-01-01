@@ -11381,6 +11381,12 @@ it supersedes the old "`/save` is token-gated" note.
   on synthetic rows only. **No note path was built for the May 2026 bimodal-population remark:** no row-scoped note survives a reload
   (`benchmark_reports.sample_note` is report-level and prints only in "About these reports"; the row `note` column is rewritten by a zip reload). Rider: `figures.period_end_year` reads the numerically latest year a period names (the February 2026 edition "(about CY2025)" was dated February 2025); `scripts/audit_period_redating.py` lists re-dated stored strings. Second pass (2026-12-20): `figures.period_core` strips an edition prefix, takes an explicit end date, drops survey and market-data dates, and keeps only the newer side of "A vs B" (the first pass had mis-dated 57 of 82 strings); the plan flag now reads CY/FY estimates, "forward-looking" and "priorities" in a data period. The May 2026 caveat (2c) is not built in code: Brian puts it in that report's sample note via the Report names loader.
 
+- **Directory search matches words, not the whole phrase (2027-01).** `/tools/software` used to test the typed text as one
+  substring, so "sales tax filing" found nothing. `linklib/directory_search.py` holds the rules and both copies of them:
+  Python for the MCP's `search_software`, `DIRECTORY_SEARCH_JS` for the page. Change both together; the parity test in
+  `tests/test_directory_search.py` fails if they differ. Vendor feature names are search text (never shown on the card).
+  With a query, the best match comes first and Featured only breaks ties; with no query the order is unchanged.
+
 ## Authentication & security
 
 The site is one app with a **public face** and a **private back office**. Auth is a
