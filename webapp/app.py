@@ -71,7 +71,7 @@ from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 from linklib import asked_again, compare, directory_search, display_time as _display_time, gates, homepage_status as _hs, tool_labels
-from linklib.citations import citation_problem
+from linklib.citations import citation_problem, strip_citation_markers
 from linklib.db import DuplicateURLError, Library, normalize_url
 from linklib.directory_search import DIRECTORY_SEARCH_JS as _DIRECTORY_SEARCH_JS
 from linklib.voice_mechanics import norm_for_compare
@@ -14916,10 +14916,12 @@ def admin_software(request: Request, filter: str = ""):
         lead_counts = lib.get_tool_lead_counts()
         tool_categories = lib.list_tool_categories()
         n_name_dupes = len(lib.find_tool_name_duplicate_candidates())
-        n_needs_review = lib.count_tools_needing_review()
         competitor_counts = lib.tool_competitor_counts()
     finally:
         lib.close()
+    # Approved rows only: the link opens the approved list, and a pending
+    # vendor is already on this page under Pending submissions.
+    n_needs_review = sum(1 for t in approved if t["needs_review"])
     # "Needs review" filter (2026-08 amendment) — mirrors admin_communities'
     # own ?filter=needs_review pattern exactly (count/show-all links, a row
     # badge, an inline Mark reviewed button), not the client-side
@@ -14941,10 +14943,22 @@ def admin_software(request: Request, filter: str = ""):
 
     def _tool_row(t: dict) -> str:
         cats = ", ".join(t["categories"]) or "—"
+        # The Short description, or the plain description when a submission has
+        # none. Three lines at most (.admin-pending-summary), so one long profile
+        # can't push every other row off the screen. The full text opens in the
+        # row: a pending vendor has no profile or edit page to link to (both
+        # routes serve approved rows only).
+        blurb = " ".join(strip_citation_markers(t.get("summary") or t["description"] or "").split())
+        full = (f'''<details><summary style="cursor:pointer;font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">Full description <span class="disclosure-caret"></span></summary>
+              <div class="narrative-md" style="font-size:13px;line-height:1.5;margin-top:6px;">{render_narrative_markdown(t["description"])}</div></details>'''
+                if (t["description"] or "").strip() else "")
         return f"""<tr>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;">{_esc(t['created_at'][:10])}</td>
-          <td style="padding:10px 12px;border-bottom:1px solid var(--line);font-weight:600;"><a href="{_esc(t['url'])}" target="_blank" rel="noopener" title="{_esc(t['url'])}">{_esc(t['name'])}</a></td>
-          <td style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:14px;">{_esc(t['description'])}</td>
+          <td style="padding:10px 12px;border-bottom:1px solid var(--line);">
+            <a href="{_esc(t['url'])}" target="_blank" rel="noopener" title="{_esc(t['url'])}" style="font-weight:600;">{_esc(t['name'])}</a>
+            <div class="admin-pending-summary" title="{_esc(blurb)}">{_esc(blurb) or '—'}</div>
+            {full}
+          </td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);">{_esc(cats)}</td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);">{_esc(t['submitted_by'] or '—')}</td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;">
@@ -15030,7 +15044,7 @@ def admin_software(request: Request, filter: str = ""):
         </tr>"""
 
     pending_rows = "".join(_tool_row(t) for t in pending) or \
-        '<tr><td colspan="6" style="padding:20px;color:var(--muted);">No pending submissions.</td></tr>'
+        '<tr><td colspan="5" style="padding:20px;color:var(--muted);">No pending submissions.</td></tr>'
     # Parenthesized deliberately: `A or B if C else D` parses as
     # `(A or B) if C else D` in Python, which would show the empty-state
     # fallback unconditionally whenever filter=="needs_review" regardless
@@ -15056,6 +15070,10 @@ def admin_software(request: Request, filter: str = ""):
         {"key": "promoted", "label": "Featured", "kind": "checkbox"},
         {"key": "warm_intro_enabled", "label": "Warm intro enabled", "kind": "checkbox"},
     ]
+    # First in the panel on the "needs review" list, where it is the job at hand.
+    software_bulk_fields.insert(
+        0 if filter == "needs_review" else len(software_bulk_fields),
+        {"key": "review_status", "label": "Review status", "kind": "select", "options": _SOFTWARE_BULK_REVIEW_OPTIONS})
     # Featured is a boolean/tag, not a sortable column—kept out of this list
     # entirely (see the Cost band/Access/etc. pattern on the Communities
     # table above, which likewise never lists its own Featured checkbox).
@@ -15109,13 +15127,14 @@ def admin_software(request: Request, filter: str = ""):
 </p>
 
 <h2 style="font-size:16px;font-weight:600;margin:0 0 12px;">Pending submissions</h2>
+<style>.admin-pending-summary{{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;
+font-size:13px;line-height:1.45;color:var(--muted);margin:3px 0 4px;}}</style>
 <div class="table-frame" style="overflow-x:auto;overflow-y:hidden;margin-bottom:40px;">
 <table style="width:100%;min-width:{_TABLE_FLOOR_WIDE}px;">
 <thead><tr style="background:var(--accent-light);">
   <th style="padding:10px 12px;text-align:left;font-size:13px;width:{_COL_WIDTH_DATE}px;">Date</th>
-  <th style="padding:10px 12px;text-align:left;font-size:13px;width:{_COL_WIDTH_NAME}px;">Name</th>
-  <th style="padding:10px 12px;text-align:left;font-size:13px;">Description</th>
-  <th style="padding:10px 12px;text-align:left;font-size:13px;">Categories</th>
+  <th style="padding:10px 12px;text-align:left;font-size:13px;min-width:{_COL_WIDTH_NAME}px;">Name</th>
+  <th style="padding:10px 12px;text-align:left;font-size:13px;width:{_COL_WIDTH_CATEGORY}px;">Categories</th>
   <th style="padding:10px 12px;text-align:left;font-size:13px;">Submitted by</th>
   <th style="padding:10px 12px;text-align:left;font-size:13px;">Actions</th>
 </tr></thead>
@@ -15490,7 +15509,35 @@ async def admin_tool_name_duplicates_resolve(request: Request):
 # Field allowlist for the Software bulk-edit panel — server-side gate so a
 # crafted request can't write to name/url/description/vendor contact fields,
 # which are per-record and excluded from bulk edit by design (see plan).
-_SOFTWARE_BULK_FIELDS = {"categories", "advisor", "promoted", "warm_intro_enabled"}
+_SOFTWARE_BULK_FIELDS = {"categories", "advisor", "promoted", "warm_intro_enabled", "review_status"}
+# "Reviewed" in bulk clears the whole-record flag AND the three per-field ones,
+# because those are what put "under review" on the public page. The single-row
+# "Mark reviewed" button still clears only the whole-record flag.
+_SOFTWARE_BULK_REVIEW_OPTIONS = ["Reviewed, all text verified", "Needs review"]
+
+
+def _bulk_review_tool(lib: Library, tool: dict, reviewed: bool, admin_id: int | None) -> None:
+    """One vendor of a bulk Review status change. Each flag cleared is logged to
+    narrative_review_log exactly as its own button logs it, so the edit page
+    still shows who verified what and when; a field already verified (or empty)
+    is left alone, which keeps its earlier stamp."""
+    if not reviewed:
+        lib.set_tool_needs_review(tool["id"], 1)
+        return
+    for flag, field_type, column, mark in (
+        ("description_needs_verification", "description", "description", lib.mark_tool_description_verified),
+        ("agent_taxonomy_needs_verification", "agent_taxonomy", "agent_taxonomy_note",
+         lib.mark_tool_agent_taxonomy_verified),
+        ("competitive_differentiation_needs_verification", "differentiation", "competitive_differentiation",
+         lib.mark_tool_differentiation_verified),
+    ):
+        if tool.get(flag):
+            mark(tool["id"])
+            if (tool.get(column) or "").strip():
+                lib.record_narrative_review(admin_id, "tool", field_type, tool["id"], detail=tool[column])
+    if tool.get("needs_review"):
+        lib.mark_tool_reviewed(tool["id"])
+        lib.record_narrative_review(admin_id, "tool", "profile", tool["id"], detail=tool.get("description") or "")
 
 
 @app.post("/admin/tools/software/bulk-edit")
@@ -15503,8 +15550,11 @@ async def admin_software_bulk_edit(request: Request):
     value = payload.get("value")
     if not isinstance(ids, list) or not ids or field not in _SOFTWARE_BULK_FIELDS:
         return JSONResponse({"ok": False, "error": "Invalid request"}, status_code=400)
+    if field == "review_status" and value not in _SOFTWARE_BULK_REVIEW_OPTIONS:
+        return JSONResponse({"ok": False, "error": "Invalid value"}, status_code=400)
     lib = _lib()
     try:
+        admin_id = _current_user_id(lib, request)
         # Primary use (issue #624): a categories change replaces the set, so it
         # must not take a vendor's Primary use out of it. Checked for the whole
         # selection BEFORE any write; one such vendor refuses the whole save.
@@ -15530,6 +15580,9 @@ async def admin_software_bulk_edit(request: Request):
                 continue
             t = lib.get_tool(tool_id)
             if not t:
+                continue
+            if field == "review_status":
+                _bulk_review_tool(lib, t, value == _SOFTWARE_BULK_REVIEW_OPTIONS[0], admin_id)
                 continue
             kwargs = dict(
                 name=t["name"], description=t["description"], url=t["url"],
@@ -19156,6 +19209,8 @@ def admin_communities(request: Request, filter: str = ""):
     for c in approved:
         c["needs_review"] = c["id"] in needs_review_ids
         c["quality_flags"] = quality_flags.get(c["id"])
+    # Approved rows only, to match the list the link opens (same on Software).
+    n_needs_review = sum(1 for c in approved if c["needs_review"])
     if filter == "needs_review":
         approved = [c for c in approved if c["needs_review"]]
 
@@ -19276,6 +19331,9 @@ def admin_communities(request: Request, filter: str = ""):
         {"key": "featured", "label": "Featured", "kind": "checkbox"},
         {"key": "advisor", "label": "Formal advisor", "kind": "checkbox"},
     ]
+    communities_bulk_fields.insert(
+        0 if filter == "needs_review" else len(communities_bulk_fields),
+        {"key": "review_status", "label": "Review status", "kind": "select", "options": _COMMUNITY_BULK_REVIEW_OPTIONS})
     communities_sort_fields = [
         ("name", "Name"), ("cost_band", "Cost band"), ("access", "Access"),
         ("sponsorship_type", "Sponsorship type"), ("format", "Format"), ("reach", "Reach"),
@@ -19290,7 +19348,6 @@ def admin_communities(request: Request, filter: str = ""):
         {"key": "completeness", "label": "Completeness", "options": ["Missing", "Complete"]},
     ]
 
-    n_needs_review = len(needs_review_ids)
     review_filter_link = (
         f'&nbsp;&middot;&nbsp;<a href="/admin/tools/communities?filter=needs_review" style="font-size:13px;color:var(--muted);">'
         f'{n_needs_review} need{"s" if n_needs_review == 1 else ""} review →</a>'
@@ -19536,13 +19593,16 @@ thead .admin-sticky-col{{background:var(--accent-light);z-index:3;}}
 # Field allowlist for the Communities bulk-edit panel — same server-side gate
 # as _SOFTWARE_BULK_FIELDS: name/url/demographic/notes/etc. are per-record and
 # excluded from bulk edit by design (see plan).
-_COMMUNITY_BULK_FIELDS = {"cost_band", "sponsorship_type", "access", "format", "reach", "categories", "featured", "advisor"}
+_COMMUNITY_BULK_FIELDS = {"cost_band", "sponsorship_type", "access", "format", "reach", "categories", "featured", "advisor",
+                          "review_status"}
+_COMMUNITY_BULK_REVIEW_OPTIONS = ["Reviewed", "Needs review"]
 _COMMUNITY_BULK_SELECT_OPTIONS = {
     "cost_band": _COMMUNITY_COST_BANDS,
     "sponsorship_type": _COMMUNITY_SPONSORSHIP_TYPES,
     "access": _COMMUNITY_ACCESS,
     "format": _COMMUNITY_FORMAT,
     "reach": _COMMUNITY_REACH,
+    "review_status": _COMMUNITY_BULK_REVIEW_OPTIONS,
 }
 
 
@@ -19567,6 +19627,15 @@ async def admin_communities_bulk_edit(request: Request):
                 continue
             c = lib.get_community(community_id)
             if not c:
+                continue
+            if field == "review_status":
+                if value == "Needs review":
+                    lib.flag_community_profile_needs_review(community_id)
+                elif (profile := lib.get_community_profile(community_id)) and profile.get("needs_review"):
+                    lib.mark_community_profile_reviewed(community_id)
+                    lib.record_narrative_review(
+                        _current_user_id(lib, request), "community", "community_profile", community_id,
+                        detail=profile.get("verdict_summary") or "")
                 continue
             kwargs = dict(
                 name=c["name"], url=c["url"], demographic=None, cost_band=c["cost_band"],

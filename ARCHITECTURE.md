@@ -1629,8 +1629,9 @@ The column picker persists per-table to `localStorage`
 scoped to shared/categorical fields only, never the per-record unique ones
 (`name`, `url`, `description`/`notes`, vendor contact fields, `submitted_by`):
 `_COMMUNITY_BULK_FIELDS` (`cost_band`, `sponsorship_type`, `access`, `format`,
-`reach`, `categories`, `featured`, `advisor`) and `_SOFTWARE_BULK_FIELDS`
-(`categories`, `advisor`, `promoted`, `warm_intro_enabled`) are the server-side
+`reach`, `categories`, `featured`, `advisor`, `review_status`) and
+`_SOFTWARE_BULK_FIELDS` (`categories`, `advisor`, `promoted`,
+`warm_intro_enabled`, `review_status`) are the server-side
 allowlists `POST /admin/tools/communities/bulk-edit` and
 `POST /admin/tools/software/bulk-edit` check the requested `field` against before
 touching the DB — enum fields (`cost_band`/`sponsorship_type`/`access`/
@@ -1641,6 +1642,19 @@ each row's current values, and call the existing `update_community`/
 methods. The confirmation summary ("Set 'Cost band' = 'Free' on 6 rows.") is
 built client-side before the POST fires; the apply itself is a single
 `fetch()` that reloads the page on success.
+
+**Review status in bulk, and the pending vendor row (2027-01).** Both panels
+offer Review status (`review_status`), first in the list on the
+`?filter=needs_review` view. On Software, "Reviewed, all text verified" clears
+`needs_review` and the three `*_needs_verification` flags, which are what show
+"under review" on the public page; `_bulk_review_tool` logs each one it clears
+to `narrative_review_log` and leaves an already verified field's stamp alone.
+The single-row "Mark reviewed" button still clears only `needs_review`. On
+Communities, "Reviewed" does what that page's "Mark reviewed" button does. The
+"N need review" links count approved rows only, the rows they open. A pending
+vendor's row shows its Short description in at most three lines, with the full
+description folded under it, because neither the profile nor the edit page
+opens before approval. Tests: `tests/test_admin_review_queue.py`.
 
 **Bulk delete (both tables).** `_admin_bulk_panel_html` takes an opt-in
 `show_delete_button` flag (both Software and Communities pass it) that
