@@ -119,6 +119,16 @@ def test_sticky_admin_tables_frame_their_wrapper(env):
     assert 'class="table-frame"' in html[i - 200:i]
 
 
+def test_rows_are_tight_and_visitor_tables_use_body_size():
+    """Brian, 2027-01-01: less space above and below the words, and table words the size of body text."""
+    from webapp.app import _CSS
+    tight = "padding-top:7px!important;padding-bottom:7px!important;"
+    assert f"{T}>thead>tr>:is(th,td),{T}>tbody:first-child>tr:first-child>th{{{tight}" in _CSS
+    assert f"@media(min-width:1101px){{{T}>tbody>tr>:is(th,td):not([colspan]){{{tight}" in _CSS
+    assert f".on-navy {T} :is(th,td){{font-size:16px!important;}}" in _CSS
+    assert "body{margin:0;font:16px/" in _CSS
+
+
 # --- The live guard (/admin/checks "One table format") ---------------------
 # Each test plants a real violation of the shape the guard exists for and
 # confirms it's caught, then confirms the live source is clean. A guard
@@ -144,6 +154,16 @@ def test_guard_catches_a_missing_rule():
     assert any("navy-light border token" in p for p in brand_check.table_standard_problems(broken))
     broken = _CSS.replace("td.cc-section{background:var(--table-border)!important", "td.cc-section{background:var(--seafoam)!important")
     assert any("subheading band" in p for p in brand_check.table_standard_problems(broken))
+
+
+def test_only_a_row_height_rule_may_leave_out_card_tables():
+    """The row-height rule skips tables that stack into cards; the same exclusion on a frame rule is still caught."""
+    from linklib import brand_check
+    from webapp.app import _CSS
+    scope = f"{T}:not(.bk-stack)>tbody>tr>td"
+    assert brand_check.table_standard_problems(_CSS + f"\n{scope}{{padding-top:7px!important;line-height:1.4;}}") == []
+    assert any(".bk-stack" in p for p in brand_check.table_standard_problems(
+        _CSS + f"\n{scope}{{padding-top:7px;background:#fff;}}"))
 
 
 def test_guard_catches_a_new_exclusion():

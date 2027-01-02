@@ -812,7 +812,7 @@ def run_all() -> list[dict]:
     om = original_content_mirror_problems()
     results.append({
         "name": "Original content mirrored for retrieval", "where": "Live + CI", "ok": not om,
-        "what": "Every original piece with a body is mirrored, so FP&A Buddy can find and cite it.",
+        "what": "Every original piece with a body is mirrored, so Henry can find and cite it.",
         "detail": "; ".join(om) if om else "Every row with body_md has a valid mirror."})
 
     fm = figures_manifest_problems()

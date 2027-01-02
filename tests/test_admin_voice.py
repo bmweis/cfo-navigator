@@ -76,7 +76,7 @@ def test_unseeded_page_shows_blocked_banner_and_not_configured_badges(env):
     genuinely empty), so this exercises the real "never seeded" state."""
     html = _login_admin(env).get("/admin/voice").text
     assert "Generation is blocked" in html
-    assert "Voice core, FP&amp;A Buddy voice, Chat matchmaker voice" in html or \
+    assert "Voice core, Henry voice, Chat matchmaker voice" in html or \
            "Voice core" in html  # names listed in the banner
     assert html.count("Not configured&mdash;generation blocked") == 3
     assert ">Customized<" not in html

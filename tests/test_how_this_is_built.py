@@ -470,7 +470,7 @@ def test_saving_one_field_leaves_the_other_on_its_default(env):
     body = _article_body(env)
     assert "Changed." in body
     # htib_after_copy is a different settings key and must be untouched.
-    assert "FP&amp;A Buddy is required to trace everything to a real citation" in body
+    assert "Henry is required to trace everything to a real citation" in body
 
 
 def test_a_sub_section_within_a_saved_field_can_be_edited_via_the_split_marker(env):

@@ -36,7 +36,7 @@ def test_admin_hub_renders_new_section_and_drops_features(env):
     resp = c.get("/admin")
     assert resp.status_code == 200
     body = resp.text
-    assert "FP&amp;A Buddy" in body
+    assert "Henry" in body
     assert ">Features<" not in body
 
 

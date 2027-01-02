@@ -186,3 +186,13 @@ def test_both_light_box_lists_match(env):
     colors = re.search(r"\n\.on-navy :is\((\.on-light,[^{]*),\[id=pw-nudge-banner\]", env._CSS).group(1)
     chevron = re.search(r"\n\.on-navy :is\((\.on-light,[^{]*)\) \.disclosure-caret\{filter:none;\}", env._CSS).group(1)
     assert colors == chevron
+
+
+def test_an_inline_light_box_stays_light_after_a_script_touches_it(env):
+    """A browser rewrites an inline style with spaces, and hex as rgb, once a script changes it (the Compare button did)."""
+    boxes = re.search(r"\n\.on-navy :is\((\.on-light,[^{]*)\) \.disclosure-caret\{filter:none;\}", env._CSS).group(1)
+    written = re.findall(r'\[style\*="background:(\S[^"]*)"\]', boxes)
+    assert len(written) >= 4
+    for value in written:
+        rewritten = "rgb(" if value == "#" else value
+        assert f'[style*="background: {rewritten}"]' in boxes, value

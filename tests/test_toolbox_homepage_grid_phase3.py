@@ -66,7 +66,7 @@ def test_tools_landing_has_4_tile_grid_with_fpa_buddy(env):
     assert 'href="/tools/resources"' in html
     assert 'href="/tools/communities"' in html
     assert 'href="/tools/fpa-buddy"' in html
-    assert ">FP&amp;A Buddy<" in html
+    assert ">Henry, your FP&amp;A buddy<" in html
     # Old 3-card layout is gone.
     assert "toolbox-cards" not in html
     assert "still being built out" not in html
@@ -126,6 +126,18 @@ def test_homepage_has_toolbox_teaser_section(env):
     assert "The benchmarking sources I actually rely on." in html
     assert "CFO and finance communities worth joining." in html
     assert "Ask a real FP&amp;A question, get a sourced answer." in html
+
+
+def test_homepage_card_and_toolbox_intro_lead_to_the_toolkit(env):
+    """Brian, 2027-01-01: the homepage card and the Toolbox page both mention the AI tools he shares."""
+    c = _client(env)
+    home, tools = c.get("/").text, c.get("/tools").text
+    rows = home[home.index('<div class="home-toolbox-rows">'):home.index("See the full toolbox")]
+    links = ["/tools/software", "/tools/resources", "/tools/communities", "/tools/fpa-buddy", "/tools#steal-these"]
+    assert [h.split('"')[0] for h in rows.split('<a href="')[1:]][:5] == links   # every row opens its own page, toolkit last
+    assert "Steal these" in rows and "Claude projects, skills and live demos" in rows
+    assert "AI tools you can steal, and Henry, your FP&amp;A buddy." in home
+    assert '<a href="#steal-these">six AI tools you can steal</a>' in tools and 'id="steal-these"' in tools
 
 
 def test_homepage_old_cfo_toolbox_card_is_gone(env):

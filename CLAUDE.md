@@ -10,6 +10,8 @@ Two capabilities, both backed by a single SQLite database (`library.db`):
 2. **CFO Navigator** — FP&A Q&A chatbot. Retrieval-augmented: pulls the most relevant
    saved articles + fresh web results (trusted sites for Current feed, the open web when asked), then synthesizes a cited answer
    via Claude.
+   Visitors and the admin pages know him as **Henry**, the FP&A buddy (he/him; wording in BRAND.md). Code, comments and
+   these docs still say FP&A Buddy, and the URL, setting keys and the `ask_fpa_buddy` tool keep that name.
 
 (A third capability, LinkedIn post drafting, had a web UI at `/admin/social` and `/draft`
 — both were removed, and the underlying generator (`linklib/social.py`, `scripts/post.py`)

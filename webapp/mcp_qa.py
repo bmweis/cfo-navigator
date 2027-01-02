@@ -142,7 +142,7 @@ def register_qa_tools(mcp: FastMCP, lib_factory: Callable[[], Library], opml_pat
                              sources: list[str] | None = None,
                              effort: str = "standard",
                              open_web: bool = False) -> dict:
-        """Ask FP&A Buddy a question — the same pipeline `/tools/fpa-buddy`
+        """Ask Henry, the FP&A buddy, a question — the same pipeline `/tools/fpa-buddy`
         uses (hybrid library retrieval + current feed + optional open web
         search, a cited answer), run in-process under the calling token's own identity so
         the caller's real dollar cap, conversation history, and

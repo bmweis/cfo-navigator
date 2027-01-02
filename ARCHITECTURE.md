@@ -13,7 +13,8 @@ database** with FTS5 full-text search (`linklib/db.py`), running as a single
 process on Railway. All HTML/CSS/JS is inline in Python strings — there is no
 template framework and no frontend build step. The public face (bio, thought
 leadership, CFO Toolbox, contact) needs no login; a signed-cookie login gates
-the member tools (article archive, feed reader, FP&A Buddy) and a ~40-page
+the member tools (article archive, feed reader, FP&A Buddy, who is
+called Henry on the site) and a ~40-page
 admin back office. Railway auto-deploys from `main` (all changes ship via PR),
 the database lives on a Railway volume so it survives deploys, and Cloudflare
 sits in front of Railway serving the `bmweis.com` domain.
@@ -13553,6 +13554,18 @@ Three wording nits from test run 12 (turns 383, 384, 387), no new mechanism.
   shows under the heading. `GET /login` with a `next` of `/tools/fpa-buddy` explains what Buddy is and links to
   `/contact?context=buddy-login` for a login; every other `next` keeps the plain sign-in. Tests:
   `tests/test_louder_pages.py`.
+- **The "Steal these" band and its live demos (2027-01-01).** `/tools` ends with six cards for the tools in the public
+  `bmweis/finance-toolkit` repo (`_TOOLKIT_TOOLS`, `_toolkit_band_html`). "Get it" opens the tool's folder on GitHub.
+  Three also have "Try it", `GET /tools/toolkit/{slug}`: public, no sign-in, no database, nothing logged or stored.
+  - **The files** in `webapp/static/toolkit/` are byte-for-byte copies of the pages in that repo, with their sample data
+    and fonts inside. To update one, change it in `finance-toolkit`, then copy it here. The commission page is
+    `commissions-and-bonuses.html` there and `commission-calculator.html` here. The route adds only the slim bar that
+    leads back to the Toolbox.
+  - **The policy.** Each response carries a Content-Security-Policy built from the file: no connections, forms, frames or
+    outside files, and only scripts whose hash matches one in the file. That is what backs the band's line that a
+    visitor's file goes nowhere, and it stops text in a loaded workbook from running as code on this site's origin. An
+    inline event handler (`onclick=`) in a demo would be blocked, so demos attach their handlers in script.
+  - Tests: `tests/test_toolkit_band.py`.
 - **Navy pages (2027-01-01).** `_page(..., navy=True)` adds `class="on-navy"` to `<body>`. `.on-navy` in `_CSS` re-points the
   color tokens (`--ink`, `--navy`, `--line` and the rest), so rules written against tokens flip without page-level CSS.
   Light boxes on those pages (`.on-light`, plus the component classes listed in the same rule) get the `:root` values

@@ -23,6 +23,7 @@ Private routes (require login cookie; API routes also accept a token):
     GET  /read                 Merged Reader: Feed + Archive + Read Later, three-pane (admin-only)
     GET  /read/{id}            Single-article standalone reader view (admin-only)
     GET  /api/read-article     JSON article content for the Reader pane's AJAX fetch (admin-only)
+    GET  /tools/toolkit/{slug} Live demo of a finance-toolkit page (public, its own strict policy)
     GET  /tools/fpa-buddy      FP&A Buddy Q&A page + past-questions search (member-gated)
     POST /ask                  FP&A Q&A
     POST /post                 Draft a LinkedIn post
@@ -42,6 +43,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import base64
 import difflib
 import hashlib
 import hmac
@@ -1938,6 +1940,15 @@ body{margin:0;font:16px/1.65 var(--font-body);color:var(--ink-soft);background:v
 .site-main table:not(.tp-competitor-table):not(.rr-reader-body table)>tbody:first-child>tr:first-child>td{border-top:0!important;}
 .site-main table:not(.tp-competitor-table):not(.rr-reader-body table) td.cc-section{background:var(--table-border)!important;color:#fff!important;}
 .site-main table:not(.tp-competitor-table):not(.rr-reader-body table)>tbody td.cc-label{background:var(--surface)!important;}
+/* Row height (Brian, 2027-01-01): 7px above and below the words in every header and row. A cell that spans columns
+   (a section band, an empty state) keeps its own. Tables that turn into cards take it above the widest card breakpoint. */
+.site-main table:not(.tp-competitor-table):not(.rr-reader-body table)>thead>tr>:is(th,td),.site-main table:not(.tp-competitor-table):not(.rr-reader-body table)>tbody:first-child>tr:first-child>th{padding-top:7px!important;padding-bottom:7px!important;line-height:1.35!important;}
+@media(min-width:1101px){.site-main table:not(.tp-competitor-table):not(.rr-reader-body table)>tbody>tr>:is(th,td):not([colspan]){padding-top:7px!important;padding-bottom:7px!important;line-height:1.4;}}
+@media(max-width:1100px){.site-main table:not(.tp-competitor-table):not(.rr-reader-body table):not(.admin-table-responsive,.bk-stack,.rp-cards,.ff-table,.fs-table,.fg-reports,.ask-table>table)>tbody>tr>:is(th,td):not([colspan]){padding-top:7px!important;padding-bottom:7px!important;line-height:1.4;}}
+/* On the pages visitors read, table words are the size of the body text around them. Admin tables keep their own. */
+.on-navy .site-main table:not(.tp-competitor-table):not(.rr-reader-body table) :is(th,td){font-size:16px!important;}
+.on-navy .site-main.site-main .ask-table>table:not(.tp-competitor-table):not(.rr-reader-body table) :is(th,td){font-size:inherit!important;}
+@media(max-width:700px){.on-navy .site-main.site-main table.cc-table:not(.tp-competitor-table):not(.rr-reader-body table) td.cc-label{font-size:14px!important;}}
 /* Stacked-card cells carry no top border. The rule that said so used to read
    `.site-main table.admin-table-responsive td`, (0,2,2), which loses to the
    generic td rule above, (0,3,3), so it never applied and every card field kept
@@ -2014,7 +2025,7 @@ p{margin:0 0 16px;color:var(--ink-soft);}
    .page-full/.page-grid/.page-admin into .page-standard, not a rename of
    one survivor. PR 13 also split off a Content tier (900px) for pages that
    are pure long-form reading (About, the ported thought-leadership
-   articles, the FP&A Buddy explainer) — but PR 13's own investigation
+   articles, the Henry explainer) — but PR 13's own investigation
    already found that on every one of those pages, essentially nothing
    lives outside the 760px .tool-prose reading column: a back-link line, an
    eyebrow, or a diagram/table already capped narrower than .tool-prose
@@ -2037,7 +2048,7 @@ p{margin:0 0 16px;color:var(--ink-soft);}
                                     "functional tool" pages (whose own
                                     .tool-inner already caps at this same
                                     1300px regardless of the outer shell—
-                                    FP&A Buddy used to be in this group too,
+                                    Henry used to be in this group too,
                                     until PR 17 removed its own .tool-inner
                                     wrapper as a dead no-op now that both
                                     values are identical, and built a real
@@ -2045,7 +2056,7 @@ p{margin:0 0 16px;color:var(--ink-soft);}
                                     .page-standard instead), and every pure
                                     long-form reading page
                                     (About, the ported thought-leadership
-                                    articles, the FP&A Buddy explainer, Ask
+                                    articles, the Henry explainer, Ask
                                     history) — those last four used to be a
                                     separate 900px Content tier (PR 13) but
                                     it changed nothing perceivable, since
@@ -2209,7 +2220,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--navy);bo
    (1) Disclosure chevron: navy stroke, right when closed, down when open (rotate 90deg), for anything
    the user expands and collapses. Its size is the measured admin hub triangle (ink about 12x13 in a
    14px box). (2) Dropdown chevron: always down, no open or closed variant, on every <select> and the
-   Buddy Depth and Sources buttons. Every <select> stays a native element drawn with appearance:none;
+   Henry Depth and Sources buttons. Every <select> stays a native element drawn with appearance:none;
    most carry inline style (a `background:#fff` shorthand would reset the image, an inline `padding`
    shorthand would reset padding-right), so the chevron properties (and line-height:1.4, which keeps a
    select the height a native one is: only appearance:none makes a select honor the page's 1.65
@@ -2268,16 +2279,17 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 /* Navy pages (2027-01-01, Brian's pick): navy ground, white words, white boxes. _page(navy=True) puts .on-navy on
    <body>. The color tokens are re-pointed there, so every rule that already uses a token follows along. Anything
    that sits on a white or pale box (.on-light and the list beside it) gets the ordinary values back; those
-   repeat :root, and tests/test_navy_pages.py keeps the two equal. */
+   repeat :root, and tests/test_navy_pages.py keeps the two equal. Each inline style is listed twice, because a
+   browser rewrites an inline style with spaces (and hex as rgb) as soon as a script touches it. */
 .on-navy{--bg:#002975;--ink:#FFFFFF;--ink-soft:#EEF1F7;--muted:#C9D2E8;--navy:#FFFFFF;--navy-deep:#A3E5D4;--on-navy:#002975;--accent:#FFFFFF;
   --navy-wash:rgba(255,255,255,.12);--accent-light:rgba(255,255,255,.12);
   --seafoam-deep:#A3E5D4;--seafoam-wash:rgba(163,229,212,.16);--line:#3F5C9A;--line-strong:#3F5C9A;}
-.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background:var(--surface"],[style*="background:var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"],[id=pw-nudge-banner],input,textarea,select){
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background: rgb("],[style*="background:var(--surface"],[style*="background: var(--surface"],[style*="background:var(--seafoam"],[style*="background: var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"],[id=pw-nudge-banner],input,textarea,select){
   --bg:#F5F4EF;--ink:#1a1a1a;--ink-soft:#3a3833;--muted:#6F6A60;--navy:#002975;--navy-deep:#001B4F;--on-navy:#FFFFFF;--accent:#002975;
   --navy-wash:#EEF1F7;--accent-light:#EEF1F7;
   --seafoam-deep:#1F7A66;--seafoam-wash:#EAF7F2;--line:#E4E0D6;--line-strong:#D6D1C4;color:var(--ink-soft);}
 .on-navy .disclosure-caret{filter:brightness(0) invert(1);}
-.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background:var(--surface"],[style*="background:var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"]) .disclosure-caret{filter:none;}
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background: rgb("],[style*="background:var(--surface"],[style*="background: var(--surface"],[style*="background:var(--seafoam"],[style*="background: var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"]) .disclosure-caret{filter:none;}
 .on-navy .site-footer{background:#001B4F;}
 /* Long reads: a cream box, dark words on light. On a wide screen the box grows past the reading column by its own
    padding, so the lines stay as long as they were. */
@@ -2328,7 +2340,7 @@ details[open] > summary .disclosure-caret{transform:rotate(90deg);}
    scrolls sideways inside itself on a phone, never the page. */
 .ask-table{margin:0 0 14px;}
 .ask-table>table{width:100%;min-width:560px;margin:0;}
-.ask-table th,.ask-table td{font-size:13px;line-height:1.45;vertical-align:top;text-align:left;padding:8px 12px;}
+.ask-table th,.ask-table td{line-height:1.45;vertical-align:top;text-align:left;padding:7px 12px;}
 .ask-table td.ask-pg{white-space:nowrap;}
 /* On a phone every column must be reachable, so each row becomes a labelled card
    (the column name comes from the cell's data-label). The header row is hidden. */
@@ -3192,8 +3204,8 @@ def _cmp_tag_chips_html(entity: "compare.CompareEntity", diff: "compare.CompareT
 
 # Width of the field-name column on both Compare tables (px). Sized to the
 # longest field name ("Resources included", "Who should skip it") so neither
-# wraps at desktop width; the 116px mobile figure lives in _CMP_SHARED_CSS.
-_CMP_LABEL_COL_WIDTH = 176
+# wraps at desktop width; the 128px mobile figure lives in _CMP_SHARED_CSS.
+_CMP_LABEL_COL_WIDTH = 200
 
 
 def _cmp_row_html(label: str, cells: list[str], bottom_line: bool = False) -> str:
@@ -3372,7 +3384,7 @@ _CMP_SHARED_CSS = f"""
 .site-main .table-frame>table.cc-table.cc-table{{overflow:visible!important;}}
 @media (max-width:700px){{
   .cc-label{{position:sticky;left:0;z-index:2;border-right:1px solid var(--line);
-    width:116px;min-width:116px;max-width:116px;padding:14px 10px;}}
+    width:128px;min-width:128px;max-width:128px;padding:14px 10px;}}
 }}
 .cc-empty{{color:var(--muted);font-style:italic;}}
 /* Subheading band: the secondary table format (navy-light band, white
@@ -4869,8 +4881,8 @@ def login_page(request: Request, next: str = "", error: str = "", reset: str = "
     # to get in, so that one sign-in says both.
     if urlsplit(safe_next or "").path == "/tools/fpa-buddy":
         intro = (f'<div style="position:relative;">{_sticker("members only", rotate=4, top="-36px", right="0", size=14)}'
-                 f'<h1 style="line-height:1.2;">{_underline_phrase("Buddy’s got a guest list", "guest list", 3.5)}</h1></div>'
-                 '<p style="color:var(--muted);margin:4px 0 28px;">FP&amp;A Buddy answers real finance questions and shows its sources. '
+                 f'<h1 style="line-height:1.2;">{_underline_phrase("Henry’s got a guest list", "guest list", 3.5)}</h1></div>'
+                 '<p style="color:var(--muted);margin:4px 0 28px;">Meet Henry, your FP&amp;A buddy. He answers real finance questions and shows his sources. '
                  'Got a login? Come on in. If not, <a href="/contact?context=buddy-login">ask me for one</a>.</p>')
         button = "Let me in"
     else:
@@ -5283,9 +5295,9 @@ def homepage(request: Request):
     # index, so FP&A Buddy's badge stays pinned to seafoam — see
     # _TOOLBOX_BADGE_INDEX's own comment.
     toolbox_rows = "".join(
-        _toolbox_mini_tile(_toolbox_badge_index(href, i), title, one_liner,
+        _toolbox_mini_tile(_toolbox_badge_index(href, i), href, title, one_liner,
                             _ICON_HALF_CIRCLE if href == "/tools/fpa-buddy" else icon)
-        for i, (href, title, icon, _desc, one_liner) in enumerate(_TOOLBOX_TILES)
+        for i, (href, title, icon, _desc, one_liner) in enumerate((*_TOOLBOX_TILES, _TOOLKIT_HOME_ROW))
     )
 
     # Icon/label derived per-item from the piece's own type (not from a
@@ -5437,7 +5449,7 @@ def homepage(request: Request):
       <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>AI in finance&mdash;separating signal from noise, tracking what&rsquo;s changing.</li>
       <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>Frameworks myself and others have built, real opinions, and stories from the trenches.</li>
       <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>How to move from scorekeeper to strategic partner: stop reporting what happened, start shaping what&rsquo;s next.</li>
-      <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>Showing up for the finance community&mdash;hosting my own podcast, speaking on panels, co-chairing demo days and events.</li>
+      <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>Showing up for the finance community&mdash;writing for CFO Pilot and OnlyCFO, speaking on panels, co-chairing demo days and events.</li>
     </ul>
 
     {f'''<div class="home-oc-wrap">
@@ -5460,7 +5472,7 @@ def homepage(request: Request):
       {_sticker("🚧 building", rotate=4, top="-14px", right="20px", size=14)}
       <div style="font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--seafoam-deep);text-transform:uppercase;margin-bottom:10px;">CFO Toolbox</div>
       <h3 style="margin:0 0 8px;font-family:var(--font-head);font-weight:600;font-size:19px;">Everything in the toolbox</h3>
-      <p style="font-size:14px;line-height:1.5;color:var(--muted);margin:0 0 20px;">Software, benchmarks, books, communities, and an AI research buddy.</p>
+      <p style="font-size:14px;line-height:1.5;color:var(--muted);margin:0 0 20px;">Software, benchmarks, books, communities, AI tools you can steal, and Henry, your FP&amp;A buddy.</p>
       <div class="home-toolbox-rows">{toolbox_rows}</div>
       <a href="/tools" style="display:inline-block;margin-top:22px;font-family:var(--font-body);font-weight:600;font-size:14px;color:var(--navy);">See the full toolbox &rarr;</a>
       {_mcp_plain_note_html()}
@@ -5549,7 +5561,7 @@ _AI_SURFACES = (
      "a real, numbered citation.",
      "/tools/fpa-buddy/how-it-works"),
     ("Web search",
-     "One search engine doing four different jobs behind the scenes. It's FP&A Buddy's web "
+     "One search engine doing four different jobs behind the scenes. It's Henry's web "
      "tier. It provides two separate recovery paths that find a previously archived article "
      "when its original link goes dead or gets blocked. And it researches a software vendor "
      "before its Toolbox profile gets drafted.",
@@ -5606,7 +5618,7 @@ Then Feedly emailed me about my annual renewal.
 
 Why pay another hundred or so dollars when I could rebuild the features I cared about from scratch? And so it began. It started with a personal reader and searchable library, all accessible through a chat interface. And given my desire to give back any way I can, a chat interface I could share with others.
 
-Today you can ask FP&A Buddy a question and tell it where to look: my archive, the feeds I read, or the open web within some guardrails.
+Today you can ask Henry, my FP&A buddy, a question and tell him where to look: my archive, the feeds I read, or the open web within some guardrails.
 
 Once that mostly worked, I built the rest of the [CFO Toolbox](/tools). As an early adopter, I often get asked what I think about this vendor or that one, or how they compare. As much as I'd like to keep tabs on everyone, the vendors selling into the office of the CFO have gotten crowded. And since I believe in working smart, not hard, I asked Claude to help me build tooling that scans vendor sites and turns marketing copy into consistent descriptions and feature comparisons. Still a work in progress, but it's something.
 
@@ -5614,7 +5626,7 @@ No toolbox would be complete without a place to find finance communities, benchm
 
 I built it for myself, and for my friends to use."""
 
-_HTIB_HOW_I_DECIDED_DEFAULT = """FP&A Buddy is required to trace everything to a real citation. No paraphrasing, no invented content.
+_HTIB_HOW_I_DECIDED_DEFAULT = """Henry is required to trace everything to a real citation. No paraphrasing, no invented content.
 
 All AI-generated content stays in a draft state until a human reviews it, and carries a badge showing which state it's in.
 
@@ -5968,7 +5980,7 @@ def _current_feed_hidden_footnote(feeds: list) -> str:
         '<div style="color:var(--muted);font-size:13px;margin:32px 0 0;padding-top:16px;'
         'border-top:1px solid var(--line);line-height:1.6;">'
         '<p style="margin:0 0 10px;"><strong>Not on the tape:</strong> While I wish I could '
-        "read everything, time is finite&mdash;so the Buddy also pulls from a few other "
+        "read everything, time is finite&mdash;so Henry also pulls from a few other "
         'trusted sites for more timely news and data.</p>'
         f'<ul style="margin:0;padding-left:20px;">{items_html}</ul>'
         '</div>'
@@ -6152,7 +6164,7 @@ def current_feed(request: Request):
 <p style="margin:0 0 4px;"><a href="/how-this-is-built" style="font-size:13px;color:var(--muted);">&larr; How this is built</a></p>
 <h1 style="margin-bottom:6px;">Current feed</h1>
 <p style="color:var(--ink-soft);margin:0 0 10px;font-size:15.5px;line-height:1.6;">Remember that friend who had the best mixtape? The one you couldn't get enough of and seemed to have the best stuff you didn't know existed.</p>
-<p style="color:var(--ink-soft);margin:0 0 10px;font-size:15.5px;line-height:1.6;">While I can't give you direct access to my feed, I can do the next best thing. Below is my reading list, the same list that powers the FP&amp;A Buddy, split into two eras. If the Buddy cites something from the current feed, it came from one of these or from the trusted sites listed at the bottom.</p>
+<p style="color:var(--ink-soft);margin:0 0 10px;font-size:15.5px;line-height:1.6;">While I can't give you direct access to my feed, I can do the next best thing. Below is my reading list, the same list that powers Henry, my FP&amp;A buddy, split into two eras. If Henry cites something from the current feed, it came from one of these or from the trusted sites listed at the bottom.</p>
 <p style="color:var(--muted);font-size:13px;margin:0;">Every name links to the writer's own site, not the raw feed. And the list is dynamic, changing as I change my own reading list.</p>
 <div class="cf-tape-card">
 <div class="cf-sides">
@@ -6231,7 +6243,7 @@ def _ai_surface_form_fields(values: dict) -> str:
       placeholder="e.g. /tools/fpa-buddy/how-it-works">
     <p style="margin:6px 0 0;font-size:12px;color:var(--muted);">
       Set this only when the explainer's own page already lives somewhere else on the site
-      (FP&amp;A Buddy's does). When set, the card links straight there instead of to
+      (Henry's does). When set, the card links straight there instead of to
       /how-this-is-built/&lt;slug&gt;, and Body below is usually left blank.
     </p>
   </div>
@@ -9083,7 +9095,7 @@ visible at a glance, side by side.</p>
 # from (visible in the admin inbox preview) without a schema change. Add
 # an entry here, never invent a raw string at a call site.
 _CONTACT_CONTEXT_PREFIXES = {
-    "buddy-login": "FP&A Buddy login: ",
+    "buddy-login": "Login for Henry (FP&A buddy): ",
     "missing-tool": "A tool you're missing: ",
     "resource-suggestion": "Resource suggestion: ",
 }
@@ -9249,10 +9261,10 @@ def privacy_page(request: Request):
 <p>The feedback form and the contact form both let you leave an email address, but it's optional. If you do, it's used only to follow up with you directly if there's something worth responding to. It isn't added to a mailing list or shared anywhere.</p>
 
 <h2>If you create an account</h2>
-<p>Some parts of the site (the research library, FP&amp;A Buddy) require a user account. Account passwords are stored using one-way hashing, never in plain text. Logging in sets a separate cookie that identifies your session; it doesn't track browsing elsewhere on the internet.</p>
+<p>Some parts of the site (the research library, and Henry, the FP&amp;A buddy) require a user account. Account passwords are stored using one-way hashing, never in plain text. Logging in sets a separate cookie that identifies your session; it doesn't track browsing elsewhere on the internet.</p>
 
-<h2>FP&amp;A Buddy questions</h2>
-<p>Questions you ask FP&amp;A Buddy are stored with your account so you can resume them and see your own history. By default, other users can see a question and its answer in the past-questions list, without your name. Admins can see every question and who asked it. If you tick "Keep this question private" when you ask, or use "Make private" afterward, other users never see that conversation. Admins still can. Leave out company names and figures you want kept confidential, since admins can read everything.</p>
+<h2>Questions for Henry</h2>
+<p>Questions you ask Henry, the FP&amp;A buddy, are stored with your account so you can resume them and see your own history. By default, other users can see a question and its answer in the past-questions list, without your name. Admins can see every question and who asked it. If you tick "Keep this question private" when you ask, or use "Make private" afterward, other users never see that conversation. Admins still can. Leave out company names and figures you want kept confidential, since admins can read everything.</p>
 
 <h2>Contact form</h2>
 <p>Messages sent through the contact form are stored so I can respond to them, and are not used for anything else.</p>
@@ -9407,7 +9419,7 @@ _TOOLS_INTRO_HTML = """<div>
 <li>Am I recovering product development costs in the revenue I&rsquo;m growing, or is my growth engine leaking?</li>
 <li>What benchmarking sources are worth trusting for a B2B SaaS business?</li>
 </ul>
-<p style="color:var(--ink-soft);line-height:1.65;margin:0 0 24px;">This is for those questions. Software, communities, benchmarks, books, and an FP&amp;A assistant that answers with sources.</p>
+<p style="color:var(--ink-soft);line-height:1.65;margin:0 0 24px;">This is for those questions. Software, communities, benchmarks, books, an FP&amp;A assistant that answers with sources, and <a href="#steal-these">six AI tools you can steal</a>.</p>
 </div>"""
 
 
@@ -9466,8 +9478,8 @@ _TOOLBOX_TILES = (
      "channels&mdash;searchable and filterable, with a Community matchmaker if you&rsquo;re unsure "
      "which one fits.",
      "CFO and finance communities worth joining."),
-    ("/tools/fpa-buddy", "FP&amp;A Buddy", _ICON_BRAIN,
-     "An AI research assistant trained on the frameworks and metrics I actually use&mdash;ask it a "
+    ("/tools/fpa-buddy", "Henry, your FP&amp;A buddy", _ICON_BRAIN,
+     "An AI research assistant trained on the frameworks and metrics I actually use&mdash;ask him a "
      "real FP&amp;A question, get a sourced answer instead of a half-day of Googling.",
      "Ask a real FP&amp;A question, get a sourced answer."),
 )
@@ -9496,6 +9508,16 @@ _TOOLBOX_TILES = (
 _TOOLBOX_BADGE_INDEX = {"/tools/fpa-buddy": 0}
 
 
+# The homepage card's last row: the public finance toolkit, which is a band on /tools rather than a fifth tile there.
+# Same shape as a tile; the landing-size copy is empty because only the homepage uses it. The name is the band's heading.
+_TOOLKIT_HOME_ROW = (
+    "/tools#steal-these", "Steal these",
+    '<path d="M12 4v10M7.5 10l4.5 4.5L16.5 10"/><path d="M4.5 15.5V18a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.5"/>', "",
+    "Six AI tools I built for finance: Claude projects, skills and live demos.")
+# Navy, so the two rows that end the card don't share a color (Henry above it is pinned to seafoam).
+_TOOLBOX_BADGE_INDEX["/tools#steal-these"] = 1
+
+
 def _toolbox_badge_index(href: str, position: int) -> int:
     return _TOOLBOX_BADGE_INDEX.get(href, position)
 
@@ -9522,11 +9544,11 @@ def _toolbox_tile(index: int, href: str, title: str, desc: str, icon_svg: str, *
     )
 
 
-def _toolbox_mini_tile(index: int, title: str, one_liner: str, icon_svg: str) -> str:
+def _toolbox_mini_tile(index: int, href: str, title: str, one_liner: str, icon_svg: str) -> str:
     """Homepage Toolbox-panel tile row (Homepage Restructure design file)—
-    icon badge to the left, title + one-liner stacked to the right, no link
-    (the panel links out once via the "See the full toolbox" line below it,
-    not per-tile). Badge is built directly (.home-toolbox-icon), not via the
+    icon badge to the left, title + one-liner stacked to the right. The whole
+    row is the link, like a tile on /tools (2027-01-01; rows used to be plain
+    text, with one link under them). Badge is built directly (.home-toolbox-icon), not via the
     sitewide _card_icon() — that helper's margin-bottom:14px and 1.8 stroke-
     width are meant for a badge stacked above a title, not this icon-beside-
     text row, and don't match the design file's own 34px/stroke-2/16px-icon
@@ -9538,11 +9560,140 @@ def _toolbox_mini_tile(index: int, title: str, one_liner: str, icon_svg: str) ->
         f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{icon_svg}</svg></div>'
     )
     return (
-        f'<div style="display:flex;gap:12px;align-items:flex-start;">'
+        f'<a href="{href}" style="display:flex;gap:12px;align-items:flex-start;text-decoration:none;">'
         f'{badge}'
         f'<div><div style="font-family:var(--font-head);font-weight:600;font-size:14.5px;color:var(--navy);">{title}</div>'
-        f'<div style="margin-top:2px;font-size:13px;line-height:1.5;color:var(--muted);">{one_liner}</div></div></div>'
+        f'<div style="margin-top:2px;font-size:13px;line-height:1.5;color:var(--muted);">{one_liner}</div></div></a>'
     )
+
+
+# ---------------------------------------------------------------------------
+# "Steal these" band (2027-01-01): the six tools in the public finance-toolkit
+# repo, under the four Toolbox tiles. Three also run here as live demos.
+# ---------------------------------------------------------------------------
+_TOOLKIT_REPO_URL = "https://github.com/bmweis/finance-toolkit"
+_TOOLKIT_DIR = os.path.join(_STATIC_DIR, "toolkit")
+
+_ICON_NODES = ('<circle cx="5.5" cy="12" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/>'
+               '<path d="M7.8 10.9l7.9-4.2M7.8 13.1l7.9 4.2"/>')
+_ICON_FUNNEL = '<path d="M3.5 5h17l-6.5 8v6l-4 2v-8z"/>'
+_ICON_CALCULATOR = ('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7.5h7"/>'
+                    '<path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>')
+_ICON_CHECKLIST = ('<path d="M3.5 6.5l1.5 1.5 3-3M3.5 16.5l1.5 1.5 3-3"/><path d="M12 7h8.5M12 17h8.5"/>')
+_ICON_GRID = '<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.5h17M9.5 9.5V20"/>'
+_ICON_CONTRACT = ('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'
+                  '<path d="M8.5 16.5c1.2-2 2-2 2.4-.6.4 1.3 1.1 1.2 1.8.2.6-.9 1.3-.7 2.8.4"/>')
+
+# (name, question, what you get, icon, folder in the repo, demo slug or "")
+_TOOLKIT_TOOLS = (
+    ("Financial model explorer", "Which number moves everything else?",
+     "Click any number to see what feeds it and who owns it. Start with the sample, then load yours.",
+     _ICON_NODES, "pages/financial-model-explorer", "financial-model-explorer"),
+    ("Sales pipeline dashboard", "Do we have enough pipeline to hit plan?",
+     "One list of deals shows what closed, what covers the plan and what slipped this week.",
+     _ICON_FUNNEL, "pages/sales-pipeline-dashboard", "sales-pipeline-dashboard"),
+    ("Commission calculator", "How did you get to that number?",
+     "Commissions to the cent, with a statement that shows each rep the math.",
+     _ICON_CALCULATOR, "pages/commission-calculator", "commission-calculator"),
+    ("Finance review", "Would you sign this budget?",
+     "Eleven skills that check a model, a plan or a decision. They read your file and never change it.",
+     _ICON_CHECKLIST, "plugins/finance-review", ""),
+    ("Financial model builder", "New model, or stuck with an old one?",
+     "Instructions, standards and templates so Claude can run the model you have or build a new one.",
+     _ICON_GRID, "plugins/financial-model-builder", ""),
+    ("Virtual deal desk", "Is this contract safe to send?",
+     "It drafts contracts, reviews redlines and checks closed deals against the signed paper. "
+     "A person still makes the call.",
+     _ICON_CONTRACT, "plugins/deal-desk", ""),
+)
+
+
+def _toolkit_repo_url(folder: str) -> str:
+    return f"{_TOOLKIT_REPO_URL}/tree/main/{folder}"
+
+
+def _toolkit_card(index: int, name: str, question: str, desc: str, icon_svg: str, folder: str, demo: str) -> str:
+    """One card in the "Steal these" band. A card holds one or two buttons, so
+    unlike a Toolbox tile the card itself is not a link."""
+    try_it = (f'<a href="/tools/toolkit/{demo}" class="btn" aria-label="Try it: {name}">Try it</a>'
+              if demo else "")
+    return (
+        '<div class="toolkit-card">'
+        f'{_toolbox_icon_badge(index, icon_svg)}'
+        f'<h3 style="margin:0;font-family:var(--font-head);font-weight:600;font-size:17px;color:var(--navy);'
+        f'letter-spacing:-0.01em;">{name}</h3>'
+        f'<p style="margin:6px 0 0;font-size:14px;line-height:1.5;font-weight:600;color:var(--ink);">{question}</p>'
+        f'<p style="margin:4px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink-soft);">{desc}</p>'
+        f'<div class="toolkit-actions">{try_it}'
+        f'<a href="{_toolkit_repo_url(folder)}" target="_blank" rel="noopener" class="btn btn-ghost" '
+        f'aria-label="Get it: {name} on GitHub">Get it</a></div></div>'
+    )
+
+
+def _toolkit_band_html() -> str:
+    """The "Steal these" band: full width, under both Toolbox columns. Always
+    six cards, so a fixed grid (3, 2, then 1 across) that puts the three live
+    demos on the first desktop row. One sticker and no coral: the MCP callout
+    above is this page's one coral element. `.on-light` marks it as
+    a white box for the navy-page tokens, so it keeps dark words when /tools turns
+    navy; it does nothing until then."""
+    cards = "".join(_toolkit_card(i, *tool) for i, tool in enumerate(_TOOLKIT_TOOLS))
+    return f"""<style>
+.toolkit-band{{position:relative;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--navy) 15%,transparent);border-radius:16px;padding:28px;margin-top:48px;}}
+.toolkit-grid{{display:grid;grid-template-columns:1fr;gap:16px;}}
+.toolkit-card{{display:flex;flex-direction:column;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--navy) 15%,transparent);border-radius:14px;padding:20px;}}
+.toolkit-actions{{display:flex;gap:10px;margin-top:auto;padding-top:16px;}}
+.toolkit-actions .btn{{min-width:var(--pair-btn-w);}}
+@media(min-width:640px){{.toolkit-grid{{grid-template-columns:1fr 1fr;}}}}
+@media(min-width:1000px){{.toolkit-grid{{grid-template-columns:repeat(3,1fr);}}}}
+</style>
+<section class="toolkit-band on-light" id="steal-these" aria-labelledby="toolkit-h">
+  {_sticker("take one", rotate=5, top="-14px", right="24px")}
+  <h2 id="toolkit-h" style="margin:0 0 6px;font-size:28px;color:var(--navy);">Steal these.</h2>
+  <p style="margin:0 0 22px;max-width:760px;color:var(--ink-soft);line-height:1.65;">Six AI tools I built for finance work. Three open right here on sample data. All six are on GitHub, free to take apart and make your own.</p>
+  <div class="toolkit-grid">{cards}</div>
+  <p style="margin:18px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted);">The three pages read your file in your browser and send it nowhere. None of this is legal, tax or accounting advice.</p>
+</section>"""
+
+
+def _toolkit_demo(slug: str) -> tuple[str, str]:
+    """(html, Content-Security-Policy) for one live demo. The file is a copy of
+    the page in the finance-toolkit repo, kept byte for byte the same; only the
+    slim bar that leads back to the Toolbox is added here.
+
+    The policy is what keeps the band's promise that a visitor's file goes
+    nowhere: no connections, no forms, no frames and no outside files. Scripts
+    run only if they match the hash of one shipped in the page, so text inside
+    a loaded workbook can never run as code on this site's own origin."""
+    folder = next(f for *_, f, demo in _TOOLKIT_TOOLS if demo == slug)
+    with open(os.path.join(_TOOLKIT_DIR, f"{slug}.html"), encoding="utf-8") as fh:
+        page = fh.read()
+    hashes = " ".join(
+        "'sha256-" + base64.b64encode(hashlib.sha256(js.encode("utf-8")).digest()).decode() + "'"
+        for js in re.findall(r"<script>(.*?)</script>", page, re.S)
+    )
+    policy = (f"default-src 'none'; script-src {hashes}; style-src 'unsafe-inline'; font-src data:; "
+              "img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
+    # A standalone page has no site stylesheet, so the bar reads the site's deep navy from it here.
+    navy = re.search(r"--navy-deep:\s*([^;]+);", _CSS).group(1)
+    link = "color:#fff;font-weight:600;text-decoration:none;"
+    bar = ('<div style="display:flex;justify-content:space-between;gap:16px;background:' + navy + ';padding:10px 20px;'
+           'border-bottom:1px solid rgba(255,255,255,.18);'
+           'font-size:13px;line-height:1.5;">'
+           f'<a href="/tools#steal-these" style="{link}">&larr; CFO Toolbox</a>'
+           f'<a href="{_toolkit_repo_url(folder)}" target="_blank" rel="noopener" style="{link}">Get it on GitHub</a></div>')
+    return page.replace("<body>", "<body>" + bar, 1), policy
+
+
+@app.get("/tools/toolkit/{slug}", response_class=HTMLResponse)
+def toolkit_demo(slug: str):
+    """A live demo from the "Steal these" band. Public, no sign-in, nothing
+    stored: the page opens on sample data and reads a visitor's own workbook
+    in their browser."""
+    if slug not in {demo for *_, demo in _TOOLKIT_TOOLS if demo}:
+        raise HTTPException(status_code=404)
+    html, policy = _toolkit_demo(slug)
+    return HTMLResponse(html, headers={"Content-Security-Policy": policy, "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/tools", response_class=HTMLResponse)
@@ -9578,7 +9729,9 @@ def tools_landing(request: Request):
     `_reader_access_card_html()` with the homepage's identical sidebar card
     so the two can't read differently — entirely absent from the HTML (not
     just CSS-hidden) for anyone signed out, exactly as the old 5th tile
-    was."""
+    was.
+
+    Under both columns sits the "Steal these" band (_toolkit_band_html)."""
     tiles = "".join(
         _toolbox_tile(_toolbox_badge_index(href, i), href, title, desc, icon)
         for i, (href, title, icon, desc, _one_liner) in enumerate(_TOOLBOX_TILES)
@@ -9609,6 +9762,7 @@ def tools_landing(request: Request):
     {reader_card}
   </div>
 </div>
+{_toolkit_band_html()}
 </div>"""
     return HTMLResponse(_page("CFO Toolbox—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
@@ -17506,10 +17660,10 @@ _OC_NETSUITE_MCP_CSS = (
     '.oc-body .ns-tip{background:var(--seafoam-wash);border-radius:6px;padding:10px 14px;font-size:13px;color:var(--seafoam-deep);margin-top:8px;}'
     '.oc-body .ns-tip strong{font-weight:600;}'
     '.oc-body .ns-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:16px 0;}'
-    '.oc-body .ns-table{width:100%;font-size:14px;margin:0;}'
+    '.oc-body .ns-table{width:100%;margin:0;}'
     '.oc-body .ns-table th{padding:9px 14px;text-align:left;}'
     '.oc-body .ns-table td{padding:9px 14px;}'
-    '.oc-body .ns-trouble{width:100%;font-size:14px;margin:0;}'
+    '.oc-body .ns-trouble{width:100%;margin:0;}'
     '.oc-body .ns-trouble th{padding:9px 14px;text-align:left;}'
     '.oc-body .ns-trouble td{padding:10px 14px;vertical-align:top;line-height:1.5;}'
     '.oc-body .ns-qr{background:#fff;border:1px solid var(--line-strong);border-radius:12px;padding:24px 28px;margin:28px 0;}'
@@ -17519,9 +17673,7 @@ _OC_NETSUITE_MCP_CSS = (
     '.oc-body .ns-qr ul{padding-left:18px;margin:0 0 4px;}'
     '.oc-body .ns-qr li{font-size:13px;color:var(--ink-soft);margin-bottom:3px;line-height:1.5;}'
     '@media(max-width:640px){'
-    '.oc-body .ns-trouble{font-size:13px;}'
     '.oc-body .ns-trouble td,.oc-body .ns-trouble th{padding:8px 10px;}'
-    '.oc-body .ns-table{font-size:13px;}'
     '.oc-body .ns-table td,.oc-body .ns-table th{padding:8px 10px;}'
     '}'
 )
@@ -17701,9 +17853,7 @@ _OC_GER_CSS = (
     '.oc-body .ger-table{margin:0;}'
     '.oc-body .ger-table th:nth-child(1),.oc-body .ger-table td:nth-child(1){white-space:nowrap;width:1%;}'
     '.oc-body .ger-table th:nth-child(2),.oc-body .ger-table td:nth-child(2){white-space:nowrap;}'
-    '@media(max-width:640px){'
-    '.oc-body .ger-table th,.oc-body .ger-table td{padding:8px 10px !important;font-size:13px !important;}'
-    '}'
+    '@media(max-width:640px){.oc-body .ger-table th,.oc-body .ger-table td{padding-left:10px !important;padding-right:10px !important;}}'
 )
 
 
@@ -25734,8 +25884,9 @@ def fpa_buddy_page(request: Request, q: str = "", pq: str = "", helpful: str = "
 <div class="fpa-intro-layout">
   <div class="fpa-intro-area-intro">
     <span class="ask-eyebrow">CFO Navigator</span>
-    <h1 style="margin-bottom:6px;">FP&amp;A Buddy</h1>
-    <p style="color:var(--ink-soft);margin:0 0 12px;font-size:15.5px;line-height:1.6;">Ask a real FP&amp;A question and get an answer with its sources, not half a day of Googling. It pulls from a research archive I curate by hand, and it remembers the thread, so you can follow up.</p>
+    <h1 style="margin-bottom:6px;">Meet Henry, your FP&amp;A buddy</h1>
+    <p style="color:var(--ink-soft);margin:0 0 12px;font-size:15.5px;line-height:1.6;">He's here to answer the burning questions you have as a finance leader, whether that's benchmarks, frameworks or the tough calls in between.</p>
+    <p style="color:var(--ink-soft);margin:0 0 12px;font-size:15.5px;line-height:1.6;">Henry has read everything in Brian's digital archive and every benchmarking study he can get his hands on, and he does his best to keep an eye on Brian's content feed.</p>
     <p class="ask-teaser"><a href="/tools/fpa-buddy/how-it-works">How it works &rarr;</a><span class="ask-teaser-sep" aria-hidden="true">&middot;</span><a href="/tools/fpa-buddy/reports">Benchmark reports &rarr;</a></p>
     <div class="fpa-live-actions" id="fpa-live-actions">
       <button type="button" class="ask-ctl ask-ctl-sm ask-ctl-w" id="ask-new" onclick="doneThread()">New conversation</button>
@@ -27229,7 +27380,7 @@ function highlightRecent() {{
 }}
 </script>"""
 
-    return HTMLResponse(_page("FP&A Buddy—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
+    return HTMLResponse(_page("Henry, your FP&A buddy—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/fpa-buddy/questions", response_class=HTMLResponse)
@@ -27275,7 +27426,7 @@ def fpa_buddy_questions(request: Request, pq: str = "", helpful: str = "", page:
     heading = ("Matching questions" if pq.strip() else "Helpful questions only" if helpful_only else "All questions")
     body = f"""<div class="page page-standard">
 <div class="ask-list-page">
-<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
+<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; Henry</a></p>
 <h1>{heading} ({total})</h1>
 <div class="on-light article-sheet" style="margin-top:14px;">
 <form method="get" action="/tools/fpa-buddy/questions" class="ask-pq-form" style="margin:0 0 14px;">
@@ -27298,7 +27449,7 @@ def fpa_buddy_questions(request: Request, pq: str = "", helpful: str = "", page:
 function resumeConvoById(id) {{ location.href = '/tools/fpa-buddy?resume=' + encodeURIComponent(id); }}
 </script>
 </div>"""
-    return HTMLResponse(_page("Past questions—FP&A Buddy—Brian Weisberg", "CFO Toolbox", body,
+    return HTMLResponse(_page("Past questions—Henry—Brian Weisberg", "CFO Toolbox", body,
                               role=_role(request), request=request, navy=True))
 
 
@@ -27730,13 +27881,13 @@ def ask_history(request: Request, page: int = 1):
 
     rows_html = "".join(_card(c) for c in shown) or \
         ('<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;'
-         'padding:32px;text-align:center;color:var(--muted);">You haven&rsquo;t asked FP&amp;A Buddy anything yet. '
+         'padding:32px;text-align:center;color:var(--muted);">You haven&rsquo;t asked Henry anything yet. '
          '<a href="/tools/fpa-buddy">Ask a question &rarr;</a></div>')
 
     body = f"""<div class="page page-standard">
 <div class="ask-list-page">
-<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
-<h1>Your FP&amp;A Buddy history</h1>
+<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; Henry</a></p>
+<h1>Your questions for Henry</h1>
 <p style="color:var(--muted);margin:4px 0 22px;">Every question you&rsquo;ve asked, with the answer and what it cost. Others can&rsquo;t see this page or your usage&mdash;it&rsquo;s yours alone. Unless you mark a question private, it may also appear in the <a href="/tools/fpa-buddy#past-questions">past questions list</a> for other users to browse, without your name. See the <a href="/privacy">privacy policy</a>.</p>
 <div class="on-light article-sheet">
 <div style="background:var(--navy-wash);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:22px;font-size:14px;">
@@ -27753,7 +27904,7 @@ def ask_history(request: Request, page: int = 1):
 .convo-chip{{display:inline-flex;align-items:center;margin-top:10px;font-size:12px;font-weight:600;color:var(--navy);background:var(--seafoam);border-radius:999px;padding:4px 12px;}}
 </style>
 </div>"""
-    return HTMLResponse(_page("Your FP&A Buddy history—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
+    return HTMLResponse(_page("Your questions for Henry—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/save")
@@ -27934,14 +28085,14 @@ _ADMIN_HOME_GROUPS = [
         ("/admin/tools/communities/categories", "Community categories", "Add, rename, or delete the filter labels"),
         ("/admin/tools/resources", "Resources", "Edit the benchmarking and book lists"),
     ]),
-    ("FP&A Buddy", [
+    ("Henry", [
         ("/admin/fpa-buddy/report", "Questions asked", "See every question, its cost, and what was checked"),
         ("/admin/fpa-buddy/feedback", "Answer ratings", "Work through ratings on answers"),
-        ("/admin/fpa-buddy/vocabulary", "Words to teach Buddy", "Tell Buddy what a phrase means"),
+        ("/admin/fpa-buddy/vocabulary", "Words to teach Henry", "Tell Henry what a phrase means"),
         ("/admin/fpa-buddy/figures", "Benchmark reports", "Load reports, edit their details, and map metrics"),
         ("/admin/fpa-buddy/digests", "Report digests", "Load or delete report summaries"),
         ("/admin/fpa-buddy/figures/definitions", "Metric definitions", "Approve the notes on how versions of a metric differ"),
-        ("/tools/fpa-buddy/how-it-works", "How Buddy works", "The public page that explains it"),
+        ("/tools/fpa-buddy/how-it-works", "How Henry works", "The public page that explains it"),
     ]),
     ("Reader", [
         ("/admin/reader/feeds", "Feeds", "Add sources and sort them into sections"),
@@ -27961,7 +28112,7 @@ _ADMIN_HOME_GROUPS = [
         ("/admin/thought-leadership/third-party", "Talks, podcasts, and press", "List appearances and outside writing"),
         ("/admin/thought-leadership/game-settings", "Sail, Don't Row", "Tune the game's difficulty"),
         ("/admin/emails", "Emails", "Edit the emails the site sends"),
-        ("/admin/voice", "Voice guide", "Edit how the site and Buddy sound"),
+        ("/admin/voice", "Voice guide", "Edit how the site and Henry sound"),
     ]),
 ]
 
@@ -28024,8 +28175,8 @@ _NEEDS_YOU = [
      "{n} visitors said what finance communities are missing.", "Read"),
     ("/admin/compare-summary-feedback", "1 reader reported a bad AI comparison.",
      "{n} readers reported a bad AI comparison.", "Read"),
-    ("/admin/fpa-buddy/feedback", "1 Buddy answer was rated.", "{n} Buddy answers were rated.", "Read"),
-    ("/admin/fpa-buddy/vocabulary", "Buddy didn&rsquo;t recognize 1 phrase.", "Buddy didn&rsquo;t recognize {n} phrases.", "Teach it"),
+    ("/admin/fpa-buddy/feedback", "1 of Henry&rsquo;s answers was rated.", "{n} of Henry&rsquo;s answers were rated.", "Read"),
+    ("/admin/fpa-buddy/vocabulary", "Henry didn&rsquo;t recognize 1 phrase.", "Henry didn&rsquo;t recognize {n} phrases.", "Teach it"),
     ("/admin/fpa-buddy/figures/recheck", "1 benchmark number looks odd.", "{n} benchmark numbers look odd.", "Double-check"),
     ("/admin/voice/review-queue", "1 wording or conflict question is waiting.",
      "{n} wording or conflict questions are waiting.", "Settle"),
@@ -28055,7 +28206,7 @@ _OPEN_SOURCE = [
         ("SQLite + FTS5", None, "Public Domain", "https://www.sqlite.org",
          "The entire database is a single SQLite file, with FTS5 powering full-text search across your archive."),
         ("sqlite-vec", "sqlite-vec", "Apache-2.0", "https://github.com/asg017/sqlite-vec",
-         "A vector-search extension living in the same SQLite file—powers FP&A Buddy's semantic retrieval alongside FTS5."),
+         "A vector-search extension living in the same SQLite file—powers Henry's semantic retrieval alongside FTS5."),
         ("Python", None, "PSF License", "https://www.python.org",
          "The language it's all written in—and its standard library does a lot of the quiet heavy lifting."),
     ]),
@@ -28071,11 +28222,11 @@ _OPEN_SOURCE = [
         ("Playwright", "playwright", "Apache-2.0", "https://playwright.dev/python/",
          "Drives headless Chromium to capture the Software directory's homepage screenshots."),
     ]),
-    ("Intelligence", "The AI behind enrichment, FP&A Buddy, drafting, and dedupe verification.", [
+    ("Intelligence", "The AI behind enrichment, Henry, drafting, and dedupe verification.", [
         ("Anthropic SDK", "anthropic", "MIT", "https://github.com/anthropics/anthropic-sdk-python",
-         "The Python client for Claude—summaries, auto-tags, cited FP&A Buddy answers, post drafts, and duplicate checks."),
+         "The Python client for Claude—summaries, auto-tags, cited Henry answers, post drafts, and duplicate checks."),
         ("OpenAI SDK", "openai", "Apache-2.0", "https://github.com/openai/openai-python",
-         "The Python client for text-embedding-3-small—turns saved articles and FP&A Buddy questions into vectors for semantic search."),
+         "The Python client for text-embedding-3-small—turns saved articles and Henry questions into vectors for semantic search."),
     ]),
     ("Built and kept tidy", "The tools that make and maintain the site—including a couple we leaned on right here.", [
         ("pytest", "pytest", "MIT", "https://pytest.org",
@@ -28213,7 +28364,7 @@ _SCRIPT_REGISTRY = [
      ["python -m scripts.backfill_tool_primary --db /data/library.db            # preview",
       "python -m scripts.backfill_tool_primary --db /data/library.db --apply    # write"]),
     ("probe_digest_rank.py", "scripts.probe_digest_rank", "Reusable diagnostic",
-     "Read-only check that loaded benchmark digests rank where FP&A Buddy actually looks. For one "
+     "Read-only check that loaded benchmark digests rank where Henry actually looks. For one "
      "question it prints the top 15 library hits at each depth (quick, standard, deep) with the "
      "full-text rank, the vector rank, whether the row would be sent to the model, its grounding "
      "characters, published date, title and source, marks the rows you are watching, and shows how "
@@ -28267,7 +28418,7 @@ _SCRIPT_REGISTRY = [
      ["None beyond the database path"],
      ["python -m scripts.audit_shift_pairs --db /data/library.db --out-dir /data/shift-pairs-audit-YYYY-MM-DD"]),
     ("backfill_asked_again.py", "scripts.backfill_asked_again", "Reusable diagnostic",
-     "Marks older FP&amp;A Buddy follow-ups that correct the turn before them, with the same rule new turns use. Preview by "
+     "Marks older Henry follow-ups that correct the turn before them, with the same rule new turns use. Preview by "
      "default (read-only, lists each turn and the question before it); --apply writes and reads every mark back.",
      "Once after the vocabulary loop PR 2 deploy, only if the preview lists nothing that is not a correction.",
      ["None beyond the database path"],
@@ -28296,10 +28447,10 @@ _SCRIPT_REGISTRY = [
       "python -m scripts.audit_untagged_splits --db /data/library.db --out-dir /data/untagged-stage-YYYY-MM-DD --dimension stage"]),
     ("audit_duplicate_articles.py", "scripts.audit_duplicate_articles", "Reusable diagnostic",
      "Read-only count of articles saved more than once (same host and title, and the same last URL segment or the same first "
-     "500 characters of content, so different articles under one page-chrome title are not counted). FP&amp;A Buddy collapses such copies to the "
+     "500 characters of content, so different articles under one page-chrome title are not counted). Henry collapses such copies to the "
      "newest before sources are numbered; this shows how many exist so the older copies can be deleted by hand. Opens the "
      "database with mode=ro and never the Library class.",
-     "Once after the duplicate collapse ships, then when a Buddy answer lists the same article twice.",
+     "Once after the duplicate collapse ships, then when a Henry answer lists the same article twice.",
      ["None beyond the database path"],
      ["python -m scripts.audit_duplicate_articles --db /data/library.db"]),
     ("fix_chrome_titles.py", "scripts.fix_chrome_titles", "Reusable diagnostic",
@@ -28316,11 +28467,11 @@ _SCRIPT_REGISTRY = [
      "Read-only report of how many loaded benchmark reports resolve to a landing URL, by which "
      "rule (set on /admin/fpa-buddy/figures, stored, linked digest, or digest slug), and which do "
      "not. Opens the database with mode=ro; no network, no model call.",
-     "After loading a figures zip, and before relying on figure links in FP&amp;A Buddy answers.",
+     "After loading a figures zip, and before relying on figure links in Henry answers.",
      ["None beyond the database path"],
      ["python -m scripts.report_figure_landings --db /data/library.db"]),
     ("probe_prestep.py", "scripts.probe_prestep", "Reusable diagnostic",
-     "Read-only check of what FP&amp;A Buddy's benchmark pre-step would send first for one question: "
+     "Read-only check of what Henry's benchmark pre-step would send first for one question: "
      "the metrics the rules detect, whether a split would run, the workbook definition cards and "
      "per-report figures documents in order with their match mix, then the first library hits. No "
      "model call (the split is not made), no write; opens the database with mode=ro.",
@@ -29213,6 +29364,7 @@ _PAGE_TIER_LABELS = {"standard": "page-standard", "form": "page-form"}
 # "custom exception") rather than a false flag.
 _PAGE_INDEX_CUSTOM_EXCEPTIONS = {
     "/read": "custom exception",
+    "/tools/toolkit/{slug}": "custom exception",   # a standalone page from the finance-toolkit repo
     "/read/{article_id}": "page-standard",
 }
 
@@ -29764,14 +29916,14 @@ def fpa_buddy_reports_page(request: Request):
                      f'<div class="rp-meta">{meta}</div></div>{q}{sticker}</li>')
     hidden = n_all - n_listed
     foot = (f'<p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Some reports are hidden from this list ({hidden} of {n_all}). '
-            'Buddy still quotes them, with a link to the publisher.</p>') if hidden and rows else ""
+            'Henry still quotes them, with a link to the publisher.</p>') if hidden and rows else ""
     chart = (f'<ol class="rp-chart">{"".join(items)}</ol>' if rows else
              '<p style="margin:18px 0 0;font-size:16px;color:var(--ink-soft);">No reports are listed yet.</p>')
     body = f"""<div class="page page-standard article-atlantic">
 <div class="tool-prose">
-<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
+<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; Henry</a></p>
 <h1>The benchmark charts</h1>
-<p style="color:var(--ink-soft);margin:-4px 0 0;font-size:15px;line-height:1.6;">Every report FP&amp;A Buddy quotes figures from, newest drop first. Names link to the publisher; I don't host the files.</p>
+<p style="color:var(--ink-soft);margin:-4px 0 0;font-size:15px;line-height:1.6;">Every report Henry quotes figures from, newest drop first. Names link to the publisher; I don't host the files.</p>
 {chart}
 {foot}
 <p style="margin:18px 0 0;font-size:14px;"><a href="/tools/fpa-buddy/reports/compare" style="color:var(--accent);">Compare what each report prints for one metric &rarr;</a></p>
@@ -29857,7 +30009,7 @@ def fpa_buddy_how_it_works(request: Request):
     inventory (OpenAI's embedding model by name, the Wayback Machine
     recovery chain, structured extraction, self-checking at every layer)
     are all gone — real mechanism, none of it what a CFO reader is on this
-    page to learn. A new closing section, "What it won't do," states the
+    page to learn. A new closing section, "What he won't do," states the
     citation-source limit and the model's instructed behavior when sources
     don't cover a question, as an honest boundary rather than an implied
     guarantee.
@@ -29986,19 +30138,19 @@ def fpa_buddy_how_it_works(request: Request):
         "deep": "For a question you're going to act on. Most sources, longest run.",
     }
     tier_rows = "".join(
-        f'<tr><td style="padding:8px 12px;border-bottom:1px solid var(--line);font-weight:600;text-transform:capitalize;">{_esc(tier)}</td>'
-        f'<td style="padding:8px 12px;border-bottom:1px solid var(--line);">{s["max_library"]}</td>'
-        f'<td style="padding:8px 12px;border-bottom:1px solid var(--line);">{s["max_feed"]}</td>'
-        f'<td style="padding:8px 12px;border-bottom:1px solid var(--line);">{s["max_web"]}</td>'
-        f'<td style="padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px;color:var(--ink-soft);">{_esc(_TIER_BLURBS.get(tier, ""))}</td></tr>'
+        f'<tr><td style="padding:7px 10px;font-weight:600;text-transform:capitalize;">{_esc(tier)}</td>'
+        f'<td style="padding:7px 10px;">{s["max_library"]}</td>'
+        f'<td style="padding:7px 10px;">{s["max_feed"]}</td>'
+        f'<td style="padding:7px 10px;">{s["max_web"]}</td>'
+        f'<td style="padding:7px 10px;color:var(--ink-soft);">{_esc(_TIER_BLURBS.get(tier, ""))}</td></tr>'
         for tier, s in EFFORT_SETTINGS.items()
     )
 
     body = f"""<div class="page page-standard article-atlantic">
 <div class="tool-prose">
-<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
-<h1>How FP&amp;A Buddy works</h1>
-<p style="color:var(--ink-soft);margin:-4px 0 24px;font-size:15px;line-height:1.6;">Ask it a finance question and it answers from sources I picked, with citations you can check.</p>
+<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; Henry</a></p>
+<h1>How Henry works</h1>
+<p style="color:var(--ink-soft);margin:-4px 0 24px;font-size:15px;line-height:1.6;">Ask Henry a finance question and he answers from sources I picked, with citations you can check.</p>
 <p style="color:var(--ink-soft);margin:-16px 0 24px;font-size:15px;line-height:1.6;">That second part is the point. Most AI tools ask you to trust the answer. This one makes every claim traceable to a real passage in a real source, by a mechanism the model can't talk its way around.</p>
 
 <div class="on-light article-sheet">
@@ -30009,7 +30161,7 @@ def fpa_buddy_how_it_works(request: Request):
 <ul style="margin:0;padding-left:20px;font-size:16px;color:var(--ink-soft);line-height:1.65;">
 <li><strong>The archive.</strong> Nothing gets in automatically from the feeds. Articles come from bookmarks I saved over the years, pieces I save as I read, and my own writing. That's the difference between this and a tool pointed at the whole internet: I decided what belonged before anyone asked a question. Keyword search and meaning-based search run against it together, so a relevant piece surfaces even when your wording doesn't match its own. Benchmark numbers are looked up in stored report data and cited to the report they came from.</li>
 <li><strong>The current feed.</strong> Recent items from the blogs and newsletters I subscribe to, plus a live search of a list of finance sources I trust. It's the same list that fills my own reader, which you can browse on the <a href="/current-feed" style="color:var(--accent);">current feed</a> page. How the search works is explained under <a href="/how-this-is-built/web-search" style="color:var(--accent);">web search</a>. On by default.</li>
-<li><strong>The open web.</strong> A live search of the whole web, not just my list. It's off by default, and anything it cites from outside my trusted list is tagged Open web in the sources.</li>
+<li><strong>The open web.</strong> A live search of the whole web, not just my list. It's off by default, and anything he cites from outside my trusted list is tagged Open web in the sources.</li>
 </ul>
 <p style="margin:10px 0 0;font-size:16px;color:var(--ink-soft);line-height:1.65;">My own writing is in there too, mirrored into the archive and labeled as mine when it gets cited. If the source is me, you should know that.</p>
 </section>
@@ -30024,7 +30176,7 @@ def fpa_buddy_how_it_works(request: Request):
 
 <section>
 <h3 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 8px;">Where the benchmark numbers come from</h3>
-<p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">Benchmark figures don't come from the model's memory. I load each report's own tables into a database, row by row, with the band, the period, the definition and the page it was printed on. When you ask &ldquo;what's a typical CAC payback at $20M to $50M?&rdquo;, Buddy looks those rows up and code writes the sentence: the figure first, then the report, then the page in the sources.</p>
+<p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">Benchmark figures don't come from the model's memory. I load each report's own tables into a database, row by row, with the band, the period, the definition and the page it was printed on. When you ask &ldquo;what's a typical CAC payback at $20M to $50M?&rdquo;, Henry looks those rows up and code writes the sentence: the figure first, then the report, then the page in the sources.</p>
 <p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">Nothing is averaged across reports. Two reports only count as agreeing when they measure the same thing, the same way, for the same size band and period. When they don't, you see each one with its own definition, rather than a blended number nobody published.</p>
 <p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">After an answer is written, code checks each figure's citation and repairs any flagged sentence.</p>
 <p style="margin:0;font-size:16px;color:var(--ink-soft);line-height:1.65;">Members can see the reports themselves on the <a href="/tools/fpa-buddy/reports" style="color:var(--accent);">benchmark reports page</a>, each linked to its publisher. I don't host the files.</p>
@@ -30036,11 +30188,11 @@ def fpa_buddy_how_it_works(request: Request):
 <div class="table-frame" style="overflow-x:auto;overflow-y:hidden;">
 <table class="cc-table" style="table-layout:fixed;">
 <thead><tr style="background:var(--bg);">
-<th class="cc-cell" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);width:110px;">Tier</th>
-<th class="cc-cell" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);width:100px;">Archive sources</th>
-<th class="cc-cell" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);width:100px;">Feed items</th>
-<th class="cc-cell" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);width:100px;">Web results</th>
-<th class="cc-cell" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);">What changes</th>
+<th class="cc-cell" style="width:100px;">Tier</th>
+<th class="cc-cell" style="width:80px;">Archive</th>
+<th class="cc-cell" style="width:80px;">Feed</th>
+<th class="cc-cell" style="width:80px;">Web</th>
+<th class="cc-cell">What changes</th>
 </tr></thead>
 <tbody>
 {tier_rows}
@@ -30052,13 +30204,13 @@ def fpa_buddy_how_it_works(request: Request):
 <section>
 <h3 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 8px;">What it costs</h3>
 <p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">There's a monthly dollar cap per person (currently ${default_cap:.2f} by default), and you can see your own spend against it from the tool itself.</p>
-<p style="margin:0;font-size:16px;color:var(--ink-soft);line-height:1.65;">It's priced from real usage rather than a query count, so a short question costs what a short question costs. The Depth menu shows a typical cost for a simple question at each level, and every answer shows what that question actually cost. When you hit the cap, Buddy says so instead of answering, and it resets at the start of the month.</p>
+<p style="margin:0;font-size:16px;color:var(--ink-soft);line-height:1.65;">It's priced from real usage rather than a query count, so a short question costs what a short question costs. The Depth menu shows a typical cost for a simple question at each level, and every answer shows what that question actually cost. When you hit the cap, Henry says so instead of answering, and it resets at the start of the month.</p>
 </section>
 
 <section>
-<h3 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 8px;">What it won't do</h3>
-<p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">If the sources don't cover your question well, it's instructed to say so rather than answer confidently anyway. That's a real limit and I'd rather it show than hide.</p>
-<p style="margin:0;font-size:16px;color:var(--ink-soft);line-height:1.65;">It also can't cite anything outside the three sources above. That's deliberate. A narrower tool that tells you where it got something beats a broader one that doesn't.</p>
+<h3 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 8px;">What he won't do</h3>
+<p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">If the sources don't cover your question well, he's instructed to say so rather than answer confidently anyway. That's a real limit and I'd rather it show than hide.</p>
+<p style="margin:0;font-size:16px;color:var(--ink-soft);line-height:1.65;">He also can't cite anything outside the three sources above. That's deliberate. A narrower tool that tells you where it got something beats a broader one that doesn't.</p>
 </section>
 </div>
 </div>
@@ -30066,11 +30218,12 @@ def fpa_buddy_how_it_works(request: Request):
 
 <style>
 .cc-table{{border-collapse:collapse;width:100%;min-width:680px;background:#fff;border:1px solid var(--line);border-radius:10px;}}
-.cc-cell{{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px;}}
-thead .cc-cell{{border-bottom:2px solid var(--line);}}
+.cc-cell{{text-align:left;padding:7px 10px;}}
+/* Wide enough on a phone that "What changes" stays on one line, so the rows don't grow for words that are off screen. */
+@media(max-width:700px){{.cc-table{{min-width:880px;}}}}
 </style>
 </div>"""
-    return HTMLResponse(_page("How FP&A Buddy works—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
+    return HTMLResponse(_page("How Henry works—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 def _enrich_model_label(model_id: str) -> str:
@@ -30276,20 +30429,20 @@ def _ai_exa_config_html(exa_enabled: bool, has_key: bool) -> str:
     key_banner = "" if has_key else (
         '<p style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;border-radius:10px;'
         'padding:10px 16px;font-size:14px;margin:-4px 0 20px;">&#9888; <code>EXA_API_KEY</code> is not '
-        'set on this host&mdash;FP&amp;A Buddy is using the native web-search fallback regardless of '
+        'set on this host&mdash;Henry is using the native web-search fallback regardless of '
         'the toggle below.</p>'
     )
 
-    return f"""<div style="margin:0 0 4px;font-size:13.5px;color:var(--ink-soft);line-height:1.6;">This one toggle gates every real Exa call in the app, not just FP&amp;A Buddy's web tier:</div>
+    return f"""<div style="margin:0 0 4px;font-size:13.5px;color:var(--ink-soft);line-height:1.6;">This one toggle gates every real Exa call in the app, not just Henry's web tier:</div>
 <ul style="color:var(--ink-soft);margin:0 0 16px;font-size:13.5px;line-height:1.7;padding-left:20px;">
-<li><strong>FP&amp;A Buddy's web tier.</strong> Turning Exa off here doesn't disable web search&mdash;it switches to Claude's own <code>web_search_20250305</code> tool instead, with the same scope either way: the trusted-sites allowlist for Current feed, no restriction for Open web. See <a href="/tools/fpa-buddy/how-it-works" style="color:var(--accent);">How FP&amp;A Buddy works</a> for the full mechanism.</li>
+<li><strong>Henry's web tier.</strong> Turning Exa off here doesn't disable web search&mdash;it switches to Claude's own <code>web_search_20250305</code> tool instead, with the same scope either way: the trusted-sites allowlist for Current feed, no restriction for Open web. See <a href="/tools/fpa-buddy/how-it-works" style="color:var(--accent);">How Henry works</a> for the full mechanism.</li>
 <li><strong>Reader content backfill's domain-migration tier</strong> (a URL on a confirmed migrated domain, e.g. avc.com&nbsp;&rarr;&nbsp;avc.xyz).</li>
 <li><strong>Reader content backfill's Medium-platform tier</strong> (medium.com and other recognized Cloudflare-blocked hosts).</li>
 <li><strong>Vendor profile drafting's grounding fallback</strong> (Description, Agent taxonomy, Community profile, and Community listing generation&mdash;whenever the direct page fetch is blocked, too thin, or returns a WAF-style error).</li>
 <li><strong>Feature Taxonomy vendor research</strong> (the vendor-domain search behind feature drafting).</li>
 </ul>
-<p style="color:var(--ink-soft);margin:0 0 12px;font-size:13.5px;line-height:1.6;"><strong>Unlike Buddy's web tier, none of the other four have a substitute.</strong> Turning Exa off here turns them off too, with nothing standing in. A backfill attempt that would have used either Reader tier still falls through to the existing Wayback Machine fallback, same as any other miss, but a real hit those tiers would have found is simply not tried.</p>
-<p style="color:var(--ink-soft);margin:0 0 16px;font-size:13.5px;line-height:1.6;"><strong>Vendor profile drafting is the one case where this blocks work rather than narrowing it.</strong> Most modern software marketing sites are either behind a WAF or rendered client-side, so a plain fetch can't read them. With Exa off, drafting refuses outright rather than degrading to a lower-confidence draft, and there's no fallback engine the way Buddy's web tier has Claude's native search. You write the field by hand instead.</p>
+<p style="color:var(--ink-soft);margin:0 0 12px;font-size:13.5px;line-height:1.6;"><strong>Unlike Henry's web tier, none of the other four have a substitute.</strong> Turning Exa off here turns them off too, with nothing standing in. A backfill attempt that would have used either Reader tier still falls through to the existing Wayback Machine fallback, same as any other miss, but a real hit those tiers would have found is simply not tried.</p>
+<p style="color:var(--ink-soft);margin:0 0 16px;font-size:13.5px;line-height:1.6;"><strong>Vendor profile drafting is the one case where this blocks work rather than narrowing it.</strong> Most modern software marketing sites are either behind a WAF or rendered client-side, so a plain fetch can't read them. With Exa off, drafting refuses outright rather than degrading to a lower-confidence draft, and there's no fallback engine the way Henry's web tier has Claude's native search. You write the field by hand instead.</p>
 {key_banner}
 <div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px 24px;">
 <div style="font:600 12px var(--font-body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;">Web search engine</div>
@@ -30450,11 +30603,11 @@ def admin_system_ai(request: Request):
         _row("Enrichment", f'{_esc(_enrich_model_label(enrich_model))} <span style="font-size:12px;">({_esc(enrich_model)})</span>',
              f'Description, Agent taxonomy, Bottom line, Community profile fields, article summaries. {live_badge}&mdash;'
              f'set in Configuration above.')
-        + _row("FP&amp;A Buddy",
+        + _row("Henry",
                " / ".join(_esc(_enrich_model_label(buddy_models[t])) for t in ("quick", "standard", "deep")),
                f'Quick / Standard / Deep, one model per tier. {live_badge}&mdash;set in Configuration above, '
                f'with a cost confirmation. '
-               f'<a href="/tools/fpa-buddy/how-it-works" style="color:var(--accent);">How FP&amp;A Buddy works &rarr;</a>')
+               f'<a href="/tools/fpa-buddy/how-it-works" style="color:var(--accent);">How Henry works &rarr;</a>')
         + _row("Matchmaker", _esc(_enrich_model_label(matchmaker_model)),
                f'Software and Community matchmaker chat, one shared model. {live_badge}&mdash;'
                f'set in Configuration above. <code>LINKLIB_CHAT_MODEL</code> seeded it once and is ignored now. '
@@ -30475,7 +30628,7 @@ def admin_system_ai(request: Request):
         f'&mdash;set in Configuration above.</div>'
     )
     exa_rows = (
-        _row("FP&amp;A Buddy web tier", "Tracked in <code>ask_questions</code>",
+        _row("Henry web tier", "Tracked in <code>ask_questions</code>",
              "Has a fallback&mdash;Claude's own built-in web search, same scope either way (trusted sites for Current feed, unrestricted for Open web).")
         + _row("Reader backfill: domain migration", "Tracked in <code>content_refetch_log</code>",
                "No fallback (other than the existing Wayback tier)&mdash;a real hit is simply not tried when Exa is off.")
@@ -30511,7 +30664,7 @@ def admin_system_ai(request: Request):
 {_card("Enrichment model", _ai_model_config_html(enrich_model))}
 {_card("Matchmaker model", _matchmaker_model_html(matchmaker_model, matchmaker_blocks))}
 <div id="buddy-settings" style="scroll-margin-top:16px;"></div>
-{_card("FP&A Buddy tiers", _buddy_tiers_html(buddy_models, buddy_blocks))}
+{_card("Henry tiers", _buddy_tiers_html(buddy_models, buddy_blocks))}
 {_card("Question splitter", _prestep_model_html(prestep_model, prestep_blocks))}
 {_card("Model pricing", _model_pricing_card_html(pricing_rows, model_status, role_info))}
 {_allowed_roles_card_html(roles_editor, roles_log)}
@@ -30644,7 +30797,7 @@ async def admin_system_ai_model_save(request: Request):
     if not model:
         return JSONResponse({"ok": False, "error": "No model given."}, status_code=400)
     if role.startswith("buddy_") and payload.get("confirm") is not True:
-        return JSONResponse({"ok": False, "error": "Confirm the change first: a Buddy tier change needs the cost confirmation."},
+        return JSONResponse({"ok": False, "error": "Confirm the change first: a Henry tier change needs the cost confirmation."},
                             status_code=400)
     lib = _lib()
     try:
@@ -30700,9 +30853,9 @@ def _prestep_model_html(current: str, blocks: dict) -> str:
             f'style="width:100%;max-width:520px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;'
             f'font:inherit;font-size:15px;background:#fff;">{opts}</select>'
             f'<span id="ps-status" style="font-size:13px;color:var(--muted);margin-left:8px;"></span>'
-            f'<p style="font-size:12.5px;color:var(--muted);margin:10px 0 0;">Used by FP&amp;A Buddy to split a multi-part '
+            f'<p style="font-size:12.5px;color:var(--muted);margin:10px 0 0;">Used by Henry to split a multi-part '
             f'benchmark question before the lookup. One short call, charged to the user&rsquo;s monthly budget. '
-            f'If it fails, Buddy does one lookup without splitting and the turn log says so. Cheapest model recommended.</p>'
+            f'If it fails, Henry does one lookup without splitting and the turn log says so. Cheapest model recommended.</p>'
             f'<script>async function savePrestep(){{var s=document.getElementById("ps-select"),t=document.getElementById("ps-status");'
             f's.disabled=true;t.textContent="Saving\u2026";try{{var r=await fetch("/admin/system/ai/model/save",{{method:"POST",'
             f'headers:{{"Content-Type":"application/json"}},body:JSON.stringify({{role:"prestep",model:s.value}})}});'
@@ -30763,14 +30916,14 @@ async def admin_system_ai_buddy_tier_preview(request: Request):
         role = f"buddy_{tier}"
         problems = lib.role_problems(role, model)
         if problems:
-            return JSONResponse({"ok": False, "error": f"Can't use {_enrich_model_label(model)} for Buddy {tier.title()}: {', '.join(problems)}."})
+            return JSONResponse({"ok": False, "error": f"Can't use {_enrich_model_label(model)} for Henry {tier.title()}: {', '.join(problems)}."})
         before_m = lib.get_role_model(role)
         tokens = lib.typical_tier_tokens(tier)
         b, a = tier_cost_estimate(before_m, tier, tokens), tier_cost_estimate(model, tier, tokens)
     finally:
         lib.close()
     return JSONResponse({"ok": True, "summary": (
-        f"Buddy {tier.title()}: {_enrich_model_label(before_m)} to {_enrich_model_label(model)}. "
+        f"Henry {tier.title()}: {_enrich_model_label(before_m)} to {_enrich_model_label(model)}. "
         f"Estimated cost per question ${b:.3f} before, ${a:.3f} after.")})
 
 
@@ -33365,7 +33518,7 @@ def _feed_form_fields(sections: list, values: dict, auth_status: dict | None = N
     <label style="{lab}">Site URL <span style="font-weight:400;color:var(--muted);">(optional)</span></label>
     <input type="url" name="html_url" value="{_esc(values.get('html_url', ''))}"
       placeholder="https://example.com/" style="{inp}">
-    <p style="{hint}">The publication's own address. This is the address FP&amp;A Buddy's Current feed web search is limited to. Left blank, it's taken from the feed itself.</p>
+    <p style="{hint}">The publication's own address. This is the address Henry's Current feed web search is limited to. Left blank, it's taken from the feed itself.</p>
   </div>
 {cookie_readout}  <div>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink-soft);">
@@ -33377,7 +33530,7 @@ def _feed_form_fields(sections: list, values: dict, auth_status: dict | None = N
   <div>
     <label style="{lab}">Current Feed</label>
     <select name="current_feed" style="{inp}">{current_feed_opts}</select>
-    <p style="{hint}">Off by default for a new feed&mdash;turn it on deliberately once it's worth listing. Only changes whether this appears on the public /current-feed tracklist; FP&amp;A Buddy's web search still covers every feed regardless of this setting. A feed newly shown here joins the end of its side&mdash;use the &uarr;/&darr; arrows on the feed table to reorder it from there.</p>
+    <p style="{hint}">Off by default for a new feed&mdash;turn it on deliberately once it's worth listing. Only changes whether this appears on the public /current-feed tracklist; Henry's web search still covers every feed regardless of this setting. A feed newly shown here joins the end of its side&mdash;use the &uarr;/&darr; arrows on the feed table to reorder it from there.</p>
   </div>"""
 
 
@@ -33722,7 +33875,7 @@ def admin_feeds(request: Request, background_tasks: BackgroundTasks,
   </div>
 </div>
 {auth_panel}
-<p style="color:var(--muted);margin:8px 0 18px;">The RSS subscriptions behind the Reader's Feed view and FP&amp;A Buddy's web-search allowlist.</p>
+<p style="color:var(--muted);margin:8px 0 18px;">The RSS subscriptions behind the Reader's Feed view and Henry's web-search allowlist.</p>
 {banner}{error_banner}
 {_ADMIN_SCROLL_HINT_HTML}
 <div class="table-frame" style="overflow-x:auto;overflow-y:hidden;" id="cmp-scroll-wrap">
@@ -35569,7 +35722,7 @@ def admin_ask_report(request: Request, user: str = "", turn: int = 0):
 
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
-<h1>FP&amp;A Buddy report</h1>
+<h1>Henry report</h1>
 <p style="color:var(--muted);margin:-6px 0 6px;">Every question asked, across every user—question, asker, settings used, and cost per question.</p>
 <p style="color:var(--muted);margin:0 0 20px;">The full answer text is left out of this view on purpose, so you can scan cost and volume without reading every answer. It&rsquo;s included in the CSV export.</p>
 
@@ -35695,7 +35848,7 @@ window.addEventListener('hashchange', showLinkedTurn);
 window.addEventListener('load', showLinkedTurn);
 </script>
 </div>"""
-    return HTMLResponse(_page("FP&A Buddy report—Admin", "Admin", body, authed=True))
+    return HTMLResponse(_page("Henry report—Admin", "Admin", body, authed=True))
 
 
 @app.get("/admin/fpa-buddy/report/export.csv")
@@ -36113,7 +36266,7 @@ def admin_overhead_spend(request: Request, category: str = "", msg: str = "", er
 </div>
 
 <h2 style="font-size:16px;margin:0 0 4px;">Toolbox usage</h2>
-<p style="color:var(--muted);margin:0 0 4px;">Internal cost attribution for enrichment, embeddings, and FP&amp;A Buddy queries&mdash;computed from token counts and model pricing, not billed amounts.</p>
+<p style="color:var(--muted);margin:0 0 4px;">Internal cost attribution for enrichment, embeddings, and Henry queries&mdash;computed from token counts and model pricing, not billed amounts.</p>
 <p style="color:var(--muted);margin:0 0 8px;font-style:italic;">Estimate only, for understanding usage patterns. This won&rsquo;t tie out precisely to the Anthropic/OpenAI rows above (different calculation basis: computed token cost vs. actual billed amount, which includes tax and whatever else the vendor's bill includes). Never summed into Vendor totals.</p>
 <p style="color:var(--muted);margin:0 0 18px;">Active enrichment model: <strong style="color:var(--navy);">{_esc(_enrich_model_label(active_enrich_model))}</strong>. Model choice directly affects the Enrichment row below. <a href="/admin/system/ai" style="color:var(--accent);">Change it &rarr;</a></p>
 
@@ -36640,8 +36793,8 @@ def admin_ask_feedback(request: Request, rating: str = "", reviewed: str = ""):
 
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
-<h1>FP&amp;A Buddy feedback</h1>
-<p style="color:var(--muted);margin:-6px 0 20px;">How users rated the answers&mdash;flagged answers stay inspectable with the sources they actually cited. This page is for review only: nothing here automatically changes how FP&A Buddy answers or searches for sources.</p>
+<h1>Henry feedback</h1>
+<p style="color:var(--muted);margin:-6px 0 20px;">How users rated the answers&mdash;flagged answers stay inspectable with the sources they actually cited. This page is for review only: nothing here automatically changes how Henry answers or searches for sources.</p>
 
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:16px;margin-bottom:20px;">
   {stat_cards}
@@ -36667,7 +36820,7 @@ def admin_ask_feedback(request: Request, rating: str = "", reviewed: str = ""):
 {cards}
 <p style="font-size:12px;color:var(--muted);margin-top:10px;">Showing the most recent 200{' matching' if (rating or reviewed) else ''} ratings.</p>
 </div>"""
-    return HTMLResponse(_page("FP&A Buddy feedback—Admin", "Admin", body, authed=True))
+    return HTMLResponse(_page("Henry feedback—Admin", "Admin", body, authed=True))
 
 
 
@@ -36836,7 +36989,7 @@ def _vocab_question_box(question: str, *, meta: str = "", rewrite: str = "") -> 
     return (f'<div class="vq-qbox{" vq-long" if long else ""}"{" data-long" if long else ""}>'
             f'<div class="vq-q">{_esc(question)}</div>{more}'
             + (f'<div class="vq-meta">{meta}</div>' if meta else "")
-            + (f'<div class="vocab-rw">Buddy\'s rewrite: {_esc(rewrite)}</div>' if rewrite else "")
+            + (f'<div class="vocab-rw">Henry\'s rewrite: {_esc(rewrite)}</div>' if rewrite else "")
             + "</div>")
 
 
@@ -36848,7 +37001,7 @@ def _vocab_turn_line(turn_id: int, question: str, *, comment: str = "", source: 
     if comment:
         bits.append(f"&ldquo;{_esc(comment)}&rdquo;")
     if source:
-        bits.append("from your user&rsquo;s words" if source == "user" else "from Buddy&rsquo;s rewrite")
+        bits.append("from your user&rsquo;s words" if source == "user" else "from Henry&rsquo;s rewrite")
     if previous_id:
         bits.append(_vocab_turn_link(previous_id, f"Follow-up to #{previous_id}"))
     bits.append(_vocab_turn_link(turn_id, f"Open turn #{turn_id}"))
@@ -36917,7 +37070,7 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_e
     leftover_html = (f'<h2 style="font-size:18px;margin:8px 0 4px;">To review ({len(often)})</h2>'
                      f'<p style="color:var(--muted);margin:0 0 10px;font-size:13px;">Seen in {Library.PHRASE_BADGE_MIN_TURNS} or more questions, or once in a badly rated or corrected one. These are the phrases the admin badge counts.</p>{often_html}'
                      f'<h2 style="font-size:18px;margin:28px 0 10px;">Seen once ({len(once)})</h2>{once_html}'
-                     if shown else '<p style="color:var(--muted);">No leftover phrases yet. They appear after Buddy turns that carry some.</p>')
+                     if shown else '<p style="color:var(--muted);">No leftover phrases yet. They appear after Henry turns that carry some.</p>')
     weak_rows = "".join("<tr>" + _td("Turn", f'<strong>#{w["id"]}</strong>')
                         + _td("Why it&#39;s here", _vocab_why_chips({w["rating"]}, False, bool(w["previous_id"])))
                         + _td("Question", _vocab_turn_line(w["id"], w["question"], comment=w["comment"],
@@ -36926,7 +37079,7 @@ def _vocab_page(request: Request, error: str = "", status_code: int = 200, row_e
                                                          asked_again.correction_words(w["question"]) if w["previous_id"] else ""))
                         + "</tr>" for w in weak)
     weak_html = (f'<h2 style="font-size:18px;margin:28px 0 4px;">Weak answers with no unused phrase ({len(weak)})</h2>'
-                 '<p style="color:var(--muted);margin:0 0 10px;font-size:13px;">Type the words Buddy should have understood, or dismiss. '
+                 '<p style="color:var(--muted);margin:0 0 10px;font-size:13px;">Type the words Henry should have understood, or dismiss. '
                  'Dismissing marks the rating reviewed on the feedback page too. A correction stays dismissed. Not counted in the badge, since the feedback badge counts unreviewed ratings.</p>'
                  + (_table([("Turn", _COL_WIDTH_NAME - 50), ("Why it&#39;s here", _COL_WIDTH_WHY), ("Question", 0)], weak_rows)
                     if weak_rows else '<p style="color:var(--muted);">None.</p>'))
@@ -37318,7 +37471,7 @@ def admin_users(request: Request, msg: str = ""):
     # Actions before). See _user_row for the actual reveal mechanics.
     users_cols = [("realname", "Name"), ("email", "Email"), ("password", "Password"),
                   ("last_login", "Last login"), ("access_level", "Access"), ("status", "Status"),
-                  ("ask", "FP&A Buddy cap"), ("matchmaker", "Matchmaker cap")]
+                  ("ask", "Henry cap"), ("matchmaker", "Matchmaker cap")]
     users_default_visible = tuple(k for k, _ in users_cols)
     users_sort_fields = [("name", "Username"), ("last_login", "Last login"), ("created", "Created")]
     users_scalar_filters = [
@@ -37445,7 +37598,7 @@ def admin_users(request: Request, msg: str = ""):
               <button type="submit" class="btn btn-ghost" style="{action_btn_style}">{"Disable" if active else "Enable"}</button>
             </form>
           </td>
-          <td data-col="users:ask" data-label="FP&amp;A Buddy cap" class="admin-table-cell" style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:12px;">
+          <td data-col="users:ask" data-label="Henry cap" class="admin-table-cell" style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:12px;">
             <div style="display:flex;gap:5px;align-items:center;flex-wrap:nowrap;white-space:nowrap;">
               <span style="color:var(--muted);">${spent:.2f} / $</span>
               <input type="number" id="ask-input-{uid}" form="{profile_form_id}" name="ask_cap" step="0.01" min="0" value="{effective_cap:.2f}" readonly
@@ -37525,7 +37678,7 @@ def admin_users(request: Request, msg: str = ""):
     <h2 style="font-size:16px;margin:0 0 12px;">Default usage caps</h2>
     <div style="display:grid;gap:14px;">
     <form method="post" action="/admin/users/ask-cap-default" style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:8px;">
-      <span style="font-size:13px;color:var(--muted);">FP&amp;A Buddy default monthly cap, per user</span>
+      <span style="font-size:13px;color:var(--muted);">Henry default monthly cap, per user</span>
       <div style="display:flex;gap:8px;align-items:center;">
         <span style="font-size:13px;">$</span>
         <input type="number" name="cap" step="0.01" min="0" value="{default_cap:.2f}" style="padding:5px 9px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13px;background:var(--bg);width:80px;">
@@ -37534,7 +37687,7 @@ def admin_users(request: Request, msg: str = ""):
       <span style="font-size:12px;color:var(--muted);">Per-user overrides below take priority over this.</span>
     </form>
     <form method="post" action="/admin/users/matchmaker-cap-default" style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:8px;">
-      <span style="font-size:13px;color:var(--muted);">Matchmaker default monthly cap, per user (tracks separately from FP&amp;A Buddy&mdash;see CLAUDE.md)</span>
+      <span style="font-size:13px;color:var(--muted);">Matchmaker default monthly cap, per user (tracks separately from Henry&mdash;see CLAUDE.md)</span>
       <div style="display:flex;gap:8px;align-items:center;">
         <span style="font-size:13px;">$</span>
         <input type="number" name="cap" step="0.01" min="0" value="{default_mm_cap:.2f}" style="padding:5px 9px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13px;background:var(--bg);width:80px;">
@@ -37576,7 +37729,7 @@ def admin_users(request: Request, msg: str = ""):
   <th data-col="users:last_login" style="padding:10px 12px;text-align:left;font-size:13px;width:{_COL_WIDTH_DATE}px;">Last login</th>
   <th data-col="users:access_level" style="padding:10px 12px;text-align:left;font-size:13px;">Access</th>
   <th data-col="users:status" style="padding:10px 12px;text-align:left;font-size:13px;width:{_COL_WIDTH_STATUS}px;">Status</th>
-  <th data-col="users:ask" style="padding:10px 12px;text-align:left;font-size:13px;">FP&amp;A Buddy cap</th>
+  <th data-col="users:ask" style="padding:10px 12px;text-align:left;font-size:13px;">Henry cap</th>
   <th data-col="users:matchmaker" style="padding:10px 12px;text-align:left;font-size:13px;">Matchmaker cap</th>
   <th style="padding:10px 12px;text-align:left;font-size:13px;">Actions</th>
 </tr></thead>
@@ -37813,7 +37966,7 @@ async def admin_users_ask_cap_default(request: Request):
         lib.set_default_ask_cap(max(0.0, cap))
     finally:
         lib.close()
-    return RedirectResponse(f"/admin/users?msg={quote(f'Default FP&A Buddy cap set to ${cap:.2f}/month.')}", status_code=303)
+    return RedirectResponse(f"/admin/users?msg={quote(f'Default Henry cap set to ${cap:.2f}/month.')}", status_code=303)
 
 
 def _apply_user_cap_override_from_form(lib, user_id: int, form, field: str, setter) -> None:
@@ -38182,7 +38335,7 @@ def admin_enrich(request: Request):
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Re-enrich archive</h1>
-<p style="color:var(--muted);margin:-6px 0 22px;">Generate Claude summaries and tags across your saved articles. The summary is what FP&A Buddy reasons from, so depth here pays off there.</p>
+<p style="color:var(--muted);margin:-6px 0 22px;">Generate Claude summaries and tags across your saved articles. The summary is what Henry reasons from, so depth here pays off there.</p>
 
 {_job_run_banner("enrich")}
 <div id="poll-container">{status_html}</div>
@@ -40033,7 +40186,7 @@ def _digests_form_page(*, bundle: str = "", error: str = "", status: int = 200, 
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Benchmark digests</h1>
-<p style="color:var(--muted);margin:0 0 18px;">Loads digests of third-party benchmark reports into the Archive so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs: each digest is stored exactly as written in the bundle.</p>
+<p style="color:var(--muted);margin:0 0 18px;">Loads digests of third-party benchmark reports into the Archive so Henry can answer from them. Nothing is fetched and no AI runs: each digest is stored exactly as written in the bundle.</p>
 {notice}
 <form method="post" action="/admin/fpa-buddy/digests/preview" enctype="multipart/form-data"
       style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:12px;max-width:900px;">
@@ -40055,7 +40208,7 @@ def _digests_form_page(*, bundle: str = "", error: str = "", status: int = 200, 
   <li><strong>PUBLISHED</strong> is a year, a month or a day. A partial date becomes the first day of the period at midnight UTC, so <code>2099-03</code> is stored as 2099-03-01, and the Reader shows it as the 1st of that month.</li>
   <li><strong>TAGS</strong> is optional and comma-separated. <code>benchmark-digest</code> is always added; it is the tag that keeps a digest from being rewritten.</li>
   <li><strong>Limits.</strong> Summary: aim for {_dg.SUMMARY_TARGET:,} characters, never over {_dg.SUMMARY_MAX:,}. Content: aim for {_dg.CONTENT_TARGET:,}, never over {_dg.CONTENT_MAX:,}. Over the aim is a warning; over the limit refuses the whole bundle. Nothing is shortened for you.</li>
-  <li><strong>What search sees.</strong> Meaning-based search embeds only the first {DOCUMENT_MAX_CHARS:,} characters of title, tags, summary and content together. At Standard depth FP&amp;A Buddy reads the summary plus the start of the content, about {std:,} characters per source, so the summary and the top of the content carry the answer. Put the year in the title: retrieval never sees the URL or the published date.</li>
+  <li><strong>What search sees.</strong> Meaning-based search embeds only the first {DOCUMENT_MAX_CHARS:,} characters of title, tags, summary and content together. At Standard depth Henry reads the summary plus the start of the content, about {std:,} characters per source, so the summary and the top of the content carry the answer. Put the year in the title: retrieval never sees the URL or the published date.</li>
   <li><strong>Loading the same URL again overwrites that digest</strong> (its text, tags and date). A URL that holds a saved article that is not a digest is refused, never overwritten. If one digest has an error, none load.</li>
   <li><strong>Digests are skipped</strong> by the enrich backfill, forced re-enrich, the Reader content backfill, the purge list and the de-dupe scan, so they stay as written.</li>
 </ul>
@@ -40214,7 +40367,7 @@ def _digest_delete_page(article_id: int, *, error: str = "", status: int = 200) 
 {notice}
 <p style="font-size:15px;margin:0 0 6px;"><strong>{_esc(art.get("title") or "")}</strong></p>
 <p style="font-size:13.5px;color:var(--muted);margin:0 0 16px;word-break:break-all;">{_esc(art.get("url") or "")}</p>
-<p style="font-size:14px;color:var(--ink-soft);max-width:760px;line-height:1.6;margin:0 0 16px;">FP&amp;A Buddy stops answering from it. The report's figures stay. This can't be undone, but loading the digest's bundle again brings it back.</p>
+<p style="font-size:14px;color:var(--ink-soft);max-width:760px;line-height:1.6;margin:0 0 16px;">Henry stops answering from it. The report's figures stay. This can't be undone, but loading the digest's bundle again brings it back.</p>
 <form method="post" action="/admin/fpa-buddy/digests/{article_id}/delete" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
   <button type="submit" class="btn" style="font-size:14px;padding:9px 20px;background:var(--alert);border-color:var(--alert);">Delete digest</button>
   <a href="/admin/fpa-buddy/digests" class="btn btn-ghost" style="font-size:14px;padding:9px 20px;">Keep it</a>
@@ -40790,7 +40943,7 @@ def _figures_page(*, error: str = "", notice: str = "", status: int = 200) -> HT
     report_rows = "".join(_figures_row_html(r, ctx) for r in sorted(reports, key=lambda r: ctx["rank"][r["report_slug"]]))
     linked = sum(1 for v in landings.values() if v["url"])
     link_summary = (f'<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;">{linked:,} of {len(landings):,} reports '
-                    f'have a landing URL. FP&amp;A Buddy links each figure to it; a report without one is cited by name with &ldquo;no link on file&rdquo;.</p>'
+                    f'have a landing URL. Henry links each figure to it; a report without one is cited by name with &ldquo;no link on file&rdquo;.</p>'
                     if landings else "")
     sources = sorted({r["source"] for r in reports if (r["source"] or "").strip()}, key=str.lower)
     bulk_fields = [{"key": k, "label": _FIGURES_FIELD_LABELS[k], "kind": "text",
@@ -40800,7 +40953,7 @@ def _figures_page(*, error: str = "", notice: str = "", status: int = 200) -> HT
                     "datalist": "fg-series-list" if k == "series_override" else ""}
                    for k in ("series_override", "landing_url", "source", "report", "report_year", "cited_source", "cited_source_metric")]
     reports_table = (f"""{_FIGURES_STACK_CSS}{link_summary}
-<p style="font-size:13px;color:var(--muted);margin:0 0 12px;">Edit changes a row in place. Source, title and year changes alter what Buddy prints in citations and which reports count as editions of one series; they are kept when the figures zip is loaded again, and the stored figures are never rewritten. The slug, Figures and Loaded can&rsquo;t be edited.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 12px;">Edit changes a row in place. Source, title and year changes alter what Henry prints in citations and which reports count as editions of one series; they are kept when the figures zip is loaded again, and the stored figures are never rewritten. The slug, Figures and Loaded can&rsquo;t be edited.</p>
 {_admin_sort_filter_toolbar_html("figures",
     [("order", "Source, then newest year"), ("title", "Title"), ("source", "Source"), ("yearnew", "Year, newest first"),
      ("figures", "Figures, most first"), ("loadednew", "Loaded, newest first")],
@@ -40927,7 +41080,7 @@ applySortFilter('figures');
         _lib_c.close()
     corroborate_section = (
         '<p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 12px;">When two groups in one report differ by more than '
-        'this share (the larger over the smaller), FP&amp;A Buddy checks whether other reports order the groups the same way before it '
+        'this share (the larger over the smaller), Henry checks whether other reports order the groups the same way before it '
         'calls the gap a finding. A percent figure under 5 also needs a 3-point gap, so 2% against 3% never counts. Default '
         f'{_corr.DEFAULT_GAP_PCT:g}.</p>'
         '<form method="post" action="/admin/fpa-buddy/figures/corroborate-threshold" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">'
@@ -40964,7 +41117,7 @@ applySortFilter('figures');
     <span style="font-size:12.5px;color:var(--muted);">Preview writes nothing.</span>
   </div>
 </form>
-<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">One file updates any of these fields for many reports at once. Tab-separated, with a header line that names <code>report_slug</code> and only the columns you want to change, so a file of <code>report_slug</code> and <code>published</code> sets quarters and nothing else. The columns: <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, <code>reprint_urls</code>, <code>short_name</code> (the name chart rows use), and for the members-only reports page <code>published</code> (a quarter like 4Q&rsquo;26), <code>report_type</code> and <code>listed</code> (yes or no). Other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Buddy cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px;">One file updates any of these fields for many reports at once. Tab-separated, with a header line that names <code>report_slug</code> and only the columns you want to change, so a file of <code>report_slug</code> and <code>published</code> sets quarters and nothing else. The columns: <code>display_name</code>, <code>series</code>, <code>sample_note</code>, <code>kind</code>, <code>reprint_urls</code>, <code>short_name</code> (the name chart rows use), and for the members-only reports page <code>published</code> (a quarter like 4Q&rsquo;26), <code>report_type</code> and <code>listed</code> (yes or no). Other columns are ignored. Name each report provider, title, then year, for example &ldquo;KeyBanc Private SaaS Survey 2025&rdquo;, and give every edition of a series the same name apart from the year. <code>display_name</code> is what Henry cites, <code>series</code> is &ldquo;Same series as&rdquo;, <code>kind</code> is benchmark or reference. A blank cell leaves the field alone; a single <code>-</code> clears it (a display name goes back to the name the file loaded with). The sample note aims for {Library.SAMPLE_NOTE_TARGET} characters and is refused over {Library.SAMPLE_NOTE_MAX}. The export is in the same format, so keep it as a backup.</p>
 
 <h2 id="landing-urls" style="font-size:16px;margin:28px 0 10px;scroll-margin-top:16px;">Landing URLs</h2>
 <form method="post" action="/admin/fpa-buddy/figures/landing-preview" enctype="multipart/form-data"
@@ -41073,7 +41226,7 @@ applySortFilter('figures');
 <div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Benchmark figures</h1>
-<p style="color:var(--muted);margin:0 0 18px;">Stores every figure extracted from a benchmark report, exactly as written, so FP&amp;A Buddy can later look a number up instead of reading it out of digest text. FP&amp;A Buddy looks benchmark numbers up here and cites the report.</p>
+<p style="color:var(--muted);margin:0 0 18px;">Stores every figure extracted from a benchmark report, exactly as written, so Henry can later look a number up instead of reading it out of digest text. Henry looks benchmark numbers up here and cites the report.</p>
 {msg}
 <nav aria-label="Jump to" style="display:flex;gap:6px 18px;flex-wrap:wrap;font-size:13.5px;margin:0 0 16px;">
   <span style="color:var(--muted);">Jump to:</span>
@@ -41509,11 +41662,11 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
     how = {"manual": "set here", "landing_url": "the stored landing URL", "article": "the linked digest",
            "digest_slug": "the digest with this slug", "none": ""}[land["how"]]
     if land["url"] and not rep["landing_url_manual"]:
-        land_help = f'Nothing typed here. Buddy currently links to {_esc(land["url"])} (from {how}). Type a URL to use a different one.'
+        land_help = f'Nothing typed here. Henry currently links to {_esc(land["url"])} (from {how}). Type a URL to use a different one.'
     elif land["url"]:
-        land_help = "Buddy links each figure from this report to this address."
+        land_help = "Henry links each figure from this report to this address."
     else:
-        land_help = "Nothing is set, so Buddy cites this report by name with &ldquo;no link on file&rdquo;."
+        land_help = "Nothing is set, so Henry cites this report by name with &ldquo;no link on file&rdquo;."
     lab = "display:block;font-size:13px;font-weight:600;margin:18px 0 4px;"
     hp = "margin:4px 0 0;font-size:12.5px;color:var(--muted);max-width:70ch;"
     inp = "width:100%;box-sizing:border-box;min-width:0;font-size:15px;padding:9px 10px;"
@@ -41543,18 +41696,18 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
 <form method="post" action="/admin/fpa-buddy/figures/{_esc(slug)}/edit" style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px 20px 22px;">
   <label for="rf-source" style="{lab}">Source</label>
   <input type="text" id="rf-source" name="source" value="{_esc(v["source"])}" maxlength="200" style="{inp}">
-  <p style="{hp}">The publisher, as Buddy names it in an answer.{_loaded("source", "Source")}</p>
+  <p style="{hp}">The publisher, as Henry names it in an answer.{_loaded("source", "Source")}</p>
   <label for="rf-report" style="{lab}">Report title</label>
   <input type="text" id="rf-report" name="report" value="{_esc(v["report"])}" maxlength="300" required style="{inp}">
   <p style="{hp}">Used in citations and in the Sources list.{_loaded("report", "Report title")}</p>
   <input type="hidden" name="confirm_name_form" value="1">
   <label style="display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;font-size:13.5px;">
     <input type="checkbox" name="confirm_name" value="1"{" checked" if (rep.get("report_override") or "").strip() else ""} style="margin-top:3px;">
-    <span>This title is the display name. Buddy then cites the report by this title alone, with no source in front of it.</span></label>
+    <span>This title is the display name. Henry then cites the report by this title alone, with no source in front of it.</span></label>
   <p style="{hp}">A title you change above is always a display name. Tick this when the title the file loaded with is already the name you want shown.</p>
   <label for="rf-year" style="{lab}">Year</label>
   <input type="text" id="rf-year" name="report_year" value="{_esc(v["report_year"])}" maxlength="4" inputmode="numeric" style="{inp}max-width:160px;">
-  <p style="{hp}">Four digits. Buddy uses it to pick the newest edition and to build the recent window.{_loaded("report_year", "Year")}</p>
+  <p style="{hp}">Four digits. Henry uses it to pick the newest edition and to build the recent window.{_loaded("report_year", "Year")}</p>
   <label for="rf-landing" style="{lab}">Landing URL</label>
   <input type="url" id="rf-landing" name="landing_url" value="{_esc(v["landing_url"])}" placeholder="https://" style="{inp}">
   <p style="{hp}">{land_help}</p>
@@ -41566,11 +41719,11 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
   <p style="{hp}">Optional. If only some of this report&rsquo;s metrics are reprinted, type a word from their names, for example headcount. Blank means every metric.</p>
   <p style="{lab}">Reprint addresses</p>
   <p style="margin:0;font-size:14px;overflow-wrap:anywhere;">{_esc((rep.get("reprint_urls") or "").replace("|", chr(10))).replace(chr(10), "<br>") or "None"}</p>
-  <p style="{hp}">Articles that republished this report&rsquo;s figures. Buddy leaves them out of its sources so it quotes the report. Set with the reprint_urls column in the report details file (separate several with |). Not editable here.</p>
+  <p style="{hp}">Articles that republished this report&rsquo;s figures. Henry leaves them out of his sources so he quotes the report. Set with the reprint_urls column in the report details file (separate several with |). Not editable here.</p>
   <label for="rf-series" style="{lab}">Same series as</label>
   <input type="text" id="rf-series" name="series_override" value="{_esc(v.get("series_override", ""))}" maxlength="120" list="rf-series-list" autocomplete="off" style="{inp}">
   <datalist id="rf-series-list">{fam_opts}</datalist>
-  <p style="{hp}">Use when the publisher renamed this report, or changed how its name appears as the source, between editions, so Buddy treats the editions as one series (it uses only the newest by default and can compare across years). The name groups across sources, so pick a name no other publisher uses; give every edition of the series the same text. Leave blank to group by source and title. This never changes the title or source Buddy prints. {fam_line}</p>
+  <p style="{hp}">Use when the publisher renamed this report, or changed how its name appears as the source, between editions, so Henry treats the editions as one series (he uses only the newest by default and can compare across years). The name groups across sources, so pick a name no other publisher uses; give every edition of the series the same text. Leave blank to group by source and title. This never changes the title or source Henry prints. {fam_line}</p>
   <label for="rf-kind" style="{lab}">Kind</label>
   <select id="rf-kind" name="kind" style="{inp}max-width:260px;">
     <option value="benchmark"{" selected" if v.get("kind", "benchmark") != "reference" else ""}>Benchmark (a survey that prints figures)</option>
@@ -41582,7 +41735,7 @@ def _figures_edit_page(slug: str, *, values: dict | None = None, error: str = ""
   <p style="{hp}">Chart row labels use this, for example KeyBanc. Blank uses the source when it is {Library.SHORT_NAME_MAX - 10} characters or fewer, else the display name without its year. Never used in a citation.</p>
   <input type="hidden" name="listing_form" value="1">
   <label style="{lab}"><input type="checkbox" id="rf-listed" name="listed" value="1"{" checked" if v.get("listed") else ""}> List on the reports page</label>
-  <p style="{hp}">The members-only <a href="/tools/fpa-buddy/reports">reports page</a> shows only listed reports. Buddy quotes a report whether or not it is listed.</p>
+  <p style="{hp}">The members-only <a href="/tools/fpa-buddy/reports">reports page</a> shows only listed reports. Henry quotes a report whether or not it is listed.</p>
   <label for="rf-published" style="{lab}">Published</label>
   <input type="text" id="rf-published" name="published" value="{_esc(v.get("published", ""))}" maxlength="10" placeholder="4Q'26" style="{inp}max-width:140px;">
   <p style="{hp}">The quarter the report came out, for example 4Q&rsquo;26. The reports page lists the newest first; a blank quarter sorts by year below the dated ones.</p>
@@ -43194,14 +43347,14 @@ def admin_voice_page(request: Request):
     # textarea alone gave no signal that anything was actually broken.
     blocked_banner = ""
     if missing:
-        _labels = {"voice_core": "Voice core", "voice_fpa_buddy": "FP&A Buddy voice",
+        _labels = {"voice_core": "Voice core", "voice_fpa_buddy": "Henry voice",
                    "voice_matchmaker": "Chat matchmaker voice"}
         names = ", ".join(_labels.get(k, k) for k in missing)
         blocked_banner = (
             '<div style="background:#fee2e2;border:1px solid #fca5a5;border-radius:14px;'
             'padding:16px 20px;margin:0 0 18px;color:#b91c1c;font-size:14px;">'
             f'<strong>Generation is blocked:</strong> {_esc(names)} {"is" if len(missing) == 1 else "are"} '
-            "empty. Nothing falls back to a built-in default any more—FP&amp;A Buddy, the Chat "
+            "empty. Nothing falls back to a built-in default any more—Henry, the Chat "
             "Matchmaker, and every AI-drafted Toolbox field that depends on the empty setting(s) "
             "above will refuse to run until you fill them back in below.</div>"
         )
@@ -43246,8 +43399,8 @@ def admin_voice_page(request: Request):
         "Shared mechanics and tone&mdash;em-dashes, sentence case, banned words, lead with the point. Used on its own as the &ldquo;General / site copy&rdquo; rubric, and as the base every other voice field builds on.",
         custom_core, VOICE_CORE_DEFAULT, 14)
     fpa_buddy_block = _voice_field(
-        "voice-fpa", "FP&amp;A Buddy voice",
-        "Appended after the voice core for FP&amp;A Buddy specifically&mdash;third-person register, cite-or-name-the-gap, no personal metaphors or LinkedIn-shape devices.",
+        "voice-fpa", "Henry voice",
+        "Appended after the voice core for Henry specifically&mdash;third-person register, cite-or-name-the-gap, no personal metaphors or LinkedIn-shape devices.",
         custom_fpa_buddy, VOICE_FPA_BUDDY_DEFAULT, 10)
     matchmaker_block = _voice_field(
         "voice-matchmaker", "Chat matchmaker voice",
@@ -43327,7 +43480,7 @@ def admin_voice_page(request: Request):
     body = f"""<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Verbal identity</h1>
-<p style="color:var(--muted);margin:4px 0 26px;">The voice FP&amp;A Buddy answers in, and your site's tone&mdash;editable here, and changes apply immediately.</p>
+<p style="color:var(--muted);margin:4px 0 26px;">The voice Henry answers in, and your site's tone&mdash;editable here, and changes apply immediately.</p>
 
 {blocked_banner}
 {core_block}
@@ -43338,16 +43491,16 @@ def admin_voice_page(request: Request):
 
 <div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin:0 0 18px;">
 <div style="font:600 12px var(--font-body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;">Check content against your voice</div>
-<p style="font-size:13px;color:var(--muted);margin:0 0 6px;">Paste any draft or page copy—including an FP&amp;A Buddy answer you want to spot-check.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 6px;">Paste any draft or page copy—including a Henry answer you want to spot-check.</p>
 <p style="font-size:13px;color:var(--muted);margin:0 0 6px;">Mechanical rules (banned words, filler, performative phrases) flag instantly. Review adds Claude&rsquo;s read on tone.</p>
-<p style="font-size:13px;color:var(--muted);margin:0 0 12px;">This is manual and on-demand only—FP&amp;A Buddy never calls it automatically, so answering a question never costs more than the one API call.</p>
+<p style="font-size:13px;color:var(--muted);margin:0 0 12px;">This is manual and on-demand only—Henry never calls it automatically, so answering a question never costs more than the one API call.</p>
 <label style="font-size:13px;color:var(--muted);display:block;margin:0 0 10px;">Rubric
 <select id="vr-rubric" style="margin-left:8px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;font-size:13px;background:var(--bg);">
 <option value="general">General / site copy</option>
-<option value="fpa_buddy">FP&amp;A Buddy answer</option>
+<option value="fpa_buddy">Henry answer</option>
 <option value="matchmaker">Chat matchmaker answer</option>
 </select></label>
-<textarea id="vr-input" rows="8" placeholder="Paste content to check against your voice—a draft, page copy, or an FP&amp;A Buddy answer…" style="{mono}"></textarea>
+<textarea id="vr-input" rows="8" placeholder="Paste content to check against your voice—a draft, page copy, or a Henry answer…" style="{mono}"></textarea>
 <div style="display:flex;gap:10px;margin-top:12px;align-items:center;">
 <button id="vr-btn" onclick="reviewVoice()" class="btn" style="font-size:14px;padding:9px 22px;">Review against my voice</button>
 <span id="vr-status" style="font-size:13px;color:var(--muted);"></span></div>
