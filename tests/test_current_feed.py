@@ -262,7 +262,7 @@ def test_footnote_names_hidden_sources_grouped_by_section(env):
     assert "Not on the tape" in html
     assert "<li>News: Crunchbase News, TechCrunch</li>" in html
     assert "<li>Market Insights: Public Comps</li>" in html
-    assert "time is finite&mdash;so the Buddy also pulls from a few other trusted sites" in html
+    assert "time is finite&mdash;so Henry also pulls from a few other trusted sites" in html
 
 
 def test_no_footnote_when_nothing_is_hidden(env):

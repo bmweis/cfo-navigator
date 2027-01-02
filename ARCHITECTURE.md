@@ -13,7 +13,8 @@ database** with FTS5 full-text search (`linklib/db.py`), running as a single
 process on Railway. All HTML/CSS/JS is inline in Python strings — there is no
 template framework and no frontend build step. The public face (bio, thought
 leadership, CFO Toolbox, contact) needs no login; a signed-cookie login gates
-the member tools (article archive, feed reader, FP&A Buddy) and a ~40-page
+the member tools (article archive, feed reader, FP&A Buddy, who is
+called Henry on the site) and a ~40-page
 admin back office. Railway auto-deploys from `main` (all changes ship via PR),
 the database lives on a Railway volume so it survives deploys, and Cloudflare
 sits in front of Railway serving the `bmweis.com` domain.

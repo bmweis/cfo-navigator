@@ -415,7 +415,7 @@ paths against scratch files.
 
 **When:** a paid source stops returning full text. The archive keeps saving
 those articles, but with a preview instead of the body, so enrichment and
-FP&A Buddy quietly get less to work with. Nothing breaks loudly—that's why
+Henry (FP&A Buddy in the code) quietly get less to work with. Nothing breaks loudly—that's why
 the check below exists.
 
 **Cadence:** every few months, whenever a cookie ages out.
@@ -840,7 +840,7 @@ Exa is unavailable.
 
 | Call site | Module | Falls back to |
 |---|---|---|
-| FP&A Buddy web tier | `linklib/agent.py` | Claude's native `web_search_20250305`, same scope either way (trusted-sites allowlist for Current feed, unrestricted for Open web)—the only surface with a real substitute |
+| Henry web tier | `linklib/agent.py` | Claude's native `web_search_20250305`, same scope either way (trusted-sites allowlist for Current feed, unrestricted for Open web)—the only surface with a real substitute |
 | Reader backfill: domain migration | `linklib/domain_migration.py` | Nothing of its own—the pipeline's existing Wayback Machine tier still catches the miss, same as any other backfill failure, but a real hit this tier would have found is simply not tried |
 | Reader backfill: Medium-platform | `linklib/medium_platform.py` | Same as domain migration—Wayback only, no substitute of its own |
 | Vendor profile drafting's grounding fallback (Description, Agent taxonomy, Community profile, Community listing) | `linklib/enrich.py::_fetch_grounding_page` | **Nothing—refuses to draft rather than saving anything**, when the direct fetch is blocked/thin and this can't recover it. The admin writes the field by hand instead. |
@@ -863,7 +863,7 @@ live source, this table is a snapshot of it for offline reading.
    `'medium-search'`. If a batch is landing only Wayback/failure rows where
    you'd expect one of those three, Exa isn't being reached or isn't
    finding anything.
-3. **`ask_questions.exa_cost_usd`** (Buddy)—`0` on a turn that should
+3. **`ask_questions.exa_cost_usd`** (Henry)—`0` on a turn that should
    have used Exa (and didn't error) means it fell through to Claude's
    native search instead—check the toggle and the key before assuming
    the web tier itself is broken.
