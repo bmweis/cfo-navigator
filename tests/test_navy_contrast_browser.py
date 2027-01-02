@@ -21,7 +21,8 @@ PUBLIC_PAGES = ["/", "/about", "/thought-leadership", "/contact", "/privacy", "/
                 "/tools", "/tools/software", "/tools/software/acme", "/tools/software/compare?ids={tools}", "/tools/software/find",
                 "/tools/communities", "/tools/communities/peers", "/tools/communities/compare?ids={communities}",
                 "/tools/communities/find", "/tools/communities/gap", "/tools/communities/correct?community_id={one}",
-                "/tools/resources", "/play", "/play/leaderboard"]
+                "/tools/resources", "/play", "/play/leaderboard",
+                "/tools/toolkit/commission-calculator/about", "/tools/toolkit/finance-review/about"]
 
 CHECK = r"""() => {
   document.querySelectorAll('details').forEach(d => { d.open = true; });

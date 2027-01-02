@@ -17,6 +17,7 @@ Public routes (no auth):
     GET  /logout               Clear the session
     GET  /static/{file}        Static assets (e.g. headshot)
     GET  /static/og/{file}     Committed social-share-card PNGs (Open Graph / Twitter Card)
+    GET  /static/toolkit/{file}  Screenshots of the finance-toolkit tools (.webp only)
     GET  /health               Health check
 
 Private routes (require login cookie; API routes also accept a token):
@@ -24,6 +25,7 @@ Private routes (require login cookie; API routes also accept a token):
     GET  /read/{id}            Single-article standalone reader view (admin-only)
     GET  /api/read-article     JSON article content for the Reader pane's AJAX fetch (admin-only)
     GET  /tools/toolkit/{slug} Live demo of a finance-toolkit page (public, its own strict policy)
+    GET  /tools/toolkit/{slug}/about  What one finance-toolkit tool does, with a screenshot (public)
     GET  /tools/fpa-buddy      FP&A Buddy Q&A page + past-questions search (member-gated)
     POST /ask                  FP&A Q&A
     POST /post                 Draft a LinkedIn post
@@ -79,7 +81,7 @@ from linklib.citations import citation_problem, strip_citation_markers
 from linklib.db import DuplicateURLError, Library, normalize_url
 from linklib.directory_search import DIRECTORY_SEARCH_JS as _DIRECTORY_SEARCH_JS
 from linklib.voice_mechanics import norm_for_compare
-from webapp import buddy_example as _BUDDY_EXAMPLE
+from webapp import buddy_example as _BUDDY_EXAMPLE, toolkit_listings
 from linklib.voice_review import (
     guess_ampersand_terms as _voice_guess_ampersand_terms,
     validate_ampersand_term,
@@ -9565,50 +9567,59 @@ _ICON_GRID = '<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9
 _ICON_CONTRACT = ('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'
                   '<path d="M8.5 16.5c1.2-2 2-2 2.4-.6.4 1.3 1.1 1.2 1.8.2.6-.9 1.3-.7 2.8.4"/>')
 
-# (name, question, what you get, icon, folder in the repo, demo slug or "")
-_TOOLKIT_TOOLS = (
-    ("Financial model explorer", "Which number moves everything else?",
-     "Click any number to see what feeds it and who owns it. Start with the sample, then load yours.",
-     _ICON_NODES, "pages/financial-model-explorer", "financial-model-explorer"),
-    ("Sales pipeline dashboard", "Do we have enough pipeline to hit plan?",
-     "One list of deals shows what closed, what covers the plan and what slipped this week.",
-     _ICON_FUNNEL, "pages/sales-pipeline-dashboard", "sales-pipeline-dashboard"),
-    ("Commission calculator", "How did you get to that number?",
-     "Commissions to the cent, with a statement that shows each rep the math.",
-     _ICON_CALCULATOR, "pages/commission-calculator", "commission-calculator"),
-    ("Finance review", "Would you sign this budget?",
-     "Eleven skills that check a model, a plan or a decision. They read your file and never change it.",
-     _ICON_CHECKLIST, "plugins/finance-review", ""),
-    ("Financial model builder", "New model, or stuck with an old one?",
-     "Instructions, standards and templates so Claude can run the model you have or build a new one.",
-     _ICON_GRID, "plugins/financial-model-builder", ""),
-    ("Virtual deal desk", "Is this contract safe to send?",
-     "It drafts contracts, reviews redlines and checks closed deals against the signed paper. "
-     "A person still makes the call.",
-     _ICON_CONTRACT, "plugins/deal-desk", ""),
-)
+# What each tool is and does lives in webapp/toolkit_listings.py. Only the icons are here.
+_TOOLKIT_ICONS = {
+    "financial-model-explorer": _ICON_NODES,
+    "sales-pipeline-dashboard": _ICON_FUNNEL,
+    "commission-calculator": _ICON_CALCULATOR,
+    "finance-review": _ICON_CHECKLIST,
+    "financial-model-builder": _ICON_GRID,
+    "deal-desk": _ICON_CONTRACT,
+}
 
 
 def _toolkit_repo_url(folder: str) -> str:
     return f"{_TOOLKIT_REPO_URL}/tree/main/{folder}"
 
 
-def _toolkit_card(index: int, name: str, question: str, desc: str, icon_svg: str, folder: str, demo: str) -> str:
+def _toolkit_actions(tool: toolkit_listings.ToolkitTool) -> str:
+    """Try it (the live demos only) and Get it, at one shared width."""
+    name = _esc(tool.name)
+    try_it = (f'<a href="/tools/toolkit/{tool.slug}" class="btn" aria-label="Try it: {name}">Try it</a>'
+              if tool.demo else "")
+    return (f'<div class="toolkit-actions">{try_it}'
+            f'<a href="{_toolkit_repo_url(tool.folder)}" target="_blank" rel="noopener" class="btn btn-ghost" '
+            f'aria-label="Get it: {name} on GitHub">Get it</a></div>')
+
+
+def _toolkit_shot(tool: toolkit_listings.ToolkitTool, lazy: bool) -> str:
+    return (f'<img src="/static/toolkit/{tool.slug}.webp" width="1200" height="720" alt="{_esc(tool.shot_alt)}"'
+            f'{" loading=" + chr(34) + "lazy" + chr(34) if lazy else ""}>')
+
+
+def _toolkit_card(index: int, tool: toolkit_listings.ToolkitTool) -> str:
     """One card in the "Steal these" band. A card holds one or two buttons, so
-    unlike a Toolbox tile the card itself is not a link."""
-    try_it = (f'<a href="/tools/toolkit/{demo}" class="btn" aria-label="Try it: {name}">Try it</a>'
-              if demo else "")
+    unlike a Toolbox tile the card itself is not a link. The picture and the
+    name both open the tool's own page; only the name is a tab stop."""
+    about = f"/tools/toolkit/{tool.slug}/about"
     return (
         '<div class="toolkit-card">'
-        f'{_toolbox_icon_badge(index, icon_svg)}'
-        f'<h3 style="margin:0;font-family:var(--font-head);font-weight:600;font-size:17px;color:var(--navy);'
-        f'letter-spacing:-0.01em;">{name}</h3>'
-        f'<p style="margin:6px 0 0;font-size:14px;line-height:1.5;font-weight:600;color:var(--ink);">{question}</p>'
-        f'<p style="margin:4px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink-soft);">{desc}</p>'
-        f'<div class="toolkit-actions">{try_it}'
-        f'<a href="{_toolkit_repo_url(folder)}" target="_blank" rel="noopener" class="btn btn-ghost" '
-        f'aria-label="Get it: {name} on GitHub">Get it</a></div></div>'
+        f'<a class="toolkit-shot" href="{about}" tabindex="-1">{_toolkit_shot(tool, lazy=True)}</a>'
+        '<div class="toolkit-card-body"><div style="display:flex;gap:12px;align-items:flex-start;">'
+        f'{_toolbox_icon_badge(index, _TOOLKIT_ICONS[tool.slug])}'
+        f'<div><h3 style="margin:0;font-family:var(--font-head);font-weight:600;font-size:17px;letter-spacing:-0.01em;">'
+        f'<a href="{about}" style="color:var(--navy);">{_esc(tool.name)}</a></h3>'
+        f'<p style="margin:2px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted);">{_esc(tool.kind)}</p></div></div>'
+        f'<p style="margin:8px 0 0;font-size:14px;line-height:1.5;font-weight:600;color:var(--ink);">{_esc(tool.question)}</p>'
+        f'<p style="margin:4px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink-soft);">{_esc(tool.card)}</p>'
+        f'{_toolkit_actions(tool)}</div></div>'
     )
+
+
+_TOOLKIT_CSS = """
+.toolkit-actions{display:flex;gap:10px;margin-top:auto;padding-top:16px;}
+.toolkit-actions .btn{min-width:var(--pair-btn-w);}
+"""
 
 
 def _toolkit_band_html() -> str:
@@ -9618,20 +9629,21 @@ def _toolkit_band_html() -> str:
     above is this page's one coral element. `.on-light` marks it as
     a white box for the navy-page tokens, so it keeps dark words when /tools turns
     navy; it does nothing until then."""
-    cards = "".join(_toolkit_card(i, *tool) for i, tool in enumerate(_TOOLKIT_TOOLS))
-    return f"""<style>
+    cards = "".join(_toolkit_card(i, tool) for i, tool in enumerate(toolkit_listings.TOOLS))
+    return f"""<style>{_TOOLKIT_CSS}
 .toolkit-band{{position:relative;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--navy) 15%,transparent);border-radius:16px;padding:28px;margin-top:48px;}}
 .toolkit-grid{{display:grid;grid-template-columns:1fr;gap:16px;}}
-.toolkit-card{{display:flex;flex-direction:column;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--navy) 15%,transparent);border-radius:14px;padding:20px;}}
-.toolkit-actions{{display:flex;gap:10px;margin-top:auto;padding-top:16px;}}
-.toolkit-actions .btn{{min-width:var(--pair-btn-w);}}
+.toolkit-card{{display:flex;flex-direction:column;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--navy) 15%,transparent);border-radius:14px;overflow:hidden;}}
+.toolkit-card-body{{display:flex;flex-direction:column;flex:1;padding:18px 20px 20px;}}
+.toolkit-shot{{display:block;border-bottom:1.5px solid color-mix(in srgb,var(--navy) 15%,transparent);}}
+.toolkit-shot img{{display:block;width:100%;height:auto;}}
 @media(min-width:640px){{.toolkit-grid{{grid-template-columns:1fr 1fr;}}}}
 @media(min-width:1000px){{.toolkit-grid{{grid-template-columns:repeat(3,1fr);}}}}
 </style>
 <section class="toolkit-band on-light" id="steal-these" aria-labelledby="toolkit-h">
   {_sticker("take one", rotate=5, top="-14px", right="24px")}
   <h2 id="toolkit-h" style="margin:0 0 6px;font-size:28px;color:var(--navy);">Steal these.</h2>
-  <p style="margin:0 0 22px;max-width:760px;color:var(--ink-soft);line-height:1.65;">Six AI tools I built for finance work. Three open right here on sample data. All six are on GitHub, free to take apart and make your own.</p>
+  <p style="margin:0 0 22px;max-width:760px;color:var(--ink-soft);line-height:1.65;">Six AI tools I built for finance work. Three open right here on sample data. All six are on GitHub, free to take apart and make your own. Open one to see what goes in, what comes out and what it won’t do.</p>
   <div class="toolkit-grid">{cards}</div>
   <p style="margin:18px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted);">The three pages read your file in your browser and send it nowhere. None of this is legal, tax or accounting advice.</p>
 </section>"""
@@ -9646,7 +9658,7 @@ def _toolkit_demo(slug: str) -> tuple[str, str]:
     nowhere: no connections, no forms, no frames and no outside files. Scripts
     run only if they match the hash of one shipped in the page, so text inside
     a loaded workbook can never run as code on this site's own origin."""
-    folder = next(f for *_, f, demo in _TOOLKIT_TOOLS if demo == slug)
+    folder = toolkit_listings.BY_SLUG[slug].folder
     with open(os.path.join(_TOOLKIT_DIR, f"{slug}.html"), encoding="utf-8") as fh:
         page = fh.read()
     hashes = " ".join(
@@ -9671,10 +9683,89 @@ def toolkit_demo(slug: str):
     """A live demo from the "Steal these" band. Public, no sign-in, nothing
     stored: the page opens on sample data and reads a visitor's own workbook
     in their browser."""
-    if slug not in {demo for *_, demo in _TOOLKIT_TOOLS if demo}:
+    tool = toolkit_listings.BY_SLUG.get(slug)
+    if not (tool and tool.demo):
         raise HTTPException(status_code=404)
     html, policy = _toolkit_demo(slug)
     return HTMLResponse(html, headers={"Content-Security-Policy": policy, "X-Content-Type-Options": "nosniff"})
+
+
+@app.get("/tools/toolkit/{slug}/about", response_class=HTMLResponse)
+def toolkit_about(request: Request, slug: str):
+    """One tool from the "Steal these" band: a picture, what it does, who it's
+    for, what goes in and comes out, how to start and what it won't do. Public,
+    no database. The words live in webapp/toolkit_listings.py."""
+    tool = toolkit_listings.BY_SLUG.get(slug)
+    if not tool:
+        raise HTTPException(status_code=404)
+
+    def section(title: str, inner: str) -> str:
+        return f'<section><h2>{title}</h2>{inner}</section>'
+
+    def points(items, tag: str = "ul") -> str:
+        return f"<{tag}>" + "".join(f"<li>{_esc(i)}</li>" for i in items) + f"</{tag}>"
+
+    facts = [("Type", _esc(tool.kind)), ("What you get", _esc(tool.made_of)), ("Works with", _esc(tool.works_with)),
+             ("Price", "Free"),
+             ("License", f'<a href="{_TOOLKIT_REPO_URL}/blob/main/LICENSE" target="_blank" rel="noopener">Apache 2.0</a>. '
+                         "Use it, change it, share it."),
+             ("Credits", _esc(tool.credits))]
+    facts_html = "".join(f"<dt>{label}</dt><dd>{value}</dd>" for label, value in facts if value)
+    what = "".join(f"<p>{_esc(p)}</p>" for p in tool.what)
+    others = "".join(f'<li><a href="/tools/toolkit/{t.slug}/about">{_esc(t.name)}</a></li>'
+                     for t in toolkit_listings.TOOLS if t.slug != slug)
+    privacy = ('<p class="tk-note">It reads your file in your browser and sends it nowhere.</p>' if tool.demo else "")
+    body = f"""<style>{_TOOLKIT_CSS}
+.tk-layout{{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;margin-top:24px;}}
+.tk-box{{background:var(--surface);border:1.5px solid color-mix(in srgb,var(--navy) 15%,transparent);border-radius:16px;}}
+.tk-shot{{margin:0;overflow:hidden;}}
+.tk-shot img{{display:block;width:100%;height:auto;}}
+.tk-shot figcaption{{padding:12px 20px;font-size:13px;line-height:1.5;color:var(--muted);border-top:1.5px solid color-mix(in srgb,var(--navy) 15%,transparent);}}
+.tk-facts{{padding:22px 24px;align-self:start;}}
+.tk-facts .toolkit-actions{{margin:0 0 18px;padding:0;}}
+.tk-facts dl{{margin:0;}}
+.tk-facts dt{{font-size:12.5px;color:var(--muted);}}
+.tk-facts dd{{margin:0 0 12px;font-size:14.5px;line-height:1.5;color:var(--ink);}}
+.tk-facts dd:last-child{{margin-bottom:0;}}
+.tk-note{{margin:14px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted);}}
+.tk-body{{padding:26px 28px 28px;}}
+.tk-body h2{{margin:0 0 8px;font-size:19px;color:var(--navy);}}
+.tk-body section+section,.tk-body .tk-pair{{margin-top:26px;}}
+.tk-body .tk-pair+section{{margin-top:26px;}}
+.tk-body :is(p,li){{font-size:15.5px;line-height:1.65;color:var(--ink-soft);}}
+.tk-body p{{margin:0 0 10px;max-width:68ch;}}
+.tk-body :is(ul,ol){{margin:0;padding-left:20px;max-width:68ch;}}
+.tk-body li+li{{margin-top:6px;}}
+.tk-pair{{display:grid;grid-template-columns:1fr;gap:26px;}}
+.tk-pair section+section{{margin-top:0;}}
+.tk-others{{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px 22px;font-size:15px;}}
+@media(min-width:640px){{.tk-pair{{grid-template-columns:1fr 1fr;}}}}
+@media(min-width:1000px){{
+.tk-layout{{grid-template-columns:minmax(0,1fr) 320px;}}
+.tk-shot,.tk-body{{grid-column:1;}}
+.tk-facts{{grid-column:2;grid-row:1 / span 2;position:sticky;top:88px;}}
+}}
+</style>
+<main class="page page-standard">
+<p style="margin:0 0 4px;"><a href="/tools#steal-these" style="font-size:13px;color:var(--muted);">&larr; CFO Toolbox</a></p>
+<h1>{_esc(tool.name)}</h1>
+<p style="margin:0;font-size:18px;line-height:1.5;color:var(--ink-soft);">{_esc(tool.question)}</p>
+<div class="tk-layout">
+<figure class="tk-box tk-shot on-light">{_toolkit_shot(tool, lazy=False)}<figcaption>{_esc(tool.shot_caption)}</figcaption></figure>
+<aside class="tk-box tk-facts on-light" aria-label="At a glance">{_toolkit_actions(tool)}<dl>{facts_html}</dl>{privacy}</aside>
+<div class="tk-box tk-body on-light">
+{section("What it does", what)}
+{section("Who it’s for", f"<p>{_esc(tool.who)}</p>")}
+<div class="tk-pair">{section("What goes in", points(tool.goes_in))}{section("What comes out", points(tool.comes_out))}</div>
+{section("Get started", points(tool.start, "ol"))}
+{section("What it won’t do", points(tool.limits))}
+</div>
+</div>
+<h2 style="margin:36px 0 0;">The other five</h2>
+<ul class="tk-others">{others}</ul>
+</main>"""
+    return HTMLResponse(_page(f"{tool.name}—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True,
+                              og_description=_esc_attr_normalize(f"{tool.question} {tool.card}")))
 
 
 @app.get("/tools", response_class=HTMLResponse)
@@ -46293,6 +46384,17 @@ def static_og_file(filename: str):
     if not os.path.isfile(path):
         raise HTTPException(status_code=404)
     return FileResponse(path, media_type="image/png")
+
+
+@app.get("/static/toolkit/{filename}")
+def static_toolkit_shot(filename: str):
+    """The toolkit's screenshots. The same folder holds the live demo pages,
+    which only /tools/toolkit/{slug} may serve, so this route answers .webp only."""
+    safe = os.path.basename(filename)
+    path = os.path.join(_TOOLKIT_DIR, safe)
+    if not safe.endswith(".webp") or not os.path.isfile(path):
+        raise HTTPException(status_code=404)
+    return FileResponse(path, media_type="image/webp")
 
 
 @app.get("/tools/software/screenshot/{filename}")

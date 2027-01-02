@@ -13555,7 +13555,7 @@ Three wording nits from test run 12 (turns 383, 384, 387), no new mechanism.
   `/contact?context=buddy-login` for a login; every other `next` keeps the plain sign-in. Tests:
   `tests/test_louder_pages.py`.
 - **The "Steal these" band and its live demos (2027-01-01).** `/tools` ends with six cards for the tools in the public
-  `bmweis/finance-toolkit` repo (`_TOOLKIT_TOOLS`, `_toolkit_band_html`). "Get it" opens the tool's folder on GitHub.
+  `bmweis/finance-toolkit` repo (`webapp/toolkit_listings.py`, `_toolkit_band_html`). "Get it" opens the tool's folder on GitHub.
   Three also have "Try it", `GET /tools/toolkit/{slug}`: public, no sign-in, no database, nothing logged or stored.
   - **The files** in `webapp/static/toolkit/` are byte-for-byte copies of the pages in that repo, with their sample data
     and fonts inside. To update one, change it in `finance-toolkit`, then copy it here. The commission page is
@@ -13565,6 +13565,13 @@ Three wording nits from test run 12 (turns 383, 384, 387), no new mechanism.
     outside files, and only scripts whose hash matches one in the file. That is what backs the band's line that a
     visitor's file goes nowhere, and it stops text in a loaded workbook from running as code on this site's origin. An
     inline event handler (`onclick=`) in a demo would be blocked, so demos attach their handlers in script.
+  - **A page for each tool.** The picture and the name on a card open `GET /tools/toolkit/{slug}/about`: a screenshot,
+    what the tool does, who it's for, what goes in and comes out, how to start, what it won't do, and a facts box. The
+    fields follow what finance tool libraries ask for, so one write-up can be reused when a tool is listed elsewhere.
+    Every word comes from `webapp/toolkit_listings.py`, which takes its facts from each tool's README in the repo.
+  - **The screenshots** are `webapp/static/toolkit/{slug}.webp`, 1200x720, sample data only, served by
+    `GET /static/toolkit/{file}`. That route answers `.webp` only, because the demo pages share the folder and must go
+    out under their own policy.
   - Tests: `tests/test_toolkit_band.py`.
 - **Navy pages (2027-01-01).** `_page(..., navy=True)` adds `class="on-navy"` to `<body>`. `.on-navy` in `_CSS` re-points the
   color tokens (`--ink`, `--navy`, `--line` and the rest), so rules written against tokens flip without page-level CSS.

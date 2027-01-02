@@ -1235,6 +1235,10 @@ exists to prevent:
 - **The "Steal these" band** (`/tools`, `.toolkit-grid`) — always exactly 6
   cards: one column, two from 640px, three from 1000px. The three with a live
   demo come first, so they fill the first desktop row.
+  Each card opens with a 5:3 screenshot on sample data, edge to edge under
+  the card's top corners. The tool's own page (`/tools/toolkit/{slug}/about`,
+  `.tk-layout`) is one column, then 1fr + a 320px facts box from 1000px.
+  Navy page, white boxes, no sticker and no coral.
 - **Admin home link lists** (`.home-groups`) — always five short lists of
   text links, `auto-fit` columns of at least 210px. Lists, not cards, and
   the number of lists never changes with the data.
