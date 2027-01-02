@@ -2296,7 +2296,7 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 .on-navy .missing-art{filter:drop-shadow(2px 0 0 #FFFFFF) drop-shadow(-2px 0 0 #FFFFFF) drop-shadow(0 2px 0 #FFFFFF) drop-shadow(0 -2px 0 #FFFFFF);}
 /* Toolbox pages: the picked game pill, the question bubble and the compare bar each need to stand off the navy ground. */
 .on-navy .mm-q-bubble{background:#D6D1C4;color:#1a1a1a;}
-.on-navy .tp-fn-mark{color:var(--muted);}
+.on-navy :is(.tp-fn-mark,.tp-footnote .tp-fn-mark){color:var(--muted);}
 .on-navy :is(.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared){color:var(--navy);}
 .on-navy :is(.sdr-rank-pill,.sdr-boat-pill).sdr-active{box-shadow:0 0 0 2px #FFFFFF;}
 .on-navy :is([id=tool-compare-bar],[id=comm-compare-bar]){background:#001B4F!important;border:1px solid #3F5C9A;}
