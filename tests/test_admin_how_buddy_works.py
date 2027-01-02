@@ -83,7 +83,7 @@ def test_loads_with_expected_sections(env):
     assert "Why the citations hold up" in body
     assert "How much effort to spend" in body
     assert "What it costs" in body
-    assert "What it won&#x27;t do" in body or "What it won't do" in body
+    assert "What he won&#x27;t do" in body or "What he won't do" in body
     # The old Title Case heading is gone — sentence case now, per BRAND.md §3.2.
     assert "Quick, Standard, Deep" not in body
 
@@ -195,5 +195,5 @@ def test_what_it_wont_do_section_states_real_limits(env):
     listed sources."""
     c = _client(env)
     body = c.get("/tools/fpa-buddy/how-it-works").text
-    assert "What it won" in body  # tolerate either quoting/escaping of the apostrophe
+    assert "What he won" in body  # tolerate either quoting/escaping of the apostrophe
     assert "sources don" in body

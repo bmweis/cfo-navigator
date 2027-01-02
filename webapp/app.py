@@ -9470,7 +9470,7 @@ _TOOLBOX_TILES = (
      "which one fits.",
      "CFO and finance communities worth joining."),
     ("/tools/fpa-buddy", "Henry, your FP&amp;A buddy", _ICON_BRAIN,
-     "An AI research assistant trained on the frameworks and metrics I actually use&mdash;ask it a "
+     "An AI research assistant trained on the frameworks and metrics I actually use&mdash;ask him a "
      "real FP&amp;A question, get a sourced answer instead of a half-day of Googling.",
      "Ask a real FP&amp;A question, get a sourced answer."),
 )
@@ -29994,7 +29994,7 @@ def fpa_buddy_how_it_works(request: Request):
     inventory (OpenAI's embedding model by name, the Wayback Machine
     recovery chain, structured extraction, self-checking at every layer)
     are all gone — real mechanism, none of it what a CFO reader is on this
-    page to learn. A new closing section, "What it won't do," states the
+    page to learn. A new closing section, "What he won't do," states the
     citation-source limit and the model's instructed behavior when sources
     don't cover a question, as an honest boundary rather than an implied
     guarantee.
@@ -30146,7 +30146,7 @@ def fpa_buddy_how_it_works(request: Request):
 <ul style="margin:0;padding-left:20px;font-size:16px;color:var(--ink-soft);line-height:1.65;">
 <li><strong>The archive.</strong> Nothing gets in automatically from the feeds. Articles come from bookmarks I saved over the years, pieces I save as I read, and my own writing. That's the difference between this and a tool pointed at the whole internet: I decided what belonged before anyone asked a question. Keyword search and meaning-based search run against it together, so a relevant piece surfaces even when your wording doesn't match its own. Benchmark numbers are looked up in stored report data and cited to the report they came from.</li>
 <li><strong>The current feed.</strong> Recent items from the blogs and newsletters I subscribe to, plus a live search of a list of finance sources I trust. It's the same list that fills my own reader, which you can browse on the <a href="/current-feed" style="color:var(--accent);">current feed</a> page. How the search works is explained under <a href="/how-this-is-built/web-search" style="color:var(--accent);">web search</a>. On by default.</li>
-<li><strong>The open web.</strong> A live search of the whole web, not just my list. It's off by default, and anything it cites from outside my trusted list is tagged Open web in the sources.</li>
+<li><strong>The open web.</strong> A live search of the whole web, not just my list. It's off by default, and anything he cites from outside my trusted list is tagged Open web in the sources.</li>
 </ul>
 <p style="margin:10px 0 0;font-size:16px;color:var(--ink-soft);line-height:1.65;">My own writing is in there too, mirrored into the archive and labeled as mine when it gets cited. If the source is me, you should know that.</p>
 </section>
@@ -30193,9 +30193,9 @@ def fpa_buddy_how_it_works(request: Request):
 </section>
 
 <section>
-<h3 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 8px;">What it won't do</h3>
-<p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">If the sources don't cover your question well, it's instructed to say so rather than answer confidently anyway. That's a real limit and I'd rather it show than hide.</p>
-<p style="margin:0;font-size:16px;color:var(--ink-soft);line-height:1.65;">It also can't cite anything outside the three sources above. That's deliberate. A narrower tool that tells you where it got something beats a broader one that doesn't.</p>
+<h3 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 8px;">What he won't do</h3>
+<p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">If the sources don't cover your question well, he's instructed to say so rather than answer confidently anyway. That's a real limit and I'd rather it show than hide.</p>
+<p style="margin:0;font-size:16px;color:var(--ink-soft);line-height:1.65;">He also can't cite anything outside the three sources above. That's deliberate. A narrower tool that tells you where it got something beats a broader one that doesn't.</p>
 </section>
 </div>
 </div>
