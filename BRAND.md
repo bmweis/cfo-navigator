@@ -627,6 +627,15 @@ graffiti marks on admin tables, forms, or the chat UI.
   rounded 12px frame in `--table-border` (`--navy-light`). No zebra
   striping, no navy header rows. Admin pages, articles, the Compare pages,
   and the FP&A Buddy explainer all use it.
+  - **Rows are tight** (Brian, 2027-01-01): 7px above and below the words in
+    headers and rows, and a 1.4 line height (1.35 in headers). The same block
+    in `_CSS` sets it, so don't pad cells vertically. Cells that span columns
+    (a section band, an empty state) keep their own padding.
+  - **Table words are body size on visitor pages**: 16px for headers and cells,
+    and the answer's own size inside one of Henry's answers. Admin tables are
+    working tables and keep 13 to 14px.
+  - **A wide last column makes every row taller on a phone.** Give the table a
+    `min-width` that keeps it on one line, since the frame scrolls anyway.
   - **Secondary format, for a table with subheading rows** (the Compare
     pages' section bands): the band is `--table-border` navy-light with
     white text, and the label column stays white rather than beige.

@@ -622,6 +622,9 @@ _TABLE_TOKEN_RE = re.compile(r"(?<![\w-])(?:table|thead|tbody|tr|th|td)(?![\w-])
 _IMPORTANT_FRAME_RE = re.compile(r"(?:background|border)[\w-]*\s*:[^;]*!\s*important")
 
 
+_ROW_HEIGHT_RULE_RE = re.compile(r"[^{}]{1,600}\{(?:\s*(?:padding-top|padding-bottom|line-height)\s*:[^;{}]*;?)+\s*\}")
+
+
 def _last_selector(raw: str) -> str:
     """The selector text a CSS rule starts with, stripped of whatever Python
     or CSS came before it in the source (a comment, a string quote)."""
@@ -636,6 +639,9 @@ def table_standard_problems(css: str) -> list[str]:
     excludes only the approved tables."""
     problems = [f"table standard is missing its {label} rule"
                 for label, needle in _TABLE_STANDARD_RULES if needle not in css]
+    # A rule that sets only row height (padding, line-height) may leave out the tables that turn into cards on a
+    # phone: a stacked card has its own spacing. It can't touch the frame or colors, which is what this guards.
+    css = _ROW_HEIGHT_RULE_RE.sub("", css)
     scopes = set(re.findall(r"\.site-main table((?::not\([^)]*\))+)", css))
     for scope in scopes:
         excluded = set(re.findall(r":not\(([^)]*)\)", scope))

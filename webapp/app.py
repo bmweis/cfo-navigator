@@ -1942,6 +1942,15 @@ body{margin:0;font:16px/1.65 var(--font-body);color:var(--ink-soft);background:v
 .site-main table:not(.tp-competitor-table):not(.rr-reader-body table)>tbody:first-child>tr:first-child>td{border-top:0!important;}
 .site-main table:not(.tp-competitor-table):not(.rr-reader-body table) td.cc-section{background:var(--table-border)!important;color:#fff!important;}
 .site-main table:not(.tp-competitor-table):not(.rr-reader-body table)>tbody td.cc-label{background:var(--surface)!important;}
+/* Row height (Brian, 2027-01-01): 7px above and below the words in every header and row. A cell that spans columns
+   (a section band, an empty state) keeps its own. Tables that turn into cards take it above the widest card breakpoint. */
+.site-main table:not(.tp-competitor-table):not(.rr-reader-body table)>thead>tr>:is(th,td),.site-main table:not(.tp-competitor-table):not(.rr-reader-body table)>tbody:first-child>tr:first-child>th{padding-top:7px!important;padding-bottom:7px!important;line-height:1.35!important;}
+@media(min-width:1101px){.site-main table:not(.tp-competitor-table):not(.rr-reader-body table)>tbody>tr>:is(th,td):not([colspan]){padding-top:7px!important;padding-bottom:7px!important;line-height:1.4;}}
+@media(max-width:1100px){.site-main table:not(.tp-competitor-table):not(.rr-reader-body table):not(.admin-table-responsive,.bk-stack,.rp-cards,.ff-table,.fs-table,.fg-reports,.ask-table>table)>tbody>tr>:is(th,td):not([colspan]){padding-top:7px!important;padding-bottom:7px!important;line-height:1.4;}}
+/* On the pages visitors read, table words are the size of the body text around them. Admin tables keep their own. */
+.on-navy .site-main table:not(.tp-competitor-table):not(.rr-reader-body table) :is(th,td){font-size:16px!important;}
+.on-navy .site-main.site-main .ask-table>table:not(.tp-competitor-table):not(.rr-reader-body table) :is(th,td){font-size:inherit!important;}
+@media(max-width:700px){.on-navy .site-main.site-main table.cc-table:not(.tp-competitor-table):not(.rr-reader-body table) td.cc-label{font-size:14px!important;}}
 /* Stacked-card cells carry no top border. The rule that said so used to read
    `.site-main table.admin-table-responsive td`, (0,2,2), which loses to the
    generic td rule above, (0,3,3), so it never applied and every card field kept
@@ -2333,7 +2342,7 @@ details[open] > summary .disclosure-caret{transform:rotate(90deg);}
    scrolls sideways inside itself on a phone, never the page. */
 .ask-table{margin:0 0 14px;}
 .ask-table>table{width:100%;min-width:560px;margin:0;}
-.ask-table th,.ask-table td{font-size:13px;line-height:1.45;vertical-align:top;text-align:left;padding:8px 12px;}
+.ask-table th,.ask-table td{line-height:1.45;vertical-align:top;text-align:left;padding:7px 12px;}
 .ask-table td.ask-pg{white-space:nowrap;}
 /* On a phone every column must be reachable, so each row becomes a labelled card
    (the column name comes from the cell's data-label). The header row is hidden. */
@@ -3197,8 +3206,8 @@ def _cmp_tag_chips_html(entity: "compare.CompareEntity", diff: "compare.CompareT
 
 # Width of the field-name column on both Compare tables (px). Sized to the
 # longest field name ("Resources included", "Who should skip it") so neither
-# wraps at desktop width; the 116px mobile figure lives in _CMP_SHARED_CSS.
-_CMP_LABEL_COL_WIDTH = 176
+# wraps at desktop width; the 128px mobile figure lives in _CMP_SHARED_CSS.
+_CMP_LABEL_COL_WIDTH = 200
 
 
 def _cmp_row_html(label: str, cells: list[str], bottom_line: bool = False) -> str:
@@ -3377,7 +3386,7 @@ _CMP_SHARED_CSS = f"""
 .site-main .table-frame>table.cc-table.cc-table{{overflow:visible!important;}}
 @media (max-width:700px){{
   .cc-label{{position:sticky;left:0;z-index:2;border-right:1px solid var(--line);
-    width:116px;min-width:116px;max-width:116px;padding:14px 10px;}}
+    width:128px;min-width:128px;max-width:128px;padding:14px 10px;}}
 }}
 .cc-empty{{color:var(--muted);font-style:italic;}}
 /* Subheading band: the secondary table format (navy-light band, white
@@ -17732,10 +17741,10 @@ _OC_NETSUITE_MCP_CSS = (
     '.oc-body .ns-tip{background:var(--seafoam-wash);border-radius:6px;padding:10px 14px;font-size:13px;color:var(--seafoam-deep);margin-top:8px;}'
     '.oc-body .ns-tip strong{font-weight:600;}'
     '.oc-body .ns-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:16px 0;}'
-    '.oc-body .ns-table{width:100%;font-size:14px;margin:0;}'
+    '.oc-body .ns-table{width:100%;margin:0;}'
     '.oc-body .ns-table th{padding:9px 14px;text-align:left;}'
     '.oc-body .ns-table td{padding:9px 14px;}'
-    '.oc-body .ns-trouble{width:100%;font-size:14px;margin:0;}'
+    '.oc-body .ns-trouble{width:100%;margin:0;}'
     '.oc-body .ns-trouble th{padding:9px 14px;text-align:left;}'
     '.oc-body .ns-trouble td{padding:10px 14px;vertical-align:top;line-height:1.5;}'
     '.oc-body .ns-qr{background:#fff;border:1px solid var(--line-strong);border-radius:12px;padding:24px 28px;margin:28px 0;}'
@@ -17745,9 +17754,7 @@ _OC_NETSUITE_MCP_CSS = (
     '.oc-body .ns-qr ul{padding-left:18px;margin:0 0 4px;}'
     '.oc-body .ns-qr li{font-size:13px;color:var(--ink-soft);margin-bottom:3px;line-height:1.5;}'
     '@media(max-width:640px){'
-    '.oc-body .ns-trouble{font-size:13px;}'
     '.oc-body .ns-trouble td,.oc-body .ns-trouble th{padding:8px 10px;}'
-    '.oc-body .ns-table{font-size:13px;}'
     '.oc-body .ns-table td,.oc-body .ns-table th{padding:8px 10px;}'
     '}'
 )
@@ -17927,9 +17934,7 @@ _OC_GER_CSS = (
     '.oc-body .ger-table{margin:0;}'
     '.oc-body .ger-table th:nth-child(1),.oc-body .ger-table td:nth-child(1){white-space:nowrap;width:1%;}'
     '.oc-body .ger-table th:nth-child(2),.oc-body .ger-table td:nth-child(2){white-space:nowrap;}'
-    '@media(max-width:640px){'
-    '.oc-body .ger-table th,.oc-body .ger-table td{padding:8px 10px !important;font-size:13px !important;}'
-    '}'
+    '@media(max-width:640px){.oc-body .ger-table th,.oc-body .ger-table td{padding-left:10px !important;padding-right:10px !important;}}'
 )
 
 
@@ -30214,11 +30219,11 @@ def fpa_buddy_how_it_works(request: Request):
         "deep": "For a question you're going to act on. Most sources, longest run.",
     }
     tier_rows = "".join(
-        f'<tr><td style="padding:8px 12px;border-bottom:1px solid var(--line);font-weight:600;text-transform:capitalize;">{_esc(tier)}</td>'
-        f'<td style="padding:8px 12px;border-bottom:1px solid var(--line);">{s["max_library"]}</td>'
-        f'<td style="padding:8px 12px;border-bottom:1px solid var(--line);">{s["max_feed"]}</td>'
-        f'<td style="padding:8px 12px;border-bottom:1px solid var(--line);">{s["max_web"]}</td>'
-        f'<td style="padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px;color:var(--ink-soft);">{_esc(_TIER_BLURBS.get(tier, ""))}</td></tr>'
+        f'<tr><td style="padding:7px 10px;font-weight:600;text-transform:capitalize;">{_esc(tier)}</td>'
+        f'<td style="padding:7px 10px;">{s["max_library"]}</td>'
+        f'<td style="padding:7px 10px;">{s["max_feed"]}</td>'
+        f'<td style="padding:7px 10px;">{s["max_web"]}</td>'
+        f'<td style="padding:7px 10px;color:var(--ink-soft);">{_esc(_TIER_BLURBS.get(tier, ""))}</td></tr>'
         for tier, s in EFFORT_SETTINGS.items()
     )
 
@@ -30264,11 +30269,11 @@ def fpa_buddy_how_it_works(request: Request):
 <div class="table-frame" style="overflow-x:auto;overflow-y:hidden;">
 <table class="cc-table" style="table-layout:fixed;">
 <thead><tr style="background:var(--bg);">
-<th class="cc-cell" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);width:110px;">Tier</th>
-<th class="cc-cell" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);width:100px;">Archive sources</th>
-<th class="cc-cell" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);width:100px;">Feed items</th>
-<th class="cc-cell" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);width:100px;">Web results</th>
-<th class="cc-cell" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);">What changes</th>
+<th class="cc-cell" style="width:100px;">Tier</th>
+<th class="cc-cell" style="width:80px;">Archive</th>
+<th class="cc-cell" style="width:80px;">Feed</th>
+<th class="cc-cell" style="width:80px;">Web</th>
+<th class="cc-cell">What changes</th>
 </tr></thead>
 <tbody>
 {tier_rows}
@@ -30294,8 +30299,9 @@ def fpa_buddy_how_it_works(request: Request):
 
 <style>
 .cc-table{{border-collapse:collapse;width:100%;min-width:680px;background:#fff;border:1px solid var(--line);border-radius:10px;}}
-.cc-cell{{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px;}}
-thead .cc-cell{{border-bottom:2px solid var(--line);}}
+.cc-cell{{text-align:left;padding:7px 10px;}}
+/* Wide enough on a phone that "What changes" stays on one line, so the rows don't grow for words that are off screen. */
+@media(max-width:700px){{.cc-table{{min-width:880px;}}}}
 </style>
 </div>"""
     return HTMLResponse(_page("How Henry works—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
