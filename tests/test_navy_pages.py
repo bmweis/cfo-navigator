@@ -134,3 +134,11 @@ def test_words_on_navy_are_readable(env):
         assert _contrast(navy[token], navy["--bg"]) >= 4.5, token
     assert _contrast(navy["--on-navy"], navy["--navy"]) >= 4.5
     assert _contrast(navy["--on-navy"], navy["--navy-deep"]) >= 4.5
+
+
+def test_the_question_bubble_is_a_lighter_navy_than_the_page(env):
+    """Same navy on both reads as a hole cut in the cream box (Brian, 2027-01-01)."""
+    root, navy, light = _blocks(env._CSS)
+    assert ".on-navy .ask-q-bubble{background:var(--navy-light);}" in env._CSS
+    assert "--navy-light" not in navy and "--navy-light" not in light
+    assert root["--navy-light"] != navy["--bg"] and _contrast(root["--navy-light"], "#FFFFFF") >= 4.5

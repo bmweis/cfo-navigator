@@ -2282,6 +2282,8 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 /* Buddy: the past questions and the open conversation each sit in the same cream box. */
 .on-navy :is(.ask-pq,[id=ask-thread]:not(:empty)){background:var(--bg);border-radius:14px;padding:24px 28px 20px;}
 @media(max-width:600px){.on-navy :is(.ask-pq,[id=ask-thread]:not(:empty)){padding:16px 12px 12px;}}
+/* The visitor's own question: a lighter navy than the page, so the bubble doesn't read as a hole in the box (Brian, 2027-01-01). */
+.on-navy .ask-q-bubble{background:var(--navy-light);}
 @media(min-width:900px){.on-navy .tool-prose>.article-sheet{margin-left:-40px;margin-right:-40px;}}
 @media(max-width:600px){.on-navy .article-sheet{padding:22px 18px 12px;margin-left:-10px;margin-right:-10px;}}
 /* A full-width white button under white fields reads as one more field. */
