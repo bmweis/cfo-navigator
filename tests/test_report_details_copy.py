@@ -77,11 +77,6 @@ def test_the_export_file_is_named_report_details(app):
     assert r.status_code == 200 and 'filename="report-details-' in r.headers["content-disposition"]
 
 
-def test_the_hub_card_describes_the_reports_page_fields(app):
-    html = _admin(app).get("/admin").text
-    assert "Report details" in html and "publish quarter" in html
-
-
 # --- the Buddy page links to the members-only reports list (Brian, 2027-01-01: "there's no link to it from the buddy page")
 
 def test_the_buddy_page_links_to_the_reports_list_next_to_how_it_works(app):

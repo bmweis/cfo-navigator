@@ -646,24 +646,6 @@ def test_feature_review_queue_approve_shows_merge_confirmation_before_executing(
         lib.close()
 
 
-def test_admin_dashboard_has_software_subgroup_with_renamed_cards(env):
-    """Phase 1c: the four software-directory cards nest as their own
-    collapsible "Software" sub-group inside CFO Toolbox (same mechanism as
-    the pre-existing FP&A Buddy sub-group), with sentence-case card titles."""
-    client = _client(env)
-    _login(client)
-    r = client.get("/admin")
-    assert r.status_code == 200
-    assert "Software vendors" in r.text
-    assert "Software categories" in r.text
-    assert "Software features" in r.text
-    assert "Feature review queue" in r.text
-    # Old Title Case names are gone.
-    assert "Toolbox categories" not in r.text
-    assert ">Manage Features<" not in r.text
-    assert ">Feature Review Queue<" not in r.text
-
-
 # -- scripts.seed_feature_taxonomy: idempotency against the real CSVs --------
 
 def test_seed_feature_taxonomy_idempotent_and_resolves_close_management(lib):

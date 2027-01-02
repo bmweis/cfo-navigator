@@ -23,32 +23,26 @@ import webapp.app as appmod
 from webapp import checks
 
 
+def _without(appmod, href):
+    """The home's groups with one link taken out."""
+    groups = [(name, [i for i in items if i[0] != href]) for name, items in appmod._ADMIN_HOME_GROUPS]
+    assert sum(len(i) for _n, i in groups) == sum(len(i) for _n, i in appmod._ADMIN_HOME_GROUPS) - 1
+    return groups
+
+
 def test_no_orphans_today():
-    """The real, current state: every admin route has a hub-nav card. This
-    is the "passes once the gap is fixed" half of the build brief — it
-    exercises the live _ADMIN_GROUPS/_LIBRARY_TOOLS/_FPA_BUDDY_TOOLS/
-    _SOFTWARE_TOOLS tuples exactly as committed, not a rigged fixture."""
+    """The real, current state: every admin route has a link on the admin
+    home, read from the live lists rather than a rigged fixture."""
     assert appmod.hub_nav_orphans() == []
 
 
 def test_detector_actually_catches_a_real_gap(monkeypatch):
-    """Proves the detector isn't trivially passing: reproduce the exact
-    2026-09 incident by removing Communities' category-CRUD card from the
-    live tuples and confirming it's flagged as an orphan. The route itself
-    (GET /admin/tools/communities/categories) still exists — only its
-    hub-nav card is removed here, the same shape the real bug had.
-
-    Communities nested into its own CFO Toolbox sub-group in PR 11
-    (2026-09), so this card now lives in `_COMMUNITIES_TOOLS`, not
-    `_TOOLBOX_TOOLS` — patched here to match."""
-    trimmed = [item for item in appmod._COMMUNITIES_TOOLS
-               if item[0] != "/admin/tools/communities/categories"]
-    assert len(trimmed) == len(appmod._COMMUNITIES_TOOLS) - 1  # sanity: something was actually removed
-
-    monkeypatch.setattr(appmod, "_COMMUNITIES_TOOLS", trimmed)
-
-    orphans = appmod.hub_nav_orphans()
-    assert orphans == ["/admin/tools/communities/categories"]
+    """Proves the detector isn't trivially passing: reproduce the 2026-09
+    incident by taking Community categories off the home and confirming its
+    route is flagged."""
+    href = "/admin/tools/communities/categories"
+    monkeypatch.setattr(appmod, "_ADMIN_HOME_GROUPS", _without(appmod, href))
+    assert appmod.hub_nav_orphans() == [href]
 
 
 def test_checks_run_all_reports_hub_nav_orphans_pass():
@@ -56,13 +50,11 @@ def test_checks_run_all_reports_hub_nav_orphans_pass():
     row = next(r for r in results if r["name"] == "Hub-nav orphans")
     assert row["ok"] is True
     assert row["where"] == "Live + CI"
-    assert "hub-nav card" in row["detail"]
+    assert "linked from the admin home" in row["detail"]
 
 
 def test_checks_run_all_reports_hub_nav_orphans_fail_when_gap_reintroduced(monkeypatch):
-    trimmed = [item for item in appmod._COMMUNITIES_TOOLS
-               if item[0] != "/admin/tools/communities/categories"]
-    monkeypatch.setattr(appmod, "_COMMUNITIES_TOOLS", trimmed)
+    monkeypatch.setattr(appmod, "_ADMIN_HOME_GROUPS", _without(appmod, "/admin/tools/communities/categories"))
 
     results = checks.run_all()
     row = next(r for r in results if r["name"] == "Hub-nav orphans")
@@ -79,7 +71,6 @@ def test_checks_run_all_reports_hub_nav_orphans_fail_when_gap_reintroduced(monke
     "/admin/thought-leadership/third-party/new",                   # same
     "/admin/tools/resources/new",                      # same
     "/admin/overhead-spend/details",                   # named, documented exception
-    "/admin/tools/software/name-duplicates",           # named, documented exception (inline-linked only)
 ])
 def test_known_non_carded_routes_are_never_flagged(excluded_path):
     """These are real routes with no hub-nav card, on purpose — the detector

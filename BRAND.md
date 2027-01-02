@@ -246,8 +246,8 @@ Since 2027-01-01 (Brian's pick, "navy all over") the public site runs the palett
 at a time. First group: Home, About, Thought leadership and its articles, the calculator, How this is built,
 Contact, Privacy, the sign-in and password pages, the missing-page screen, every FP&A Buddy page, the current
 feed and the suggest-a-piece form. Second group: the CFO Toolbox, the software and community directories, their
-profiles, compare pages, matchmakers and forms, Resources, and Sail, don't row. Admin and the reader stay on the
-off-white canvas.
+profiles, compare pages, matchmakers and forms, Resources, and Sail, don't row. The reader stays on the
+off-white canvas. Admin pages stay off-white too, under a navy header.
 
 - **How:** `_page(..., navy=True)` puts `.on-navy` on `<body>`, which re-points the color tokens. Use the tokens as
   usual and the page follows; don't hard-code white or navy for words.
@@ -255,6 +255,8 @@ off-white canvas.
   the ordinary token values back inside it.
 - **Buttons** flip: white with navy words on navy, navy with white words inside a light box. Hover on navy is seafoam.
 - **Accents on navy** use base seafoam `#A3E5D4` (underline, small labels), never seafoam-deep. Coral stays graphics only.
+- **Admin:** `_page(..., active="Admin")` puts `.on-navy` on the header only. Every admin page passes it, which also marks
+  Admin as the current page in the menu. The red count turns white with a red number on navy (6.7:1; red on navy is 2:1).
 - **Long reads** go in a cream `#F5F4EF` box, dark words on light, so nobody reads an article in white on navy. The title and
   byline stay on navy above it. Markup: `class="on-light article-sheet"`.
 - **FP&A Buddy** keeps its own colors inside light boxes: the question card, the example, past questions, and the
@@ -362,11 +364,10 @@ Exceptions:
 
 **Not exempt, despite reading like a named concept at first glance:**
 - **"Thought Leadership"** sentence-cases to "Thought leadership" (nav link, the public page's own
-  header, and the admin hub-nav GROUP name) — it never made the named-product list above. The
-  admin page/card once titled "Thought leadership" itself was relabeled "Third-party content" in
-  the Admin URL restructure (group A, 2026-09) once it moved inside a "Thought leadership" hub-nav
-  group alongside Original content and Sail, don't row settings — same page/group-name-collision
-  reasoning as never letting a page be titled the same as the section it lives inside.
+  header) — it never made the named-product list above. The admin page/card once titled
+  "Thought leadership" itself was relabeled "Third-party content" in the Admin URL restructure
+  (group A, 2026-09), by the same reasoning as never letting a page be titled the same as the
+  section it lives inside. (The admin home links it as "Talks, podcasts, and press" since 2027-01.)
 - **"Warm Intro" and other CTA text** sentence-case the same way ("Warm intro") — a CTA's wording
   isn't a named feature just because it recurs across pages.
 - **Software Matchmaker / Community Matchmaker** sentence-case to "Software matchmaker" / "Community
@@ -564,7 +565,8 @@ graffiti marks on admin tables, forms, or the chat UI.
   Put a page's buttons in a `.btn-set`: each is `--page-btn-w` (**180px**, so four fit the reading column), and on a phone they share equal
   columns. Don't set a width, padding or font size on one button to make it stand out; the navy fill does that.
   First used on About and the Growth Engine calculator. A row that holds more than buttons sets one width for its own:
-  a profile's top row (132px), the directory pager and the compare bar (112px). Two buttons in a table cell keep `.btn-pair`. The
+  a profile's top row (132px), the directory pager and the compare bar (112px), the admin home (160px,
+  `_ADMIN_HOME_CSS`). Two buttons in a table cell keep `.btn-pair`. The
   header's Sign in and the inline row-action buttons below are not part of the set.
 - **Inline row-action buttons** — a third, smaller button style for compact per-row actions inside
   a list or card (e.g. "Quick edit" / "Full edit" / "Delete" / "Generate" on a Toolbox card, "Edit
@@ -603,20 +605,20 @@ graffiti marks on admin tables, forms, or the chat UI.
   The one confirmed exception is `.sdr-outcome-title` (Sail, don't row's game-over overlay,
   800 weight) — deliberately bolder, verified side-by-side against the 600-weight standard and kept
   distinct because it's a single bespoke result overlay, not a family of cards sharing a role.
-- **Disclosure/accordion** — two variants. *Group-level* (top-level Admin sections, e.g. `/admin`
-  index groups, and the Reader group's quadrants nested inside CFO Toolbox): bordered/boxed row,
+- **Disclosure/accordion** — two variants. *Group-level* (e.g. "Behind the scenes" on the admin
+  home, Live checks, the benchmark page's four groups): bordered/boxed row,
   bold all-caps label + muted item count left-aligned, arrow right-aligned, points right collapsed
   / down expanded. *Item-level* (nested toggles within a section, e.g. capture-method
   instructions): bordered box, arrow left-aligned before the label. Don't invent a third variant —
   pick group or item based on hierarchy depth. The group-level row is one shared component,
   `_disclosure_group` in `webapp/app.py`; reuse it rather than rebuilding the markup. **Every
-  disclosure, at every nesting level, loads collapsed** — nesting goes three
-  deep on `/admin` today (CFO Toolbox → Reader → a quadrant), so "collapsed by default" has to
-  hold for a group that only ever renders inside another one. The one approved exception is the
+  disclosure, at every nesting level, loads collapsed**, with one approved exception: the
   vendor and community profile pages (Brian, 2027-01-01). Every box there is a group-level disclosure (`_tp_fold`) that loads
   **open**: the boxes are the page's content, and closing one is the reader's choice. Inside a vendor's Key features,
   each category is an item-level disclosure with its feature count; the vendor's primary category loads
-  open and the others load collapsed.
+  open and the others load collapsed. Don't nest a group inside a group: `/admin` once went three
+  deep, and the 2027-01 admin home replaced that with open lists of links. An item-level toggle
+  inside a group is as deep as it goes.
 - **Tables** — one format for every table on the site (2026-09): a
   light-blue `--accent-light` header row with 13px sentence-case header
   text, **white rows** (`--surface`), a `--line` rule between rows, and a
@@ -694,7 +696,7 @@ graffiti marks on admin tables, forms, or the chat UI.
 The site has exactly two arrow indicators, both drawn at one size, `--indicator-size` (14px, the measured size
 of the admin hub triangle it was matched to: ink about 12 by 13px; §7). No page sets its own size.
 
-1. **Disclosure chevron.** Only for a box the user or admin expands and collapses (admin hub groups, every
+1. **Disclosure chevron.** Only for a box the user or admin expands and collapses (the admin home's two boxes, every
    `<details>`, the Buddy past-question and turn rows, the Reader category rows, the Sources disclosure, the
    answer footers, the thought-leadership "More" toggle). A navy stroked chevron (`--indicator-disclosure-img`,
    the same shape as the dropdown chevron turned a quarter): **right when closed, down when open**, turned 90
@@ -1228,11 +1230,9 @@ exists to prevent:
 
 - **Toolbox landing tiles** (`/tools`, `.toolbox-grid`) — a fixed
   `1fr`→`1fr 1fr` grid, always exactly 4 tiles.
-- **Admin hub group cards** (`.admin-cols`, top-level and nested) — a
-  fixed `1fr`→`1fr 1fr` grid of always-6 top-level groups, and a
-  single-column list for nested items with no `grid-template-columns` at
-  all. These are `<details>` accordion sections, not a card-row grid to
-  begin with — catalog size changes a badge number, never the layout.
+- **Admin home link lists** (`.home-groups`) — always five short lists of
+  text links, `auto-fit` columns of at least 210px. Lists, not cards, and
+  the number of lists never changes with the data.
 - **Homepage sidebar panel and Recent highlights** — the Toolbox panel is
   one fixed-360px card, nothing to distribute; Recent highlights is a
   one row of three equal columns, full content width under both homepage columns (a container query: three columns at 960px of container width or more, so cards are at least about 300px, else one), capped at 3 hand-curated featured pieces (`Library.HOME_HIGHLIGHTS_CAP`), summaries shown in full, no clamp (any mix

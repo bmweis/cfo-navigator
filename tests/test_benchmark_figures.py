@@ -428,7 +428,7 @@ def test_check_row_reports_a_short_report(env):
     assert "/admin/fpa-buddy/figures" in probs[-1]
 
 
-def test_hub_card_is_present(env):
+def test_admin_home_links_the_page(env):
     appmod, _ = env
-    assert "/admin/fpa-buddy/figures" in {h for h, _, _ in appmod._FPA_BUDDY_FIGURES_TOOLS}
+    assert "/admin/fpa-buddy/figures" in appmod._hub_nav_all_hrefs()
     assert appmod.hub_nav_orphans() == []

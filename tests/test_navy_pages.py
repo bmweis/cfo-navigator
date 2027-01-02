@@ -115,10 +115,41 @@ def test_buttons_on_one_page_share_a_width(env, path, sets, buttons):
     assert not [t for t in tags if "style=" in t]
 
 
-def test_admin_stays_light(env):
+def test_admin_stays_light_under_a_navy_header(env):
     client = _signed_in(env)
     for path in ("/admin", "/admin/copy/homepage"):
-        assert 'class="on-navy"' not in client.get(path).text
+        text = client.get(path).text
+        assert '<body class="on-navy">' not in text
+        assert '<header class="site-header on-navy">' in text
+
+
+def test_every_admin_page_has_the_navy_header(env):
+    """Walks the routes, so a new admin page that forgets active="Admin" fails here."""
+    client = _signed_in(env)
+    seen, missing = 0, []
+    for route in env.app.routes:
+        path = getattr(route, "path", "")
+        if not path.startswith("/admin") or "{" in path or "GET" not in getattr(route, "methods", ()):
+            continue
+        r = client.get(path, follow_redirects=False)
+        if r.status_code != 200 or '<header class="site-header' not in r.text:
+            continue
+        seen += 1
+        if '<header class="site-header on-navy">' not in r.text:
+            missing.append(path)
+    assert seen > 30 and missing == []
+
+
+def test_public_pages_leave_the_header_alone(env):
+    for path in ("/", "/tools"):
+        assert '<header class="site-header">' in _client(env).get(path).text
+
+
+def test_the_count_in_the_menu_reads_on_navy(env):
+    root, _, _ = _blocks(env._CSS)
+    assert ".on-navy .site-nav .task-badge{background:#FFFFFF;color:var(--alert);}" in env._CSS
+    assert _contrast(root["--alert"], "#FFFFFF") >= 4.5
+    assert _contrast(root["--alert"], "#002975") < 3
 
 
 def test_a_light_box_puts_back_every_color_navy_changes(env):

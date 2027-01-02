@@ -7414,15 +7414,21 @@ class Library:
         table) — only the Software card's badge wiring in `webapp.tasks.
         open_task_counts()` reads this method now, as the sole count for
         that badge (no longer summed with anything else)."""
-        return self.conn.execute(
-            """SELECT COUNT(*) FROM tools
+        return len(self.tools_needing_attention_names())
+
+    def tools_needing_attention_names(self) -> list[str]:
+        """The names behind count_tools_needing_attention(), one per tool, for
+        the admin home's "Needs you" line. The count reads this, so the number
+        and the names come from one query."""
+        return [r["name"] for r in self.conn.execute(
+            """SELECT name FROM tools
                WHERE approved=0
                   OR needs_review=1
                   OR description_needs_verification=1
                   OR agent_taxonomy_needs_verification=1
                   OR competitive_differentiation_needs_verification=1
-                  OR research_refusal<>''"""
-        ).fetchone()[0]
+                  OR research_refusal<>''
+               ORDER BY name COLLATE NOCASE""").fetchall()]
 
     def update_tool_screenshot(self, tool_id: int, screenshot_url: str, screenshot_is_product: int) -> None:
         """Legacy narrow update, kept for pre-Phase-E callers/tests only —
@@ -10405,12 +10411,17 @@ class Library:
         the review-status pill's "(n/12)" breakdown) — only the
         Communities card's badge wiring in `webapp.tasks.open_task_counts()`
         reads this method now, as the sole count for that badge."""
-        return self.conn.execute(
-            """SELECT COUNT(DISTINCT c.id) FROM communities c
+        return len(self.communities_needing_attention_names())
+
+    def communities_needing_attention_names(self) -> list[str]:
+        """The names behind count_communities_needing_attention(), one per
+        community, for the admin home's "Needs you" line."""
+        return [r["name"] for r in self.conn.execute(
+            """SELECT DISTINCT c.id, c.name FROM communities c
                LEFT JOIN community_profiles p ON p.community_id = c.id
                WHERE c.approved=0
-                  OR p.needs_review=1"""
-        ).fetchone()[0]
+                  OR p.needs_review=1
+               ORDER BY c.name COLLATE NOCASE""").fetchall()]
 
     def community_profile_needs_review_ids(self) -> set[int]:
         """Which community_ids currently have needs_review=1 — used by the

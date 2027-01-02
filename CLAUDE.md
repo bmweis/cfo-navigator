@@ -11403,6 +11403,19 @@ it supersedes the old "`/save` is token-gated" note.
   `tests/test_directory_search.py` fails if they differ. Vendor feature names are search text (never shown on the card).
   With a query, the best match comes first and Featured only breaks ties; with no query the order is unchanged.
 
+- **Admin home (2027-01, Brian: "these flows and screens are confusing... super useful, but a lot").** `/admin` is now
+  "Needs you", "When you have time", five open lists of plain links, and two boxes that load closed. It replaces seven
+  nested groups and 60 cards, and every older note here about hub groups, cards, quadrants and group badges is history.
+  Rules that hold from now on: (1) **The red number counts only things that need a decision or are broken.** Anything
+  that would be fine next month is housekeeping and goes in `_when_you_have_time_rows`, never in `open_task_counts`.
+  This reverses part of the 2026-09 "count everything that needs attention" pass, whose badge read 12 with nothing
+  urgent behind it. (2) **A new source in `open_task_counts` needs a sentence in `_NEEDS_YOU`**, in plain words, saying
+  what is waiting (`tests/test_admin_home.py` enforces it). (3) **A new admin page needs one entry** in
+  `_ADMIN_HOME_GROUPS`, `_ADMIN_HOME_BEHIND` or `_ADMIN_HOME_QUEUES`, named for what it is for. (4) Viewing a page never
+  clears the number: Messages and Intro requests have "Mark as read". (5) No group inside a group. Page titles still
+  carry the old names (Messages opens "Contact submissions"); matching them is a later step of the same review. See
+  ARCHITECTURE.md "Admin home".
+
 ## Authentication & security
 
 The site is one app with a **public face** and a **private back office**. Auth is a
@@ -11696,8 +11709,8 @@ admin pages, with no exception thrown anywhere a person would see it.
 
 ## Hub-nav orphan detector
 
-`/admin`'s hub-nav cards (`_ADMIN_GROUPS`, `_LIBRARY_TOOLS`, `_FPA_BUDDY_TOOLS`,
-`_SOFTWARE_TOOLS` in `webapp/app.py`) are hand-maintained tuples — the same failure
+`/admin`'s links (`_ADMIN_HOME_GROUPS`, `_ADMIN_HOME_BEHIND` and `_ADMIN_HOME_QUEUES` in
+`webapp/app.py`, since the 2027-01 admin home) are hand-maintained lists — the same failure
 shape as every other hand-maintained list this project has had to guard against
 mechanically. Found 2026-09: Communities' category CRUD
 (`/admin/tools/communities/categories`) had a real, working route with no hub-nav
@@ -11713,8 +11726,8 @@ because they're never expected to carry their own card — `/admin` itself, any
 route with a path parameter (a per-record detail/edit page reached from its list
 page's rows), and a `.../new` creation-form route whose own parent path is already
 carded (a general, mechanical rule — a future `.../new` route needs no edit here) —
-plus two small, individually-documented exceptions
-(`/admin/overhead-spend/details`, `/admin/tools/software/name-duplicates`) mirroring
+plus one small, individually-documented exception
+(`/admin/overhead-spend/details`) mirroring
 `_PAGE_INDEX_CUSTOM_EXCEPTIONS`'s own precedent. Wired into `webapp.checks.run_all()`
 as "Hub-nav orphans" — a real automated pass/fail entry in `/admin/checks`' existing
 list, not a fourth dated manual-attestation banner (unlike the Pricing/Exa-pricing/
@@ -11723,7 +11736,7 @@ external source or human judgment call). See `tests/test_hub_nav_orphans.py` for
 the coverage, including a reproduction of the exact 2026-09 gap proving the detector
 actually catches it, not just passes trivially.
 
-**PR 11 (2026-09) follow-up — Communities nests inside CFO Toolbox the same
+*(The layout in the next paragraph was replaced by the 2027-01 admin home.)* **PR 11 (2026-09) follow-up — Communities nests inside CFO Toolbox the same
 way Software does, and System splits into two groups.** A new
 `_COMMUNITIES_TOOLS` tuple (Communities, Community categories) pulls those
 two cards out of `_TOOLBOX_TOOLS`'s flat item list into their own nested

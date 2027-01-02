@@ -64,7 +64,7 @@ def test_page_is_public_no_login_required(env):
     for c in (_client(env), _member_client(env), _admin_client(env)):
         resp = c.get("/tools/fpa-buddy/how-it-works", follow_redirects=False)
         assert resp.status_code == 200
-        assert "How Henry works" in resp.text
+        assert ">How Henry works</a>" in resp.text
 
 
 def test_old_admin_url_no_longer_serves_the_page(env):
@@ -135,7 +135,7 @@ def test_admin_hub_card_links_to_the_public_page(env):
     resp = c.get("/admin")
     assert resp.status_code == 200
     assert "/tools/fpa-buddy/how-it-works" in resp.text
-    assert "How Henry works" in resp.text
+    assert ">How Henry works</a>" in resp.text
 
 
 # --- CFO-audience rewrite (2026-09): diagram and engine-detail callout gone -
