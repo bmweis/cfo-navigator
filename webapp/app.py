@@ -1820,6 +1820,7 @@ _CSS = """
   --navy-wash:#EEF1F7;     /* soft navy fill — chip/ghost hovers */
   /* Navy ramp — six sequential steps for a Buddy chart with more than four parts (a coverage distribution); no coral */
   --ramp-1:#002975; --ramp-2:#27458B; --ramp-3:#4E6AA8; --ramp-4:#7487BB; --ramp-5:#9DADD2; --ramp-6:#C9D2E8;
+  --on-navy:#FFFFFF;       /* words on a navy fill (buttons); flips on navy pages, where the fill is white */
   --accent:#002975;        /* legacy name now = navy (keeps old markup working) */
   --accent-light:#EEF1F7;  /* legacy name now = --navy-wash */
   /* Brand — Seafoam/Green (cool accent). deep · mid · base · wash */
@@ -1971,8 +1972,8 @@ a.btn,.site-nav a,.site-header .logo,.site-footer a,a.tp-chip{text-decoration:no
 .site-nav a.active{color:var(--ink);font-weight:600;border-bottom:2px solid var(--seafoam);padding-bottom:3px;}
 .site-nav .sep{width:1px;height:15px;background:var(--line-strong);}
 /* "Sign in" reads as a distinct pill CTA, not just another nav link */
-.site-nav a.nav-cta{background:var(--navy);color:#fff;padding:9px 18px;border-radius:10px;font-weight:600;}
-.site-nav a.nav-cta:hover{background:var(--navy-deep);color:#fff;text-decoration:none;}
+.site-nav a.nav-cta{background:var(--navy);color:var(--on-navy);padding:9px 18px;border-radius:10px;font-weight:600;}
+.site-nav a.nav-cta:hover{background:var(--navy-deep);color:var(--on-navy);text-decoration:none;}
 /* Admin nav/hub count badges — white text on --alert fill. Recolored from
    coral (2026-09): a needs-attention count is a status signal, and per
    BRAND.md status belongs to the --good/--caution/--alert family, coral is
@@ -2127,13 +2128,23 @@ p{margin:0 0 16px;color:var(--ink-soft);}
 .article-atlantic .tool-prose p{line-height:1.75;margin-bottom:22px;}
 
 /* Buttons — primary navy fill, ghost navy outline. Seafoam is NEVER a button. */
-.btn{display:inline-flex;align-items:center;justify-content:center;padding:0 22px;background:var(--navy);color:#fff;border-radius:10px;font:600 15px var(--font-body);border:1px solid var(--navy);cursor:pointer;white-space:nowrap;}
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:0 22px;background:var(--navy);color:var(--on-navy);border-radius:10px;font:600 15px var(--font-body);border:1px solid var(--navy);cursor:pointer;white-space:nowrap;}
 .btn:hover{background:var(--navy-deep);border-color:var(--navy-deep);text-decoration:none;}
 .btn-ghost{background:transparent;color:var(--navy);border:1px solid var(--navy);}
 .btn-ghost:hover{background:var(--accent-light);color:var(--navy);}
 /* Two buttons side by side in one actions cell share one width (round 4, A7), so Approve and Reject line up. */
 :root{--pair-btn-w:96px;}
 .btn-pair{min-width:var(--pair-btn-w);}
+/* Buttons on one public page share one width (BRAND.md section 5): put them in a .btn-set. On a phone they share
+   equal columns instead, one per row when two don't fit. */
+:root{--page-btn-w:180px;}
+.btn-set{display:flex;flex-wrap:wrap;gap:10px;}
+.btn-set .btn{width:var(--page-btn-w);padding-left:8px;padding-right:8px;}
+@media (max-width:600px){.btn-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}
+  .btn-set .btn{width:auto;}}
+/* The same rule where the row holds more than buttons: a profile's top row, the directory pager, the compare bar. */
+.tp-hero-actions .btn{width:132px;padding-left:8px;padding-right:8px;}
+:is([id=tool-pagination],[id=comm-pagination],[id=tool-compare-bar],[id=comm-compare-bar]) .btn{width:112px;}
 
 /* One button height (BRAND.md section 5). Every button-like control renders at --control-h: the height and
    vertical padding below are !important so an inline style or a page rule cannot change them. The 44px phone
@@ -2253,6 +2264,43 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
   .site-nav a.nav-cta{background:transparent;color:rgba(255,255,255,.82);padding:13px 24px;border-radius:0;font-weight:400;}
   .site-nav a.nav-cta:hover{background:rgba(255,255,255,.06);color:#fff;}
 }
+
+/* Navy pages (2027-01-01, Brian's pick): navy ground, white words, white boxes. _page(navy=True) puts .on-navy on
+   <body>. The color tokens are re-pointed there, so every rule that already uses a token follows along. Anything
+   that sits on a white or pale box (.on-light and the list beside it) gets the ordinary values back; those
+   repeat :root, and tests/test_navy_pages.py keeps the two equal. */
+.on-navy{--bg:#002975;--ink:#FFFFFF;--ink-soft:#EEF1F7;--muted:#C9D2E8;--navy:#FFFFFF;--navy-deep:#A3E5D4;--on-navy:#002975;--accent:#FFFFFF;
+  --navy-wash:rgba(255,255,255,.12);--accent-light:rgba(255,255,255,.12);
+  --seafoam-deep:#A3E5D4;--seafoam-wash:rgba(163,229,212,.16);--line:#3F5C9A;--line-strong:#3F5C9A;}
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background:var(--surface"],[style*="background:var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"],[id=pw-nudge-banner],input,textarea,select){
+  --bg:#F5F4EF;--ink:#1a1a1a;--ink-soft:#3a3833;--muted:#6F6A60;--navy:#002975;--navy-deep:#001B4F;--on-navy:#FFFFFF;--accent:#002975;
+  --navy-wash:#EEF1F7;--accent-light:#EEF1F7;
+  --seafoam-deep:#1F7A66;--seafoam-wash:#EAF7F2;--line:#E4E0D6;--line-strong:#D6D1C4;color:var(--ink-soft);}
+.on-navy .disclosure-caret{filter:brightness(0) invert(1);}
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background:var(--surface"],[style*="background:var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"]) .disclosure-caret{filter:none;}
+.on-navy .site-footer{background:#001B4F;}
+/* Long reads: a cream box, dark words on light. On a wide screen the box grows past the reading column by its own
+   padding, so the lines stay as long as they were. */
+.on-navy .article-sheet{background:var(--bg);border-radius:14px;padding:32px 40px 24px;}
+/* Buddy: the past questions and the open conversation each sit in the same cream box. */
+.on-navy :is(.ask-pq,[id=ask-thread]:not(:empty)){background:var(--bg);border-radius:14px;padding:24px 28px 20px;}
+@media(max-width:600px){.on-navy :is(.ask-pq,[id=ask-thread]:not(:empty)){padding:16px 12px 12px;}}
+/* The visitor's own question: warm gray with dark words. Navy read as a hole in the box, a lighter blue as busy (Brian, 2027-01-01). */
+.on-navy .ask-q-bubble{background:var(--line-strong);color:var(--ink);}
+@media(min-width:900px){.on-navy .tool-prose>.article-sheet{margin-left:-40px;margin-right:-40px;}}
+@media(max-width:600px){.on-navy .article-sheet{padding:22px 18px 12px;margin-left:-10px;margin-right:-10px;}}
+/* A full-width white button under white fields reads as one more field. */
+.on-navy form>.btn{justify-self:start;}
+.on-navy .form-error{background:#fee2e2;border-radius:10px;padding:10px 16px;}
+/* A white cut-out edge, like a sticker, so black outlines still read on navy. */
+.on-navy .missing-art{filter:drop-shadow(2px 0 0 #FFFFFF) drop-shadow(-2px 0 0 #FFFFFF) drop-shadow(0 2px 0 #FFFFFF) drop-shadow(0 -2px 0 #FFFFFF);}
+/* Toolbox pages: the picked game pill, the question bubble and the compare bar each need to stand off the navy ground. */
+.on-navy .mm-q-bubble{background:#D6D1C4;color:#1a1a1a;}
+.on-navy :is(.tp-fn-mark,.tp-footnote .tp-fn-mark){color:var(--muted);}
+.on-navy :is(.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared){color:var(--navy);}
+.on-navy :is(.sdr-rank-pill,.sdr-boat-pill).sdr-active{box-shadow:0 0 0 2px #FFFFFF;}
+.on-navy :is([id=tool-compare-bar],[id=comm-compare-bar]){background:#001B4F!important;border:1px solid #3F5C9A;}
+@media(max-width:760px){.on-navy .site-nav{background:#001B4F;}}
 
 /* Standard expand/collapse indicator (Phase J1) — one shape, one rotation
    convention, used by every <details>/<summary> disclosure site-wide.
@@ -2797,7 +2845,9 @@ _CHAR_BUDGET_JS = """(function(){
 
 def _page(title: str, active: str, body: str, authed: bool = False,
           role: str | None = None, *, request: Request | None = None,
-          og_description: str | None = None, og_image_slug: str | None = None) -> str:
+          og_description: str | None = None, og_image_slug: str | None = None,
+          navy: bool = False) -> str:
+    # navy: paint the page navy with white boxes (.on-navy in _CSS). Admin never does.
     # role: "admin" | "user" | "guest". Falls back to authed for legacy callers.
     if role is None:
         role = "admin" if authed else "guest"
@@ -2876,7 +2926,7 @@ def _page(title: str, active: str, body: str, authed: bool = False,
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Caveat:wght@700&family=Permanent+Marker&display=swap" rel="stylesheet">
-<style>{_CSS}</style></head><body>
+<style>{_CSS}</style></head><body{' class="on-navy"' if navy else ""}>
 <header class="site-header">
   <a class="logo" href="/">Brian Weisberg</a>
   <button class="nav-toggle" aria-label="Menu" onclick="document.getElementById('nav').classList.toggle('open')">&#9776;</button>
@@ -2932,6 +2982,35 @@ def _sticker(text: str, *, rotate: float = 5, top: str = "-10px",
     )
 
 
+def _tp_fold(head_html: str, body_html: str) -> str:
+    """One box on a vendor or community page that a reader can close and open again: its
+    heading is the summary, with the chevron at the right (BRAND.md's
+    group-level disclosure). Loads open, so nothing on the page is hidden
+    until the reader hides it."""
+    return (f'<details class="tp-fold" open><summary>{head_html}'
+            f'<span class="disclosure-caret" aria-hidden="true"></span></summary>{body_html}</details>')
+
+
+# Shared by the vendor and community profile pages (spliced into an f-string, so plain braces).
+_TP_FOLD_CSS = """.tp-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;}
+.tp-fold>summary .tp-card-h{margin:0;min-width:0;}
+.tp-fold[open]>summary{margin-bottom:14px;}
+.tp-fold>summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:3px;}
+/* The top padding keeps the chevron clear of the Featured sticker on this corner. */
+.tp-shot-card .tp-fold>summary{padding:12px 8px 0;}
+.tp-shot-card .tp-fold:not([open])>summary{padding-bottom:12px;}"""
+
+
+def _tp_bottom_line(text: str, badge: str) -> str:
+    """The seafoam "Bottom line" callout that opens a vendor or community page."""
+    head = ('<div style="font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;'
+            f'color:var(--seafoam-deep);">Bottom line{badge}</div>')
+    body = ('<div class="narrative-md" style="color:var(--navy);font-size:16px;line-height:1.5;'
+            f'overflow-wrap:break-word;word-break:break-word;">{render_narrative_markdown(text)}</div>')
+    return ('<div style="background:var(--seafoam-wash);border-top:2px solid var(--seafoam-mid);'
+            f'border-radius:0 0 10px 10px;padding:18px 22px;">{_tp_fold(head, body)}</div>')
+
+
 def _empty_state_card(title: str, text: str) -> str:
     """Visitor-and-admin-visible placeholder for a whole profile-page
     section that's never been generated/populated at all (Software and
@@ -2950,8 +3029,9 @@ def _empty_state_card(title: str, text: str) -> str:
     string it's given. Distinct from a single empty field inside an
     otherwise-populated section, which shows muted "No details available"
     text inline — that case predates this standard and needed no change."""
-    return (f'<div class="tp-card"><h2 class="tp-card-h">{_esc(title)}</h2>'
-            f'<p style="margin:0;color:var(--muted);font-style:italic;">{_esc(text)}</p></div>')
+    head = f'<h2 class="tp-card-h">{_esc(title)}</h2>'
+    line = f'<p style="margin:0;color:var(--muted);font-style:italic;">{_esc(text)}</p>'
+    return f'<div class="tp-card">{_tp_fold(head, line)}</div>'
 
 
 def _empty_state_text(visitor_text: str, admin_suffix: str = "", authed: bool = False) -> str:
@@ -3576,10 +3656,10 @@ def _screenshot_card_html(entity: dict, featured_sticker: str = "") -> str:
                        '}</script>')
         card_class = "tp-card tp-shot-card has-app"
 
+    body_html = _tp_fold(f'<h2 class="tp-card-h">{_esc(tool_labels.SCREENSHOT)}</h2>', slides_html + toggle_html)
     return f"""<div class="{card_class}">
   {featured_sticker}
-  {slides_html}
-  {toggle_html}
+  {body_html}
 </div>"""
 
 
@@ -4181,18 +4261,21 @@ def _software_products_card(products: list[dict]) -> str:
                 f'<span class="tp-product-sold">{label}{checked}</span></li>')
 
     return f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(tool_labels.PRODUCTS)}</h2>
-  <ul class="tp-product-list">{"".join(_row(p) for p in products)}</ul>
+  {_tp_fold(f'<h2 class="tp-card-h">{_esc(tool_labels.PRODUCTS)}</h2>',
+            f'<ul class="tp-product-list">{"".join(_row(p) for p in products)}</ul>')}
 </div>"""
 
 
 def _software_key_features_card(feature_links: list[dict], *, authed: bool = False,
-                                tool_name: str = "") -> str:
+                                tool_name: str = "", primary_category: str = "") -> str:
     """Public "Key features" card (Feature Taxonomy Phase 2) — ALWAYS
     renders, for every tool. Links are grouped by category only when they
     span more than one seeded category; a single-category tool gets a flat
-    list with no redundant sub-heading. Availability/AI indicators are tags
-    next to each feature name, not a separate table column — plain-language
+    list with no redundant sub-heading. Each category is a <details> with its
+    feature count: `primary_category` comes first and loads open, the rest load
+    closed (2027-01, a vendor can list 50 features across four categories).
+    Availability/AI indicators are tags next to each feature name, not a
+    separate table column — plain-language
     feature names in a compact list read better than a table when there's
     no standalone/bundled distinction to carry per §6 of the rules doc (the
     governed model only ever has native/add-on, never "unset").
@@ -4210,14 +4293,15 @@ def _software_key_features_card(feature_links: list[dict], *, authed: bool = Fal
                        '<button type="button" class="tp-link-btn" onclick="openFeatureSuggest(\'new_feature\',this)">'
                        'Don&rsquo;t see a feature that should be here? Suggest one &rarr;</button></p>')
 
+    heading = f'<h2 class="tp-card-h">{_esc(tool_labels.KEY_FEATURES)}</h2>'
+
     if not feature_links:
         # font-style:italic (item 2, empty-state visual QA pass): matches
         # the muted-italic treatment every other empty-state line on this
         # pass uses, for one visual language across the whole card.
-        return f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(tool_labels.KEY_FEATURES)}</h2>
-  <p style="margin:0;color:var(--muted);font-style:italic;">Coming soon&mdash;we&rsquo;re mapping this tool against our curated feature taxonomy.</p>
-</div>"""
+        coming_soon = ('<p style="margin:0;color:var(--muted);font-style:italic;">Coming soon&mdash;we&rsquo;re '
+                       'mapping this tool against our curated feature taxonomy.</p>')
+        return f'<div class="tp-card">{_tp_fold(heading, coming_soon)}</div>'
 
     def _tag(label: str, cls: str) -> str:
         return f'<span class="tp-feature-tag {cls}">{_esc(label)}</span>'
@@ -4293,25 +4377,27 @@ def _software_key_features_card(feature_links: list[dict], *, authed: bool = Fal
             for fam, members in groups
         )
 
-    categories: list[str] = []
+    by_category: dict[str, list[dict]] = {}
     for link in feature_links:
-        if link["category_name"] not in categories:
-            categories.append(link["category_name"])
+        by_category.setdefault(link["category_name"], []).append(link)
+    # Stable sort: the primary category first, the others in the order they came.
+    categories = sorted(by_category.items(), key=lambda c: c[0] != primary_category)
 
     if len(categories) > 1:
         sections_html = "".join(
-            f'<div class="tp-feature-group"><h3 class="tp-feature-group-h">{_esc(cat)}</h3>'
-            + _list_html([l for l in feature_links if l["category_name"] == cat], 4)
-            + '</div>'
-            for cat in categories
+            f'<details class="tp-feature-group"{" open" if i == 0 else ""}><summary>'
+            f'<span class="disclosure-caret" aria-hidden="true"></span>'
+            f'<h3 class="tp-feature-group-h">{_esc(cat)}</h3>'
+            f'<span class="tp-feature-group-n">{len(links)} feature{"s" if len(links) != 1 else ""}</span></summary>'
+            + _list_html(links, 4)
+            + '</details>'
+            for i, (cat, links) in enumerate(categories)
         )
     else:
         sections_html = _list_html(feature_links, 3)
 
     return f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(tool_labels.KEY_FEATURES)}</h2>
-  {sections_html}
-  {suggest_footer}
+  {_tp_fold(heading, sections_html + suggest_footer)}
 </div>
 <div class="tp-footnote" style="margin-top:8px;">
   <span>{_FEATURES_SOURCING_DISCLAIMER}</span>
@@ -4744,13 +4830,13 @@ async def _missing_page_handler(request: Request, exc: StarletteHTTPException):
     detail_html = f'<p style="font-size:14px;color:var(--muted);margin:0 0 20px;">{_esc(detail)}</p>' if detail else ""
     heading, line, art = _missing_page_art(request.url.path)
     body = f"""<div class="page page-form" style="text-align:center;">
-<svg width="110" height="110" viewBox="0 0 80 80" fill="none" stroke="#0d0d0d" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" style="display:block;margin:0 auto 20px;">{art}</svg>
+<svg width="110" height="110" viewBox="0 0 80 80" fill="none" stroke="#0d0d0d" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" class="missing-art" style="display:block;margin:0 auto 20px;">{art}</svg>
 <h1 style="line-height:1.2;">{_underline_phrase(heading, heading, 3.5)}</h1>
 <p style="color:var(--ink-soft);margin:8px 0 20px;">{line}</p>
 {detail_html}
 <a href="/" class="btn">Back to home</a>
 </div>"""
-    return HTMLResponse(_page("Page not found", "", body, role=_role(request), request=request), status_code=404)
+    return HTMLResponse(_page("Page not found", "", body, role=_role(request), request=request, navy=True), status_code=404)
 
 
 # ---------------------------------------------------------------------------
@@ -4769,7 +4855,7 @@ def login_page(request: Request, next: str = "", error: str = "", reset: str = "
         # Send them to the homepage instead, which anyone can always reach.
         dest = safe_next if (safe_next and _is_authed(request)) else "/"
         return RedirectResponse(dest, status_code=303)
-    err = ('<p style="color:#b91c1c;font-size:14px;margin:0 0 16px;">That didn&rsquo;t work—check your details and try again.</p>'
+    err = ('<p class="form-error" style="color:#b91c1c;font-size:14px;margin:0 0 16px;">That didn&rsquo;t work—check your details and try again.</p>'
            if error else "")
     reset_notice = ('<p style="background:#d1fae5;color:#065f46;border-radius:10px;padding:10px 16px;'
                      'font-size:14px;margin:0 0 16px;">Password updated—sign in with your new password.</p>'
@@ -4800,7 +4886,7 @@ def login_page(request: Request, next: str = "", error: str = "", reset: str = "
 </form>
 <p style="margin:18px 0 0;"><a href="/forgot-password" style="font-size:13px;color:var(--muted);">Forgot your password?</a></p>
 </div>"""
-    return HTMLResponse(_page("Sign in—Brian Weisberg", "", body, request=request))
+    return HTMLResponse(_page("Sign in—Brian Weisberg", "", body, request=request, navy=True))
 
 
 @app.get("/forgot-password", response_class=HTMLResponse)
@@ -4815,7 +4901,7 @@ reset link is on its way—it expires in 1 hour. If we don&rsquo;t have an email
 notified and will reset it for you directly.</p>
 <p><a href="/login" style="font-size:14px;">&larr; Back to sign in</a></p>
 </div>"""
-        return HTMLResponse(_page("Forgot password—Brian Weisberg", "", body, request=request))
+        return HTMLResponse(_page("Forgot password—Brian Weisberg", "", body, request=request, navy=True))
     body = """<div class="page page-form">
 <h1>Forgot your password?</h1>
 <p style="color:var(--muted);margin:4px 0 28px;">Enter your username and we&rsquo;ll email you a reset link.</p>
@@ -4826,7 +4912,7 @@ notified and will reset it for you directly.</p>
 </form>
 <p style="margin:18px 0 0;"><a href="/login" style="font-size:13px;color:var(--muted);">&larr; Back to sign in</a></p>
 </div>"""
-    return HTMLResponse(_page("Forgot password—Brian Weisberg", "", body, request=request))
+    return HTMLResponse(_page("Forgot password—Brian Weisberg", "", body, request=request, navy=True))
 
 
 @app.post("/forgot-password")
@@ -4892,8 +4978,8 @@ def reset_password_page(request: Request, token: str = "", error: str = ""):
 Request a new one below.</p>
 <p><a href="/forgot-password" class="btn" style="display:inline-block;">Request a new link</a></p>
 </div>"""
-        return HTMLResponse(_page("Link expired—Brian Weisberg", "", body, request=request))
-    err = ('<p style="color:#b91c1c;font-size:14px;margin:0 0 16px;">Password must be at least 8 characters.</p>'
+        return HTMLResponse(_page("Link expired—Brian Weisberg", "", body, request=request, navy=True))
+    err = ('<p class="form-error" style="color:#b91c1c;font-size:14px;margin:0 0 16px;">Password must be at least 8 characters.</p>'
            if error else "")
     body = f"""<div class="page page-form">
 <h1>Set a new password</h1>
@@ -4906,7 +4992,7 @@ Request a new one below.</p>
   <button type="submit" class="btn">Set new password</button>
 </form>
 </div>"""
-    return HTMLResponse(_page("Reset password—Brian Weisberg", "", body, request=request))
+    return HTMLResponse(_page("Reset password—Brian Weisberg", "", body, request=request, navy=True))
 
 
 @app.post("/reset-password")
@@ -4991,12 +5077,12 @@ def change_password_page(request: Request, error: str = ""):
 <p style="color:var(--muted);margin:4px 0 20px;">Your password has been changed.</p>
 <p><a href="/" style="font-size:14px;">&larr; Back to the site</a></p>
 </div>"""
-        return HTMLResponse(_page("Password updated—Brian Weisberg", "", body, authed=_is_authed(request), request=request))
+        return HTMLResponse(_page("Password updated—Brian Weisberg", "", body, authed=_is_authed(request), request=request, navy=True))
     err = ""
     if error == "current":
-        err = '<p style="color:#b91c1c;font-size:14px;margin:0 0 16px;">That current password isn&rsquo;t right—try again.</p>'
+        err = '<p class="form-error" style="color:#b91c1c;font-size:14px;margin:0 0 16px;">That current password isn&rsquo;t right—try again.</p>'
     elif error == "short":
-        err = '<p style="color:#b91c1c;font-size:14px;margin:0 0 16px;">New password must be at least 8 characters.</p>'
+        err = '<p class="form-error" style="color:#b91c1c;font-size:14px;margin:0 0 16px;">New password must be at least 8 characters.</p>'
     body = f"""<div class="page page-form">
 <h1>Change your password</h1>
 <p style="color:var(--muted);margin:4px 0 28px;">Enter your current password and choose a new one.</p>
@@ -5009,7 +5095,7 @@ def change_password_page(request: Request, error: str = ""):
   <button type="submit" class="btn">Update password</button>
 </form>
 </div>"""
-    return HTMLResponse(_page("Change password—Brian Weisberg", "", body, authed=_is_authed(request), request=request))
+    return HTMLResponse(_page("Change password—Brian Weisberg", "", body, authed=_is_authed(request), request=request, navy=True))
 
 
 @app.post("/change-password")
@@ -5379,13 +5465,13 @@ def homepage(request: Request):
   </div>
 </div>
 </div>"""
-    return HTMLResponse(_page("Home", "Home", body, role=_role(request), request=request,
+    return HTMLResponse(_page("Home", "Home", body, role=_role(request), request=request, navy=True,
                                og_description=_esc_attr_normalize(_hero_og_description(homepage_headline, homepage_subhead))))
 
 
 # About's personal side. Code, not an admin setting: it changes about as often
 # as Brian's hobbies do.
-_OFF_THE_CLOCK_HTML = """<div style="background:var(--seafoam-wash);border-radius:14px;padding:20px 24px;margin-top:28px;">
+_OFF_THE_CLOCK_HTML = """<div class="on-light" style="background:var(--seafoam-wash);border-radius:14px;padding:20px 24px;margin-top:28px;">
   <h2 style="margin:0 0 8px;">Off the clock</h2>
   <p style="margin:0;">Hoops. MF DOOM, The Roots and J Dilla. Nirvana and Foo Fighters. Snowboards and skateboards. Street art. A Jeep Wrangler. Whatever the 3D printer is making. Dinner with no recipe.</p>
 </div>"""
@@ -5423,7 +5509,7 @@ def about_page(request: Request):
 </div>
 <p style="font-size:12px;color:var(--muted);margin:8px 0 24px;font-style:italic;">Rider: Brian Weisberg. Spot: Abacum AI Summit, New York, April 2026.</p>
 
-<div style="display:flex;gap:12px;flex-wrap:wrap;">
+<div class="btn-set">
   <a href="/thought-leadership" class="btn">Thought leadership</a>
   <a href="/contact" class="btn btn-ghost">Say what&rsquo;s up</a>
   <a href="/how-this-is-built" class="btn btn-ghost">How this is built</a>
@@ -5431,7 +5517,7 @@ def about_page(request: Request):
 </div>
 </div>
 </div>"""
-    return HTMLResponse(_page("About—Brian Weisberg", "About", body, role=_role(request), request=request))
+    return HTMLResponse(_page("About—Brian Weisberg", "About", body, role=_role(request), request=request, navy=True))
 
 
 # Seed data for scripts/migrate_ai_surfaces.py only — the four cards below
@@ -5749,7 +5835,8 @@ def how_this_is_built(request: Request):
 <div class="oc-body" style="color:var(--ink-soft);margin:-4px 0 10px;font-size:16px;line-height:1.65;">{_render_original_content_markdown(intro_copy)}</div>
 <p style="margin:0 0 28px;"><a href="#where-ai-shows-up" style="font-size:14px;font-weight:600;color:var(--navy);">Skip to how the tooling works &rarr;</a></p>
 
-<h2>Why I built this</h2>
+<div class="on-light article-sheet">
+<h2 style="margin-top:0;">Why I built this</h2>
 <div class="oc-body">{_render_original_content_markdown(why_copy)}</div>
 
 <h2 id="where-ai-shows-up" style="margin-top:8px;">Where AI shows up</h2>
@@ -5766,8 +5853,9 @@ def how_this_is_built(request: Request):
 <div class="oc-body" style="border-top:1px solid var(--line);margin-top:34px;padding-top:18px;font-size:14px;color:var(--muted);">{_render_original_content_markdown(footnote_copy)}</div>
 </div>
 </div>
+</div>
 <style>{_OC_ARTICLE_CSS}</style>"""
-    return HTMLResponse(_page("How this is built—Brian Weisberg", "About", body, role=_role(request), request=request))
+    return HTMLResponse(_page("How this is built—Brian Weisberg", "About", body, role=_role(request), request=request, navy=True))
 
 
 def _ai_surface_article_body(row: dict) -> str:
@@ -5782,7 +5870,7 @@ def _ai_surface_article_body(row: dict) -> str:
 <div class="tool-prose">
 <p style="margin:0 0 12px;"><a href="/how-this-is-built" style="font-size:13px;color:var(--muted);">&larr; How this is built</a></p>
 <h1 style="margin:0 0 36px;">{_esc(row["title"])}</h1>
-<div class="oc-body">{body_html}</div>
+<div class="on-light article-sheet"><div class="oc-body">{body_html}</div></div>
 </div>
 </div>"""
 
@@ -5807,7 +5895,7 @@ def ai_surface_article(request: Request, slug: str):
     # ai_surfaces.teaser is stored as plain text, unlike original_content.teaser
     # (pre-encoded HTML entities) — _esc_attr_normalize() handles both
     # conventions correctly with one rule. See its own docstring.
-    return HTMLResponse(_page(f'{row["title"]}—Brian Weisberg', "About", body, role=_role(request),
+    return HTMLResponse(_page(f'{row["title"]}—Brian Weisberg', "About", body, role=_role(request), navy=True,
                                request=request, og_description=_esc_attr_normalize(row["teaser"]),
                                og_image_slug=slug))
 
@@ -6071,7 +6159,7 @@ def current_feed(request: Request):
 <p style="color:var(--muted);font-size:13px;margin:16px 0 0;">Have something you think I should add to the list? <a href="/contact">Send me the demo track</a> and you might see it show up on a future update.</p>
 </div>
 <style>{_CURRENT_FEED_CSS}</style>"""
-    return HTMLResponse(_page("Current Feed—Brian Weisberg", "About", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Current Feed—Brian Weisberg", "About", body, role=_role(request), request=request, navy=True))
 
 
 _AI_SURFACE_SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -6611,7 +6699,7 @@ function toggleTLDesc(btn, descId) {
 }
 </script>"""
     body += "</div>"
-    return HTMLResponse(_page("Thought leadership—Brian Weisberg", "Thought leadership", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Thought leadership—Brian Weisberg", "Thought leadership", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/growth-engine-ratio")
@@ -6648,8 +6736,9 @@ def growth_engine_calculator(request: Request):
   .ger-grid-3{display:grid;grid-template-columns:88px 1fr 1fr 1fr;gap:10px;align-items:center;}
   .ger-modes{display:flex;flex-wrap:wrap;gap:8px;}
   .ger-mode{font:inherit;font-size:14px;font-weight:500;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:999px;padding:0 16px;cursor:pointer;}
+  .on-navy .ger-mode{background:transparent;}
   .ger-mode:hover{background:var(--accent-light);color:var(--ink);}
-  .ger-mode-on{background:var(--accent) !important;color:#fff !important;border-color:var(--accent) !important;}
+  .ger-mode-on{background:var(--accent) !important;color:var(--on-navy) !important;border-color:var(--accent) !important;}
   .ger-in{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:15px;background:var(--bg);}
   .qlabel{font-size:13px;color:var(--ink);font-weight:500;}
   .qhead{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;}
@@ -6695,7 +6784,7 @@ def growth_engine_calculator(request: Request):
   <button class="ger-mode" id="tab-timeline" onclick="setMode('timeline')">Timeline</button>
 </div>
 
-<div class="ger-card" style="background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px 32px;margin:0 0 40px;">
+<div class="ger-card on-light" style="background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px 32px;margin:0 0 40px;">
   <div id="panel-point">
   <div style="display:grid;gap:20px;">
 
@@ -6757,9 +6846,9 @@ def growth_engine_calculator(request: Request):
       </div>
     </div>
 
-    <div>
-      <button onclick="calcGER()" class="btn" style="padding:12px 28px;font-size:16px;">Calculate my ratio</button>
-      <button onclick="loadExample()" class="btn btn-ghost" style="margin-left:12px;">Load worked example</button>
+    <div class="btn-set">
+      <button onclick="calcGER()" class="btn">Calculate my ratio</button>
+      <button onclick="loadExample()" class="btn btn-ghost">Load worked example</button>
     </div>
   </div>
 
@@ -6803,9 +6892,9 @@ def growth_engine_calculator(request: Request):
       <span class="qhead">Quarter</span><span class="qhead">Revenue</span><span class="qhead">GTM spend</span><span class="qhead">R&amp;D spend</span>
     </div>
     <div id="tl-rows" style="display:grid;gap:8px;"></div>
-    <div style="margin-top:22px;">
-      <button onclick="calcTimeline()" class="btn" style="padding:12px 28px;font-size:16px;">Plot timeline</button>
-      <button onclick="loadTimelineExample()" class="btn btn-ghost" style="margin-left:12px;">Load example</button>
+    <div class="btn-set" style="margin-top:22px;">
+      <button onclick="calcTimeline()" class="btn">Plot timeline</button>
+      <button onclick="loadTimelineExample()" class="btn btn-ghost">Load example</button>
     </div>
     <div id="tl-result" style="display:none;margin-top:26px;padding-top:24px;border-top:1px solid var(--line);"></div>
   </div>
@@ -7237,7 +7326,7 @@ function loadTimelineExample() {
 // Build the timeline table up front so its rows exist before the user switches tabs.
 renderTL();
 </script>"""
-    return HTMLResponse(_page("Growth Engine Ratio calculator—Brian Weisberg", "Thought leadership", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Growth Engine Ratio calculator—Brian Weisberg", "Thought leadership", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/finops-ai-hackathon")
@@ -7286,7 +7375,7 @@ def original_content_article(request: Request, slug: str):
     # convention and ai_surfaces'/homepage's plain-text convention correctly
     # with one shared rule. See its own docstring for why a plain _esc()
     # call would double-escape this field specifically.
-    return HTMLResponse(_page(f'{row["title"]}—Brian Weisberg', "Thought leadership", body, role=_role(request),
+    return HTMLResponse(_page(f'{row["title"]}—Brian Weisberg', "Thought leadership", body, role=_role(request), navy=True,
                                request=request, og_description=_esc_attr_normalize(row["teaser"]),
                                og_image_slug=slug))
 
@@ -8859,7 +8948,7 @@ def play_sail_dont_row(request: Request):
     finally:
         lib.close()
     body = _sdr_build_body(ranks, signed_in=_is_member(request), is_admin=_role(request) == "admin")
-    return HTMLResponse(_page("Sail, don't row—Brian Weisberg", "Sail, don't row", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Sail, don't row—Brian Weisberg", "Sail, don't row", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/play/submit")
@@ -8959,7 +9048,7 @@ def play_leaderboard(request: Request, scope: str = "week"):
 .sdr-lb-tab{font:700 12px var(--font-head);padding:7px 14px;border-radius:8px;border:1px solid var(--line);
   background:#fff;color:var(--muted);}
 .sdr-lb-tab:hover{text-decoration:none;background:var(--navy-wash);}
-.sdr-lb-tab.active{background:var(--navy);color:#fff;border-color:var(--navy);}
+.sdr-lb-tab.active{background:var(--navy);color:var(--on-navy);border-color:var(--navy);}
 .sdr-leaderboard{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;}
 .sdr-lb-row{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);font-size:14px;}
 .sdr-lb-row:last-child{border-bottom:none;}
@@ -8980,7 +9069,7 @@ visible at a glance, side by side.</p>
 <div class="sdr-leaderboard">""" + rows_html + """</div>
 </div>
 </div>"""
-    return HTMLResponse(_page("Leaderboard—Sail, don't row", "Sail, don't row", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Leaderboard—Sail, don't row", "Sail, don't row", body, role=_role(request), request=request, navy=True))
 
 
 # Query-param values for /contact's `context` param — each maps to a
@@ -9044,7 +9133,7 @@ def contact_page(request: Request, submitted: str = "", message: str = "", conte
 <p>Thanks for reaching out. I'll get back to you shortly.</p>
 <a href="/" class="btn btn-ghost" style="margin-top:8px;">Back to home</a>
 </div>"""
-        return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request, navy=True))
 
     if not message and context in _CONTACT_CONTEXT_PREFIXES:
         message = _CONTACT_CONTEXT_PREFIXES[context]
@@ -9073,7 +9162,7 @@ def contact_page(request: Request, submitted: str = "", message: str = "", conte
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/contact")
@@ -9135,7 +9224,7 @@ def privacy_page(request: Request):
     body = """<div class="page page-form">
 <h1>Privacy notice</h1>
 <p style="color:var(--muted);margin-top:-8px;"><em>Last updated: October 4, 2026</em></p>
-
+<div class="on-light article-sheet">
 <p>This site (bmweis.com) is a personal project. It doesn't run ads, doesn't sell data, and doesn't share what it collects with anyone outside what's described below.</p>
 
 <h2>What this covers</h2>
@@ -9174,8 +9263,9 @@ def privacy_page(request: Request):
 
 <hr style="border:none;border-top:1px solid var(--line);margin:32px 0;">
 <p style="font-size:13px;color:var(--muted);font-style:italic;">This is a plain-language description of what the site actually does, written by the person who built it&mdash;not a substitute for legal advice.</p>
+</div>
 </div>"""
-    return HTMLResponse(_page("Privacy—Brian Weisberg", "", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Privacy—Brian Weisberg", "", body, role=_role(request), request=request, navy=True))
 
 
 # ---------------------------------------------------------------------------
@@ -9209,7 +9299,7 @@ def library_submit_page(request: Request, submitted: str = ""):
 <p>I review every suggestion personally. If it's a fit for the archive, it'll join the collection.</p>
 <a href="/" class="btn btn-ghost" style="margin-top:8px;">Back to home</a>
 </div>"""
-        return HTMLResponse(_page("Suggestion received—Brian Weisberg", "", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Suggestion received—Brian Weisberg", "", body, role=_role(request), request=request, navy=True))
 
     body = """<div class="page page-form">
 <h1>Suggest a piece for the archive</h1>
@@ -9246,7 +9336,7 @@ def library_submit_page(request: Request, submitted: str = ""):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Suggest a piece—Brian Weisberg", "", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Suggest a piece—Brian Weisberg", "", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/library/submit")
@@ -9515,7 +9605,7 @@ def tools_landing(request: Request):
   </div>
 </div>
 </div>"""
-    return HTMLResponse(_page("CFO Toolbox—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("CFO Toolbox—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/software", response_class=HTMLResponse)
@@ -9660,7 +9750,7 @@ Not sure which tool's for you? {(
 .tcat-btn{{font-size:13px;font-weight:500;padding:0 14px;border-radius:20px;border:1px solid var(--line);
   background:none;color:var(--muted);cursor:pointer;white-space:nowrap;}}
 .tcat-btn:hover{{background:var(--accent-light);color:var(--ink);}}
-.tcat-active{{background:var(--accent)!important;color:#fff!important;border-color:var(--accent)!important;}}
+.tcat-active{{background:var(--accent)!important;color:var(--on-navy)!important;border-color:var(--accent)!important;}}
 #tool-pagination .btn:disabled{{opacity:.4;cursor:not-allowed;}}
 #tool-pagination .btn:disabled:hover{{background:transparent;color:var(--navy);}}
 #tool-pagination-label{{font-size:13px;color:var(--muted);}}
@@ -10253,7 +10343,7 @@ function submitIntroForm() {
   });
 }
 </script>"""
-    return HTMLResponse(_page("Software—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Software—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 # Registered before /tools/software/{slug} so "compare" isn't swallowed as a
@@ -10299,7 +10389,7 @@ def tools_software_compare(request: Request, ids: str = ""):
 to compare them side by side. Check the box on any card, then use the compare bar at the bottom of the page.</p>
 <a href="/tools/software" class="btn btn-ghost">Back to Software</a>
 </div>"""
-        return HTMLResponse(_page("Compare software—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Compare software—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     _compare_authed = _is_authed(request)
     entities, tag_diff = compare.build_software_compare(tools, citations, competitors)
@@ -10374,7 +10464,7 @@ confirmed yet.</p>
 {_CMP_SHARED_CSS}
 </style>
 <script>{_CMP_SWIPE_HINT_JS}</script>"""
-    return HTMLResponse(_page("Compare software—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Compare software—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 # Chat Matchmaker (Phase 2): same pattern as the Communities matchmaker
@@ -10421,7 +10511,7 @@ def tools_software_find(request: Request):
 .mm-answer ul,.mm-answer ol{margin:0 0 14px;padding-left:22px;}
 .mm-answer li{margin-bottom:5px;}
 .mm-answer a{color:var(--accent);}
-.mm-q-bubble{background:var(--navy);color:#fff;border-radius:14px 14px 2px 14px;padding:12px 18px;font-size:14px;font-weight:500;margin:0 0 8px auto;max-width:80%;width:fit-content;}
+.mm-q-bubble{background:var(--navy);color:var(--on-navy);border-radius:14px 14px 2px 14px;padding:12px 18px;font-size:14px;font-weight:500;margin:0 0 8px auto;max-width:80%;width:fit-content;}
 
 .mm-loading{display:flex;align-items:center;gap:10px;padding:2px 0;}
 .mm-loading .dots{display:flex;gap:5px;}
@@ -10434,7 +10524,7 @@ def tools_software_find(request: Request):
 .mm-fb{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;}
 .mm-fb-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:999px;border:1px solid var(--line-strong);
   background:var(--surface);color:var(--muted);font:600 12px var(--font-body);cursor:pointer;}
-.mm-fb-btn.sel-pos{background:var(--navy);border-color:var(--navy);color:#fff;}
+.mm-fb-btn.sel-pos{background:var(--navy);border-color:var(--navy);color:var(--on-navy);}
 .mm-fb-btn.sel-neg{background:var(--coral-wash);border-color:var(--coral-deep);color:var(--coral-deep);}
 </style>
 
@@ -10564,7 +10654,7 @@ document.addEventListener('keydown', function(e) {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') doMatch();
 });
 </script>"""
-    resp = HTMLResponse(_page("Software matchmaker—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    resp = HTMLResponse(_page("Software matchmaker—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
     _set_visitor_cookie(request, resp, session_id)
     return resp
 
@@ -10670,7 +10760,7 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     # everyone instead of hiding.
     # Competitors: a Logo/Name table rather than the old chip row (Phase F).
     # Sidebar Consolidation pass (2026-09): Competitors moved into the
-    # sidebar (last of screenshot -> Key features -> Competitors) rather
+    # sidebar (last of screenshot -> Products -> Competitors) rather
     # than sitting in the main narrative column below Bottom Line/
     # Description/Agent taxonomy — it's typically a short reference list,
     # not part of the tool's own story, so it belongs with the other
@@ -10689,8 +10779,8 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
             for c in competitors
         )
         competitors_block = f"""<div class="tp-card">
-  <h2 class="tp-card-h">Competitors</h2>
-  <table class="tp-competitor-table"><tbody>{comp_rows}</tbody></table>
+  {_tp_fold('<h2 class="tp-card-h">Competitors</h2>',
+            f'<table class="tp-competitor-table"><tbody>{comp_rows}</tbody></table>')}
 </div>"""
     else:
         _comp_copy = gates.EMPTY_COPY["tool_competitors"]
@@ -10722,11 +10812,7 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     differentiation_block = ""
     if (tool.get("competitive_differentiation") or "").strip():
         _diff_badge = _review_state_badge(_diff_unverified, authed, "tp-verify")
-        differentiation_block = f"""<div style="background:var(--seafoam-wash);border-top:2px solid var(--seafoam-mid);
-  border-radius:0 0 10px 10px;padding:18px 22px;">
-  <div style="font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--seafoam-deep);margin-bottom:6px;">Bottom line{_diff_badge}</div>
-  <div class="narrative-md" style="color:var(--navy);font-size:16px;line-height:1.5;overflow-wrap:break-word;word-break:break-word;">{render_narrative_markdown(tool['competitive_differentiation'])}</div>
-</div>"""
+        differentiation_block = _tp_bottom_line(tool['competitive_differentiation'], _diff_badge)
     else:
         _diff_copy = gates.EMPTY_COPY["tool_differentiation"]
         differentiation_block = _empty_state_card("Bottom line", _empty_state_text(
@@ -10759,10 +10845,12 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     _at_citations_html = _citations_list_html(agent_taxonomy_citations)
     if _at_note:
         _at_badge = _review_state_badge(_at_unverified, authed, "tp-verify")
+        _at_head = (f'<h2 class="tp-card-h"><small>{_esc(tool_labels.EYEBROW_AGENT)}</small>'
+                    f'{_esc(tool_labels.AGENT)}{_at_badge}</h2>')
+        _at_body = f"""<div class="narrative-md">{render_narrative_markdown(tool['agent_taxonomy_note'])}</div>
+  {_at_citations_html}"""
         agent_taxonomy_block = f"""<div class="tp-card">
-  <h2 class="tp-card-h"><small>{_esc(tool_labels.EYEBROW_AGENT)}</small>{_esc(tool_labels.AGENT)}{_at_badge}</h2>
-  <div class="narrative-md">{render_narrative_markdown(tool['agent_taxonomy_note'])}</div>
-  {_at_citations_html}
+  {_tp_fold(_at_head, _at_body)}
 </div>"""
     else:
         _at_copy = gates.EMPTY_COPY["tool_agent_taxonomy"]
@@ -10781,7 +10869,8 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     # seeded category (a tool tagged into both ERP and Close Management, for
     # instance) — a single-category tool's card stays a flat list, no
     # redundant sub-heading repeating what the tool already is.
-    features_card = _software_key_features_card(feature_links, authed=authed, tool_name=tool["name"])
+    features_card = _software_key_features_card(feature_links, authed=authed, tool_name=tool["name"],
+                                                primary_category=tool.get("primary_category") or "")
     products_card = _software_products_card(products)
 
     # Category tags: Phase F4 moved these from their own right-column card
@@ -11028,8 +11117,8 @@ function submitIntroForm() {{
     # The hero itself is now full-width, holding only identity (name, tags,
     # subhead) and actions (review status, Visit/Warm intro/Compare/Edit)—
     # screenshot no longer sits beside it (that was the *hero*/hero pairing;
-    # it now opens the sidebar instead, alongside Key features and
-    # Competitors, per Brian's approved Step 0 proposal).
+    # it now opens the sidebar instead, alongside Competitors, per Brian's
+    # approved Step 0 proposal).
     hero_text = f"""<div class="tp-header-row">
   {_logo_box(tool['name'], tool_logo_url, 56, radius=12)}
   <div>
@@ -11047,10 +11136,10 @@ function submitIntroForm() {{
     description_card = ""
     if (tool.get("description") or "").strip():
         _desc_badge = _review_state_badge(_desc_unverified, authed, "tp-verify")
+        _desc_body = f"""<div class="narrative-md">{render_narrative_markdown(tool['description'])}</div>
+  {_citations_list_html(description_citations)}"""
         description_card = f"""<div class="tp-card">
-  <h2 class="tp-card-h">Description{_desc_badge}</h2>
-  <div class="narrative-md">{render_narrative_markdown(tool['description'])}</div>
-  {_citations_list_html(description_citations)}
+  {_tp_fold(f'<h2 class="tp-card-h">Description{_desc_badge}</h2>', _desc_body)}
 </div>"""
     else:
         # "Description coming soon." is a deliberate contextual variant of
@@ -11066,18 +11155,21 @@ function submitIntroForm() {{
     # page already established (Details/Categories/Similar communities
     # beside its own narrative column). Bottom line -> Description -> Agent
     # taxonomy read as one continuous story about the tool; screenshot ->
-    # Key features -> Competitors are each independently-scannable reference
-    # material, not something a reader works through top to bottom. The
+    # Products -> Competitors are each independently-scannable reference
+    # material, not something a reader works through top to bottom. Key
+    # features closes the main column (2027-01): lists reached 50 features,
+    # which left the main column half empty and pushed Competitors out of
+    # sight, and the wider column fits them two across. The
     # screenshot card always renders something (a "No screenshot yet" frame
     # when none is captured — see _screenshot_card_html), so unlike the old
     # lower_band this sidebar is never empty and needs no single-column
     # collapse branch.
     main_col = f"""{differentiation_block}
 {description_card}
-{agent_taxonomy_block}"""
+{agent_taxonomy_block}
+{features_card}"""
     sidebar_col = f"""{screenshot_block}
 {products_card}
-{features_card}
 {competitors_block}"""
     main_band = f"""<div class="tp-band">
   <div class="tp-col-stack">
@@ -11135,6 +11227,7 @@ function submitIntroForm() {{
 .tp-card-h{{font-family:var(--font-head);font-weight:600;font-size:18px;color:var(--ink);margin:0 0 14px;letter-spacing:-0.01em;}}
 .tp-card-h small{{display:block;font-family:var(--font-body);font-weight:500;font-size:12px;color:var(--muted);
   text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;}}
+{_TP_FOLD_CSS}
 .tp-card p{{font-size:15px;line-height:1.7;color:var(--ink-soft);margin:0;overflow-wrap:break-word;word-break:break-word;}}
 {_NARRATIVE_MD_CSS}
 .tp-shot-card{{padding:12px;text-align:center;position:relative;overflow:visible;}}
@@ -11150,13 +11243,15 @@ function submitIntroForm() {{
   .tp-shot-card.has-app .tp-shot-slide.tp-shot-active{{display:block;}}
   .tp-shot-card.has-app .tp-shot-toggle{{display:inline-block;}}
 }}
-.tp-feature-list{{list-style:none;margin:0;padding:0;font-size:14px;}}
+/* Two across where there's room, one on a phone. Each row draws its own top
+   rule, so the last row looks the same whether it holds one feature or two. */
+.tp-feature-list{{list-style:none;margin:0;padding:0;font-size:14px;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));column-gap:28px;}}
 /* padding-right (item 3, empty-state visual QA pass): reserves room for
    .tp-feature-flag-btn, now position:absolute rather than a flex item—
    see that rule's own comment for why. */
-.tp-feature-list li{{position:relative;padding:8px 28px 8px 0;border-bottom:1px solid var(--line);color:var(--ink-soft);
-  display:flex;align-items:center;gap:8px;flex-wrap:wrap;}}
-.tp-feature-list li:last-child{{border-bottom:none;}}
+.tp-feature-list li{{position:relative;padding:8px 28px 8px 0;border-top:1px solid var(--line);color:var(--ink-soft);
+  display:flex;align-items:center;align-content:flex-start;gap:8px;flex-wrap:wrap;min-width:0;}}
 /* Feature definitions (2026-09): a full-width row under each feature's
    name/tags, collapsed to a derived short line; <details> expands it. */
 .tp-fd{{flex-basis:100%;margin:2px 0 0;font-size:13px;line-height:1.5;color:var(--muted);}}
@@ -11185,11 +11280,16 @@ function submitIntroForm() {{
 .tp-product-cats,.tp-product-sold{{display:block;font-size:13px;color:var(--muted);}}
 .tp-product-sold a{{color:var(--navy);font-weight:500;}}
 .tp-product-checked{{white-space:nowrap;}}
-.tp-feature-group+.tp-feature-group{{margin-top:18px;}}
+.tp-feature-group{{border:1px solid var(--line);border-radius:10px;padding:0 16px;}}
+.tp-feature-group[open]{{padding-bottom:8px;}}
+.tp-feature-group+.tp-feature-group{{margin-top:10px;}}
+.tp-feature-group>summary{{display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;}}
+.tp-feature-group>summary:focus-visible{{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px;}}
+.tp-feature-group-n{{margin-left:auto;font-size:13px;color:var(--muted);white-space:nowrap;}}
 .tp-feature-family+.tp-feature-family{{margin-top:14px;}}
-.tp-feature-family-h{{font-family:var(--font-body);font-size:13px;font-weight:600;color:var(--navy);margin:0 0 2px;}}
+.tp-feature-family-h{{font-family:var(--font-body);font-size:13px;font-weight:600;color:var(--navy);margin:0 0 6px;}}
 .tp-feature-group-h{{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
-  color:var(--seafoam-deep);margin:0 0 4px;}}
+  color:var(--seafoam-deep);margin:0;overflow-wrap:anywhere;}}
 .tp-feature-tag{{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
   border-radius:5px;padding:1px 6px;white-space:nowrap;}}
 .tp-feature-tag-addon{{background:var(--seafoam-wash);color:var(--seafoam-deep);}}
@@ -11272,7 +11372,7 @@ function submitIntroForm() {{
 </style>
 {intro_modal_block}
 {feature_suggest_modal_block}"""
-    return HTMLResponse(_page(f"{tool['name']}—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page(f"{tool['name']}—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 # ---------------------------------------------------------------------------
@@ -11530,7 +11630,7 @@ def tools_resources(request: Request):
 .bench-badge{{font-size:11px;font-weight:500;border-radius:6px;padding:2px 8px;white-space:nowrap;flex-shrink:0;}}
 .bench-desc{{font-size:13px;color:var(--ink-soft);margin:0;line-height:1.5;}}
 </style>"""
-    return HTMLResponse(_page("Resources—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Resources—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 def _visitor_session_id(request: Request) -> str:
@@ -11685,7 +11785,7 @@ groups, associations, and Slack channels. Not sure which community's for you? {(
 .ccat-btn{{font-size:13px;font-weight:500;padding:0 14px;border-radius:20px;border:1px solid var(--line);
   background:none;color:var(--muted);cursor:pointer;white-space:nowrap;}}
 .ccat-btn:hover{{background:var(--accent-light);color:var(--ink);}}
-.ccat-active{{background:var(--accent)!important;color:#fff!important;border-color:var(--accent)!important;}}
+.ccat-active{{background:var(--accent)!important;color:var(--on-navy)!important;border-color:var(--accent)!important;}}
 #comm-pagination .btn:disabled{{opacity:.4;cursor:not-allowed;}}
 #comm-pagination .btn:disabled:hover{{background:transparent;color:var(--navy);}}
 #comm-pagination-label{{font-size:13px;color:var(--muted);}}
@@ -12034,7 +12134,7 @@ function goToCommPage(page) {{
 
 renderCommunities(ALL_COMMUNITIES);
 </script>"""
-    return HTMLResponse(_page("Communities—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Communities—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 def _community_geo_line(c: dict) -> str:
@@ -12137,7 +12237,7 @@ def tools_community_gap(request: Request, community_id: int = 0, q: str = "",
 <h1>Thanks, that&rsquo;s genuinely useful.</h1>
 <p style="color:var(--muted);margin:8px 0 0;line-height:1.6;">I read every one of these. If you left an email and there&rsquo;s something worth following up on, I&rsquo;ll be in touch.</p>
 </div>"""
-        return HTMLResponse(_page("Thanks—Communities", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Thanks—Communities", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     by_id = {c["id"]: c["name"] for c in communities}
     closest_name = by_id.get(community_id, "")
@@ -12210,7 +12310,7 @@ close the gap.</p>
   <button type="submit" class="btn" style="align-self:flex-start;">Submit</button>
 </form>
 </div>"""
-    return HTMLResponse(_page("Tell us where communities fall short—Communities", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Tell us where communities fall short—Communities", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/tools/communities/gap")
@@ -12248,7 +12348,7 @@ def tools_communities_submit_page(request: Request, submitted: str = ""):
 <p>Your community has been submitted for review. If approved, it'll appear in the Communities directory shortly.</p>
 <a href="/tools/communities" class="btn btn-ghost" style="margin-top:8px;">Back to Communities</a>
 </div>"""
-        return HTMLResponse(_page("Submission received: CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Submission received: CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     body = """<div class="page page-form">
 <h1>Suggest a community</h1>
@@ -12277,7 +12377,7 @@ def tools_communities_submit_page(request: Request, submitted: str = ""):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Suggest a community: CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Suggest a community: CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/tools/communities/submit")
@@ -12362,7 +12462,7 @@ def tools_communities_compare(request: Request, ids: str = ""):
 to compare them side by side. Check the box on any card, then use the compare bar at the bottom of the page.</p>
 <a href="/tools/communities" class="btn btn-ghost">Back to Communities</a>
 </div>"""
-        return HTMLResponse(_page("Compare communities—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Compare communities—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     entities, tag_diff = compare.build_communities_compare(communities, profiles, citations, similar)
 
@@ -12455,7 +12555,7 @@ confirmed yet.</p>
 .comm-star{{font-size:14px;color:#b8860b;}}
 </style>
 <script>{_CMP_SWIPE_HINT_JS}</script>"""
-    return HTMLResponse(_page("Compare communities—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Compare communities—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 # Compare Redesign Phase 2 — the AI comparison summary's feedback mechanism.
@@ -12490,7 +12590,7 @@ def compare_summary_feedback_form(request: Request, type: str = "", ids: str = "
 <button type="submit" class="btn">Submit feedback</button>
 </form>
 </div>"""
-    return HTMLResponse(_page("Flag an issue—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Flag an issue—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/compare-summary/feedback")
@@ -12515,7 +12615,7 @@ async def compare_summary_feedback_submit(request: Request):
 <p style="color:var(--muted);margin:8px 0 20px;line-height:1.6;">I'll take a look.</p>
 <a href="{_esc(back_href)}" class="btn btn-ghost">Back to comparison</a>
 </div>"""
-    return HTMLResponse(_page("Thanks—CFO Toolbox", "CFO Toolbox", body, role=_role(request)))
+    return HTMLResponse(_page("Thanks—CFO Toolbox", "CFO Toolbox", body, role=_role(request), navy=True))
 
 
 def _reviewed_toggle_html(is_reviewed: bool, toggle_url: str, *, one_way: bool = False,
@@ -12667,7 +12767,7 @@ def tools_communities_find(request: Request):
 .mm-answer ul,.mm-answer ol{margin:0 0 14px;padding-left:22px;}
 .mm-answer li{margin-bottom:5px;}
 .mm-answer a{color:var(--accent);}
-.mm-q-bubble{background:var(--navy);color:#fff;border-radius:14px 14px 2px 14px;padding:12px 18px;font-size:14px;font-weight:500;margin:0 0 8px auto;max-width:80%;width:fit-content;}
+.mm-q-bubble{background:var(--navy);color:var(--on-navy);border-radius:14px 14px 2px 14px;padding:12px 18px;font-size:14px;font-weight:500;margin:0 0 8px auto;max-width:80%;width:fit-content;}
 
 .mm-loading{display:flex;align-items:center;gap:10px;padding:2px 0;}
 .mm-loading .dots{display:flex;gap:5px;}
@@ -12680,7 +12780,7 @@ def tools_communities_find(request: Request):
 .mm-fb{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;}
 .mm-fb-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:999px;border:1px solid var(--line-strong);
   background:var(--surface);color:var(--muted);font:600 12px var(--font-body);cursor:pointer;}
-.mm-fb-btn.sel-pos{background:var(--navy);border-color:var(--navy);color:#fff;}
+.mm-fb-btn.sel-pos{background:var(--navy);border-color:var(--navy);color:var(--on-navy);}
 .mm-fb-btn.sel-neg{background:var(--coral-wash);border-color:var(--coral-deep);color:var(--coral-deep);}
 </style>
 
@@ -12810,7 +12910,7 @@ document.addEventListener('keydown', function(e) {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') doMatch();
 });
 </script>"""
-    resp = HTMLResponse(_page("Community matchmaker—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    resp = HTMLResponse(_page("Community matchmaker—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
     _set_visitor_cookie(request, resp, session_id)
     return resp
 
@@ -12869,7 +12969,7 @@ def tools_community_correct(request: Request, community_id: int = 0, submitted: 
 <h1>Thanks, that&rsquo;s genuinely useful.</h1>
 <p style="color:var(--muted);margin:8px 0 0;line-height:1.6;">I&rsquo;ll check it against the source and fix what needs fixing. If you left an email and there&rsquo;s something worth following up on, I&rsquo;ll be in touch.</p>
 </div>"""
-        return HTMLResponse(_page("Thanks—Communities", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Thanks—Communities", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     body = f"""<div class="page page-form">
 <p style="margin:0 0 4px;"><a href="/tools/communities/{_esc(community['slug'])}" style="font-size:13px;color:var(--muted);">&larr; {_esc(community['name'])}</a></p>
@@ -12886,7 +12986,7 @@ def tools_community_correct(request: Request, community_id: int = 0, submitted: 
   <button type="submit" class="btn" style="align-self:flex-start;">Submit</button>
 </form>
 </div>"""
-    return HTMLResponse(_page(f"Suggest a correction—{community['name']}", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page(f"Suggest a correction—{community['name']}", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/tools/communities/correct")
@@ -13046,11 +13146,8 @@ def tools_community_profile(request: Request, slug: str):
     # unchanged by this standard, since it was already visitor-visible.
     verdict_block = ""
     if (_display_profile.get("verdict_summary") or "").strip():
-        verdict_block = f"""<div style="background:var(--seafoam-wash);border-top:2px solid var(--seafoam-mid);
-  border-radius:0 0 10px 10px;padding:18px 22px;margin-bottom:22px;">
-  <div style="font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--seafoam-deep);margin-bottom:6px;">Bottom line{_profile_badge}</div>
-  <div class="narrative-md" style="color:var(--navy);font-size:16px;line-height:1.5;overflow-wrap:break-word;word-break:break-word;">{render_narrative_markdown(_display_profile['verdict_summary'])}</div>
-</div>"""
+        verdict_block = ('<div style="margin-bottom:22px;">'
+                         f"{_tp_bottom_line(_display_profile['verdict_summary'], _profile_badge)}</div>")
     else:
         _comm_bl_copy = gates.EMPTY_COPY["community_bottom_line"]
         verdict_block = (f'<div style="margin-bottom:22px;">'
@@ -13092,8 +13189,7 @@ def tools_community_profile(request: Request, slug: str):
                 if not (_display_profile.get(key) or "").strip()
             )
             cards.append(f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(group_title)}{_profile_badge}</h2>
-  {sections}{missing}
+  {_tp_fold(f'<h2 class="tp-card-h">{_esc(group_title)}{_profile_badge}</h2>', sections + missing)}
 </div>""")
         else:
             # "This section hasn't been researched." is a deliberate
@@ -13146,8 +13242,7 @@ def tools_community_profile(request: Request, slug: str):
     details_card = ""
     if detail_rows:
         details_card = f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(compare.PROGRAM_DETAILS_TITLE)}</h2>
-  {''.join(detail_rows)}
+  {_tp_fold(f'<h2 class="tp-card-h">{_esc(compare.PROGRAM_DETAILS_TITLE)}</h2>', ''.join(detail_rows))}
 </div>"""
 
     # Similar communities—same tp-chip-row treatment as Software's
@@ -13160,8 +13255,7 @@ def tools_community_profile(request: Request, slug: str):
             for s in similar_communities
         )
         similar_communities_block = f"""<div class="tp-card">
-  <h2 class="tp-card-h">Similar communities</h2>
-  <div class="tp-chip-row">{similar_chips}</div>
+  {_tp_fold('<h2 class="tp-card-h">Similar communities</h2>', f'<div class="tp-chip-row">{similar_chips}</div>')}
 </div>"""
     else:
         # Extrapolated from the approved Competitors visitor-counterpart
@@ -13229,6 +13323,7 @@ def tools_community_profile(request: Request, slug: str):
 .tp-admin-divider{{width:1px;align-self:stretch;background:var(--line-strong);margin:0 2px;}}
 .tp-card{{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px;}}
 .tp-card-h{{font-family:var(--font-head);font-weight:600;font-size:18px;color:var(--ink);margin:0 0 14px;letter-spacing:-0.01em;}}
+{_TP_FOLD_CSS}
 .tp-card p{{font-size:15px;line-height:1.7;color:var(--ink-soft);margin:0;overflow-wrap:break-word;word-break:break-word;}}
 {_NARRATIVE_MD_CSS}
 .tp-shot-card{{padding:12px;text-align:center;position:relative;overflow:visible;}}
@@ -13267,7 +13362,7 @@ def tools_community_profile(request: Request, slug: str):
 .tp-verify{{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--navy);
   background:var(--coral-wash);border-radius:5px;padding:1px 6px;white-space:nowrap;}}
 </style>"""
-    resp = HTMLResponse(_page(f"{community['name']}—Communities", "CFO Toolbox", body, role=_role(request), request=request))
+    resp = HTMLResponse(_page(f"{community['name']}—Communities", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
     _set_visitor_cookie(request, resp, session_id)
     return resp
 
@@ -13884,7 +13979,7 @@ def tools_submit_page(request: Request, submitted: str = ""):
 <p>Your tool has been submitted for review. If approved, it'll appear in the CFO Toolbox shortly.</p>
 <a href="/tools/software" class="btn btn-ghost" style="margin-top:8px;">Back to CFO Toolbox</a>
 </div>"""
-        return HTMLResponse(_page("Submission received—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Submission received—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     lib = _lib()
     try:
@@ -13931,7 +14026,7 @@ def tools_submit_page(request: Request, submitted: str = ""):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Submit a tool—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Submit a tool—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/tools/submit")
@@ -17630,7 +17725,7 @@ def _original_content_article_body(row: dict) -> str:
 {tag_html}
 <h1 style="margin:0 0 8px;">{_esc(row["title"])}</h1>
 <p style="color:var(--muted);font-size:14px;margin:0 0 36px;">{date_bits}</p>
-<div class="oc-body">{body_html}</div>
+<div class="on-light article-sheet"><div class="oc-body">{body_html}</div></div>
 </div>
 </div>"""
 
@@ -17666,7 +17761,7 @@ _TL_SHARED_CSS = (
 # own distinct 2-column grid markup, not a user of this class set — kept
 # page-scoped rather than folded into _TL_SHARED_CSS.
 _TL_COLUMN_CSS = (
-    '.tl-cols{display:flex;gap:24px;margin:8px 0 12px;}'
+    '.tl-cols{display:flex;gap:24px;margin:32px 0 12px;}'
     '.tl-col{flex:1;min-width:0;}'
     '.tl-col-head{display:flex;align-items:center;gap:10px;margin-bottom:14px;}'
     '.tl-col-head>div:first-child{margin-bottom:0;}'
@@ -27129,7 +27224,7 @@ function highlightRecent() {{
 }}
 </script>"""
 
-    return HTMLResponse(_page("FP&A Buddy—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("FP&A Buddy—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/fpa-buddy/questions", response_class=HTMLResponse)
@@ -27177,7 +27272,8 @@ def fpa_buddy_questions(request: Request, pq: str = "", helpful: str = "", page:
 <div class="ask-list-page">
 <p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
 <h1>{heading} ({total})</h1>
-<form method="get" action="/tools/fpa-buddy/questions" class="ask-pq-form" style="margin:14px 0;">
+<div class="on-light article-sheet" style="margin-top:14px;">
+<form method="get" action="/tools/fpa-buddy/questions" class="ask-pq-form" style="margin:0 0 14px;">
   <input type="search" name="pq" value="{_esc(pq)}" placeholder="Search past questions&hellip;"
     style="padding:10px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;background:#fff;">
   <button type="submit" name="helpful" value="{keep}" class="ask-ctl ask-ctl-sm ask-ctl-w">Search</button>
@@ -27185,6 +27281,7 @@ def fpa_buddy_questions(request: Request, pq: str = "", helpful: str = "", page:
 </form>
 {rows_html}
 {pager}
+</div>
 </div>
 <style>
 {_ASK_CTL_CSS}
@@ -27197,7 +27294,7 @@ function resumeConvoById(id) {{ location.href = '/tools/fpa-buddy?resume=' + enc
 </script>
 </div>"""
     return HTMLResponse(_page("Past questions—FP&A Buddy—Brian Weisberg", "CFO Toolbox", body,
-                              role=_role(request), request=request))
+                              role=_role(request), request=request, navy=True))
 
 
 @app.post("/ask/similar")
@@ -27636,11 +27733,13 @@ def ask_history(request: Request, page: int = 1):
 <p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
 <h1>Your FP&amp;A Buddy history</h1>
 <p style="color:var(--muted);margin:4px 0 22px;">Every question you&rsquo;ve asked, with the answer and what it cost. Others can&rsquo;t see this page or your usage&mdash;it&rsquo;s yours alone. Unless you mark a question private, it may also appear in the <a href="/tools/fpa-buddy#past-questions">past questions list</a> for other users to browse, without your name. See the <a href="/privacy">privacy policy</a>.</p>
+<div class="on-light article-sheet">
 <div style="background:var(--navy-wash);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:22px;font-size:14px;">
   <strong>${spent:.2f}</strong> of <strong>${cap:.2f}</strong> used this month &middot; <span style="color:var(--muted);">${all_time:.2f} all time</span>
 </div>
 {rows_html}
 {pager_html}
+</div>
 </div>
 <style>
 {_ASK_CTL_CSS}
@@ -27649,7 +27748,7 @@ def ask_history(request: Request, page: int = 1):
 .convo-chip{{display:inline-flex;align-items:center;margin-top:10px;font-size:12px;font-weight:600;color:var(--navy);background:var(--seafoam);border-radius:999px;padding:4px 12px;}}
 </style>
 </div>"""
-    return HTMLResponse(_page("Your FP&A Buddy history—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Your FP&A Buddy history—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/save")
@@ -29675,7 +29774,7 @@ def fpa_buddy_reports_page(request: Request):
 </div>
 <style>{_REPORTS_PAGE_CSS}</style>
 </div>"""
-    return HTMLResponse(_page("Benchmark reports—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Benchmark reports—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/fpa-buddy/reports/compare", response_class=HTMLResponse)
@@ -29694,7 +29793,7 @@ def fpa_buddy_reports_compare(request: Request, metric: str = "", band: str = ""
     finally:
         lib.close()
     opts = "".join(f'<option value="{_esc(m)}"{" selected" if m == metric else ""}>{_esc(m)}</option>' for m in metrics)
-    picker = f"""<form method="get" action="/tools/fpa-buddy/reports/compare" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:16px 0 20px;">
+    picker = f"""<form method="get" action="/tools/fpa-buddy/reports/compare" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 20px;">
 <label style="display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:4px;">Metric
 <select name="metric" style="font-size:16px;padding:8px 10px;min-width:240px;"><option value="">Pick a metric</option>{opts}</select></label>
 <label style="display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:4px;">Company size (optional)
@@ -29725,8 +29824,10 @@ def fpa_buddy_reports_compare(request: Request, metric: str = "", band: str = ""
 <p style="margin:0 0 4px;"><a href="/tools/fpa-buddy/reports" style="font-size:13px;color:var(--muted);">&larr; Benchmark reports</a></p>
 <h1>Who says what</h1>
 <p style="color:var(--ink-soft);margin:-4px 0 0;font-size:15px;line-height:1.6;">Each report's own figure for one metric, side by side, with its band, period, definition and page.</p>
+<div class="on-light article-sheet" style="margin-top:18px;">
 {picker}
 {result}
+</div>
 </div>
 <style>
 .ws-grid{{border-collapse:collapse;width:100%;min-width:760px;background:#fff;border:1px solid var(--line);}}
@@ -29735,7 +29836,7 @@ def fpa_buddy_reports_compare(request: Request, metric: str = "", band: str = ""
 .ws-v{{font-weight:700;white-space:nowrap;}}
 </style>
 </div>"""
-    return HTMLResponse(_page("Who says what—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Who says what—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/fpa-buddy/how-it-works", response_class=HTMLResponse)
@@ -29895,6 +29996,7 @@ def fpa_buddy_how_it_works(request: Request):
 <p style="color:var(--ink-soft);margin:-4px 0 24px;font-size:15px;line-height:1.6;">Ask it a finance question and it answers from sources I picked, with citations you can check.</p>
 <p style="color:var(--ink-soft);margin:-16px 0 24px;font-size:15px;line-height:1.6;">That second part is the point. Most AI tools ask you to trust the answer. This one makes every claim traceable to a real passage in a real source, by a mechanism the model can't talk its way around.</p>
 
+<div class="on-light article-sheet">
 <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:20px;">
 <section>
 <h3 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 8px;">Where the answers come from</h3>
@@ -29955,6 +30057,7 @@ def fpa_buddy_how_it_works(request: Request):
 </section>
 </div>
 </div>
+</div>
 
 <style>
 .cc-table{{border-collapse:collapse;width:100%;min-width:680px;background:#fff;border:1px solid var(--line);border-radius:10px;}}
@@ -29962,7 +30065,7 @@ def fpa_buddy_how_it_works(request: Request):
 thead .cc-cell{{border-bottom:2px solid var(--line);}}
 </style>
 </div>"""
-    return HTMLResponse(_page("How FP&A Buddy works—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("How FP&A Buddy works—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 def _enrich_model_label(model_id: str) -> str:

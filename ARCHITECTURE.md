@@ -13553,3 +13553,9 @@ Three wording nits from test run 12 (turns 383, 384, 387), no new mechanism.
   shows under the heading. `GET /login` with a `next` of `/tools/fpa-buddy` explains what Buddy is and links to
   `/contact?context=buddy-login` for a login; every other `next` keeps the plain sign-in. Tests:
   `tests/test_louder_pages.py`.
+- **Navy pages (2027-01-01).** `_page(..., navy=True)` adds `class="on-navy"` to `<body>`. `.on-navy` in `_CSS` re-points the
+  color tokens (`--ink`, `--navy`, `--line` and the rest), so rules written against tokens flip without page-level CSS.
+  Light boxes on those pages (`.on-light`, plus the component classes listed in the same rule) get the `:root` values
+  back; `tests/test_navy_pages.py` keeps the two lists equal and checks contrast. `--on-navy` is the color of words on a
+  navy fill, used by `.btn` and the Sign in button. Opt-in per page while the groups in BRAND.md §2.7 ship; admin never
+  passes it.
