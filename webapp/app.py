@@ -44384,7 +44384,7 @@ async def admin_voice_review_queue(request: Request, error: str = ""):
             if len(conflicts) > 1:
                 ids = "".join(f'<input type="hidden" name="item_ids" value="{c["id"]}">' for c in conflicts)
                 keep_all = (f'<div class="dq-box"><h2>Keep yours on all {len(conflicts)}?</h2>'
-                            f'<p>That changes nothing on the site and settles every question below.</p>'
+                            f'<p>That changes nothing on the site and answers the {len(conflicts)} boxes below.</p>'
                             f'<form method="post" action="/admin/voice/review-queue/bulk-resolve" style="margin:0;">'
                             f'<input type="hidden" name="action" value="keep_mine">{ids}'
                             f'<div class="dq-acts"><button type="submit" class="btn btn-ghost">'
