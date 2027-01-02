@@ -9643,7 +9643,7 @@ def _toolkit_band_html() -> str:
 <section class="toolkit-band on-light" id="steal-these" aria-labelledby="toolkit-h">
   {_sticker("take one", rotate=5, top="-14px", right="24px")}
   <h2 id="toolkit-h" style="margin:0 0 6px;font-size:28px;color:var(--navy);">Steal these.</h2>
-  <p style="margin:0 0 22px;max-width:760px;color:var(--ink-soft);line-height:1.65;">Six AI tools I built for finance work. Three open right here on sample data. All six are on GitHub, free to take apart and make your own. Open one to see what goes in, what comes out and what it won’t do.</p>
+  <p style="margin:0 0 22px;max-width:760px;color:var(--ink-soft);line-height:1.65;">Six AI tools I built for finance work. Three open right here on sample data. All six are on GitHub, free to take apart and make your own. Open one to see what goes in, what comes out and where it stops.</p>
   <div class="toolkit-grid">{cards}</div>
   <p style="margin:18px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted);">The three pages read your file in your browser and send it nowhere. None of this is legal, tax or accounting advice.</p>
 </section>"""
@@ -9693,7 +9693,7 @@ def toolkit_demo(slug: str):
 @app.get("/tools/toolkit/{slug}/about", response_class=HTMLResponse)
 def toolkit_about(request: Request, slug: str):
     """One tool from the "Steal these" band: a picture, what it does, who it's
-    for, what goes in and comes out, how to start and what it won't do. Public,
+    for, what goes in and comes out, how to start and its limits. Public,
     no database. The words live in webapp/toolkit_listings.py."""
     tool = toolkit_listings.BY_SLUG.get(slug)
     if not tool:
@@ -9758,7 +9758,7 @@ def toolkit_about(request: Request, slug: str):
 {section("Who it’s for", f"<p>{_esc(tool.who)}</p>")}
 <div class="tk-pair">{section("What goes in", points(tool.goes_in))}{section("What comes out", points(tool.comes_out))}</div>
 {section("Get started", points(tool.start, "ol"))}
-{section("What it won’t do", points(tool.limits))}
+{section("Before you rely on it", points(tool.limits))}
 </div>
 </div>
 <h2 style="margin:36px 0 0;">The other five</h2>

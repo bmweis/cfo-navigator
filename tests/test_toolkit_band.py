@@ -89,12 +89,12 @@ SLUGS = DEMOS + ("finance-review", "financial-model-builder", "deal-desk")
 
 
 @pytest.mark.parametrize("slug", SLUGS)
-def test_a_tool_page_says_what_it_takes_gives_and_won_t_do(env, slug):
+def test_a_tool_page_says_what_it_takes_gives_and_where_it_stops(env, slug):
     tool = env.toolkit_listings.BY_SLUG[slug]
     r = _client(env).get(f"/tools/toolkit/{slug}/about", follow_redirects=False)
     assert r.status_code == 200
     html = r.text
-    for heading in ("What it does", "Who it’s for", "What goes in", "What comes out", "Get started", "What it won’t do"):
+    for heading in ("What it does", "Who it’s for", "What goes in", "What comes out", "Get started", "Before you rely on it"):
         assert html.count(f"<h2>{heading}</h2>") == 1
     for text in (tool.name, tool.question, tool.who, *tool.what, *tool.goes_in, *tool.comes_out, *tool.start, *tool.limits):
         assert env._esc(text) in html

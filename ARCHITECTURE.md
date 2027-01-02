@@ -13566,7 +13566,7 @@ Three wording nits from test run 12 (turns 383, 384, 387), no new mechanism.
     visitor's file goes nowhere, and it stops text in a loaded workbook from running as code on this site's origin. An
     inline event handler (`onclick=`) in a demo would be blocked, so demos attach their handlers in script.
   - **A page for each tool.** The picture and the name on a card open `GET /tools/toolkit/{slug}/about`: a screenshot,
-    what the tool does, who it's for, what goes in and comes out, how to start, what it won't do, and a facts box. The
+    what the tool does, who it's for, what goes in and comes out, how to start, its limits, and a facts box. The
     fields follow what finance tool libraries ask for, so one write-up can be reused when a tool is listed elsewhere.
     Every word comes from `webapp/toolkit_listings.py`, which takes its facts from each tool's README in the repo.
   - **The screenshots** are `webapp/static/toolkit/{slug}.webp`, 1200x720, sample data only, served by
