@@ -5293,9 +5293,9 @@ def homepage(request: Request):
     # index, so FP&A Buddy's badge stays pinned to seafoam — see
     # _TOOLBOX_BADGE_INDEX's own comment.
     toolbox_rows = "".join(
-        _toolbox_mini_tile(_toolbox_badge_index(href, i), title, one_liner,
+        _toolbox_mini_tile(_toolbox_badge_index(href, i), href, title, one_liner,
                             _ICON_HALF_CIRCLE if href == "/tools/fpa-buddy" else icon)
-        for i, (href, title, icon, _desc, one_liner) in enumerate(_TOOLBOX_TILES)
+        for i, (href, title, icon, _desc, one_liner) in enumerate((*_TOOLBOX_TILES, _TOOLKIT_HOME_ROW))
     )
 
     # Icon/label derived per-item from the piece's own type (not from a
@@ -5470,7 +5470,7 @@ def homepage(request: Request):
       {_sticker("🚧 building", rotate=4, top="-14px", right="20px", size=14)}
       <div style="font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--seafoam-deep);text-transform:uppercase;margin-bottom:10px;">CFO Toolbox</div>
       <h3 style="margin:0 0 8px;font-family:var(--font-head);font-weight:600;font-size:19px;">Everything in the toolbox</h3>
-      <p style="font-size:14px;line-height:1.5;color:var(--muted);margin:0 0 20px;">Software, benchmarks, books, communities, and Henry, your FP&amp;A buddy.</p>
+      <p style="font-size:14px;line-height:1.5;color:var(--muted);margin:0 0 20px;">Software, benchmarks, books, communities, AI tools you can steal, and Henry, your FP&amp;A buddy.</p>
       <div class="home-toolbox-rows">{toolbox_rows}</div>
       <a href="/tools" style="display:inline-block;margin-top:22px;font-family:var(--font-body);font-weight:600;font-size:14px;color:var(--navy);">See the full toolbox &rarr;</a>
       {_mcp_plain_note_html()}
@@ -9417,7 +9417,7 @@ _TOOLS_INTRO_HTML = """<div>
 <li>Am I recovering product development costs in the revenue I&rsquo;m growing, or is my growth engine leaking?</li>
 <li>What benchmarking sources are worth trusting for a B2B SaaS business?</li>
 </ul>
-<p style="color:var(--ink-soft);line-height:1.65;margin:0 0 24px;">This is for those questions. Software, communities, benchmarks, books, and an FP&amp;A assistant that answers with sources.</p>
+<p style="color:var(--ink-soft);line-height:1.65;margin:0 0 24px;">This is for those questions. Software, communities, benchmarks, books, an FP&amp;A assistant that answers with sources, and <a href="#steal-these">six AI tools you can steal</a>.</p>
 </div>"""
 
 
@@ -9506,6 +9506,16 @@ _TOOLBOX_TILES = (
 _TOOLBOX_BADGE_INDEX = {"/tools/fpa-buddy": 0}
 
 
+# The homepage card's last row: the public finance toolkit, which is a band on /tools rather than a fifth tile there.
+# Same shape as a tile; the landing-size copy is empty because only the homepage uses it. The name is the band's heading.
+_TOOLKIT_HOME_ROW = (
+    "/tools#steal-these", "Steal these",
+    '<path d="M12 4v10M7.5 10l4.5 4.5L16.5 10"/><path d="M4.5 15.5V18a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.5"/>', "",
+    "Six AI tools I built for finance: Claude projects, skills and live demos.")
+# Navy, so the two rows that end the card don't share a color (Henry above it is pinned to seafoam).
+_TOOLBOX_BADGE_INDEX["/tools#steal-these"] = 1
+
+
 def _toolbox_badge_index(href: str, position: int) -> int:
     return _TOOLBOX_BADGE_INDEX.get(href, position)
 
@@ -9532,11 +9542,11 @@ def _toolbox_tile(index: int, href: str, title: str, desc: str, icon_svg: str, *
     )
 
 
-def _toolbox_mini_tile(index: int, title: str, one_liner: str, icon_svg: str) -> str:
+def _toolbox_mini_tile(index: int, href: str, title: str, one_liner: str, icon_svg: str) -> str:
     """Homepage Toolbox-panel tile row (Homepage Restructure design file)—
-    icon badge to the left, title + one-liner stacked to the right, no link
-    (the panel links out once via the "See the full toolbox" line below it,
-    not per-tile). Badge is built directly (.home-toolbox-icon), not via the
+    icon badge to the left, title + one-liner stacked to the right. The whole
+    row is the link, like a tile on /tools (2027-01-01; rows used to be plain
+    text, with one link under them). Badge is built directly (.home-toolbox-icon), not via the
     sitewide _card_icon() — that helper's margin-bottom:14px and 1.8 stroke-
     width are meant for a badge stacked above a title, not this icon-beside-
     text row, and don't match the design file's own 34px/stroke-2/16px-icon
@@ -9548,10 +9558,10 @@ def _toolbox_mini_tile(index: int, title: str, one_liner: str, icon_svg: str) ->
         f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{icon_svg}</svg></div>'
     )
     return (
-        f'<div style="display:flex;gap:12px;align-items:flex-start;">'
+        f'<a href="{href}" style="display:flex;gap:12px;align-items:flex-start;text-decoration:none;">'
         f'{badge}'
         f'<div><div style="font-family:var(--font-head);font-weight:600;font-size:14.5px;color:var(--navy);">{title}</div>'
-        f'<div style="margin-top:2px;font-size:13px;line-height:1.5;color:var(--muted);">{one_liner}</div></div></div>'
+        f'<div style="margin-top:2px;font-size:13px;line-height:1.5;color:var(--muted);">{one_liner}</div></div></a>'
     )
 
 
