@@ -3204,8 +3204,8 @@ def _cmp_tag_chips_html(entity: "compare.CompareEntity", diff: "compare.CompareT
 
 # Width of the field-name column on both Compare tables (px). Sized to the
 # longest field name ("Resources included", "Who should skip it") so neither
-# wraps at desktop width; the 116px mobile figure lives in _CMP_SHARED_CSS.
-_CMP_LABEL_COL_WIDTH = 176
+# wraps at desktop width; the 128px mobile figure lives in _CMP_SHARED_CSS.
+_CMP_LABEL_COL_WIDTH = 200
 
 
 def _cmp_row_html(label: str, cells: list[str], bottom_line: bool = False) -> str:
@@ -3384,7 +3384,7 @@ _CMP_SHARED_CSS = f"""
 .site-main .table-frame>table.cc-table.cc-table{{overflow:visible!important;}}
 @media (max-width:700px){{
   .cc-label{{position:sticky;left:0;z-index:2;border-right:1px solid var(--line);
-    width:116px;min-width:116px;max-width:116px;padding:14px 10px;}}
+    width:128px;min-width:128px;max-width:128px;padding:14px 10px;}}
 }}
 .cc-empty{{color:var(--muted);font-style:italic;}}
 /* Subheading band: the secondary table format (navy-light band, white
