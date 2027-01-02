@@ -11,7 +11,7 @@
               verified_as_of[, source_url, note]
               Adds the link. A link that already exists is left exactly as it is.
               tool_id may be blank for a vendor just added, if only one vendor
-              has that exact name.
+              has that name. Names match with or without "(acquired by X)".
               Use the new name for a feature the same run renames.
 
 Extra columns are ignored. Every row is checked against the database first: an
@@ -30,7 +30,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from linklib.db import Library, resolve_db_path
+from linklib.db import Library, normalize_tool_name, resolve_db_path
 
 
 def _read(path: str | None) -> list[dict]:
@@ -39,6 +39,22 @@ def _read(path: str | None) -> list[dict]:
     with open(path, newline="", encoding="utf-8") as f:
         rows = [{(k or "").strip(): (v or "").strip() for k, v in r.items() if k} for r in csv.DictReader(f, delimiter="\t")]
     return [r for r in rows if any(r.values())]
+
+
+def find_tool(tools: dict[int, dict], tool_id: str, name: str) -> dict | None:
+    """The vendor a row means: by id, as long as the name is that vendor's, or by
+    name alone when the id is blank and only one vendor has it. Names compare the
+    way the directory's duplicate check does, so an added "(acquired by X)" is
+    still the same vendor."""
+    want = normalize_tool_name(name)
+    if not want:
+        return None
+    if tool_id:
+        found = [tools[int(tool_id)]] if tool_id.isdigit() and int(tool_id) in tools else []
+    else:
+        found = list(tools.values())
+    found = [t for t in found if normalize_tool_name(t["name"]) == want]
+    return found[0] if len(found) == 1 else None
 
 
 def plan(lib: Library, feature_rows: list[dict], link_rows: list[dict]) -> tuple[dict, list[str]]:
@@ -160,16 +176,13 @@ def plan(lib: Library, feature_rows: list[dict], link_rows: list[dict]) -> tuple
     existing = 0
     for n, r in enumerate(link_rows, 2):
         where = f"links line {n}"
-        if r.get("tool_id"):
-            tool = tools.get(int(r["tool_id"])) if r["tool_id"].isdigit() else None
-        else:
-            named = [t for t in tools.values() if t["name"] == r.get("tool")]
-            tool = named[0] if len(named) == 1 else None
-            r["tool_id"] = str(tool["id"]) if tool else ""
+        tool = find_tool(tools, r.get("tool_id", ""), r.get("tool", ""))
+        if tool and not r.get("tool_id"):
+            r["tool_id"] = str(tool["id"])
         cat, name = r.get("category", ""), r.get("feature_name", "")
         key = (cat, name.lower())
         bad = len(problems)
-        if not tool or tool["name"].lower() != r.get("tool", "").lower():
+        if not tool:
             problems.append(f"{where}: vendor {r.get('tool_id')} is not {r.get('tool')!r} in this database")
         elif cat not in (tool["categories"] or []):
             problems.append(f"{where}: {tool['name']} isn't tagged {cat!r}")

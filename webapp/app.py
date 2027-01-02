@@ -28525,6 +28525,23 @@ _SCRIPT_REGISTRY = [
      ["LINKLIB_DB (or pass --db)"],
      ["python -m scripts.load_vendor_profiles --db /data/library.db --file vendors.json",
       "python -m scripts.load_vendor_profiles --db /data/library.db --file vendors.json --apply"]),
+    ("load_tool_competitors.py", "scripts.load_tool_competitors", "Recurring and actively useful",
+     "Loads competitor links between vendors from one reviewed TSV file. One row shows on both vendors' pages. "
+     "Only adds; never removes a link. Any row that doesn't match the database stops the whole run. Preview by "
+     "default; --apply writes.",
+     "Recurring-manual: run once per reviewed batch.",
+     ["LINKLIB_DB (or pass --db)"],
+     ["python -m scripts.load_tool_competitors --db /data/library.db --pairs competitors.tsv",
+      "python -m scripts.load_tool_competitors --db /data/library.db --pairs competitors.tsv --apply"]),
+    ("load_vendor_pack.py", "scripts.load_vendor_pack", "Recurring and actively useful",
+     "Loads a whole batch of vendors in one command: profiles and names, features, products, competitors, then "
+     "icons and homepage screenshots. Always tests the full load on a temporary copy of the database first, so a "
+     "bad row stops it before anything is written. --publish puts the batch's new vendors live and marks their "
+     "text as reviewed. Preview by default; --apply writes.",
+     "Recurring-manual: run once per reviewed batch.",
+     ["LINKLIB_DB (or pass --db)", "LOGODEV_API_KEY (for icons)"],
+     ["python -m scripts.load_vendor_pack --db /data/library.db --pack scripts/seed_data/vendor_packs/2027-01-rivals",
+      "python -m scripts.load_vendor_pack --db /data/library.db --pack scripts/seed_data/vendor_packs/2027-01-rivals --publish --apply"]),
     ("load_community_profiles.py", "scripts.load_community_profiles", "Recurring and actively useful",
      "Loads reviewed community profile text and its sources from one JSON file. Skips and lists any community "
      "edited on the site since the draft was written. Loaded profiles are marked for review unless --reviewed "

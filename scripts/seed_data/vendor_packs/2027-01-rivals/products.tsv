@@ -1,0 +1,20 @@
+tool_id	tool	product	categories	sold_as	requires	source_url	verified_as_of	note
+	SAP Concur	Concur Expense	Spend Management	standalone		https://www.concur.com/products/expense-report	2027-01-02	Priced and sold as its own product.
+	SAP Concur	Concur Travel	Spend Management	standalone		https://www.concur.com/	2027-01-02	Often bought with Concur Expense.
+	SAP Concur	Concur Invoice	Spend Management	standalone		https://www.concur.com/	2027-01-02	Supplier invoices and PO matching.
+	WEX	WEX Fleet Card	Spend Management	standalone		https://www.wexinc.com/products/fuel-cards-fleet/	2027-01-02	Fuel cards for company vehicles.
+	WEX	WEX business payments	Spend Management	standalone		https://www.wexinc.com/products/business-payments/accounts-payable/	2027-01-02	Virtual card payments to suppliers.
+	Trintech	Cadency	Close Management	standalone		https://www.trintech.com/cadency/	2027-01-02	For large enterprises.
+	Trintech	Adra	Close Management	standalone		https://www.trintech.com/adra/	2027-01-02	For mid-size companies.
+	Vertex	Vertex O Series	Tax Management	standalone		https://www.vertexinc.com/platform/vertex-indirect-tax-o-series	2027-01-02	The tax calculation engine.
+	Vertex	Vertex Express Returns	Tax Management	add_on	Vertex O Series Cloud	https://www.vertexinc.com/platform/vertex-express-returns	2027-01-02	US and Canada returns.
+	Vertex	Vertex E-Invoicing	Tax Management	standalone		https://www.vertexinc.com/platform/capabilities	2027-01-02	Country e-invoicing rules.
+	Nakisa	Nakisa Org Chart	Headcount Planning	unknown		https://nakisa.com/products/workforce-planning-software/	2027-01-02	
+	Nakisa	Nakisa Org Design	Headcount Planning	unknown		https://nakisa.com/products/workforce-planning-software/	2027-01-02	
+	Nakisa	Nakisa Workforce Planning	Headcount Planning	unknown		https://nakisa.com/products/strategic-workforce-planning-software/	2027-01-02	
+	Salesforce Revenue Cloud	Revenue Cloud Growth	CPQ	standalone		https://www.salesforce.com/sales/revenue-lifecycle-management/pricing/	2027-01-02	Quoting, order capture and subscriptions.
+	Salesforce Revenue Cloud	Revenue Cloud Advanced	CPQ	standalone		https://www.salesforce.com/sales/revenue-lifecycle-management/pricing/	2027-01-02	Adds contracts, orders, usage and invoicing.
+	Salesforce Revenue Cloud	Revenue Cloud Billing	Billing Solutions	standalone		https://www.salesforce.com/sales/cpq/end-of-life/	2027-01-02	Often adopted with Advanced.
+	Conga	Conga Advantage CPQ	CPQ	standalone		https://conga.com/products/cpq	2027-01-02	Built on Salesforce.
+	Conga	Conga Smart CPQ	CPQ	standalone		https://conga.com/products/cpq	2027-01-02	Works with any CRM.
+	Conga	Conga CLM	CPQ	standalone		https://conga.com/products/conga-clm	2027-01-02	Contract lifecycle management.
