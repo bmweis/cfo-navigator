@@ -3011,6 +3011,35 @@ def _sticker(text: str, *, rotate: float = 5, top: str = "-10px",
     )
 
 
+def _tp_fold(head_html: str, body_html: str) -> str:
+    """One box on a vendor or community page that a reader can close and open again: its
+    heading is the summary, with the chevron at the right (BRAND.md's
+    group-level disclosure). Loads open, so nothing on the page is hidden
+    until the reader hides it."""
+    return (f'<details class="tp-fold" open><summary>{head_html}'
+            f'<span class="disclosure-caret" aria-hidden="true"></span></summary>{body_html}</details>')
+
+
+# Shared by the vendor and community profile pages (spliced into an f-string, so plain braces).
+_TP_FOLD_CSS = """.tp-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;}
+.tp-fold>summary .tp-card-h{margin:0;min-width:0;}
+.tp-fold[open]>summary{margin-bottom:14px;}
+.tp-fold>summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:3px;}
+/* The top padding keeps the chevron clear of the Featured sticker on this corner. */
+.tp-shot-card .tp-fold>summary{padding:12px 8px 0;}
+.tp-shot-card .tp-fold:not([open])>summary{padding-bottom:12px;}"""
+
+
+def _tp_bottom_line(text: str, badge: str) -> str:
+    """The seafoam "Bottom line" callout that opens a vendor or community page."""
+    head = ('<div style="font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;'
+            f'color:var(--seafoam-deep);">Bottom line{badge}</div>')
+    body = ('<div class="narrative-md" style="color:var(--navy);font-size:16px;line-height:1.5;'
+            f'overflow-wrap:break-word;word-break:break-word;">{render_narrative_markdown(text)}</div>')
+    return ('<div style="background:var(--seafoam-wash);border-top:2px solid var(--seafoam-mid);'
+            f'border-radius:0 0 10px 10px;padding:18px 22px;">{_tp_fold(head, body)}</div>')
+
+
 def _empty_state_card(title: str, text: str) -> str:
     """Visitor-and-admin-visible placeholder for a whole profile-page
     section that's never been generated/populated at all (Software and
@@ -3029,8 +3058,9 @@ def _empty_state_card(title: str, text: str) -> str:
     string it's given. Distinct from a single empty field inside an
     otherwise-populated section, which shows muted "No details available"
     text inline — that case predates this standard and needed no change."""
-    return (f'<div class="tp-card"><h2 class="tp-card-h">{_esc(title)}</h2>'
-            f'<p style="margin:0;color:var(--muted);font-style:italic;">{_esc(text)}</p></div>')
+    head = f'<h2 class="tp-card-h">{_esc(title)}</h2>'
+    line = f'<p style="margin:0;color:var(--muted);font-style:italic;">{_esc(text)}</p>'
+    return f'<div class="tp-card">{_tp_fold(head, line)}</div>'
 
 
 def _empty_state_text(visitor_text: str, admin_suffix: str = "", authed: bool = False) -> str:
@@ -3655,10 +3685,10 @@ def _screenshot_card_html(entity: dict, featured_sticker: str = "") -> str:
                        '}</script>')
         card_class = "tp-card tp-shot-card has-app"
 
+    body_html = _tp_fold(f'<h2 class="tp-card-h">{_esc(tool_labels.SCREENSHOT)}</h2>', slides_html + toggle_html)
     return f"""<div class="{card_class}">
   {featured_sticker}
-  {slides_html}
-  {toggle_html}
+  {body_html}
 </div>"""
 
 
@@ -4260,18 +4290,21 @@ def _software_products_card(products: list[dict]) -> str:
                 f'<span class="tp-product-sold">{label}{checked}</span></li>')
 
     return f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(tool_labels.PRODUCTS)}</h2>
-  <ul class="tp-product-list">{"".join(_row(p) for p in products)}</ul>
+  {_tp_fold(f'<h2 class="tp-card-h">{_esc(tool_labels.PRODUCTS)}</h2>',
+            f'<ul class="tp-product-list">{"".join(_row(p) for p in products)}</ul>')}
 </div>"""
 
 
 def _software_key_features_card(feature_links: list[dict], *, authed: bool = False,
-                                tool_name: str = "") -> str:
+                                tool_name: str = "", primary_category: str = "") -> str:
     """Public "Key features" card (Feature Taxonomy Phase 2) — ALWAYS
     renders, for every tool. Links are grouped by category only when they
     span more than one seeded category; a single-category tool gets a flat
-    list with no redundant sub-heading. Availability/AI indicators are tags
-    next to each feature name, not a separate table column — plain-language
+    list with no redundant sub-heading. Each category is a <details> with its
+    feature count: `primary_category` comes first and loads open, the rest load
+    closed (2027-01, a vendor can list 50 features across four categories).
+    Availability/AI indicators are tags next to each feature name, not a
+    separate table column — plain-language
     feature names in a compact list read better than a table when there's
     no standalone/bundled distinction to carry per §6 of the rules doc (the
     governed model only ever has native/add-on, never "unset").
@@ -4289,14 +4322,15 @@ def _software_key_features_card(feature_links: list[dict], *, authed: bool = Fal
                        '<button type="button" class="tp-link-btn" onclick="openFeatureSuggest(\'new_feature\',this)">'
                        'Don&rsquo;t see a feature that should be here? Suggest one &rarr;</button></p>')
 
+    heading = f'<h2 class="tp-card-h">{_esc(tool_labels.KEY_FEATURES)}</h2>'
+
     if not feature_links:
         # font-style:italic (item 2, empty-state visual QA pass): matches
         # the muted-italic treatment every other empty-state line on this
         # pass uses, for one visual language across the whole card.
-        return f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(tool_labels.KEY_FEATURES)}</h2>
-  <p style="margin:0;color:var(--muted);font-style:italic;">Coming soon&mdash;we&rsquo;re mapping this tool against our curated feature taxonomy.</p>
-</div>"""
+        coming_soon = ('<p style="margin:0;color:var(--muted);font-style:italic;">Coming soon&mdash;we&rsquo;re '
+                       'mapping this tool against our curated feature taxonomy.</p>')
+        return f'<div class="tp-card">{_tp_fold(heading, coming_soon)}</div>'
 
     def _tag(label: str, cls: str) -> str:
         return f'<span class="tp-feature-tag {cls}">{_esc(label)}</span>'
@@ -4372,25 +4406,27 @@ def _software_key_features_card(feature_links: list[dict], *, authed: bool = Fal
             for fam, members in groups
         )
 
-    categories: list[str] = []
+    by_category: dict[str, list[dict]] = {}
     for link in feature_links:
-        if link["category_name"] not in categories:
-            categories.append(link["category_name"])
+        by_category.setdefault(link["category_name"], []).append(link)
+    # Stable sort: the primary category first, the others in the order they came.
+    categories = sorted(by_category.items(), key=lambda c: c[0] != primary_category)
 
     if len(categories) > 1:
         sections_html = "".join(
-            f'<div class="tp-feature-group"><h3 class="tp-feature-group-h">{_esc(cat)}</h3>'
-            + _list_html([l for l in feature_links if l["category_name"] == cat], 4)
-            + '</div>'
-            for cat in categories
+            f'<details class="tp-feature-group"{" open" if i == 0 else ""}><summary>'
+            f'<span class="disclosure-caret" aria-hidden="true"></span>'
+            f'<h3 class="tp-feature-group-h">{_esc(cat)}</h3>'
+            f'<span class="tp-feature-group-n">{len(links)} feature{"s" if len(links) != 1 else ""}</span></summary>'
+            + _list_html(links, 4)
+            + '</details>'
+            for i, (cat, links) in enumerate(categories)
         )
     else:
         sections_html = _list_html(feature_links, 3)
 
     return f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(tool_labels.KEY_FEATURES)}</h2>
-  {sections_html}
-  {suggest_footer}
+  {_tp_fold(heading, sections_html + suggest_footer)}
 </div>
 <div class="tp-footnote" style="margin-top:8px;">
   <span>{_FEATURES_SOURCING_DISCLAIMER}</span>
@@ -10753,7 +10789,7 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     # everyone instead of hiding.
     # Competitors: a Logo/Name table rather than the old chip row (Phase F).
     # Sidebar Consolidation pass (2026-09): Competitors moved into the
-    # sidebar (last of screenshot -> Key features -> Competitors) rather
+    # sidebar (last of screenshot -> Products -> Competitors) rather
     # than sitting in the main narrative column below Bottom Line/
     # Description/Agent taxonomy — it's typically a short reference list,
     # not part of the tool's own story, so it belongs with the other
@@ -10772,8 +10808,8 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
             for c in competitors
         )
         competitors_block = f"""<div class="tp-card">
-  <h2 class="tp-card-h">Competitors</h2>
-  <table class="tp-competitor-table"><tbody>{comp_rows}</tbody></table>
+  {_tp_fold('<h2 class="tp-card-h">Competitors</h2>',
+            f'<table class="tp-competitor-table"><tbody>{comp_rows}</tbody></table>')}
 </div>"""
     else:
         _comp_copy = gates.EMPTY_COPY["tool_competitors"]
@@ -10805,11 +10841,7 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     differentiation_block = ""
     if (tool.get("competitive_differentiation") or "").strip():
         _diff_badge = _review_state_badge(_diff_unverified, authed, "tp-verify")
-        differentiation_block = f"""<div style="background:var(--seafoam-wash);border-top:2px solid var(--seafoam-mid);
-  border-radius:0 0 10px 10px;padding:18px 22px;">
-  <div style="font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--seafoam-deep);margin-bottom:6px;">Bottom line{_diff_badge}</div>
-  <div class="narrative-md" style="color:var(--navy);font-size:16px;line-height:1.5;overflow-wrap:break-word;word-break:break-word;">{render_narrative_markdown(tool['competitive_differentiation'])}</div>
-</div>"""
+        differentiation_block = _tp_bottom_line(tool['competitive_differentiation'], _diff_badge)
     else:
         _diff_copy = gates.EMPTY_COPY["tool_differentiation"]
         differentiation_block = _empty_state_card("Bottom line", _empty_state_text(
@@ -10842,10 +10874,12 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     _at_citations_html = _citations_list_html(agent_taxonomy_citations)
     if _at_note:
         _at_badge = _review_state_badge(_at_unverified, authed, "tp-verify")
+        _at_head = (f'<h2 class="tp-card-h"><small>{_esc(tool_labels.EYEBROW_AGENT)}</small>'
+                    f'{_esc(tool_labels.AGENT)}{_at_badge}</h2>')
+        _at_body = f"""<div class="narrative-md">{render_narrative_markdown(tool['agent_taxonomy_note'])}</div>
+  {_at_citations_html}"""
         agent_taxonomy_block = f"""<div class="tp-card">
-  <h2 class="tp-card-h"><small>{_esc(tool_labels.EYEBROW_AGENT)}</small>{_esc(tool_labels.AGENT)}{_at_badge}</h2>
-  <div class="narrative-md">{render_narrative_markdown(tool['agent_taxonomy_note'])}</div>
-  {_at_citations_html}
+  {_tp_fold(_at_head, _at_body)}
 </div>"""
     else:
         _at_copy = gates.EMPTY_COPY["tool_agent_taxonomy"]
@@ -10864,7 +10898,8 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     # seeded category (a tool tagged into both ERP and Close Management, for
     # instance) — a single-category tool's card stays a flat list, no
     # redundant sub-heading repeating what the tool already is.
-    features_card = _software_key_features_card(feature_links, authed=authed, tool_name=tool["name"])
+    features_card = _software_key_features_card(feature_links, authed=authed, tool_name=tool["name"],
+                                                primary_category=tool.get("primary_category") or "")
     products_card = _software_products_card(products)
 
     # Category tags: Phase F4 moved these from their own right-column card
@@ -11111,8 +11146,8 @@ function submitIntroForm() {{
     # The hero itself is now full-width, holding only identity (name, tags,
     # subhead) and actions (review status, Visit/Warm intro/Compare/Edit)—
     # screenshot no longer sits beside it (that was the *hero*/hero pairing;
-    # it now opens the sidebar instead, alongside Key features and
-    # Competitors, per Brian's approved Step 0 proposal).
+    # it now opens the sidebar instead, alongside Competitors, per Brian's
+    # approved Step 0 proposal).
     hero_text = f"""<div class="tp-header-row">
   {_logo_box(tool['name'], tool_logo_url, 56, radius=12)}
   <div>
@@ -11130,10 +11165,10 @@ function submitIntroForm() {{
     description_card = ""
     if (tool.get("description") or "").strip():
         _desc_badge = _review_state_badge(_desc_unverified, authed, "tp-verify")
+        _desc_body = f"""<div class="narrative-md">{render_narrative_markdown(tool['description'])}</div>
+  {_citations_list_html(description_citations)}"""
         description_card = f"""<div class="tp-card">
-  <h2 class="tp-card-h">Description{_desc_badge}</h2>
-  <div class="narrative-md">{render_narrative_markdown(tool['description'])}</div>
-  {_citations_list_html(description_citations)}
+  {_tp_fold(f'<h2 class="tp-card-h">Description{_desc_badge}</h2>', _desc_body)}
 </div>"""
     else:
         # "Description coming soon." is a deliberate contextual variant of
@@ -11149,18 +11184,21 @@ function submitIntroForm() {{
     # page already established (Details/Categories/Similar communities
     # beside its own narrative column). Bottom line -> Description -> Agent
     # taxonomy read as one continuous story about the tool; screenshot ->
-    # Key features -> Competitors are each independently-scannable reference
-    # material, not something a reader works through top to bottom. The
+    # Products -> Competitors are each independently-scannable reference
+    # material, not something a reader works through top to bottom. Key
+    # features closes the main column (2027-01): lists reached 50 features,
+    # which left the main column half empty and pushed Competitors out of
+    # sight, and the wider column fits them two across. The
     # screenshot card always renders something (a "No screenshot yet" frame
     # when none is captured — see _screenshot_card_html), so unlike the old
     # lower_band this sidebar is never empty and needs no single-column
     # collapse branch.
     main_col = f"""{differentiation_block}
 {description_card}
-{agent_taxonomy_block}"""
+{agent_taxonomy_block}
+{features_card}"""
     sidebar_col = f"""{screenshot_block}
 {products_card}
-{features_card}
 {competitors_block}"""
     main_band = f"""<div class="tp-band">
   <div class="tp-col-stack">
@@ -11218,6 +11256,7 @@ function submitIntroForm() {{
 .tp-card-h{{font-family:var(--font-head);font-weight:600;font-size:18px;color:var(--ink);margin:0 0 14px;letter-spacing:-0.01em;}}
 .tp-card-h small{{display:block;font-family:var(--font-body);font-weight:500;font-size:12px;color:var(--muted);
   text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;}}
+{_TP_FOLD_CSS}
 .tp-card p{{font-size:15px;line-height:1.7;color:var(--ink-soft);margin:0;overflow-wrap:break-word;word-break:break-word;}}
 {_NARRATIVE_MD_CSS}
 .tp-shot-card{{padding:12px;text-align:center;position:relative;overflow:visible;}}
@@ -11233,13 +11272,15 @@ function submitIntroForm() {{
   .tp-shot-card.has-app .tp-shot-slide.tp-shot-active{{display:block;}}
   .tp-shot-card.has-app .tp-shot-toggle{{display:inline-block;}}
 }}
-.tp-feature-list{{list-style:none;margin:0;padding:0;font-size:14px;}}
+/* Two across where there's room, one on a phone. Each row draws its own top
+   rule, so the last row looks the same whether it holds one feature or two. */
+.tp-feature-list{{list-style:none;margin:0;padding:0;font-size:14px;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));column-gap:28px;}}
 /* padding-right (item 3, empty-state visual QA pass): reserves room for
    .tp-feature-flag-btn, now position:absolute rather than a flex item—
    see that rule's own comment for why. */
-.tp-feature-list li{{position:relative;padding:8px 28px 8px 0;border-bottom:1px solid var(--line);color:var(--ink-soft);
-  display:flex;align-items:center;gap:8px;flex-wrap:wrap;}}
-.tp-feature-list li:last-child{{border-bottom:none;}}
+.tp-feature-list li{{position:relative;padding:8px 28px 8px 0;border-top:1px solid var(--line);color:var(--ink-soft);
+  display:flex;align-items:center;align-content:flex-start;gap:8px;flex-wrap:wrap;min-width:0;}}
 /* Feature definitions (2026-09): a full-width row under each feature's
    name/tags, collapsed to a derived short line; <details> expands it. */
 .tp-fd{{flex-basis:100%;margin:2px 0 0;font-size:13px;line-height:1.5;color:var(--muted);}}
@@ -11268,11 +11309,16 @@ function submitIntroForm() {{
 .tp-product-cats,.tp-product-sold{{display:block;font-size:13px;color:var(--muted);}}
 .tp-product-sold a{{color:var(--navy);font-weight:500;}}
 .tp-product-checked{{white-space:nowrap;}}
-.tp-feature-group+.tp-feature-group{{margin-top:18px;}}
+.tp-feature-group{{border:1px solid var(--line);border-radius:10px;padding:0 16px;}}
+.tp-feature-group[open]{{padding-bottom:8px;}}
+.tp-feature-group+.tp-feature-group{{margin-top:10px;}}
+.tp-feature-group>summary{{display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;}}
+.tp-feature-group>summary:focus-visible{{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px;}}
+.tp-feature-group-n{{margin-left:auto;font-size:13px;color:var(--muted);white-space:nowrap;}}
 .tp-feature-family+.tp-feature-family{{margin-top:14px;}}
-.tp-feature-family-h{{font-family:var(--font-body);font-size:13px;font-weight:600;color:var(--navy);margin:0 0 2px;}}
+.tp-feature-family-h{{font-family:var(--font-body);font-size:13px;font-weight:600;color:var(--navy);margin:0 0 6px;}}
 .tp-feature-group-h{{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
-  color:var(--seafoam-deep);margin:0 0 4px;}}
+  color:var(--seafoam-deep);margin:0;overflow-wrap:anywhere;}}
 .tp-feature-tag{{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
   border-radius:5px;padding:1px 6px;white-space:nowrap;}}
 .tp-feature-tag-addon{{background:var(--seafoam-wash);color:var(--seafoam-deep);}}
@@ -13129,11 +13175,8 @@ def tools_community_profile(request: Request, slug: str):
     # unchanged by this standard, since it was already visitor-visible.
     verdict_block = ""
     if (_display_profile.get("verdict_summary") or "").strip():
-        verdict_block = f"""<div style="background:var(--seafoam-wash);border-top:2px solid var(--seafoam-mid);
-  border-radius:0 0 10px 10px;padding:18px 22px;margin-bottom:22px;">
-  <div style="font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--seafoam-deep);margin-bottom:6px;">Bottom line{_profile_badge}</div>
-  <div class="narrative-md" style="color:var(--navy);font-size:16px;line-height:1.5;overflow-wrap:break-word;word-break:break-word;">{render_narrative_markdown(_display_profile['verdict_summary'])}</div>
-</div>"""
+        verdict_block = ('<div style="margin-bottom:22px;">'
+                         f"{_tp_bottom_line(_display_profile['verdict_summary'], _profile_badge)}</div>")
     else:
         _comm_bl_copy = gates.EMPTY_COPY["community_bottom_line"]
         verdict_block = (f'<div style="margin-bottom:22px;">'
@@ -13175,8 +13218,7 @@ def tools_community_profile(request: Request, slug: str):
                 if not (_display_profile.get(key) or "").strip()
             )
             cards.append(f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(group_title)}{_profile_badge}</h2>
-  {sections}{missing}
+  {_tp_fold(f'<h2 class="tp-card-h">{_esc(group_title)}{_profile_badge}</h2>', sections + missing)}
 </div>""")
         else:
             # "This section hasn't been researched." is a deliberate
@@ -13229,8 +13271,7 @@ def tools_community_profile(request: Request, slug: str):
     details_card = ""
     if detail_rows:
         details_card = f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(compare.PROGRAM_DETAILS_TITLE)}</h2>
-  {''.join(detail_rows)}
+  {_tp_fold(f'<h2 class="tp-card-h">{_esc(compare.PROGRAM_DETAILS_TITLE)}</h2>', ''.join(detail_rows))}
 </div>"""
 
     # Similar communities—same tp-chip-row treatment as Software's
@@ -13243,8 +13284,7 @@ def tools_community_profile(request: Request, slug: str):
             for s in similar_communities
         )
         similar_communities_block = f"""<div class="tp-card">
-  <h2 class="tp-card-h">Similar communities</h2>
-  <div class="tp-chip-row">{similar_chips}</div>
+  {_tp_fold('<h2 class="tp-card-h">Similar communities</h2>', f'<div class="tp-chip-row">{similar_chips}</div>')}
 </div>"""
     else:
         # Extrapolated from the approved Competitors visitor-counterpart
@@ -13312,6 +13352,7 @@ def tools_community_profile(request: Request, slug: str):
 .tp-admin-divider{{width:1px;align-self:stretch;background:var(--line-strong);margin:0 2px;}}
 .tp-card{{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px;}}
 .tp-card-h{{font-family:var(--font-head);font-weight:600;font-size:18px;color:var(--ink);margin:0 0 14px;letter-spacing:-0.01em;}}
+{_TP_FOLD_CSS}
 .tp-card p{{font-size:15px;line-height:1.7;color:var(--ink-soft);margin:0;overflow-wrap:break-word;word-break:break-word;}}
 {_NARRATIVE_MD_CSS}
 .tp-shot-card{{padding:12px;text-align:center;position:relative;overflow:visible;}}
