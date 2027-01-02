@@ -57,10 +57,8 @@ def test_pending_approve_and_reject_share_one_width_class(env):
     cats = db.list_tool_categories()
     db.add_tool("Pending Tool", "d", "https://pending.example.test", [cats[0]["name"]] if cats else [], approved=0)
     db.add_community("Pending Comm", "https://pc.example.test", "Finance", "Free", [], approved=0)
-    db.add_feature_review_queue_item("public", "new_feature", {"category_id": None, "feature": {"name": "Flux", "definition": "d", "pointer_note": ""}, "links": []}, articulation="x")
     db.close()
-    for path, pair in (("/admin/tools/software", ("Approve", "Reject")), ("/admin/tools/communities", ("Approve", "Reject")),
-                       ("/admin/tools/software/feature-review-queue", ("Approve", "Deny"))):
+    for path, pair in (("/admin/tools/software", ("Approve", "Reject")), ("/admin/tools/communities", ("Approve", "Reject"))):
         html = client.get(path).text
         for label in pair:
             tags = re.findall(r"<button[^>]*>" + label + "</button>", html)

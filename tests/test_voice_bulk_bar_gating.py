@@ -65,18 +65,17 @@ def test_open_findings_group_shows_allow_once_only(env):
     assert r.status_code == 200
 
     assert "Allow selected once" in r.text
-    assert "Accept selected" not in r.text
-    assert "Revert selected" not in r.text
-    assert "Use seed selected" not in r.text
-    assert "Keep mine selected" not in r.text
+    assert "Keep selected fixes" not in r.text
+    assert "Undo selected fixes" not in r.text
+    assert "Keep mine on all" not in r.text
     # Not the ampersand rule, so no replace-ampersand bulk button either.
     assert "Replace ampersands with and" not in r.text
 
 
-# --- Group type 2: an `auto_corrected` group — "Accept selected" / -----
-# --- "Revert selected" only, never "Allow selected once" ---------------
+# --- Group type 2: an `auto_corrected` group — "Keep selected fixes" / -
+# --- "Undo selected fixes" only, never "Allow selected once" ---------------
 
-def test_auto_corrected_group_shows_accept_and_revert_only(env):
+def test_auto_corrected_group_shows_keep_and_undo_only(env):
     lib = Library(os.environ["LINKLIB_DB"])
     try:
         tid1 = lib.add_tool("Corrected Tool One", "Clean copy one.", "https://corrected-one.example", [], approved=1)
@@ -100,17 +99,16 @@ def test_auto_corrected_group_shows_accept_and_revert_only(env):
     r = c.get("/admin/voice/review-queue")
     assert r.status_code == 200
 
-    assert "Accept selected" in r.text
-    assert "Revert selected" in r.text
+    assert "Keep selected fixes" in r.text
+    assert "Undo selected fixes" in r.text
     assert "Allow selected once" not in r.text
-    assert "Use seed selected" not in r.text
-    assert "Keep mine selected" not in r.text
+    assert "Keep mine on all" not in r.text
 
 
-# --- Group type 3: a `seed-disagreement` group — "Use seed selected" / -
-# --- "Keep mine selected" only ------------------------------------------
+# --- Group type 3: starter list conflicts — one card each, plus one -----
+# --- "Keep mine on all N" ------------------------------------------------
 
-def test_seed_disagreement_group_shows_use_seed_and_keep_mine_only(env):
+def test_starter_list_conflicts_are_cards_with_one_safe_bulk_choice(env):
     lib = Library(os.environ["LINKLIB_DB"])
     try:
         tid1 = lib.add_tool("Seed Tool One", "Live description one.", "https://seed-one.example", [], approved=1)
@@ -124,11 +122,14 @@ def test_seed_disagreement_group_shows_use_seed_and_keep_mine_only(env):
     r = c.get("/admin/voice/review-queue")
     assert r.status_code == 200
 
-    assert "Use seed selected" in r.text
-    assert "Keep mine selected" in r.text
+    # Starter list conflicts are cards, not table rows (2027-01). The one bulk
+    # choice is the safe one: keep everything as it is.
+    assert "Keep mine on all 2</button>" in r.text
+    assert r.text.count(">Keep mine</button>") == 2
+    assert r.text.count(">Use the starter list</button>") == 2
+    assert 'class="voice-item-cb"' not in r.text
     assert "Allow selected once" not in r.text
-    assert "Accept selected" not in r.text
-    assert "Revert selected" not in r.text
+    assert "Keep selected fixes" not in r.text
 
 
 # --- Single-item groups get no bulk bar at all (unchanged threshold) ----
@@ -152,12 +153,9 @@ def test_a_single_open_finding_shows_no_bulk_bar(env):
 # --- own bar: table.column+id on one line, and a correct floor bucket ----
 
 def test_review_queue_table_uses_named_column_widths_and_xwide_floor(env):
-    """Field/Source use the sitewide _COL_WIDTH_NAME/_COL_WIDTH_STATUS
-    constants (280px/110px), Actions is 280px, and the table's own
-    min-width is the documented Extra-wide (960px) exception — not the
-    plain 640px a 5-column count would otherwise assign — since Field and
-    Actions alone already claim 560px of that count before Detail gets
-    anything (see webapp.app._VOICE_TABLE_FLOOR's own comment)."""
+    """"Where" uses the sitewide _COL_WIDTH_NAME (280px), Actions fits three
+    92px buttons, and the table's own min-width is the documented Extra-wide
+    (960px) exception (see webapp.app._VOICE_TABLE_FLOOR's own comment)."""
     lib = Library(os.environ["LINKLIB_DB"])
     try:
         tid = lib.add_tool("Width Check Tool", "This is seamless.", "https://width-check.example", [], approved=1)
@@ -169,12 +167,12 @@ def test_review_queue_table_uses_named_column_widths_and_xwide_floor(env):
     r = c.get("/admin/voice/review-queue")
     assert r.status_code == 200
     assert "width:280px" in r.text
-    assert "width:110px" in r.text
+    assert "width:312px" in r.text
     assert "min-width:960px;table-layout:fixed" in r.text
-    # A finding's table.column path and its row id are one combined
-    # secondary line ("tools.description · id N"), not split across two
-    # separate lines the way an earlier round rendered them.
-    assert f"tools.description · id {tid}" in r.text
+    # The field reads as words; the raw path and id are in the tooltip only.
+    assert f'title="tools.description · id {tid}"' in r.text
+    assert f">tools.description · id {tid}<" not in r.text
+    assert ">Description, from a script</div>" in r.text
 
 
 def test_bulk_bar_gating_module_constants_match_app_module(env):
@@ -184,7 +182,6 @@ def test_bulk_bar_gating_module_constants_match_app_module(env):
     ever redefined."""
     assert env._VOICE_TABLE_FLOOR == env._TABLE_FLOOR_XWIDE == 960
     assert env._VOICE_COL_WIDTH_FIELD == env._COL_WIDTH_NAME == 280
-    assert env._VOICE_COL_WIDTH_SOURCE == env._COL_WIDTH_STATUS == 110
 
 
 # --- Part C item 2 (page layout): lede matches the sitewide "descriptive --
@@ -197,10 +194,9 @@ def test_lede_uses_the_standard_admin_lede_treatment(env):
     c = _login_admin(env)
     r = c.get("/admin/voice/review-queue")
     assert r.status_code == 200
-    assert ('<p style="color:var(--muted);margin:4px 0 22px;'
-            'font-size:14px;line-height:1.5;">Every voice-rule finding and '
-            "automatic fix lands") in r.text
-    assert '<a href="/admin/voice">/admin/voice</a>' in r.text
+    assert ('<p style="color:var(--muted);margin:-6px 0 18px;">Words on the site that need a '
+            "decision from you.") in r.text
+    assert '<a href="/admin/voice">voice guide</a>' in r.text
 
 
 # --- Part C item 3 (button style): every outline action button is ---------
@@ -232,16 +228,12 @@ def test_no_button_on_the_page_has_a_dashed_border_or_grey_text(env):
     r = c.get("/admin/voice/review-queue")
     assert r.status_code == 200
     assert "border:1px dashed var(--line);color:var(--muted)" not in r.text
-    # The row-level style resolves to exactly this string once interpolated
-    # (see webapp.app's `btn_style = "font-size:12px;padding:5px 10px;"`) —
-    # checking the REAL rendered CSS, not the unresolved `{btn_style}`
-    # template placeholder, which never appears in server output at all and
-    # so can never actually catch this bug.
-    assert 'style="font-size:12px;padding:5px 10px;color:var(--muted);"' not in r.text
-    # Every remaining Cancel/Keep mine button on the page shares the plain
-    # outlined style, not a muted variant.
+    # Every row button is the same width and style, with nothing added to one
+    # of them (Brian, 2027-01: one button width per page).
+    import re
+    styles = set(re.findall(r'<button[^>]*class="btn(?: btn-ghost)?" style="([^"]*)"', r.text))
+    assert styles == {env._VOICE_ROW_BTN}
     assert ">Keep mine</button>" in r.text
-    assert '<button type="submit" class="btn btn-ghost" style="font-size:12px;padding:5px 10px;">Keep mine</button>' in r.text
     assert r.text.count(">Cancel</button>") >= 1
 
 
@@ -262,8 +254,8 @@ def test_only_approve_and_save_edit_are_filled_buttons(env):
     c = _login_admin(env)
     r = c.get("/admin/voice/review-queue")
     assert r.status_code == 200
-    assert '<button type="submit" class="btn" style="font-size:12px;padding:5px 10px;">Approve</button>' in r.text
-    assert '<button type="submit" class="btn" style="font-size:12px;padding:5px 10px;">Save edit</button>' in r.text
+    assert '<button type="submit" class="btn" style="' + env._VOICE_ROW_BTN + '">Approve</button>' in r.text
+    assert '<button type="submit" class="btn" style="' + env._VOICE_ROW_BTN + '">Save edit</button>' in r.text
     # No other class="btn" (filled, non-ghost) button appears anywhere —
     # match `class="btn"` NOT immediately followed by another class token
     # (so `class="btn btn-ghost"` is correctly excluded).
