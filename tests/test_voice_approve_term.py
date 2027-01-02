@@ -4,6 +4,7 @@ record+column+finding, later renamed "Allow once"), replacing the earlier
 single "Mark as exception" action for open findings only.
 """
 import os
+import re
 import pathlib
 import sys
 import tempfile
@@ -61,9 +62,10 @@ def test_open_ampersand_row_shows_both_approve_term_and_allow_here(env):
     assert "Always allow" in r.text
     assert "Allow once" in r.text
     assert f"/admin/voice/review-queue/{item_id}/approve-term" in r.text
-    # The two actions are visually distinct (solid navy button vs. outlined
-    # dashed button) — spot check both style fragments are present.
-    assert "background:var(--navy);color:#fff" in r.text
+    # The final Approve is the solid button; both row actions are outlined.
+    assert re.search(r'class="btn" style="[^"]*">Approve</button>', r.text)
+    for label in ("Always allow", "Allow once"):
+        assert re.search(r'class="btn btn-ghost" [^>]*>' + label + "</button>", r.text), label
 
 
 def test_open_banned_word_row_shows_only_allow_here(env):
