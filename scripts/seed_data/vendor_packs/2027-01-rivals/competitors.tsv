@@ -1,0 +1,653 @@
+tool_id	tool	competitor_id	competitor
+4	Abacum	178	Cashboard
+4	Abacum	10	Concourse
+4	Abacum	129	Farseer
+193	Accruals.ai (WiseLayer)	88	Gappify
+38	Paylocity for Finance (formerly Airbase)	210	ApprovalMax
+38	Paylocity for Finance (formerly Airbase)	37	BILL
+38	Paylocity for Finance (formerly Airbase)	53	Brex
+38	Paylocity for Finance (formerly Airbase)	29	Coupa
+38	Paylocity for Finance (formerly Airbase)	225	Mesh Payments
+38	Paylocity for Finance (formerly Airbase)	233	Procurify
+38	Paylocity for Finance (formerly Airbase)	8	Ramp
+38	Paylocity for Finance (formerly Airbase)	245	Stampli
+38	Paylocity for Finance (formerly Airbase)	209	Sudozi
+38	Paylocity for Finance (formerly Airbase)	35	Teampay
+38	Paylocity for Finance (formerly Airbase)	33	Tipalti
+38	Paylocity for Finance (formerly Airbase)	9	Zip
+54	Airwallex	53	Brex
+54	Airwallex		Convera
+54	Airwallex	168	Mercury
+54	Airwallex	256	Payhawk
+54	Airwallex	208	Payoneer
+54	Airwallex	8	Ramp
+54	Airwallex	171	Revolut
+54	Airwallex	6	Stripe
+54	Airwallex	33	Tipalti
+54	Airwallex	172	wise
+21	Aleph	178	Cashboard
+21	Aleph	388	cfo.ai
+21	Aleph	63	Cube
+21	Aleph	39	Datarails
+21	Aleph	11	Drivetrain
+21	Aleph	67	Hemrock
+21	Aleph	183	LiveFlow
+21	Aleph	22	Pigment
+21	Aleph	52	Vareto
+21	Aleph	126	Vena
+21	Aleph	131	Adaptive from Workday
+111	Amberflo	402	CloudZero
+111	Amberflo	395	Drawdown
+111	Amberflo	177	m3ter
+111	Amberflo	36	Metronome
+111	Amberflo	25	Orb
+111	Amberflo	401	Revenium
+111	Amberflo	394	Autumn
+111	Amberflo	403	Vantage
+	Anaplan	127	Board
+	Anaplan	206	jedox
+	Anaplan		OneStream
+	Anaplan	134	Orgvue
+	Anaplan	22	Pigment
+	Anaplan	20	Planful
+	Anaplan		Prophix
+	Anaplan	126	Vena
+	Anaplan	131	Adaptive from Workday
+12	Anrok	81	Avalara
+12	Anrok	397	Sphere
+12	Anrok	13	Kintsugi
+12	Anrok	396	Numeral
+12	Anrok	6	Stripe
+12	Anrok	24	TaxJar
+12	Anrok	188	Taxwire
+12	Anrok	252	Zamp
+210	ApprovalMax	37	BILL
+210	ApprovalMax		Dext (acquired by IRIS)
+210	ApprovalMax		Lightyear (acquired by The Access Group)
+210	ApprovalMax	233	Procurify
+210	ApprovalMax	245	Stampli
+	Arkestro	29	Coupa
+	Arkestro		Fairmarkit
+	Arkestro	23	Glidely
+81	Avalara	397	Sphere
+81	Avalara	13	Kintsugi
+81	Avalara	396	Numeral
+81	Avalara	6	Stripe
+81	Avalara	24	TaxJar
+81	Avalara	188	Taxwire
+81	Avalara		Vertex
+81	Avalara	252	Zamp
+215	AvidXchange	214	Mineraltree
+215	AvidXchange	161	Routable
+215	AvidXchange	245	Stampli
+215	AvidXchange	33	Tipalti
+215	AvidXchange	242	Vic
+236	Basis	244	Docyt
+236	Basis	243	Double
+236	Basis	247	Hyphenate
+236	Basis	3	Numeric
+236	Basis	239	Truewind
+37	BILL	53	Brex
+37	BILL	34	Expensify
+37	BILL	31	Glean
+37	BILL	214	Mineraltree
+37	BILL	8	Ramp
+37	BILL	161	Routable
+37	BILL	245	Stampli
+37	BILL	35	Teampay
+37	BILL	33	Tipalti
+159	BillingPlatform	43	Chargebee
+159	BillingPlatform	267	DigitalRoute
+159	BillingPlatform	36	Metronome
+159	BillingPlatform	25	Orb
+159	BillingPlatform	154	Ordway
+159	BillingPlatform	44	Recurly
+159	BillingPlatform	114	Zuora
+46	Billtrust	200	Exante
+46	Billtrust		Gaviti
+46	Billtrust	45	HighRadius
+46	Billtrust	117	Kolleno
+46	Billtrust	152	Lunos
+46	Billtrust		Quadient AR
+46	Billtrust	116	Tesorio
+46	Billtrust	47	Versapay
+48	BlackLine	86	FloQast
+48	BlackLine	88	Gappify
+48	BlackLine	41	GoClose
+48	BlackLine	45	HighRadius
+48	BlackLine	7	Ledge
+48	BlackLine	186	Lucanet
+48	BlackLine	191	Maxima
+48	BlackLine	246	Nominal
+48	BlackLine	3	Numeric
+48	BlackLine		OneStream
+48	BlackLine		Trintech
+48	BlackLine		Workiva
+127	Board	129	Farseer
+127	Board	206	jedox
+127	Board	186	Lucanet
+127	Board		OneStream
+127	Board	22	Pigment
+127	Board	20	Planful
+127	Board		Prophix
+127	Board	131	Adaptive from Workday
+53	Brex		SAP Concur
+53	Brex	34	Expensify
+53	Brex	168	Mercury
+53	Brex	225	Mesh Payments
+53	Brex	224	Navan
+53	Brex	256	Payhawk
+53	Brex	8	Ramp
+53	Brex	169	Rho
+53	Brex	49	Spendesk
+392	Cake Equity	55	Carta
+392	Cake Equity	123	Eqvista
+392	Cake Equity	58	Fidelity Private Shares
+392	Cake Equity	57	Ledgy
+392	Cake Equity	393	Slice
+5	Campfire	240	Digits
+5	Campfire	187	Lensing
+5	Campfire	51	NetSuite
+5	Campfire	3	Numeric
+5	Campfire	241	Puzzle
+5	Campfire	40	Rillet
+5	Campfire	50	Sage Intacct
+55	Carta	123	Eqvista
+55	Carta	58	Fidelity Private Shares
+55	Carta	57	Ledgy
+55	Carta	393	Slice
+178	Cashboard	388	cfo.ai
+178	Cashboard	180	Clockwork
+178	Cashboard	63	Cube
+178	Cashboard	39	Datarails
+178	Cashboard	67	Hemrock
+178	Cashboard	125	Jirav
+388	cfo.ai	180	Clockwork
+388	cfo.ai	10	Concourse
+388	cfo.ai	63	Cube
+388	cfo.ai	39	Datarails
+388	cfo.ai	268	float
+388	cfo.ai		Forecastr
+388	cfo.ai	67	Hemrock
+388	cfo.ai	125	Jirav
+388	cfo.ai	182	Summation
+43	Chargebee	164	Lago
+43	Chargebee	14	Maxio
+43	Chargebee	36	Metronome
+43	Chargebee	25	Orb
+43	Chargebee	154	Ordway
+43	Chargebee	115	Paddle
+43	Chargebee	160	recharge
+43	Chargebee	44	Recurly
+43	Chargebee	1	Sequence
+43	Chargebee	6	Stripe
+43	Chargebee	155	Subskribe
+43	Chargebee	2	Tabs
+43	Chargebee	163	Zenskar
+43	Chargebee	114	Zuora
+259	ChartHop	133	Doublefin
+259	ChartHop		Nakisa
+259	ChartHop	134	Orgvue
+259	ChartHop	135	Teamohana
+231	Clazar	232	Labra
+231	Clazar	175	Fours
+231	Clazar	404	Tackle
+213	Cledara	223	SpendHound
+213	Cledara	217	Tropic
+213	Cledara	99	Vertice
+180	Clockwork	39	Datarails
+180	Clockwork		Fathom (acquired by The Access Group)
+180	Clockwork	268	float
+180	Clockwork	125	Jirav
+180	Clockwork	183	LiveFlow
+180	Clockwork	185	parallel
+402	CloudZero	391	Fancysauce
+402	CloudZero		Finout
+402	CloudZero	401	Revenium
+402	CloudZero	403	Vantage
+10	Concourse	7	Ledge
+10	Concourse	19	Lumera
+10	Concourse	247	Hyphenate
+10	Concourse	185	parallel
+10	Concourse	182	Summation
+10	Concourse		Tellius
+	SAP Concur	29	Coupa
+	SAP Concur	34	Expensify
+	SAP Concur	224	Navan
+	SAP Concur	8	Ramp
+	SAP Concur	49	Spendesk
+	Conga	156	DealHub
+	Conga	162	nue
+	Conga	158	PandaDoc
+	Conga		Salesforce Revenue Cloud
+	Convera	79	Corpay
+	Convera	208	Payoneer
+	Convera	172	wise
+79	Corpay	214	Mineraltree
+79	Corpay	224	Navan
+79	Corpay	245	Stampli
+79	Corpay	33	Tipalti
+79	Corpay		WEX
+29	Coupa		Fairmarkit
+29	Coupa	23	Glidely
+29	Coupa	233	Procurify
+29	Coupa	8	Ramp
+29	Coupa	33	Tipalti
+29	Coupa	217	Tropic
+29	Coupa	99	Vertice
+29	Coupa	9	Zip
+220	crescent	167	meow
+220	crescent	168	Mercury
+220	crescent	169	Rho
+63	Cube	39	Datarails
+63	Cube	11	Drivetrain
+63	Cube	67	Hemrock
+63	Cube	125	Jirav
+63	Cube	183	LiveFlow
+63	Cube	185	parallel
+63	Cube	20	Planful
+63	Cube	182	Summation
+63	Cube	52	Vareto
+63	Cube	126	Vena
+63	Cube	131	Adaptive from Workday
+39	Datarails	11	Drivetrain
+39	Datarails	67	Hemrock
+39	Datarails	125	Jirav
+39	Datarails	183	LiveFlow
+39	Datarails	185	parallel
+39	Datarails	20	Planful
+39	Datarails		Prophix
+39	Datarails	52	Vareto
+39	Datarails	126	Vena
+39	Datarails	131	Adaptive from Workday
+156	DealHub		HubSpot Revenue Hub
+156	DealHub	165	MonetizeNow
+156	DealHub	162	nue
+156	DealHub	158	PandaDoc
+156	DealHub	157	RevOps
+156	DealHub	390	Roadrunner
+156	DealHub		Salesforce Revenue Cloud
+156	DealHub	389	Spright
+156	DealHub	237	Turnstile
+	Dext (acquired by IRIS)	34	Expensify
+	Dext (acquired by IRIS)		Lightyear (acquired by The Access Group)
+267	DigitalRoute	177	m3ter
+267	DigitalRoute	36	Metronome
+267	DigitalRoute	114	Zuora
+240	Digits	244	Docyt
+240	Digits	398	Finta
+240	Digits	140	FreshBooks
+240	Digits	241	Puzzle
+240	Digits		QuickBooks
+240	Digits	40	Rillet
+240	Digits	239	Truewind
+240	Digits		Xero
+240	Digits	238	Zeni
+244	Docyt	183	LiveFlow
+244	Docyt	241	Puzzle
+244	Docyt		QuickBooks
+244	Docyt	50	Sage Intacct
+244	Docyt	239	Truewind
+244	Docyt	238	Zeni
+243	Double	86	FloQast
+243	Double	41	GoClose
+243	Double	3	Numeric
+243	Double	239	Truewind
+133	Doublefin	134	Orgvue
+133	Doublefin	135	Teamohana
+395	Drawdown	162	nue
+11	Drivetrain	125	Jirav
+11	Drivetrain	22	Pigment
+11	Drivetrain	182	Summation
+11	Drivetrain	52	Vareto
+11	Drivetrain	126	Vena
+11	Drivetrain	131	Adaptive from Workday
+123	Eqvista	58	Fidelity Private Shares
+187	Lensing	139	Exact
+187	Lensing	51	NetSuite
+187	Lensing	40	Rillet
+139	Exact	140	FreshBooks
+139	Exact	51	NetSuite
+139	Exact	137	Pennylane
+139	Exact	50	Sage Intacct
+139	Exact		Xero
+200	Exante	45	HighRadius
+200	Exante	117	Kolleno
+200	Exante	152	Lunos
+200	Exante	116	Tesorio
+200	Exante	47	Versapay
+34	Expensify	225	Mesh Payments
+34	Expensify	224	Navan
+34	Expensify	119	Pleo
+34	Expensify	8	Ramp
+34	Expensify	49	Spendesk
+	Fairmarkit	23	Glidely
+	Fairmarkit	9	Zip
+391	Fancysauce	400	Larridin
+391	Fancysauce	401	Revenium
+391	Fancysauce	403	Vantage
+129	Farseer	206	jedox
+129	Farseer	22	Pigment
+129	Farseer	20	Planful
+129	Farseer	131	Adaptive from Workday
+	Fathom (acquired by The Access Group)	268	float
+	Fathom (acquired by The Access Group)	125	Jirav
+	Fathom (acquired by The Access Group)	183	LiveFlow
+58	Fidelity Private Shares	57	Ledgy
+	Finout	403	Vantage
+398	Finta	140	FreshBooks
+398	Finta	241	Puzzle
+398	Finta		QuickBooks
+398	Finta	238	Zeni
+268	float	125	Jirav
+268	float	183	LiveFlow
+268	float	185	parallel
+86	FloQast	88	Gappify
+86	FloQast	41	GoClose
+86	FloQast	189	inscope
+86	FloQast	7	Ledge
+86	FloQast	191	Maxima
+86	FloQast	246	Nominal
+86	FloQast	3	Numeric
+86	FloQast		Trintech
+	Forecastr	67	Hemrock
+	Forecastr	125	Jirav
+140	FreshBooks	241	Puzzle
+140	FreshBooks		QuickBooks
+140	FreshBooks		Xero
+88	Gappify	3	Numeric
+	Gaviti	45	HighRadius
+	Gaviti	117	Kolleno
+	Gaviti		Quadient AR
+	Gaviti	116	Tesorio
+	Gaviti		Upflow
+397	Sphere	13	Kintsugi
+397	Sphere	396	Numeral
+397	Sphere	6	Stripe
+397	Sphere	188	Taxwire
+397	Sphere	252	Zamp
+31	Glean	245	Stampli
+31	Glean	33	Tipalti
+31	Glean	242	Vic
+41	GoClose	7	Ledge
+41	GoClose	3	Numeric
+67	Hemrock	125	Jirav
+67	Hemrock	183	LiveFlow
+67	Hemrock	185	parallel
+67	Hemrock	126	Vena
+45	HighRadius	117	Kolleno
+45	HighRadius	7	Ledge
+45	HighRadius	152	Lunos
+45	HighRadius		Quadient AR
+45	HighRadius	116	Tesorio
+45	HighRadius		Trintech
+45	HighRadius	47	Versapay
+17	HubiFi		Leapfin (acquired by Airwallex)
+17	HubiFi	174	nextclerk
+17	HubiFi	16	RightRev
+17	HubiFi	173	TrueRev
+	HubSpot Revenue Hub	158	PandaDoc
+	HubSpot Revenue Hub		Salesforce Revenue Cloud
+189	inscope	186	Lucanet
+189	inscope		Workiva
+206	jedox	186	Lucanet
+206	jedox	20	Planful
+206	jedox		Prophix
+206	jedox	126	Vena
+206	jedox	131	Adaptive from Workday
+125	Jirav	183	LiveFlow
+125	Jirav	185	parallel
+13	Kintsugi	396	Numeral
+13	Kintsugi	24	TaxJar
+13	Kintsugi	188	Taxwire
+13	Kintsugi	252	Zamp
+117	Kolleno	152	Lunos
+117	Kolleno		Quadient AR
+117	Kolleno	116	Tesorio
+117	Kolleno		Upflow
+117	Kolleno	47	Versapay
+232	Labra	175	Fours
+232	Labra	404	Tackle
+164	Lago	177	m3ter
+164	Lago	36	Metronome
+164	Lago	25	Orb
+164	Lago	6	Stripe
+164	Lago	394	Autumn
+164	Lago	114	Zuora
+400	Larridin	401	Revenium
+400	Larridin	403	Vantage
+400	Larridin		Worklytics
+	Leapfin (acquired by Airwallex)	174	nextclerk
+	Leapfin (acquired by Airwallex)	16	RightRev
+	Leapfin (acquired by Airwallex)	173	TrueRev
+7	Ledge	19	Lumera
+7	Ledge	191	Maxima
+7	Ledge	247	Hyphenate
+7	Ledge	246	Nominal
+7	Ledge	3	Numeric
+57	Ledgy	393	Slice
+	Lightyear (acquired by The Access Group)	245	Stampli
+170	lili	168	Mercury
+170	lili	229	Novo
+170	lili	228	Relay Financial
+	LiteLLM	399	OpenRouter
+	LiteLLM	401	Revenium
+183	LiveFlow	185	parallel
+183	LiveFlow	126	Vena
+183	LiveFlow	238	Zeni
+186	Lucanet		OneStream
+186	Lucanet	20	Planful
+186	Lucanet		Prophix
+186	Lucanet		Workiva
+19	Lumera	191	Maxima
+19	Lumera	247	Hyphenate
+19	Lumera	246	Nominal
+19	Lumera	3	Numeric
+152	Lunos	2	Tabs
+152	Lunos	116	Tesorio
+152	Lunos		Upflow
+152	Lunos	47	Versapay
+177	m3ter	36	Metronome
+177	m3ter	25	Orb
+177	m3ter	114	Zuora
+191	Maxima	247	Hyphenate
+191	Maxima	246	Nominal
+191	Maxima	3	Numeric
+247	Hyphenate	246	Nominal
+247	Hyphenate	3	Numeric
+14	Maxio	174	nextclerk
+14	Maxio	154	Ordway
+14	Maxio	115	Paddle
+14	Maxio	44	Recurly
+14	Maxio	16	RightRev
+14	Maxio	1	Sequence
+14	Maxio	6	Stripe
+14	Maxio	205	subscript
+14	Maxio	155	Subskribe
+14	Maxio	2	Tabs
+14	Maxio	173	TrueRev
+14	Maxio	163	Zenskar
+14	Maxio	114	Zuora
+167	meow	168	Mercury
+167	meow	169	Rho
+168	Mercury	229	Novo
+168	Mercury	8	Ramp
+168	Mercury	228	Relay Financial
+168	Mercury	171	Revolut
+168	Mercury	169	Rho
+168	Mercury	172	wise
+225	Mesh Payments	224	Navan
+225	Mesh Payments	256	Payhawk
+225	Mesh Payments	119	Pleo
+225	Mesh Payments	8	Ramp
+225	Mesh Payments	49	Spendesk
+225	Mesh Payments	35	Teampay
+36	Metronome	165	MonetizeNow
+36	Metronome	25	Orb
+36	Metronome	1	Sequence
+36	Metronome	394	Autumn
+36	Metronome	176	Vayu
+36	Metronome	163	Zenskar
+36	Metronome	114	Zuora
+214	Mineraltree	161	Routable
+214	Mineraltree	245	Stampli
+214	Mineraltree	33	Tipalti
+165	MonetizeNow	162	nue
+165	MonetizeNow	1	Sequence
+165	MonetizeNow	155	Subskribe
+165	MonetizeNow	2	Tabs
+165	MonetizeNow	237	Turnstile
+165	MonetizeNow	114	Zuora
+	Nakisa	134	Orgvue
+224	Navan	256	Payhawk
+224	Navan	119	Pleo
+224	Navan	8	Ramp
+224	Navan	49	Spendesk
+51	NetSuite	40	Rillet
+51	NetSuite	50	Sage Intacct
+174	nextclerk	16	RightRev
+174	nextclerk	173	TrueRev
+246	Nominal	3	Numeric
+229	Novo	228	Relay Financial
+162	nue	158	PandaDoc
+162	nue	157	RevOps
+162	nue	390	Roadrunner
+162	nue		Salesforce Revenue Cloud
+162	nue	1	Sequence
+162	nue	389	Spright
+162	nue	155	Subskribe
+162	nue	237	Turnstile
+162	nue	114	Zuora
+396	Numeral	6	Stripe
+396	Numeral	24	TaxJar
+396	Numeral	188	Taxwire
+396	Numeral	252	Zamp
+3	Numeric	40	Rillet
+3	Numeric	239	Truewind
+	OneStream	20	Planful
+	OneStream		Prophix
+	OneStream		Trintech
+	OneStream	126	Vena
+	OneStream	131	Adaptive from Workday
+	OneStream		Workiva
+399	OpenRouter	8	Ramp
+25	Orb	1	Sequence
+25	Orb	6	Stripe
+25	Orb	394	Autumn
+25	Orb	176	Vayu
+25	Orb	163	Zenskar
+25	Orb	114	Zuora
+154	Ordway	44	Recurly
+154	Ordway	16	RightRev
+154	Ordway	155	Subskribe
+154	Ordway	114	Zuora
+134	Orgvue	135	Teamohana
+115	Paddle	44	Recurly
+115	Paddle	6	Stripe
+158	PandaDoc	157	RevOps
+158	PandaDoc		Salesforce Revenue Cloud
+256	Payhawk	119	Pleo
+256	Payhawk	8	Ramp
+256	Payhawk	171	Revolut
+256	Payhawk	49	Spendesk
+208	Payoneer	171	Revolut
+208	Payoneer	33	Tipalti
+208	Payoneer	172	wise
+137	Pennylane		Qonto
+137	Pennylane	49	Spendesk
+137	Pennylane		Xero
+22	Pigment	20	Planful
+22	Pigment	182	Summation
+22	Pigment	52	Vareto
+22	Pigment	126	Vena
+22	Pigment	131	Adaptive from Workday
+20	Planful		Prophix
+20	Planful	52	Vareto
+20	Planful	126	Vena
+20	Planful	131	Adaptive from Workday
+119	Pleo		Qonto
+119	Pleo	171	Revolut
+119	Pleo	49	Spendesk
+233	Procurify	209	Sudozi
+233	Procurify	35	Teampay
+233	Procurify	9	Zip
+	Prophix	126	Vena
+	Prophix	131	Adaptive from Workday
+241	Puzzle		QuickBooks
+241	Puzzle	40	Rillet
+241	Puzzle	239	Truewind
+241	Puzzle		Xero
+241	Puzzle	238	Zeni
+	Qonto	171	Revolut
+	Qonto	49	Spendesk
+	Quadient AR	116	Tesorio
+	Quadient AR		Upflow
+	Quadient AR	47	Versapay
+	QuickBooks		Xero
+	QuickBooks	238	Zeni
+8	Ramp	169	Rho
+8	Ramp	245	Stampli
+8	Ramp	35	Teampay
+8	Ramp	33	Tipalti
+8	Ramp	9	Zip
+160	recharge	44	Recurly
+160	recharge	6	Stripe
+44	Recurly	6	Stripe
+44	Recurly	114	Zuora
+228	Relay Financial	169	Rho
+401	Revenium	403	Vantage
+171	Revolut	49	Spendesk
+171	Revolut	172	wise
+157	RevOps	390	Roadrunner
+157	RevOps	389	Spright
+16	RightRev	155	Subskribe
+16	RightRev	173	TrueRev
+16	RightRev	114	Zuora
+40	Rillet	50	Sage Intacct
+390	Roadrunner	389	Spright
+161	Routable	245	Stampli
+161	Routable	33	Tipalti
+	Salesforce Revenue Cloud	155	Subskribe
+	Salesforce Revenue Cloud	114	Zuora
+1	Sequence	205	subscript
+1	Sequence	2	Tabs
+1	Sequence	237	Turnstile
+1	Sequence	176	Vayu
+1	Sequence	163	Zenskar
+1	Sequence	114	Zuora
+219	Spendflo	223	SpendHound
+219	Spendflo	209	Sudozi
+219	Spendflo	217	Tropic
+219	Spendflo	99	Vertice
+219	Spendflo	9	Zip
+223	SpendHound	217	Tropic
+223	SpendHound	99	Vertice
+245	Stampli	33	Tipalti
+245	Stampli	242	Vic
+6	Stripe	252	Zamp
+205	subscript	2	Tabs
+205	subscript	173	TrueRev
+155	Subskribe	2	Tabs
+155	Subskribe	114	Zuora
+209	Sudozi	217	Tropic
+209	Sudozi	9	Zip
+175	Fours	404	Tackle
+182	Summation		Tellius
+2	Tabs	116	Tesorio
+2	Tabs	237	Turnstile
+2	Tabs	176	Vayu
+2	Tabs	163	Zenskar
+2	Tabs	114	Zuora
+24	TaxJar	252	Zamp
+188	Taxwire	252	Zamp
+116	Tesorio		Upflow
+116	Tesorio	47	Versapay
+33	Tipalti	242	Vic
+	Trintech		Workiva
+217	Tropic	99	Vertice
+217	Tropic	9	Zip
+239	Truewind	238	Zeni
+	Upflow	47	Versapay
+176	Vayu	163	Zenskar
+126	Vena	131	Adaptive from Workday
+99	Vertice	9	Zip

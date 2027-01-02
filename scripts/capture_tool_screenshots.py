@@ -47,6 +47,36 @@ def _select_tools(lib: Library, names: str, limit: int) -> list[dict]:
     return all_tools
 
 
+def capture(lib: Library, tools: list[dict], db_path: str, *, dry_run: bool = False,
+            force: bool = False) -> tuple[int, int, int]:
+    """Capture each vendor's homepage. Returns (captured, failed, skipped)."""
+    screenshot_dir = os.path.join(os.path.dirname(os.path.abspath(db_path)) or ".", "tool_screenshots")
+    succeeded = failed = skipped = 0
+    for t in tools:
+        if (t.get("screenshot_url") or "").strip() and not force:
+            print(f"[{t['name']}] already has a screenshot — skipping (use --force to recapture)")
+            skipped += 1
+            continue
+
+        if dry_run:
+            print(f"[{t['name']}] would capture {t['url']}")
+            continue
+
+        dest = os.path.join(screenshot_dir, f"{t['slug']}.png")
+        print(f"[{t['name']}] capturing {t['url']}…", end=" ", flush=True)
+        ok = capture_homepage(t["url"], dest)
+        if ok:
+            served_url = f"/tools/software/screenshot/{t['slug']}.png?v={int(time.time())}"
+            lib.set_tool_screenshot_capture(t["id"], served_url)
+            print("OK")
+            succeeded += 1
+        else:
+            print("FAILED (timeout, blocked, or bad URL)")
+            failed += 1
+        time.sleep(0.5)  # light courtesy between real page loads
+    return succeeded, failed, skipped
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default=None, help="Path to library.db (or set LINKLIB_DB)")
@@ -69,31 +99,7 @@ def main() -> int:
             print("No matching tools found.", file=sys.stderr)
             return 1
 
-        screenshot_dir = os.path.join(os.path.dirname(os.path.abspath(args.db)) or ".", "tool_screenshots")
-        succeeded = failed = skipped = 0
-
-        for t in tools:
-            if (t.get("screenshot_url") or "").strip() and not args.force:
-                print(f"[{t['name']}] already has a screenshot — skipping (use --force to recapture)")
-                skipped += 1
-                continue
-
-            if args.dry_run:
-                print(f"[{t['name']}] would capture {t['url']}")
-                continue
-
-            dest = os.path.join(screenshot_dir, f"{t['slug']}.png")
-            print(f"[{t['name']}] capturing {t['url']}…", end=" ", flush=True)
-            ok = capture_homepage(t["url"], dest)
-            if ok:
-                served_url = f"/tools/software/screenshot/{t['slug']}.png?v={int(time.time())}"
-                lib.set_tool_screenshot_capture(t["id"], served_url)
-                print("OK")
-                succeeded += 1
-            else:
-                print("FAILED (timeout, blocked, or bad URL)")
-                failed += 1
-            time.sleep(0.5)  # light courtesy between real page loads
+        succeeded, failed, skipped = capture(lib, tools, args.db, dry_run=args.dry_run, force=args.force)
 
         print(f"\n{len(tools)} tool(s) processed: {succeeded} captured, {failed} failed, {skipped} skipped."
               + (" (dry run — nothing written)" if args.dry_run else ""))

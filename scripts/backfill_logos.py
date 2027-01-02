@@ -143,7 +143,7 @@ def _print_status(lib: Library) -> None:
         print("\nEvery tool and community has a logo.")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--db", default=None, help="Path to library.db (or set LINKLIB_DB)")
     ap.add_argument("--limit", type=int, default=DEFAULT_LIMIT,
@@ -155,7 +155,7 @@ def main() -> int:
                      help=f"seconds to sleep between Logo.dev calls (default {DEFAULT_DELAY})")
     ap.add_argument("--status", action="store_true",
                      help="print logo-coverage counts and exit — no selection, no fetch, no writes")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     args.db = resolve_db_path(args.db, allow_missing=False)
     print(f"Reading from: {args.db}\n")
 
