@@ -9,6 +9,7 @@ import importlib
 import pathlib
 import re
 import socket
+import struct
 import threading
 import time
 
@@ -71,6 +72,58 @@ def test_the_band_adds_one_sticker_and_no_coral(env):
     assert band.count("var(--font-sticker)") == 1
     assert "coral" not in band
     assert env._coral_moments_on_page(html) == 1
+
+
+def test_each_card_shows_its_picture_and_opens_its_own_page(env):
+    _, band = _band(env)
+    for t in env.toolkit_listings.TOOLS:
+        about = f'href="/tools/toolkit/{t.slug}/about"'
+        # The picture and the name lead to the same page, so only the name is a tab stop.
+        assert band.count(about) == 2 and f'{about} tabindex="-1"' in band
+        assert f'src="/static/toolkit/{t.slug}.webp"' in band and t.kind in band
+
+
+# --- each tool's own page ----------------------------------------------------
+
+SLUGS = DEMOS + ("finance-review", "financial-model-builder", "deal-desk")
+
+
+@pytest.mark.parametrize("slug", SLUGS)
+def test_a_tool_page_says_what_it_takes_gives_and_where_it_stops(env, slug):
+    tool = env.toolkit_listings.BY_SLUG[slug]
+    r = _client(env).get(f"/tools/toolkit/{slug}/about", follow_redirects=False)
+    assert r.status_code == 200
+    html = r.text
+    for heading in ("What it does", "Who it’s for", "What goes in", "What comes out", "Get started", "Before you rely on it"):
+        assert html.count(f"<h2>{heading}</h2>") == 1
+    for text in (tool.name, tool.question, tool.who, *tool.what, *tool.goes_in, *tool.comes_out, *tool.start, *tool.limits):
+        assert env._esc(text) in html
+    assert html.count(REPO + tool.folder) == 1 and 'class="page page-standard"' in html
+    assert (f'href="/tools/toolkit/{slug}"' in html) == (slug in DEMOS)
+    assert all(f'/tools/toolkit/{other}/about' in html for other in SLUGS if other != slug)
+    assert ("<dt>Credits</dt>" in html) == bool(tool.credits)
+
+
+@pytest.mark.parametrize("slug", SLUGS)
+def test_a_tool_has_a_light_screenshot_with_words_for_it(env, slug):
+    path = pathlib.Path(env._TOOLKIT_DIR) / f"{slug}.webp"
+    assert path.stat().st_size < 150_000
+    head = path.read_bytes()[:30]  # a lossy WebP keeps its width and height in bytes 26 to 29
+    assert head[12:16] == b"VP8 " and struct.unpack("<HH", head[26:30]) == (1200, 720)
+    r = _client(env).get(f"/static/toolkit/{slug}.webp")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/webp"
+    assert len(env.toolkit_listings.BY_SLUG[slug].shot_alt) > 40
+
+
+def test_the_screenshot_route_serves_pictures_only(env):
+    # The demo pages share the folder and must only go out under their own policy.
+    for name in ("sales-pipeline-dashboard.html", "nope.webp", "..%2F..%2Fapp.py"):
+        assert _client(env).get(f"/static/toolkit/{name}").status_code == 404
+    assert _client(env).get("/tools/toolkit/nope/about").status_code == 404
+
+
+def test_the_listings_keep_dashes_out(env):
+    assert "—" not in (pathlib.Path(env.toolkit_listings.__file__)).read_text(encoding="utf-8")
 
 
 # --- the demos ---------------------------------------------------------------
@@ -163,6 +216,27 @@ def test_the_band_lays_out_at_each_width(server):
             assert len(widths) == 9 and len(set(widths)) == 1, (width, widths)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), width
             page.close()
+    finally:
+        b.close()
+        p.stop()
+
+
+def test_a_tool_page_lays_out_at_each_width(server):
+    p, b = _chromium()
+    try:
+        for slug in SLUGS:
+            for width in (1280, 390):
+                page, problems = _watched_page(b, width)
+                page.goto(f"{server}/tools/toolkit/{slug}/about")
+                shot, facts = (page.locator(s).bounding_box() for s in (".tk-shot", ".tk-facts"))
+                beside = facts["x"] > shot["x"] + shot["width"] - 1
+                assert beside == (width == 1280), (slug, width)
+                assert page.evaluate("document.querySelector('.tk-shot img').naturalWidth") == 1200
+                widths = page.eval_on_selector_all(".toolkit-actions .btn", "els => els.map(e => Math.round(e.getBoundingClientRect().width))")
+                assert len(set(widths)) == 1, (slug, width, widths)
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (slug, width)
+                assert problems == [], (slug, width, problems)
+                page.close()
     finally:
         b.close()
         p.stop()
