@@ -23,6 +23,7 @@ Private routes (require login cookie; API routes also accept a token):
     GET  /read                 Merged Reader: Feed + Archive + Read Later, three-pane (admin-only)
     GET  /read/{id}            Single-article standalone reader view (admin-only)
     GET  /api/read-article     JSON article content for the Reader pane's AJAX fetch (admin-only)
+    GET  /tools/toolkit/{slug} Live demo of a finance-toolkit page (public, its own strict policy)
     GET  /tools/fpa-buddy      FP&A Buddy Q&A page + past-questions search (member-gated)
     POST /ask                  FP&A Q&A
     POST /post                 Draft a LinkedIn post
@@ -42,6 +43,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import base64
 import difflib
 import hashlib
 import hmac
@@ -2268,16 +2270,17 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 /* Navy pages (2027-01-01, Brian's pick): navy ground, white words, white boxes. _page(navy=True) puts .on-navy on
    <body>. The color tokens are re-pointed there, so every rule that already uses a token follows along. Anything
    that sits on a white or pale box (.on-light and the list beside it) gets the ordinary values back; those
-   repeat :root, and tests/test_navy_pages.py keeps the two equal. */
+   repeat :root, and tests/test_navy_pages.py keeps the two equal. Each inline style is listed twice, because a
+   browser rewrites an inline style with spaces (and hex as rgb) as soon as a script touches it. */
 .on-navy{--bg:#002975;--ink:#FFFFFF;--ink-soft:#EEF1F7;--muted:#C9D2E8;--navy:#FFFFFF;--navy-deep:#A3E5D4;--on-navy:#002975;--accent:#FFFFFF;
   --navy-wash:rgba(255,255,255,.12);--accent-light:rgba(255,255,255,.12);
   --seafoam-deep:#A3E5D4;--seafoam-wash:rgba(163,229,212,.16);--line:#3F5C9A;--line-strong:#3F5C9A;}
-.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background:var(--surface"],[style*="background:var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"],[id=pw-nudge-banner],input,textarea,select){
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background: rgb("],[style*="background:var(--surface"],[style*="background: var(--surface"],[style*="background:var(--seafoam"],[style*="background: var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"],[id=pw-nudge-banner],input,textarea,select){
   --bg:#F5F4EF;--ink:#1a1a1a;--ink-soft:#3a3833;--muted:#6F6A60;--navy:#002975;--navy-deep:#001B4F;--on-navy:#FFFFFF;--accent:#002975;
   --navy-wash:#EEF1F7;--accent-light:#EEF1F7;
   --seafoam-deep:#1F7A66;--seafoam-wash:#EAF7F2;--line:#E4E0D6;--line-strong:#D6D1C4;color:var(--ink-soft);}
 .on-navy .disclosure-caret{filter:brightness(0) invert(1);}
-.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background:var(--surface"],[style*="background:var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"]) .disclosure-caret{filter:none;}
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background: rgb("],[style*="background:var(--surface"],[style*="background: var(--surface"],[style*="background:var(--seafoam"],[style*="background: var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"]) .disclosure-caret{filter:none;}
 .on-navy .site-footer{background:#001B4F;}
 /* Long reads: a cream box, dark words on light. On a wide screen the box grows past the reading column by its own
    padding, so the lines stay as long as they were. */
@@ -5437,7 +5440,7 @@ def homepage(request: Request):
       <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>AI in finance&mdash;separating signal from noise, tracking what&rsquo;s changing.</li>
       <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>Frameworks myself and others have built, real opinions, and stories from the trenches.</li>
       <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>How to move from scorekeeper to strategic partner: stop reporting what happened, start shaping what&rsquo;s next.</li>
-      <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>Showing up for the finance community&mdash;hosting my own podcast, speaking on panels, co-chairing demo days and events.</li>
+      <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>Showing up for the finance community&mdash;writing for CFO Pilot and OnlyCFO, speaking on panels, co-chairing demo days and events.</li>
     </ul>
 
     {f'''<div class="home-oc-wrap">
@@ -9545,6 +9548,135 @@ def _toolbox_mini_tile(index: int, title: str, one_liner: str, icon_svg: str) ->
     )
 
 
+# ---------------------------------------------------------------------------
+# "Steal these" band (2027-01-01): the six tools in the public finance-toolkit
+# repo, under the four Toolbox tiles. Three also run here as live demos.
+# ---------------------------------------------------------------------------
+_TOOLKIT_REPO_URL = "https://github.com/bmweis/finance-toolkit"
+_TOOLKIT_DIR = os.path.join(_STATIC_DIR, "toolkit")
+
+_ICON_NODES = ('<circle cx="5.5" cy="12" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/>'
+               '<path d="M7.8 10.9l7.9-4.2M7.8 13.1l7.9 4.2"/>')
+_ICON_FUNNEL = '<path d="M3.5 5h17l-6.5 8v6l-4 2v-8z"/>'
+_ICON_CALCULATOR = ('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7.5h7"/>'
+                    '<path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>')
+_ICON_CHECKLIST = ('<path d="M3.5 6.5l1.5 1.5 3-3M3.5 16.5l1.5 1.5 3-3"/><path d="M12 7h8.5M12 17h8.5"/>')
+_ICON_GRID = '<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.5h17M9.5 9.5V20"/>'
+_ICON_CONTRACT = ('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'
+                  '<path d="M8.5 16.5c1.2-2 2-2 2.4-.6.4 1.3 1.1 1.2 1.8.2.6-.9 1.3-.7 2.8.4"/>')
+
+# (name, question, what you get, icon, folder in the repo, demo slug or "")
+_TOOLKIT_TOOLS = (
+    ("Financial model explorer", "Which number moves everything else?",
+     "Click any number to see what feeds it and who owns it. Start with the sample, then load yours.",
+     _ICON_NODES, "pages/financial-model-explorer", "financial-model-explorer"),
+    ("Sales pipeline dashboard", "Do we have enough pipeline to hit plan?",
+     "One list of deals shows what closed, what covers the plan and what slipped this week.",
+     _ICON_FUNNEL, "pages/sales-pipeline-dashboard", "sales-pipeline-dashboard"),
+    ("Commission calculator", "How did you get to that number?",
+     "Commissions to the cent, with a statement that shows each rep the math.",
+     _ICON_CALCULATOR, "pages/commission-calculator", "commission-calculator"),
+    ("Finance review", "Would you sign this budget?",
+     "Eleven skills that check a model, a plan or a decision. They read your file and never change it.",
+     _ICON_CHECKLIST, "plugins/finance-review", ""),
+    ("Financial model builder", "New model, or stuck with an old one?",
+     "Instructions, standards and templates so Claude can run the model you have or build a new one.",
+     _ICON_GRID, "plugins/financial-model-builder", ""),
+    ("Virtual deal desk", "Is this contract safe to send?",
+     "It drafts contracts, reviews redlines and checks closed deals against the signed paper. "
+     "A person still makes the call.",
+     _ICON_CONTRACT, "plugins/deal-desk", ""),
+)
+
+
+def _toolkit_repo_url(folder: str) -> str:
+    return f"{_TOOLKIT_REPO_URL}/tree/main/{folder}"
+
+
+def _toolkit_card(index: int, name: str, question: str, desc: str, icon_svg: str, folder: str, demo: str) -> str:
+    """One card in the "Steal these" band. A card holds one or two buttons, so
+    unlike a Toolbox tile the card itself is not a link."""
+    try_it = (f'<a href="/tools/toolkit/{demo}" class="btn" aria-label="Try it: {name}">Try it</a>'
+              if demo else "")
+    return (
+        '<div class="toolkit-card">'
+        f'{_toolbox_icon_badge(index, icon_svg)}'
+        f'<h3 style="margin:0;font-family:var(--font-head);font-weight:600;font-size:17px;color:var(--navy);'
+        f'letter-spacing:-0.01em;">{name}</h3>'
+        f'<p style="margin:6px 0 0;font-size:14px;line-height:1.5;font-weight:600;color:var(--ink);">{question}</p>'
+        f'<p style="margin:4px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink-soft);">{desc}</p>'
+        f'<div class="toolkit-actions">{try_it}'
+        f'<a href="{_toolkit_repo_url(folder)}" target="_blank" rel="noopener" class="btn btn-ghost" '
+        f'aria-label="Get it: {name} on GitHub">Get it</a></div></div>'
+    )
+
+
+def _toolkit_band_html() -> str:
+    """The "Steal these" band: full width, under both Toolbox columns. Always
+    six cards, so a fixed grid (3, 2, then 1 across) that puts the three live
+    demos on the first desktop row. One sticker and no coral: the MCP callout
+    above is this page's one coral element. `.on-light` marks it as
+    a white box for the navy-page tokens, so it keeps dark words when /tools turns
+    navy; it does nothing until then."""
+    cards = "".join(_toolkit_card(i, *tool) for i, tool in enumerate(_TOOLKIT_TOOLS))
+    return f"""<style>
+.toolkit-band{{position:relative;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--navy) 15%,transparent);border-radius:16px;padding:28px;margin-top:48px;}}
+.toolkit-grid{{display:grid;grid-template-columns:1fr;gap:16px;}}
+.toolkit-card{{display:flex;flex-direction:column;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--navy) 15%,transparent);border-radius:14px;padding:20px;}}
+.toolkit-actions{{display:flex;gap:10px;margin-top:auto;padding-top:16px;}}
+.toolkit-actions .btn{{min-width:var(--pair-btn-w);}}
+@media(min-width:640px){{.toolkit-grid{{grid-template-columns:1fr 1fr;}}}}
+@media(min-width:1000px){{.toolkit-grid{{grid-template-columns:repeat(3,1fr);}}}}
+</style>
+<section class="toolkit-band on-light" id="steal-these" aria-labelledby="toolkit-h">
+  {_sticker("take one", rotate=5, top="-14px", right="24px")}
+  <h2 id="toolkit-h" style="margin:0 0 6px;font-size:28px;color:var(--navy);">Steal these.</h2>
+  <p style="margin:0 0 22px;max-width:760px;color:var(--ink-soft);line-height:1.65;">Six AI tools I built for finance work. Three open right here on sample data. All six are on GitHub, free to take apart and make your own.</p>
+  <div class="toolkit-grid">{cards}</div>
+  <p style="margin:18px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted);">The three pages read your file in your browser and send it nowhere. None of this is legal, tax or accounting advice.</p>
+</section>"""
+
+
+def _toolkit_demo(slug: str) -> tuple[str, str]:
+    """(html, Content-Security-Policy) for one live demo. The file is a copy of
+    the page in the finance-toolkit repo, kept byte for byte the same; only the
+    slim bar that leads back to the Toolbox is added here.
+
+    The policy is what keeps the band's promise that a visitor's file goes
+    nowhere: no connections, no forms, no frames and no outside files. Scripts
+    run only if they match the hash of one shipped in the page, so text inside
+    a loaded workbook can never run as code on this site's own origin."""
+    folder = next(f for *_, f, demo in _TOOLKIT_TOOLS if demo == slug)
+    with open(os.path.join(_TOOLKIT_DIR, f"{slug}.html"), encoding="utf-8") as fh:
+        page = fh.read()
+    hashes = " ".join(
+        "'sha256-" + base64.b64encode(hashlib.sha256(js.encode("utf-8")).digest()).decode() + "'"
+        for js in re.findall(r"<script>(.*?)</script>", page, re.S)
+    )
+    policy = (f"default-src 'none'; script-src {hashes}; style-src 'unsafe-inline'; font-src data:; "
+              "img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
+    # A standalone page has no site stylesheet, so the bar reads the site's deep navy from it here.
+    navy = re.search(r"--navy-deep:\s*([^;]+);", _CSS).group(1)
+    link = "color:#fff;font-weight:600;text-decoration:none;"
+    bar = ('<div style="display:flex;justify-content:space-between;gap:16px;background:' + navy + ';padding:10px 20px;'
+           'border-bottom:1px solid rgba(255,255,255,.18);'
+           'font-size:13px;line-height:1.5;">'
+           f'<a href="/tools#steal-these" style="{link}">&larr; CFO Toolbox</a>'
+           f'<a href="{_toolkit_repo_url(folder)}" target="_blank" rel="noopener" style="{link}">Get it on GitHub</a></div>')
+    return page.replace("<body>", "<body>" + bar, 1), policy
+
+
+@app.get("/tools/toolkit/{slug}", response_class=HTMLResponse)
+def toolkit_demo(slug: str):
+    """A live demo from the "Steal these" band. Public, no sign-in, nothing
+    stored: the page opens on sample data and reads a visitor's own workbook
+    in their browser."""
+    if slug not in {demo for *_, demo in _TOOLKIT_TOOLS if demo}:
+        raise HTTPException(status_code=404)
+    html, policy = _toolkit_demo(slug)
+    return HTMLResponse(html, headers={"Content-Security-Policy": policy, "X-Content-Type-Options": "nosniff"})
+
+
 @app.get("/tools", response_class=HTMLResponse)
 def tools_landing(request: Request):
     """CFO Toolbox landing page — two columns (PR 16, 2026-09; was a single
@@ -9578,7 +9710,9 @@ def tools_landing(request: Request):
     `_reader_access_card_html()` with the homepage's identical sidebar card
     so the two can't read differently — entirely absent from the HTML (not
     just CSS-hidden) for anyone signed out, exactly as the old 5th tile
-    was."""
+    was.
+
+    Under both columns sits the "Steal these" band (_toolkit_band_html)."""
     tiles = "".join(
         _toolbox_tile(_toolbox_badge_index(href, i), href, title, desc, icon)
         for i, (href, title, icon, desc, _one_liner) in enumerate(_TOOLBOX_TILES)
@@ -9609,6 +9743,7 @@ def tools_landing(request: Request):
     {reader_card}
   </div>
 </div>
+{_toolkit_band_html()}
 </div>"""
     return HTMLResponse(_page("CFO Toolbox—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
@@ -29213,6 +29348,7 @@ _PAGE_TIER_LABELS = {"standard": "page-standard", "form": "page-form"}
 # "custom exception") rather than a false flag.
 _PAGE_INDEX_CUSTOM_EXCEPTIONS = {
     "/read": "custom exception",
+    "/tools/toolkit/{slug}": "custom exception",   # a standalone page from the finance-toolkit repo
     "/read/{article_id}": "page-standard",
 }
 

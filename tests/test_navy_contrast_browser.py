@@ -47,6 +47,9 @@ CHECK = r"""() => {
     if (ratio < 3) bad.push(ratio.toFixed(1) + ' ' + el.tagName + '.' + el.className + ': ' + text.slice(0, 50)); }
   return bad; }"""
 
+# A script that changes one inline style makes the browser rewrite the whole attribute, with spaces and rgb() colors.
+TOUCH = "() => document.querySelectorAll('[style]').forEach(e => e.style.setProperty('--touched', '1'))"
+
 STUB = """window.fetch = url => Promise.resolve({ok: true, json: () => Promise.resolve(
   String(url) === '/ask/similar' ? {suggestions: []} : String(url).startsWith('/ask/conversations') ? {conversations: []} :
   {answer: '## Short answer\\n\\nAbout **one analyst** per 100 staff [1].\\n\\n- First point\\n- Second point',
@@ -121,6 +124,8 @@ def test_every_word_on_a_navy_page_is_readable(site, browser, tmp_path):
         for width in (1280, 390):
             page = _open(browser, tmp_path, site(path, who), width)
             found = page.evaluate(CHECK)
+            page.evaluate(TOUCH)
+            found += [f"after a script touched it: {line}" for line in page.evaluate(CHECK) if line not in found]
             if found:
                 bad[f"{path} as {who} at {width}"] = found
             page.close()
@@ -134,5 +139,16 @@ def test_an_open_buddy_conversation_is_readable_on_navy(site, browser, tmp_path)
         page.click("#ask-btn")
         page.wait_for_selector("#ask-thread .ask-answer strong")
         page.wait_for_selector("#ask-thread .ask-loading", state="detached")
+        assert page.evaluate(CHECK) == []
+        page.close()
+
+
+@pytest.mark.parametrize("path,kind", [("/tools/software", "tool"), ("/tools/communities", "comm")])
+def test_the_compare_bar_is_readable_once_two_are_picked(site, browser, tmp_path, path, kind):
+    for width in (1280, 390):
+        page = _open(browser, tmp_path, site(path), width)
+        for i in range(2):
+            page.locator(f".{kind}-compare-label input").nth(i).check()
+        page.wait_for_selector(f"#{kind}-compare-link", state="visible")
         assert page.evaluate(CHECK) == []
         page.close()
