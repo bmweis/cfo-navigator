@@ -42,3 +42,21 @@ def test_his_page_introduces_him_in_brians_words(clients):
             "that's benchmarks, frameworks or the tough calls in between.") in words
     assert ("Henry has read everything in Brian's digital archive and every benchmarking study he can get his hands on, and "
             "he does his best to keep an eye on Brian's content feed.") in words
+
+
+def test_the_admin_pages_call_him_henry_too(clients):
+    import webapp.app as a
+    seen, old = 0, []
+    for route in a.app.routes:
+        path = getattr(route, "path", "")
+        if not path.startswith("/admin") or "{" in path or "GET" not in getattr(route, "methods", ()):
+            continue
+        r = clients[1].get(path, follow_redirects=False)
+        if r.status_code != 200 or "<title>" not in r.text:
+            continue
+        seen += 1
+        # The story of how he was built keeps his first name.
+        found = re.search(r".{0,40}\bBuddy\b.{0,40}", _words(r.text).replace("the original FP&A Buddy", ""))
+        if found:
+            old.append(f"{path}: {found.group()}")
+    assert seen > 30 and old == []
