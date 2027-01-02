@@ -259,8 +259,8 @@ off-white canvas.
 - **FP&A Buddy** keeps its own colors inside light boxes: the question card, the example, past questions, and the
   open conversation (one cream box around the whole chat). Lists and tables go in the same cream box. The two
   tape panels (current feed, benchmark reports) keep their paper color and sit straight on navy.
-- **The visitor's question bubble** in Buddy is `--navy-light` `#3F5C9A` with white words (6.5:1), one step
-  lighter than the page, so it reads as a bubble and not as a hole in the cream box (Brian, 2027-01-01).
+- **The visitor's question bubble** in Buddy is warm gray `--line-strong` `#D6D1C4` with dark words. Navy reads as
+  a hole in the cream box, and a lighter blue as one color too many (Brian, 2027-01-01).
 
 | On navy `#002975` | Ratio |
 |---|---|
