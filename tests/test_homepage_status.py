@@ -177,7 +177,9 @@ def test_check_is_in_run_all_and_themed(env):
     assert env._live_check_theme("Homepage status is current") == "Voice and copy"
 
 
-def test_badge_moves_once_and_only_when_stale(env):
+def test_an_old_note_is_housekeeping_not_a_red_number(env):
+    """2027-01: it shows under "When you have time" on the admin home. It used
+    to add one to the red nav badge, as a failing check."""
     from webapp import tasks
     from tests.test_task_badges import _mark_all_freshness_reviewed
     lib = env._lib()
@@ -185,13 +187,15 @@ def test_badge_moves_once_and_only_when_stale(env):
         _mark_all_freshness_reviewed(os.environ["LINKLIB_DB"])
         lib.set_setting("homepage_status_revised_at", _ago(1))
         tasks._checks_cache = None
-        base = tasks._failing_checks_count() + tasks._stale_admin_checks_reminders(lib)
+        base = tasks._failing_checks_count()
+        assert tasks.reminders_due(lib) == []
         lib.set_setting("homepage_status_revised_at", _ago(20))
         tasks._checks_cache = None
-        assert tasks._failing_checks_count() + tasks._stale_admin_checks_reminders(lib) == base + 1
+        assert tasks._failing_checks_count() == base
+        assert tasks.reminders_due(lib) == ["status"]
         lib.set_setting("homepage_status_revised_at", _ago(1))
         tasks._checks_cache = None
-        assert tasks._failing_checks_count() + tasks._stale_admin_checks_reminders(lib) == base
+        assert tasks.reminders_due(lib) == []
     finally:
         lib.close()
 

@@ -135,7 +135,7 @@ def test_admin_hub_card_links_to_the_public_page(env):
     resp = c.get("/admin")
     assert resp.status_code == 200
     assert "/tools/fpa-buddy/how-it-works" in resp.text
-    assert "How FP&amp;A Buddy works" in resp.text
+    assert ">How Buddy works</a>" in resp.text
 
 
 # --- CFO-audience rewrite (2026-09): diagram and engine-detail callout gone -

@@ -313,7 +313,7 @@ def test_c_page_approve_reject_and_a_refusal(client):
 
 def test_c_the_hub_has_a_card_for_the_page():
     from webapp import app as a
-    assert any(h == "/admin/fpa-buddy/vocabulary" for h, _t, _d in a._FPA_BUDDY_TOOLS)
+    assert "/admin/fpa-buddy/vocabulary" in a._hub_nav_all_hrefs()
     assert a.hub_nav_orphans() == []
 
 

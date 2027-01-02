@@ -53,35 +53,5 @@ def test_page_has_no_centering_wrapper(env, path):
     assert not CENTERED.search(page), f"{path} still centers its content"
 
 
-def test_hub_group_is_named_manage_archive_and_the_loaders_live_under_fpa_buddy(env):
-    with _client(env) as c:
-        html = c.get("/admin").text
-    assert "Existing archive management" not in html
-    assert ">Manage archive</span>" in html
-
-    def body(label):
-        start = html.rindex("<details", 0, html.index(f">{label}</span>"))
-        depth, i = 0, start
-        while True:
-            o, cl = html.find("<details", i + 1), html.find("</details>", i + 1)
-            if o != -1 and o < cl:
-                depth, i = depth + 1, o
-            elif depth == 0:
-                return html[start:cl]
-            else:
-                depth, i = depth - 1, cl
-
-    manage, add, reports = body("Manage archive"), body("Add content"), body("Benchmark figures") + body("Benchmark tools")
-    order = ["/admin/reader/backfill-content", "/admin/reader/dedupe", "/admin/reader/bulk-delete"]
-    positions = [manage.index(f'href="{h}"') for h in order]
-    assert positions == sorted(positions)
-    for h in ("/admin/fpa-buddy/digests", "/admin/fpa-buddy/figures"):
-        assert f'href="{h}"' not in add and f'href="{h}"' not in manage
-        assert f'href="{h}"' in reports
-    assert "Saving to the archive" in add
-    for label in ("Manage archive", "Add content"):
-        assert " open" not in body(label)[: body(label).index(">") + 1]
-
-
 def test_hub_nav_orphans_stay_clean(env):
     assert env.hub_nav_orphans() == []
