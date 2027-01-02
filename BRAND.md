@@ -340,7 +340,11 @@ capitalize only the first word (and anything that's always capitalized on its ow
 features," not "Software Features"; "Add software," not "Add Software."
 
 Exceptions:
-- **Named products and features** — FP&A Buddy, CFO Toolbox, Reader, Archive Queue, Feed, Saved,
+- **Henry, the FP&A buddy** (Brian, 2027-01-01). Henry is his name, he/him; FP&A buddy is his job, with a small b.
+  Introduce him with both once on a page ("Meet Henry, your FP&A buddy"), then just Henry. No picture, face or sticker
+  of him. The address `/tools/fpa-buddy`, the `ask_fpa_buddy` tool and the setting keys keep their old names, and so do
+  code comments and older sections of this file.
+- **Named products and features** — CFO Toolbox, Reader, Archive Queue, Feed, Saved,
   Read Later — keep their own established capitalization wherever they appear. The last five
   (Reader/Archive Queue/Feed/Saved/Read Later) only ever appear on admin-only surfaces (`/read*`,
   `/admin/*`) as of the 2026-08 casing audit — none is public-facing today, so the exception's
@@ -456,7 +460,9 @@ undecorated).
    stickers, e.g. a WIP flag) — Caveat's script letterforms read small at anything
    below that. Lives in a header/hero corner or a card corner only — never inline in
    body copy. Allowed in the header corner of the FP&A Buddy sign-in (2027-01-01); the
-   form fields themselves stay undecorated. Max **one or two per page**. Helper: `_sticker()` in `webapp/app.py`.
+   form fields themselves stay undecorated. The CFO Toolbox landing carries two, its full
+   allowance: "building" on the H1 and "take one" on the "Steal these" band (2027-01-01).
+   Max **one or two per page**. Helper: `_sticker()` in `webapp/app.py`.
 3. **Card category icons** — 2px-stroke line icons (not flat color squares) inside
    the small badge on a card-row grid — 2-up, 3-up, or 4-up alike, not restricted to
    3-up rows. Fixed background order: seafoam-wash `#EAF7F2` → navy-wash `#EEF1F7`,
@@ -562,7 +568,7 @@ graffiti marks on admin tables, forms, or the chat UI.
   columns. Don't set a width, padding or font size on one button to make it stand out; the navy fill does that.
   First used on About and the Growth Engine calculator. A row that holds more than buttons sets one width for its own:
   a profile's top row (132px), the directory pager and the compare bar (112px), the admin home (160px,
-  `_ADMIN_HOME_CSS`). Two buttons in a table cell keep `.btn-pair`. The
+  `_ADMIN_HOME_CSS`), the two review screens (150px and 200px, `_DECISION_CSS`). Two buttons in a table cell keep `.btn-pair`. The
   header's Sign in and the inline row-action buttons below are not part of the set.
 - **Inline row-action buttons** — a third, smaller button style for compact per-row actions inside
   a list or card (e.g. "Quick edit" / "Full edit" / "Delete" / "Generate" on a Toolbox card, "Edit
@@ -621,6 +627,15 @@ graffiti marks on admin tables, forms, or the chat UI.
   rounded 12px frame in `--table-border` (`--navy-light`). No zebra
   striping, no navy header rows. Admin pages, articles, the Compare pages,
   and the FP&A Buddy explainer all use it.
+  - **Rows are tight** (Brian, 2027-01-01): 7px above and below the words in
+    headers and rows, and a 1.4 line height (1.35 in headers). The same block
+    in `_CSS` sets it, so don't pad cells vertically. Cells that span columns
+    (a section band, an empty state) keep their own padding.
+  - **Table words are body size on visitor pages**: 16px for headers and cells,
+    and the answer's own size inside one of Henry's answers. Admin tables are
+    working tables and keep 13 to 14px.
+  - **A wide last column makes every row taller on a phone.** Give the table a
+    `min-width` that keeps it on one line, since the frame scrolls anyway.
   - **Secondary format, for a table with subheading rows** (the Compare
     pages' section bands): the band is `--table-border` navy-light with
     white text, and the label column stays white rather than beige.
@@ -1226,6 +1241,13 @@ exists to prevent:
 
 - **Toolbox landing tiles** (`/tools`, `.toolbox-grid`) — a fixed
   `1fr`→`1fr 1fr` grid, always exactly 4 tiles.
+- **The "Steal these" band** (`/tools`, `.toolkit-grid`) — always exactly 6
+  cards: one column, two from 640px, three from 1000px. The three with a live
+  demo come first, so they fill the first desktop row.
+  Each card opens with a 5:3 screenshot on sample data, edge to edge under
+  the card's top corners. The tool's own page (`/tools/toolkit/{slug}/about`,
+  `.tk-layout`) is one column, then 1fr + a 320px facts box from 1000px.
+  Navy page, white boxes, no sticker and no coral.
 - **Admin home link lists** (`.home-groups`) — always five short lists of
   text links, `auto-fit` columns of at least 210px. Lists, not cards, and
   the number of lists never changes with the data.

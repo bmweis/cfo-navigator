@@ -344,7 +344,7 @@ def test_allowed_roles_uses_the_shared_disclosure_with_a_triangle_and_loads_coll
 def test_buddy_tiers_heading_is_escaped_once(env):
     html = _admin(env).get("/admin/system/ai").text
     assert "&amp;amp;" not in html
-    assert ">FP&amp;A Buddy tiers</div>" in html
+    assert ">Henry tiers</div>" in html
 
 
 def test_model_label_falls_back_to_a_readable_name_not_the_raw_id(env):
@@ -386,7 +386,7 @@ def test_pricing_row_keeps_id_status_chip_used_by_and_notes_disclosure(env):
     # a model in use but not in the picker registry still shows what uses it
     row = seg[seg.index(">Opus 4.8</div>"):]
     row = row[:row.index("</tr>")]
-    assert "Buddy Deep" in row
+    assert "Henry Deep" in row
 
 
 def test_retention_chip_follows_the_note_text(env):

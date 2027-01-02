@@ -34,7 +34,7 @@ the same process.
   on how much of the work the product really automates. Anyone can submit a
   vendor or a community, and Brian reviews and approves them. More sections get
   added as they earn their place.
-- **FP&A Buddy** (`/tools/fpa-buddy`): retrieval-augmented Q&A. It answers
+- **Henry, the FP&A buddy** (`/tools/fpa-buddy`): retrieval-augmented Q&A. He answers
   from Brian's saved article archive and current feed (RSS items plus a search
   of a curated list of trusted finance sites), optionally the open web, cites every claim, and remembers the thread
   so you can follow up. Member-gated; every answer carries a per-user
@@ -67,12 +67,12 @@ the same process.
   to, as a mixtape tracklist
 - `/how-this-is-built` and `/how-this-is-built/{slug}`: where AI does real
   work on this site, and where it doesn't
-- `/tools/fpa-buddy/how-it-works`: the FP&A Buddy explainer
+- `/tools/fpa-buddy/how-it-works`: the explainer for Henry
 - `/play` and `/play/leaderboard`: a small arcade game
 - `/contact`, `/privacy`
 
 **Login-gated**
-- `/tools/fpa-buddy` and `/ask/history`: FP&A Buddy and your own question
+- `/tools/fpa-buddy` and `/ask/history`: Henry and your own question
   history (member)
 - `/read` and `/read/{article_id}`: the merged Feed/Archive/Read Later
   reader (admin)
@@ -97,7 +97,7 @@ cp .env.example .env        # every knob is documented in this file
 uvicorn webapp.app:app --reload     # http://localhost:8000
 ```
 
-Set `ANTHROPIC_API_KEY` to enable enrichment and FP&A Buddy. With no
+Set `ANTHROPIC_API_KEY` to enable enrichment and Henry. With no
 `LINKLIB_SAVE_TOKEN`/`LINKLIB_PASSWORD` set, the private section is
 open—local-dev convenience.
 
@@ -118,7 +118,7 @@ the natural key).
 (`python -m scripts.add_link <url>`).
 
 **Enrichment.** Claude writes a clean summary and consistent tags for every
-article. This is the material FP&A Buddy reads from:
+article. This is the material Henry reads from:
 
 ```bash
 python -m scripts.enrich_backfill --db library.db
@@ -134,13 +134,13 @@ article:
 python -m scripts.enrich_compare --url https://example.com/some-article
 ```
 
-## FP&A Buddy (Q&A)
+## Henry, the FP&A buddy (Q&A)
 
 Web UI at `/tools/fpa-buddy`, CLI at `python -m scripts.ask "your question"`.
 Answers are grounded in the saved article archive and the current feed (RSS
 items plus fresh web results restricted to the domains in
 `preferred_sites.opml`), and, when Open web is turned on, an unrestricted web
-search, with every citation linked. FP&A Buddy takes a Quick, Standard or Deep effort choice, which maps
+search, with every citation linked. Henry takes a Quick, Standard or Deep effort choice, which maps
 to a model and token budget internally. Model pickers used elsewhere
 (re-enrich, backfill) are dynamic (`linklib/models.py`), reconciled against
 the live Anthropic Models API so a new Claude model surfaces on its own; the
@@ -162,7 +162,7 @@ Two separate MCP surfaces, for two different jobs:
   `get_software`, `compare_software`, plus the `communities` and
   `resources`/`books` equivalents), the article archive and RSS feed
   (`search_archive`, `get_article`, `browse_feed`, `search_feed`), and two
-  proxy tools onto FP&A Buddy and the Toolbox matchmakers
+  proxy tools onto Henry and the Toolbox matchmakers
   (`ask_fpa_buddy`, `ask_matchmaker`) that respect the same per-user dollar
   caps the web UI does, and four admin-only benchmark-figure tools
   (`find_figures`, `coverage`, `get_digest`, `metric_definition`). Three of the introspection tools are admin-only;
@@ -182,7 +182,7 @@ scripts/mcp_server.py      stdio MCP server wrapping /api/search (see above)
 ## Project layout
 
 ```
-linklib/    core library: db.py (SQLite+FTS5 spine), agent.py (FP&A Buddy),
+linklib/    core library: db.py (SQLite+FTS5 spine), agent.py (Henry),
             matchmaker.py (Toolbox matchmakers), compare.py/gates.py
             (Compare + review-state gating), enrich/extract/pipeline
             (ingest), feed.py (RSS), dedupe.py, tagstyle.py, models.py,

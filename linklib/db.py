@@ -4075,7 +4075,7 @@ class Library:
         sources = [
             ("Embeddings", "article_embeddings", "embedded_at"),
             ("Enrichment", "enrichment_cost", "created_at"),
-            ("FP&A Buddy queries", "ask_questions", "created_at"),
+            ("Henry queries", "ask_questions", "created_at"),
         ]
         out = []
         for label, table, ts_col in sources:
@@ -5120,12 +5120,12 @@ class Library:
         return dict(row) if row else None
 
     _VOICE_RESOLUTION_NOTES = {
-        "accept": "Auto-fix accepted.",
-        "revert": "Auto-fix reverted to the original text.",
+        "accept": "Fix kept.",
+        "revert": "Fix undone.",
         "edit": "Edited.",
         "accept_exception": "Allowed once.",
-        "use_seed": "Replaced with the seed version.",
-        "keep_mine": "Kept the stored value; seed version declined.",
+        "use_seed": "Replaced with the starter list's version.",
+        "keep_mine": "Kept yours.",
     }
 
     def resolve_voice_review_item(self, item_id: int, action: str,
@@ -5349,6 +5349,45 @@ class Library:
         )
         self.conn.commit()
         return True
+
+    _SEED_VALUES_SETTING = "seed_values_seen"
+
+    def _seed_values_seen(self) -> dict:
+        if getattr(self, "_seed_values", None) is None:
+            try:
+                self._seed_values = json.loads(self.get_setting(self._SEED_VALUES_SETTING) or "{}")
+            except ValueError:
+                self._seed_values = {}
+            self._seed_values_changed = False
+        return self._seed_values
+
+    def note_seed_value(self, table: str, row_id, column: str, stored_value: str, seed_value: str,
+                        source: str | None = "startup-sync") -> int:
+        """Called by `_seed_toolbox()` on every boot for every seeded field,
+        whether or not it matches. Remembers the seed's value, and queues a
+        conflict only when the seed has CHANGED since it was last seen and the
+        site still says something else. The first sighting is never a question:
+        whatever the site says by then is taken as meant. Returns the new queue
+        row's id, or 0. Call `save_seed_values()` once at the end.
+
+        A digest is kept, not the text: it only has to answer "the same as
+        last time?"."""
+        seen = self._seed_values_seen()
+        key = f"{table}:{row_id}:{column}"
+        digest = hashlib.sha256((seed_value or "").encode("utf-8")).hexdigest()[:16]
+        before = seen.get(key)
+        if before != digest:
+            seen[key] = digest
+            self._seed_values_changed = True
+        if before is None or before == digest or stored_value == seed_value:
+            return 0
+        return self.add_seed_disagreement_item(table, row_id, column, stored_value, seed_value, source=source)
+
+    def save_seed_values(self) -> None:
+        """Writes what `note_seed_value` learned, in one go, only if it changed."""
+        if getattr(self, "_seed_values_changed", False):
+            self.set_setting(self._SEED_VALUES_SETTING, json.dumps(self._seed_values, sort_keys=True))
+            self._seed_values_changed = False
 
     def add_seed_disagreement_item(self, table: str, row_id, column: str,
                                     stored_value: str, seed_value: str,
@@ -8203,7 +8242,17 @@ class Library:
         if not category_id:
             raise ValueError("payload is missing category_id.")
 
+        # A suggestion can outlive the vendors it names. Link only the ones
+        # that still exist; upsert_tool_feature_link has no foreign key to
+        # refuse a deleted one (2027-01).
+        links = [l for l in payload.get("links", []) if self.get_tool(l["tool_id"])]
+
         feature_id = payload.get("feature_id")
+        if feature_id:
+            if not self.get_category_feature(feature_id):
+                raise ValueError("That feature has been deleted, so there is nothing to update.")
+            if not links:
+                raise ValueError("Every vendor in this suggestion has been deleted, so there is nothing to update.")
         if not feature_id:
             draft = payload.get("feature") or {}
             feature_name = (draft.get("name") or "").strip()
@@ -8219,7 +8268,7 @@ class Library:
                 )
 
         link_ids = []
-        for link in payload.get("links", []):
+        for link in links:
             link_ids.append(self.upsert_tool_feature_link(
                 link["tool_id"], feature_id, link.get("availability", "native"),
                 int(link.get("ai_enabled", 0)), link.get("verified_as_of", ""),

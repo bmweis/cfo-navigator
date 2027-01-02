@@ -266,7 +266,7 @@ def test_approve_term_panel_is_full_width_and_only_appears_there(env):
     )
     assert panel_re, "expected a dedicated panel <tr> for this item"
     panel_html = panel_re.group(1)
-    assert 'colspan="5"' in panel_html
+    assert 'colspan="4"' in panel_html
     assert 'name="term"' in panel_html
     assert "Sales" in panel_html  # the prefilled guess
     # Part C item 4 fix (voice-queue-durability PR, PR #595 review round) —

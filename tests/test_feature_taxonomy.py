@@ -515,10 +515,7 @@ def test_feature_review_queue_page_flags_articulation_covering_only_some_linked_
 
     r = client.get("/admin/tools/software/feature-review-queue")
     assert r.status_code == 200
-    assert "Articulation names only 2 of 5 linked tools" in r.text
-    assert "meow, lili" in r.text
-    assert "Mercury, Pipe, Novo" in r.text
-    assert "mismerge" in r.text
+    assert "The notes don&rsquo;t mention Mercury, Pipe, and Novo, so check them first." in r.text
 
 
 def test_feature_review_queue_page_no_coverage_warning_when_articulation_covers_all_tools(env):
@@ -542,7 +539,7 @@ def test_feature_review_queue_page_no_coverage_warning_when_articulation_covers_
 
     r = client.get("/admin/tools/software/feature-review-queue")
     assert r.status_code == 200
-    assert "Articulation names only" not in r.text
+    assert "The notes don&rsquo;t mention" not in r.text
 
 
 def test_feature_review_queue_card_labels_new_feature_fields(env):
@@ -620,7 +617,7 @@ def test_feature_review_queue_approve_shows_merge_confirmation_before_executing(
     r = client.post(f"/admin/tools/software/feature-review-queue/{qid}/approve",
                      data=approve_data, follow_redirects=False)
     assert r.status_code == 200
-    assert "Confirm merge" in r.text
+    assert "You already have this feature" in r.text
     assert "Rillet" in r.text  # the vendor list naming who's already linked
     assert "confirm_merge" in r.text
 
@@ -815,7 +812,7 @@ def test_feature_review_queue_page_renders_near_duplicate_warning(env):
 
     r = client.get("/admin/tools/software/feature-review-queue")
     assert r.status_code == 200
-    assert "Possible near-duplicate of" in r.text
+    assert "This looks a lot like Automat" in r.text
 
 
 def test_feature_review_queue_page_no_warning_for_distinct_features(env):
@@ -840,4 +837,4 @@ def test_feature_review_queue_page_no_warning_for_distinct_features(env):
 
     r = client.get("/admin/tools/software/feature-review-queue")
     assert r.status_code == 200
-    assert "Possible near-duplicate of" not in r.text
+    assert "This looks a lot like" not in r.text

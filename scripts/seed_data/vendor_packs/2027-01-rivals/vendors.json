@@ -1,0 +1,937 @@
+[
+ {
+  "new": true,
+  "set": {
+   "name": "QuickBooks",
+   "url": "https://quickbooks.intuit.com/online/",
+   "primary_category": "ERP",
+   "categories": [
+    "ERP"
+   ],
+   "summary": "QuickBooks Online is Intuit's cloud accounting software for small businesses. It covers invoicing, payments, bank feeds, bill pay, receipt capture, sales tax, and reports, and higher plans add inventory, budgets, projects, and custom roles. AI agents handle bookkeeping, reminders, and forecasts for your approval.",
+   "description": "QuickBooks Online keeps the books for small businesses, from invoices and bills to bank matching and reports.[1] Most outside accountants and bookkeepers already know it, which makes it the usual first ledger for a new company.\n\nWhat each plan adds:\n\n- Simple Start: invoices, estimates, bank feeds, receipt capture, and sales tax[2]\n- Essentials: bills, several users, multiple currencies, and an audit log[2]\n- Plus: inventory, purchase orders, budgets, and project profit[2]\n- Advanced: custom roles, batch invoicing, custom fields, and unlimited classes and locations[2]\n\nBank transactions come in automatically and are sorted based on how you've handled similar ones before.[1] Advanced also has a report builder, custom charts, and cash flow trends.[3]\n\nIt fits companies up to the point where several entities, complex revenue rules, or formal approvals take over the close. Teams usually move to a mid-market ERP then, and plan limits on users are often what starts the conversation.",
+   "competitive_differentiation": "Best for a young company that wants a ledger any bookkeeper can run from day one. The trade-off is headroom: once you're consolidating entities or recognizing revenue on contracts, you'll be exporting to spreadsheets, so plan the move to a larger system before an audit forces it.",
+   "agent_taxonomy_note": "Intuit's agents each cover one job, and they ask before they act.[1]\n\n- Accounting Agent: sorts transactions, reconciles accounts, and flags what looks off[1]\n- Payments Agent: suggests ways to get paid sooner and drafts reminders[1]\n- Finance Agent: builds forecasts and explains variances[1]\n- Sales Tax Agent: checks product categories and reviews the return before you file[1]\n\nPayroll, Customer, and Project Management agents cover those areas.[1] Which ones you get depends on your plan.[2]"
+  },
+  "sources": {
+   "description": [
+    "https://quickbooks.intuit.com/online/",
+    "https://quickbooks.intuit.com/subscription/",
+    "https://quickbooks.intuit.com/accounting/advanced-features/"
+   ],
+   "agent_taxonomy_note": [
+    "https://quickbooks.intuit.com/learn-support/en-us/quickbooks-online/intuit-platform/",
+    "https://quickbooks.intuit.com/online/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Xero",
+   "url": "https://www.xero.com/us/",
+   "primary_category": "ERP",
+   "categories": [
+    "ERP"
+   ],
+   "summary": "Xero is cloud accounting software for small businesses, with unlimited users on every plan. It covers invoicing, bank reconciliation, bills and bill pay, document capture, 1099s, and live reports. Higher plans add currencies, projects, and longer forecasts. JAX, its AI assistant, reconciles and answers questions.",
+   "description": "Xero is a small-business ledger that doesn't charge by the user, so founders, bookkeepers, and outside accountants can all be in the books.[1]\n\nWhat it covers:\n\n- Invoices and quotes, with card and bank payments and automatic reminders[2]\n- Bank feeds and reconciliation[3]\n- Bills, purchase orders, and bill payments in the US powered by Melio[2]\n- Capture of bills and receipts from documents[4]\n- Reports and charts on every plan[4]\n- Budgets, and cash forecasts of 30 to 180 days by plan[4]\n\nThe top plan adds multiple currencies, project costs, expense claims, and industry benchmarks.[4] Inventory is basic, with a paid add-on for more.[4] A marketplace of connected apps covers what the core product doesn't.[3]\n\nIt fits small companies with several people in the books, especially outside the US, where Xero has deep roots. In the US, check that your bookkeeper works in it, since many default to QuickBooks.",
+   "competitive_differentiation": "Best for small companies that want everyone in the ledger without paying per seat, or that bank in several countries. The trade-off is in the US, where fewer bookkeepers know it and sales tax runs through Avalara rather than Xero's own engine.",
+   "agent_taxonomy_note": "JAX is Xero's AI assistant. You ask it about your own numbers, and it answers in charts, tables, or plain words, mixing in public information where it helps.[1] It can also create invoices and quotes from a request.[1]\n\nOn plans with AI automation, it reconciles bank transactions when it's confident in the match and follows up on late invoices. You can change any entry.[2]\n\nIt sees only what the person asking is allowed to see.[1]"
+  },
+  "sources": {
+   "description": [
+    "https://central.xero.com/0/article/Xero-pricing-plans-US",
+    "https://www.xero.com/us/accounting-software/",
+    "https://www.xero.com/us/accounting-software/all-features/",
+    "https://www.xero.com/us/pricing-plans/"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.xero.com/us/ai-in-accounting/jax/",
+    "https://www.xero.com/us/accounting-software/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Workiva",
+   "url": "https://www.workiva.com/",
+   "primary_category": "Financial Reporting",
+   "categories": [
+    "Financial Reporting"
+   ],
+   "summary": "Workiva is a reporting platform for SEC filings, financial statements, internal controls, and sustainability disclosure. Numbers and text link back to their source, so one change updates every document that uses it. It tags and files XBRL, tracks every edit, and runs AI agents under each person's permissions.",
+   "description": "Workiva holds the documents, spreadsheets, and presentations a finance team files or publishes, and links every number in them to its source. Change a figure once and every place it appears updates.[1]\n\nWhat teams use it for:\n\n- SEC filings, from 10-Ks and 10-Qs to proxies, IPO registrations, and Section 16 forms[2]\n- XBRL and inline XBRL tagging, with checks before submission[3]\n- Internal controls and SOX testing, tied to the filings they support[2]\n- Management, board, and private-company reporting[4]\n\nSeveral people can work in a document at once, with comments, version comparisons, and a full history of who changed what.[1] Auditors can be given their own access.[2]\n\nIt fits public companies and companies getting ready to go public. A private company that only needs annual statements for lenders or auditors will likely find it more than the job calls for.",
+   "competitive_differentiation": "Best for public companies, and those within a year or two of an IPO, that want filings, controls, and XBRL in one traceable place. The trade-off is weight: it's built for regulated reporting, so a private company that just needs clean statements should look at Inscope first.",
+   "agent_taxonomy_note": "Workiva's agents take on set pieces of reporting work and leave a record of each step.[1] They run under the permissions of the person using them, and you set where a human has to review.[2]\n\n- Filing work: tagging XBRL, explaining validation errors, and drafting 8-Ks[3]\n- Report prep: tie-outs, roll-forwards, and first drafts of disclosures[4]\n- Research: comparing your disclosures with peers' SEC filings[4]\n\nAgent Studio lets a team describe a workflow and build its own agent. An MCP connection opens Workiva to outside AI tools under the same access rules.[2]"
+  },
+  "sources": {
+   "description": [
+    "https://www.workiva.com/platform",
+    "https://www.workiva.com/solutions/sec-reporting",
+    "https://www.workiva.com/solutions/xbrl-and-ixbrl",
+    "https://www.workiva.com/solutions/financial-reporting"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.workiva.com/platform/workiva-ai",
+    "https://www.workiva.com/platform",
+    "https://www.workiva.com/solutions/xbrl-and-ixbrl",
+    "https://www.workiva.com/solutions/sec-reporting"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Anaplan",
+   "url": "https://www.anaplan.com/",
+   "primary_category": "FP&A",
+   "categories": [
+    "FP&A"
+   ],
+   "summary": "Anaplan is an enterprise planning platform that links finance, workforce, sales, and supply chain plans in one modeling engine. Finance uses it for budgets, forecasts, consolidation, and scenarios. Prebuilt applications speed up setup, and AI agents build models, explain variances, and answer questions.",
+   "description": "Anaplan is where large companies connect plans that would otherwise sit in separate files. Finance, workforce, sales, and supply chain models share one calculation engine, so a change in one shows up in the others.[1]\n\nFor finance, its Integrated Financial Planning application covers:\n\n- Revenue, operating expense, and capital plans[2]\n- Linked income statement, balance sheet, and cash flow[2]\n- Scenarios and forecasts built on the same assumptions[2]\n- Reports and presentations that work with Microsoft Office[2]\n\nData comes in from ERP, CRM, and warehouse systems through built-in connectors and a data orchestration layer.[1] Models can also be built from scratch for processes the applications don't cover.[3]\n\nIt fits large companies with planning that crosses departments and someone whose job is to own the models. A finance team of a few people planning one business unit will spend more on building and upkeep than it gets back.",
+   "competitive_differentiation": "Best for large companies that need finance, headcount, sales, and supply plans to move together. The trade-off is upkeep: models need a trained owner, and setup usually takes a partner, so a mid-size finance team will get live faster on Pigment, Planful, or Abacum.",
+   "agent_taxonomy_note": "Anaplan splits its agents between people who use plans and people who build them.\n\n- Finance Analyst: watches results, explains variances, and runs what-if questions in plain language[1]\n- Workforce Analyst: tracks headcount and shows what a hiring decision does to the plan[1]\n- CoModeler: builds and changes models from a description, then documents the logic[2]\n\nThe math itself runs in Anaplan's own engine rather than in the language model.[2] An AI Gateway connects outside assistants and agents through MCP, with permissions, limits, and logging.[2]"
+  },
+  "sources": {
+   "description": [
+    "https://www.anaplan.com/platform/",
+    "https://www.anaplan.com/applications/integrated-financial-planning-app/",
+    "https://www.anaplan.com/platform/intelligent-role-based-agents/"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.anaplan.com/platform/intelligent-role-based-agents/",
+    "https://www.anaplan.com/platform/intelligence/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "OneStream",
+   "url": "https://www.onestream.com/",
+   "primary_category": "FP&A",
+   "categories": [
+    "FP&A",
+    "Close Management"
+   ],
+   "summary": "OneStream puts consolidation, close, planning, and reporting for large companies on one platform. It handles currency translation and intercompany eliminations, account reconciliations, transaction matching, and lease accounting, then runs budgets and forecasts on the same data. AI agents answer questions in OneStream and Excel.",
+   "description": "OneStream replaces the separate consolidation, reconciliation, and planning tools that large finance teams tend to collect. All of it runs on one set of data and one set of controls.[1]\n\nOn the close side:\n\n- Consolidation with currency translation, ownership changes, and intercompany eliminations[2]\n- Account reconciliations and transaction matching[2]\n- Journal entry management with approvals[2]\n- Lease accounting and tax provisioning[1]\n\nOn the planning side, it covers top-down, bottom-up, driver-based, and zero-based budgets, rolling forecasts, and scenarios.[1] Workflows show what's done and what's waiting, and each step can be certified.[1] The audit trail is always on.[1]\n\nIt fits companies with many entities, currencies, or reporting standards, often ones replacing an older Oracle or SAP consolidation system. Expect a real implementation project, usually with a partner.",
+   "competitive_differentiation": "Best for large, multi-entity companies whose hard problem is consolidation and who want planning on the same numbers. The trade-off is the size of the project: teams that mostly need a faster close or a better budget will be live sooner with FloQast for one or Planful for the other.",
+   "agent_taxonomy_note": "OneStream calls its agents SensibleAI Agents. They work in OneStream and in Excel, and every result is calculated by OneStream's own engine.[1]\n\n- Finance Analyst: answers questions against your financial data and drafts commentary[1]\n- Search Agent: finds answers in policies, documents, and platform guides[1]\n- Deep Analysis: reads large sets of contracts or policies and pulls the findings together[1]\n- Forecast Agent: explains what drives a SensibleAI forecast, for customers who have that product[1]\n\nOutside tools such as Claude, ChatGPT, and Copilot can connect through MCP under the same permissions, period locks, and logging.[1] Separate AI models flag odd balances and missing support in reconciliations.[2]"
+  },
+  "sources": {
+   "description": [
+    "https://www.onestream.com/platform/",
+    "https://www.onestream.com/solutions/financial-close-and-consolidation-software/"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.onestream.com/solutions/ai-agentic-finance/",
+    "https://www.onestream.com/solutions/sensibleai-account-reconciliations/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Prophix",
+   "url": "https://www.prophix.com/",
+   "primary_category": "FP&A",
+   "categories": [
+    "FP&A",
+    "Close Management"
+   ],
+   "summary": "Prophix One is a planning and close platform for mid-size companies with several entities. It covers budgets, rolling forecasts, consolidation, account reconciliation, lease accounting, cash management, and disclosure filing on one set of data. AI agents handle budget changes, planning steps, and reports.",
+   "description": "Prophix One covers the finance work between the ledger and the board pack for mid-size companies. Planning, consolidation, and reconciliation share the same data, so actuals don't have to be reloaded between tools.[1]\n\nThe pieces:\n\n- Driver-based budgets, rolling forecasts, and scenarios[1]\n- Consolidation with eliminations, currency translation, and minority interest[1]\n- Account reconciliation with approvals and a fixed audit trail[1]\n- Lease accounting for ASC 842 and IFRS 16[1]\n- Cash management, with daily balances pulled from your banks[2]\n- Disclosure management with XBRL tagging and filing[1]\n\nIt connects to more than 300 ERP, HR, and CRM systems, including NetSuite, Sage, Dynamics, and Workday.[1] Each piece can matter to a different team, so ask which ones are in your quote.\n\nIt fits mid-size companies with several entities that want planning and close from one vendor. A single-entity startup won't use most of it.",
+   "competitive_differentiation": "Best for mid-size, multi-entity companies that want budgeting and consolidation from one vendor without an enterprise-size project. The trade-off is breadth over depth: if the close is your main problem, compare it with FloQast or BlackLine, and if flexible modeling is, look at Pigment.",
+   "agent_taxonomy_note": "Prophix One has a set of named agents, each tied to a part of the finance cycle.[1]\n\n- Budgeting Agent: reviews and makes budget changes from plain-language requests[1]\n- Planning Agent: runs recurring steps such as budget kickoffs, monthly rollovers, and reforecasts, and waits for approval[1]\n- Reporting Agent: answers questions with tables, charts, and commentary[1]\n- Consolidation and Reconciliation Agents: report close status and answer questions about the results[1]\n- Architect Agent: maps your ledger to planning dimensions during setup[1]\n\nCopilot brings the same questions into Excel, PowerPoint, Teams, and Outlook.[1] An MCP server connects outside AI tools, starting with the Reporting Agent.[2]"
+  },
+  "sources": {
+   "description": [
+    "https://www.prophix.com/platform-overview/",
+    "https://www.prophix.com/launch/"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.prophix.com/autonomous-finance/",
+    "https://www.prophix.com/launch/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Fathom (acquired by The Access Group)",
+   "url": "https://www.fathomhq.com/",
+   "primary_category": "Financial Reporting",
+   "categories": [
+    "Financial Reporting",
+    "FP&A"
+   ],
+   "summary": "Fathom turns Xero, QuickBooks, MYOB, or Excel data into management reports, KPI analysis, and three-way forecasts. It consolidates groups of entities across currencies and lets accounting firms compare clients side by side. An AI writer drafts report commentary, and an MCP connection opens the numbers to other AI tools.",
+   "description": "Fathom sits on top of a small-business ledger and produces the reporting pack that ledger can't. It reads from Xero, QuickBooks, MYOB, FreeAgent, or Excel.[1]\n\nWhat it does:\n\n- Management reports built from templates, with charts, commentary, and scheduled delivery[2]\n- KPI, profitability, trend, and cash flow analysis, including your own formulas[2]\n- Three-way forecasts up to 36 months out, with scenarios[2]\n- Consolidation for groups, with eliminations and currency translation[2]\n- Rankings that compare companies, clients, or franchisees[2]\n\nForecasts run by month, quarter, or year, not by day or week.[3] Pricing is by the number of companies you connect, not by user.[1]\n\nIt fits accounting firms, fractional CFOs, and groups of small entities that want a good-looking pack each month. A team that needs departmental budget owners working in the tool, or weekly cash, will want something else.",
+   "competitive_differentiation": "Best for accounting firms and multi-entity small businesses that want polished monthly reports on top of Xero or QuickBooks. The trade-off is planning depth: forecasts stop at the monthly level and budget owners don't work in it, so pair it with Float for weekly cash or step up to Jirav.",
+   "agent_taxonomy_note": "Fathom doesn't describe its AI as agents. Commentary Writer drafts the words in a report from your goals, strategy, and results, and each number can be traced.[1]\n\nAn MCP connection lets Claude, ChatGPT, or Copilot answer questions across every company you've connected, using KPIs, budgets, and forecasts Fathom has already calculated.[1]"
+  },
+  "sources": {
+   "description": [
+    "https://www.fathomhq.com/pricing",
+    "https://www.fathomhq.com/features",
+    "https://www.fathomhq.com/features/cash-flow-forecasting"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.fathomhq.com/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Forecastr",
+   "url": "https://forecastr.com/",
+   "primary_category": "FP&A",
+   "categories": [
+    "FP&A"
+   ],
+   "summary": "Forecastr builds startup financial models from a plain-language description, with an AI CFO called Rune and human analysts on call. Founders get revenue, cost, hiring, cash, and runway forecasts, what-if scenarios, and live links for investors. It connects to QuickBooks, Xero, Stripe, HubSpot, and Shopify.",
+   "description": "Forecastr is for founders who need a real financial model and don't want to build one in Excel. You describe the business, and its AI CFO builds the revenue, expense, hiring, cash, and runway forecast.[1]\n\nWhat you get:\n\n- Scenarios that show what a hire, price change, or raise does to runway[2]\n- Dashboards and reports for the board, investors, and team[2]\n- Live links you can tailor for each investor[3]\n- Actuals from QuickBooks or Xero, with billing, CRM, and Google Sheets on the larger plan[4]\n\nPeople are the other half of the offer. Plans can add an analyst who runs the monthly close and report, or a fractional CFO.[4] A forecasting specialist reviews a new model for free.[5]\n\nIt fits early-stage companies getting ready to raise, without a finance hire. Once there's a finance team with its own model and department budgets, a planning platform makes more sense.",
+   "competitive_differentiation": "Best for founders raising money who want a model and a person to check it, without hiring finance. The trade-off is control: if you want to own every formula, Hemrock's templates cost less and live in your own spreadsheet, and a growing finance team will outgrow both.",
+   "agent_taxonomy_note": "Rune is Forecastr's AI CFO. It asks about the business, builds the model inside Forecastr, then runs what-ifs, makes dashboards, and answers questions.[1]\n\nForecastr's own drivers and formulas keep the math consistent between versions.[1] An analyst can review what Rune built.[2] A paid module connects Rune to your own AI tools through MCP.[3]"
+  },
+  "sources": {
+   "description": [
+    "https://forecastr.com/product/vibe",
+    "https://forecastr.com/product/manage-cash",
+    "https://forecastr.com/",
+    "https://forecastr.com/pricing",
+    "https://my.forecastr.co/plans"
+   ],
+   "agent_taxonomy_note": [
+    "https://forecastr.com/product/vibe",
+    "https://forecastr.com/",
+    "https://forecastr.com/pricing"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "SAP Concur",
+   "url": "https://www.concur.com/",
+   "primary_category": "Spend Management",
+   "categories": [
+    "Spend Management"
+   ],
+   "summary": "SAP Concur handles business travel, expense reports, and supplier invoices for mid-size and large companies. Employees book trips and submit expenses in one place, policy is checked before a report goes in, and approved spend flows to the ERP. Joule, its AI assistant, books trips and builds and checks expense reports.",
+   "description": "SAP Concur is the travel and expense system many large companies already run. Bookings, receipts, and card charges come together in one expense report, which then follows your approval rules to reimbursement.[1]\n\nThe three products:\n\n- Concur Expense: receipt capture, mileage, policy checks, and reimbursement[2]\n- Concur Travel: booking inside your policy, with the travel agency you choose[3]\n- Concur Invoice: supplier invoices, PO matching, and approval routing[3]\n\nPolicies can differ by category, amount, location, or employee group, and out-of-policy spend is flagged before the report is submitted.[3] It handles several currencies and VAT in many countries at once.[3] More than 300 prebuilt connectors link it to ERP, HR, and card systems.[3]\n\nIt fits companies with a lot of travel, staff in several countries, or an SAP ledger. It doesn't issue its own corporate card, so a company that wants cards, bill pay, and expenses in one product should look at newer spend platforms.",
+   "competitive_differentiation": "Best for large or global companies where travel volume, VAT, and policy rules drive the choice. The trade-off is effort: it takes more setup and upkeep than the newer card-based tools, so a US company under a few hundred people should look at Ramp, Brex, or Navan first.",
+   "agent_taxonomy_note": "Joule is the AI assistant across SAP Concur. It comes in two levels, and the base level has to be switched on.[1]\n\n- Booking Agent: plans and books trips inside your policy from a plain request[1]\n- Expense Automation Agent: builds the expense report for the employee (premium)[1]\n- Expense Report Validation Agent: helps fix errors before the report is submitted (premium)[1]\n- Meeting Planning Agent: compares places to meet by cost, travel time, and policy (premium)[1]\n\nA separate Receipt Analysis agent reads receipts and fills in missing details.[2]"
+  },
+  "sources": {
+   "description": [
+    "https://www.concur.com/products/travel-expense",
+    "https://www.concur.com/products/expense-report",
+    "https://www.concur.com/"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.concur.com/products/joule",
+    "https://www.concur.com/solutions/artificial-intelligence"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "WEX",
+   "url": "https://www.wexinc.com/",
+   "primary_category": "Spend Management",
+   "categories": [
+    "Spend Management"
+   ],
+   "summary": "WEX runs fuel cards for company vehicles and virtual card payments to suppliers. Its AP product turns approved invoices into single-use card payments with exact limits, then sends a reconciliation file to your ERP. It also runs employee benefits accounts. Most customers come for one of those, not all three.",
+   "description": "WEX is a payments company more than a software suite. Finance teams meet it in one of two places: company vehicles or supplier payments.[1]\n\n- Fuel and fleet cards: limits by product, amount, and time of day, with tracking by driver and vehicle[2]\n- AP payments: single-use virtual cards sent to suppliers in place of checks and ACH[3]\n- Employee benefits: accounts such as HSAs and FSAs, plus COBRA administration[1]\n\nFor AP, invoice approval stays in your ERP. You send WEX a payment file by API or upload, it pays each supplier by virtual card, and a reconciliation file comes back.[3] WEX signs suppliers up to accept cards, and you earn rebates on what you pay that way.[4]\n\nIt fits companies with a fleet, or ones with enough supplier spend that card rebates matter. It won't capture invoices, run approvals, or handle employee expense reports, so most teams use it beside an AP or expense tool.",
+   "competitive_differentiation": "Best for companies with vehicles on the road, or with large supplier spend they want to move from checks to rebate-earning cards. The trade-off is that it only does the payment: you still need something else for invoice capture, approvals, and expenses."
+  },
+  "sources": {
+   "description": [
+    "https://www.wexinc.com/",
+    "https://www.wexinc.com/products/fuel-cards-fleet/",
+    "https://www.wexinc.com/products/business-payments/virtual-cards/",
+    "https://www.wexinc.com/products/business-payments/accounts-payable/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Convera",
+   "url": "https://convera.com/",
+   "primary_category": "Spend Management",
+   "categories": [
+    "Spend Management"
+   ],
+   "summary": "Convera moves business payments across borders in more than 140 currencies and helps companies lock in exchange rates. Finance teams pay suppliers in batches, collect from foreign customers, hold currency balances, and hedge with forwards and options. It connects to ERP and treasury systems by API or file.",
+   "description": "Convera is a foreign exchange and payments provider for companies that pay or get paid across borders.\n\nWhat it covers:\n\n- Single and batch payments to more than 200 countries and territories[1]\n- Collecting from customers in over 100 currencies[1]\n- Holding balances in more than 60 currencies, usually for up to 180 days[2]\n- Forward contracts, options, and market orders to fix or limit exchange rates[3]\n\nUsers get their own access levels, and approval steps sit on large payments.[3] Payments can be tracked to delivery with proof of payment.[3] Connections to ERP, treasury, and accounting systems run through an API or file upload.[3]\n\nIt fits companies with regular foreign payments and real currency exposure, especially ones that want a person to talk to about hedging. Hedging products carry risk, and the rate you're quoted includes the provider's margin, so compare it against a bank.",
+   "competitive_differentiation": "Best for companies with steady foreign payables and currency swings worth hedging. The trade-off is scope: there are no cards, invoice capture, or expenses, so if you mainly need to pay overseas contractors, Airwallex or Wise covers more day-to-day work."
+  },
+  "sources": {
+   "description": [
+    "https://convera.com/",
+    "https://convera.com/about-us/convera-cross-border-payments-faq/",
+    "https://convera.com/solutions/fx-payments-for-business/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Lightyear (acquired by The Access Group)",
+   "url": "https://www.lightyear.cloud/",
+   "primary_category": "Spend Management",
+   "categories": [
+    "Spend Management"
+   ],
+   "summary": "Lightyear automates accounts payable from purchase order to approved bill. It reads every invoice line, checks prices against supplier lists, matches orders and deliveries, and routes approvals by value. Supplier statements reconcile on their own. It syncs with Xero, QuickBooks, and Sage but doesn't pay the bills.",
+   "description": "Lightyear handles the part of AP before payment: ordering, capture, checks, and approval. It reads invoices line by line, which matters for companies that buy a lot of items from the same suppliers.[1]\n\nWhat it does:\n\n- Purchase orders with approval by value, sent straight to the supplier[1]\n- Matching between the order, the delivery note, and the bill[1]\n- Price checks against agreed supplier lists, line by line[1]\n- Approval of up to eight levels by invoice value, including by email without a login[2]\n- Supplier statement reconciliation that finds missing bills and asks for copies[1]\n- Flags for duplicate bills and changed bank details[1]\n\nIt syncs both ways with Xero and QuickBooks Online, and exports to other systems.[1] Approved bills still get paid in your bank or ledger.\n\nIt fits restaurants, construction, retail, and other businesses with many suppliers and multi-line invoices, mostly in the UK, Ireland, and Australia. US companies wanting bill pay in the same tool should look elsewhere.",
+   "competitive_differentiation": "Best for companies with many suppliers and long invoices, where catching a price change on one line saves real money. The trade-off is that it stops at approval: you'll pay from the bank or ledger, while BILL or Ramp finishes the job in one place."
+  },
+  "sources": {
+   "description": [
+    "https://www.lightyear.cloud/features/lightyears-full-feature-list/",
+    "https://www.lightyear.cloud/features/approvals/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Dext (acquired by IRIS)",
+   "url": "https://dext.com/en",
+   "primary_category": "Spend Management",
+   "categories": [
+    "Spend Management"
+   ],
+   "summary": "Dext turns receipts, bills, and bank statements into coded entries in Xero, QuickBooks, Sage, and other ledgers. It learns how you code each supplier, handles expense claims and mileage, routes approvals, and reconciles supplier statements. Accounting firms use it across clients; businesses use it on their own books.",
+   "description": "Dext takes paperwork off the bookkeeper's desk. A receipt or bill goes in by phone, email, or WhatsApp, and comes out as a coded entry in your ledger with the document attached.[1]\n\nWhat it covers:\n\n- Capture of receipts, bills, and bank statements[2]\n- Supplier rules that code and publish routine items without a review[2]\n- Expense claims and mileage, with approval[2]\n- Supplier statement reconciliation[2]\n- Document storage for at least ten years[1]\n- Payments to suppliers and employees, as a paid add-on[2]\n\nIt connects to more than 36 accounting systems and to shops on Shopify, Etsy, and eBay.[1] Accounting firms get a version with client lists, task lists, and data quality checks.[2]\n\nIt fits accounting firms and small businesses on Xero, QuickBooks, or Sage, especially in the UK. Check whether payments are live for your country and plan, since partner pricing still lists them as coming soon.[3]",
+   "competitive_differentiation": "Best for accounting firms and small businesses whose problem is getting paper into the ledger correctly. The trade-off is control over spend: there are no cards or purchase orders, so a growing company that wants to stop spend before it happens will need Ramp or something like it.",
+   "agent_taxonomy_note": "AI Assist watches how your team codes suppliers, categories, and split bills, then suggests rules for you to approve. Once approved, routine items go through on their own.[1]\n\nIt's a paid extra per client on accounting firm plans.[2]"
+  },
+  "sources": {
+   "description": [
+    "https://dext.com/en",
+    "https://help.dext.com/en/articles/105688-what-is-dext-and-who-is-it-for",
+    "https://dext.com/en/partner/pricing"
+   ],
+   "agent_taxonomy_note": [
+    "https://dext.com/en",
+    "https://dext.com/en/partner/pricing"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Qonto",
+   "url": "https://qonto.com/en",
+   "primary_category": "Neobanking",
+   "categories": [
+    "Neobanking",
+    "Spend Management"
+   ],
+   "summary": "Qonto is a business account for small European companies, with finance tools built in. It covers cards, SEPA and international transfers, e-invoicing, supplier bills, expenses, and a 90-day cash forecast. AI agents prepare transfers and invoices for your approval. Accounts are open to companies in several European countries.",
+   "description": "Qonto gives a small European company its bank account and most of its finance admin in one login. Payments match to invoices and receipts on their own, because both sides are in the same place.[1]\n\nWhat's included, depending on plan:\n\n- A business account with a local IBAN, sub-accounts, and interest on the balance[2]\n- Cards with limits you set, and SEPA and international transfers[3]\n- Quotes and e-invoices with payment links[1]\n- Supplier bills, read and ready to pay or schedule[1]\n- Expense claims with one-click approval[1]\n- A cash forecast of up to 90 days[1]\n\nFinancing for supplier invoices is available to eligible companies.[2] It connects to accounting, ERP, and payroll tools, and your accountant can have their own access.[1]\n\nIt fits freelancers and small companies registered in France, Germany, Italy, Spain, or the other countries it serves. A US company can't open an account, so look at it for a European entity rather than the parent.",
+   "competitive_differentiation": "Best for a small European company, or the European entity of a larger one, that wants banking, e-invoicing, and expenses in one place. The trade-off is reach: it isn't open to US companies, and a group with many entities and currencies will fit better on Airwallex.",
+   "agent_taxonomy_note": "Two agents sit in the Qonto dashboard, and nothing moves until you approve it.[1]\n\n- The Operator: prepares supplier payments, creates team cards, and drafts invoices[1]\n- The Analyst: answers questions about spending, balances, and cash flow[1]\n\nQonto also works inside Claude, ChatGPT, and Cursor through MCP. That connection uses your own role and never moves money.[1]"
+  },
+  "sources": {
+   "description": [
+    "https://qonto.com/en/finance-management",
+    "https://qonto.com/en/pricing",
+    "https://qonto.com/en"
+   ],
+   "agent_taxonomy_note": [
+    "https://qonto.com/en/ai"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Trintech",
+   "url": "https://www.trintech.com/",
+   "primary_category": "Close Management",
+   "categories": [
+    "Close Management"
+   ],
+   "summary": "Trintech automates reconciliations, transaction matching, close tasks, and journal entries. It sells two products: Cadency for large enterprises with complex controls, and Adra for mid-size teams. AI agents explain variances, draft accruals, and sort matching exceptions, and both products connect to the ERP you already run.",
+   "description": "Trintech has worked on the close for decades, and its two products split by company size. Both sit beside your ERP and send journals back to it.[1]\n\n- Cadency is the enterprise product. It covers reconciliations, high-volume matching, close tasks, journal entries, intercompany, and control testing, with risk ratings on accounts and entries.[1]\n- Adra is the mid-size product. It comes in parts: Matcher, Balancer, Task Manager, and Journal Entry.[2]\n\nMatching is a strength. It handles one-to-many and many-to-many matches from banks, card processors, point of sale, and other outside sources.[2] Prebuilt connectors cover SAP, Oracle, and NetSuite for Cadency, and NetSuite and Microsoft Dynamics for Adra.[3][2]\n\nIt fits companies with heavy transaction volume, such as retail, restaurants, and financial services, or ones with strict control requirements. A software company with a few bank accounts won't need this much matching power.",
+   "competitive_differentiation": "Best for high-volume matching and formal controls: retailers, restaurant groups, and large public companies. The trade-off is that it's two different products, so make sure you're quoted the right one, and a software company's accounting team will usually find FloQast or Numeric quicker to adopt.",
+   "agent_taxonomy_note": "Trintech sells agents that work across Cadency, Adra, and its older matching product, ReconNET.[1]\n\n- Flux and Variance Analysis Agents: find material changes, explain likely causes, and draft the narrative[1]\n- Accruals Agent: creates and rolls forward accruals, then tracks reversals[1]\n- Exception Management Agent: sorts and ranks unmatched items[1]\n- Data Access Agent: pulls data from sources that are hard to connect[1]\n\nReviewers sign off, and the supporting evidence is kept with the result.[1]"
+  },
+  "sources": {
+   "description": [
+    "https://www.trintech.com/cadency/",
+    "https://www.trintech.com/adra/",
+    "https://www.trintech.com/cadency/journal-entry/"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.trintech.com/agentic-ai/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Upflow",
+   "url": "https://upflow.io/",
+   "primary_category": "Collections",
+   "categories": [
+    "Collections"
+   ],
+   "summary": "Upflow runs collections for B2B companies: reminder workflows by segment, a shared AR inbox, a branded payment portal, and automatic matching of payments to invoices. AI agents can reply to customers, log promises to pay, and submit invoices to customer portals, with autonomy you set skill by skill.",
+   "description": "Upflow gives finance one place to chase, collect, and apply customer payments. It reads invoices from your ledger or billing system and sorts customers into workflows by how they pay.[1]\n\nWhat it covers:\n\n- Reminder sequences by email, text, call, or letter, sent from your own domain[2]\n- A portal where customers pay by card, ACH, or wire, turn on autopay, or pay part of an invoice[3]\n- Cash application, with unclear matches left for a person[1]\n- Shared customer timelines, with status pushed to Salesforce and HubSpot[3]\n- DSO, aging, and month-by-month cash forecasts[4]\n\nIt connects to NetSuite, Sage Intacct, QuickBooks Online, Xero, Rillet, Stripe Billing, Chargebee, and Zuora.[1] Every user is included at no extra cost, which helps when sales needs to get involved.[2]\n\nIt fits B2B companies with recurring invoices and a small AR team. Large enterprises with credit departments, deductions, and several ERPs will want a heavier system.",
+   "competitive_differentiation": "Best for B2B software and services companies that want organized follow-up, a payment portal, and cash application without an enterprise project. The trade-off is credit and deductions, which it doesn't go deep on, so manufacturers and distributors should compare Gaviti or HighRadius.",
+   "agent_taxonomy_note": "Each agent skill has its own setting: off, ask first, or act alone.[1]\n\n- Collection agents: answer customer emails, log promises to pay, and flag disputes[1]\n- AP Portal Agent: fills in invoices on your customers' portals and leaves them for you to submit[1]\n- Cash App agent: matches bank transfers using remittance emails and applies only confident matches[2]\n- Insights Agent: sums up an account and what's blocking payment[1]\n\nWhen an agent isn't sure, or a customer is upset, it hands off to a person.[1] An MCP server lets Claude or ChatGPT read your AR data.[3]"
+  },
+  "sources": {
+   "description": [
+    "https://upflow.io/accounts-receivable-software",
+    "https://upflow.io/features/cash-collection",
+    "https://upflow.io/b2b-payment-software",
+    "https://upflow.io/"
+   ],
+   "agent_taxonomy_note": [
+    "https://upflow.io/features/cash-collection",
+    "https://upflow.io/b2b-payment-software",
+    "https://upflow.io/accounts-receivable-software"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Quadient AR",
+   "url": "https://www.quadient.com/en-us/ar-automation",
+   "primary_category": "Collections",
+   "categories": [
+    "Collections"
+   ],
+   "summary": "Quadient AR automates collections, cash application, credit checks, disputes, and customer payments for mid-size and large B2B companies. It predicts when customers will pay, matches payments even without remittance details, and reads incoming AR emails to suggest the next step. It connects to most major ERPs.",
+   "description": "Quadient AR covers receivables from the credit decision to cash in the ledger. It sits beside Quadient's invoice delivery and mail products.\n\nWhat it covers:\n\n- Collections workflows you edit without code, by email, text, or portal[1]\n- Credit alerts and limits that adjust with risk, using credit bureau data[1]\n- Dispute routing and tracking[1]\n- A portal where customers pay, schedule payments, or turn on autopay[2]\n- Cash application that suggests matches when remittance details are missing[3]\n\nPayment predictions tell collectors which accounts to call first and feed the cash forecast.[2] Connectors cover SAP, NetSuite, Dynamics, Sage, and QuickBooks, with API and file options for older systems.[3]\n\nIt fits companies with a dedicated AR team, several customer segments, or an on-premise ERP. A startup with a few hundred invoices a month will get going faster on something lighter.",
+   "competitive_differentiation": "Best for established B2B companies with an AR team, credit decisions to make, and an ERP that newer tools don't connect to. The trade-off is pace: it's part of a large mail and document company, so look closely at how the AI features work in the demo.",
+   "agent_taxonomy_note": "Quadient describes its agentic AI as reading incoming AR emails, working out the right next step, and preparing the action for a person to review.[1] Predictive models rank accounts and estimate when each customer will pay.[1]"
+  },
+  "sources": {
+   "description": [
+    "https://www.quadient.com/en-us/ar-automation/collections-workflows",
+    "https://www.quadient.com/en-us/ar-automation/customer-payments",
+    "https://www.quadient.com/en-us/ar-automation/automated-cash-application"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.quadient.com/en-us/ar-automation"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Gaviti",
+   "url": "https://gaviti.com/",
+   "primary_category": "Collections",
+   "categories": [
+    "Collections"
+   ],
+   "summary": "Gaviti covers invoice-to-cash in modules: credit, collections, disputes, cash application, and a payment portal. Teams build reminder workflows by customer segment, and an AI assistant answers questions, drafts emails, and suggests workflows. It connects to several ERPs at once and doesn't charge by the user.",
+   "description": "Gaviti is built around the collector's day: who to chase, what was promised, and what's stuck in dispute. You can start with one module and add others.[1]\n\nThe modules:\n\n- Credit: online applications, bureau checks in over 200 countries, limits, and order holds[1]\n- Collections: reminders and escalations by segment, with a ranked task list[1]\n- Disputes: a claim form for customers, routing to an owner, and full history[1]\n- Cash application: payment matching, deduction codes, and lockbox capture[1]\n- Payment portal: ACH without fees, cards, autopay, and invoice history[1]\n\nDashboards show what's owed, what's late, and when cash should arrive.[2] It can connect to several ERPs and CRMs at the same time.[2]\n\nIt fits mid-size companies with a credit and collections function, especially distributors and manufacturers that deal with deductions. A company with simple recurring invoices may not need the credit and deduction parts.",
+   "competitive_differentiation": "Best for mid-size companies where credit checks, disputes, and deductions take as much time as the chasing. The trade-off is that modules add up, so price the full set, and a software company with clean recurring invoices will find Upflow lighter.",
+   "agent_taxonomy_note": "Gaviti's AI assistant works in a chat window and knows your customers, invoices, and collection history. It can answer questions and act, such as ranking follow-ups or building a collections workflow for a segment.[1]\n\nAI also drafts reminders, matches payments, and watches for changes in a customer's credit.[1]"
+  },
+  "sources": {
+   "description": [
+    "https://gaviti.com/pricing/",
+    "https://gaviti.com/product/"
+   ],
+   "agent_taxonomy_note": [
+    "https://gaviti.com/product/ai-assistant/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Leapfin (acquired by Airwallex)",
+   "url": "https://www.leapfin.com/",
+   "primary_category": "Revenue Recognition",
+   "categories": [
+    "Revenue Recognition"
+   ],
+   "summary": "Leapfin turns high volumes of payment and billing data into journal entries for the ledger. It links each charge, refund, fee, and dispute, applies your revenue rules, and keeps a subledger you can drill into. Luca, its AI agent, builds accounting workflows and answers questions in plain language.",
+   "description": "Leapfin sits between payment processors and the general ledger. Companies with millions of small transactions use it when spreadsheets can't keep up with what was billed, paid, refunded, and earned.[1]\n\nHow it works:\n\n- It pulls data each day from processors, app stores, billing, orders, and CRM[1]\n- It links related events, so a refund ties to its original charge[1]\n- It applies revenue rules, from templates or your own, and writes the journal entries[1]\n- It keeps a subledger behind the entries sent to your ERP[1]\n- It locks past records so new data can't change a closed period[1]\n\nYou can drill from a journal line to the transactions beneath it, which makes audit samples quicker to pull.[2] Payments, billings, and revenue reconcile in the same place.[2]\n\nIt fits consumer subscription, marketplace, and payments-heavy businesses with several processors. Companies whose revenue sits in a few hundred negotiated contracts need a contract-based tool instead.",
+   "competitive_differentiation": "Best for high-volume businesses where revenue comes from processor data rather than contracts. The trade-off is fit: it isn't built for allocating price across negotiated deals, so B2B software teams with custom contracts should look at RightRev or Zuora.",
+   "agent_taxonomy_note": "Luca is Leapfin's AI agent. You describe an accounting scenario in plain words, and it writes the workflow that handles it, such as a blended revenue schedule or a refund rule.[1]\n\nIt also investigates odd transactions, documents how a workflow works, and checks workflows against ASC 606 and IFRS 15.[1] The workflows themselves give the same result every time.[1]"
+  },
+  "sources": {
+   "description": [
+    "https://www.leapfin.com/product/architecture",
+    "https://www.leapfin.com/product/overview"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.leapfin.com/luca-ai"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Vertex",
+   "url": "https://www.vertexinc.com/",
+   "primary_category": "Tax Management",
+   "categories": [
+    "Tax Management"
+   ],
+   "summary": "Vertex calculates sales, use, and value added tax for large companies and plugs into the ERP, billing, and commerce systems where transactions happen. Add-ons cover returns, exemption certificates, e-invoicing, and VAT filing. AI agents map products to tax categories and turn plain-language requests into tax rules.",
+   "description": "Vertex is the tax engine behind many large ERPs. One engine serves every system that creates a transaction, so the same product is taxed the same way in the ERP, the web store, and procurement.[1]\n\nWhat it covers:\n\n- Real-time sales, use, and VAT calculation in more than 195 countries and territories[2]\n- Your own taxability rules on top of Vertex's rates and content[1]\n- Exemption certificate storage and checks[2]\n- US and Canadian returns, prepared and filed from the same data, as an add-on[3]\n- E-invoicing and VAT reporting[2]\n\nIt runs in the cloud, on your own servers, or in containers close to the transaction.[1] More than 150 integrations include deep ones for SAP, Oracle, and Microsoft Dynamics.[2]\n\nIt fits large companies with complex products, several ERPs, or an in-house tax team. A software company selling in the US with one billing system will get more help from a tool that also registers and files for it.",
+   "competitive_differentiation": "Best for large companies running SAP or Oracle, with taxability rules complicated enough to need a tax team. The trade-off is that you run it: setup and upkeep are real work, so a startup that wants nexus, registration, and filing handled should start with Anrok or Numeral.",
+   "agent_taxonomy_note": "Vertex's AI agents work inside its cloud platform, with people reviewing what they propose.[1]\n\n- Product mapping agent: assigns products to tax categories[1]\n- Text-to-tax agent: writes a tax rule from a plain-language description[1]\n- Configuration agent: shows which settings a tax change could affect[1]\n- ERP and workflow agents: spot transaction patterns and help with reconciliation[1]"
+  },
+  "sources": {
+   "description": [
+    "https://www.vertexinc.com/platform/vertex-indirect-tax-o-series",
+    "https://www.vertexinc.com/platform/capabilities",
+    "https://www.vertexinc.com/platform/vertex-express-returns"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.vertexinc.com/vertex-ai"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Fairmarkit",
+   "url": "https://www.fairmarkit.com/",
+   "primary_category": "Procurement",
+   "categories": [
+    "Procurement"
+   ],
+   "summary": "Fairmarkit runs sourcing events for procurement teams, from small one-off quotes to full RFPs and live auctions. Its AI assistant, KIT, collects the request, drafts the event, finds suppliers, and compares bids. It works beside SAP Ariba, Coupa, and ServiceNow rather than replacing them.",
+   "description": "Fairmarkit gets competing bids on purchases that usually go out with one quote or none. That's mostly tail spend: thousands of smaller buys no one in procurement has time to shop around.[1]\n\nHow a purchase moves through it:\n\n- A guided request captures scope, specs, and dates, then routes for approval[2]\n- The event is drafted from a template: questions, pricing tables, and scoring[1]\n- Suppliers are suggested and ranked by how likely they are to respond[1]\n- Bids come back in the same format, with blended and total cost worked out[1]\n- Similar small requests can be bundled, sent, and awarded automatically[1]\n\nIt also runs strategic RFPs and live auctions.[1] Prebuilt links to SAP Ariba, Coupa, and ServiceNow carry requests in and awards back out.[3]\n\nIt fits companies with a procurement team and enough buying volume for more competition to matter. It doesn't issue purchase orders or pay suppliers, so you need a purchasing system already.",
+   "competitive_differentiation": "Best for procurement teams on Coupa or SAP Ariba with a long tail of purchases nobody bids out. The trade-off is that it only does sourcing: a growing company with no purchasing system yet should start with Zip or Procurify, then come back when volume justifies it.",
+   "agent_taxonomy_note": "KIT is the assistant across Fairmarkit, backed by agents for each stage.[1]\n\n- Intake Agent: asks follow-up questions until a request is complete[1]\n- Supplier Discovery Agent: finds qualified suppliers and puts renewals out to bid[1]\n- RFx Agent: builds and runs the event[1]\n- Evaluation Agent: compares bids, models award scenarios, and can close negotiations by itself[1]\n- Performance and Compliance: tracks savings and keeps an audit record[1]"
+  },
+  "sources": {
+   "description": [
+    "https://www.fairmarkit.com/platform/execution-agent",
+    "https://www.fairmarkit.com/platform/intake-agent",
+    "https://www.fairmarkit.com/platform/platform-overview"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.fairmarkit.com/platform/platform-overview"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Arkestro",
+   "url": "https://arkestro.com/",
+   "primary_category": "Procurement",
+   "categories": [
+    "Procurement"
+   ],
+   "summary": "Arkestro predicts what each item should cost and opens supplier negotiations with that price. Suppliers accept or counter without logging in to a portal, and buyers model awards line by line. It sits on top of the ERP and procurement tools a company already has, mostly in manufacturing, energy, and construction.",
+   "description": "Arkestro flips the usual order of a sourcing event. Instead of asking suppliers for a quote and reacting, the buyer goes first with a target price built from past spend and market data.[1]\n\nHow an event runs:\n\n- Connect your ERP and purchasing data, without replacing those systems[1]\n- The platform sets a target price and terms for each line[1]\n- Suggested offers go out, and suppliers accept or counter without a login[1]\n- Counteroffers and feedback run automatically between rounds[1]\n- You model award scenarios, then sync the result back[1]\n\nIt also recommends suppliers from your own buying history and flags unusual prices.[2] After the award, prices and catalogs can be updated over time so savings don't slip away.[1]\n\nIt fits companies buying physical goods at volume, such as parts, materials, and packaging, where past prices teach the model something. Companies that mostly buy software and services will get little from it.",
+   "competitive_differentiation": "Best for manufacturers, energy, and construction companies that buy thousands of line items and want a stronger opening price. The trade-off is how narrow it is: no intake, purchase orders, or software buying, so a software company should look at Zip or Tropic instead.",
+   "agent_taxonomy_note": "Arkestro describes its AI as prediction rather than agents. Suggested Pricing recommends an opening price, and Intelligent Counter Offer recommends the next one during a negotiation.[1] An MCP connection was announced in October 2026.[2]"
+  },
+  "sources": {
+   "description": [
+    "https://arkestro.com/platform-overview/",
+    "https://arkestro.com/patented-sciences/"
+   ],
+   "agent_taxonomy_note": [
+    "https://arkestro.com/patented-sciences/",
+    "https://arkestro.com/press/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "LiteLLM",
+   "url": "https://www.litellm.ai/",
+   "primary_category": "AI Cost Management",
+   "categories": [
+    "AI Cost Management"
+   ],
+   "summary": "LiteLLM is an open-source gateway that puts one endpoint in front of more than 100 AI model providers. Every person, team, or project gets a key with its own budget, and each request's cost is recorded. You host it yourself. A paid license adds single sign-on, audit logs, and support.",
+   "description": "LiteLLM controls AI spend at the source, because every request from your apps and tools passes through it. Engineers run it on your own servers, and finance gets a record of who spent what.[1]\n\nWhat it does:\n\n- One connection to more than 100 model providers[1]\n- Keys for each user, team, or project, with allowed models, budgets, and rate limits[1]\n- Cost recorded per request, by key, team, user, or tag[2]\n- Backup models and retries when a provider is down[1]\n- Filters that mask personal data or block content[1]\n\nBudgets can stop requests once they're used up, which most reporting tools can't do. The costs are LiteLLM's own calculation, so expect to reconcile them to the provider's bill.[2]\n\nThe gateway is free and open source. The paid license adds single sign-on, audit logs, and budgets by tag.[3]\n\nIt fits companies building products on several AI models, with engineers to run it. It won't see spend that skips the gateway, such as ChatGPT seats.",
+   "competitive_differentiation": "Best for engineering teams that want hard spending limits and one place to switch models. The trade-off is that you host, patch, and secure it, and it only sees traffic sent through it, so pair it with Vantage or Finout for the full bill.",
+   "agent_taxonomy_note": "LiteLLM isn't an agent, but it governs them. The same gateway handles MCP tools and agent-to-agent calls, with the same keys, permissions, and spend records.[1] A paid Auto Router sends each request to the cheapest model that can do the job.[2]"
+  },
+  "sources": {
+   "description": [
+    "https://docs.litellm.ai/docs/simple_proxy",
+    "https://docs.litellm.ai/docs/proxy/cost_tracking",
+    "https://docs.litellm.ai/docs/enterprise"
+   ],
+   "agent_taxonomy_note": [
+    "https://docs.litellm.ai/docs/simple_proxy",
+    "https://docs.litellm.ai/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Finout",
+   "url": "https://www.finout.io/",
+   "primary_category": "AI Cost Management",
+   "categories": [
+    "AI Cost Management"
+   ],
+   "summary": "Finout combines cloud, AI, and SaaS usage bills into one view and assigns every dollar to a team, product, or customer. Its virtual tags work without changes to your infrastructure. It adds budgets, forecasts, unit costs, and alerts, and agents that find waste and trace it to an owner.",
+   "description": "Finout answers the question finance asks about every cloud and AI bill: who spent this, and on what? It pulls each provider's costs into one view called the MegaBill, then assigns them with rules you control.[1]\n\nWhat it brings in:\n\n- AWS, Google Cloud, Azure, Oracle Cloud, and Kubernetes[1]\n- OpenAI, Anthropic, Cursor, GitHub Copilot, and AI services inside the big clouds[1][2]\n- Snowflake, Databricks, Datadog, and other usage-based tools[1]\n\nShared costs can be split across teams or customers, and nothing has to be tagged by engineers first.[1] For AI, it breaks cost down by token, model, team, and agent, and shows cost per request or per customer.[2] Budgets, forecasts, and alerts cover cloud and AI together.[2]\n\nIt fits companies whose cloud and AI bills are big enough to need a monthly explanation by product or customer. If all you have is one cloud account and a few AI seats, the provider's own console is enough.",
+   "competitive_differentiation": "Best for software companies that need cloud and AI costs allocated to products or customers for gross margin. The trade-off is that it reports and recommends but doesn't sit in the request path, so it can't block a runaway AI workload the way LiteLLM can.",
+   "agent_taxonomy_note": "Three agents and an assistant work on your cost data.[1]\n\n- Detection Agent: scans for waste, drift, and odd spending[1]\n- Investigation Agent: finds the cause and the owner[1]\n- Orchestration Agent: sends the fix to Slack, Jira, or ServiceNow and can ask for approval (in beta)[1]\n- Billy: answers cost questions in chat[1]\n\nThe first two only read your data.[1] Claude, Cursor, and other tools can connect through MCP.[1]"
+  },
+  "sources": {
+   "description": [
+    "https://www.finout.io/megabill",
+    "https://www.finout.io/finops-for-ai"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.finout.io/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Worklytics",
+   "url": "https://www.worklytics.co/",
+   "primary_category": "AI Cost Management",
+   "categories": [
+    "AI Cost Management"
+   ],
+   "summary": "Worklytics shows which teams use AI tools, how much they use them, and what the seats and tokens cost. It connects to ChatGPT, Copilot, Claude, Gemini, GitHub Copilot, and Cursor through their admin systems. It never stores prompts and reports only on groups, which helps with employee privacy concerns.",
+   "description": "Worklytics helps you decide whether your AI licenses are worth renewing. It pulls seats, activity, tokens, and cost from each AI tool into one weekly view, then splits it by team using your HR data.[1][2]\n\nWhat it shows:\n\n- Paid seats, active users, and the cost of seats nobody used[1]\n- Token use and usage charges by tool and team[1]\n- How often and how deeply each team uses AI[2]\n- The type of work AI is used for, such as drafting, research, or code[2]\n- How heavy and light users differ in meetings, focus time, and output[2]\n\nCost coverage includes Gemini, Microsoft 365 Copilot, ChatGPT Enterprise, Claude, GitHub Copilot, and Cursor.[1] Names are masked before analysis, prompt text is never stored, and small groups are hidden.[2]\n\nIt fits companies with several hundred employees and more than one AI tool under contract. It doesn't cover cloud bills or the AI inside your own product, so engineering spend needs another tool.",
+   "competitive_differentiation": "Best for finance and HR teams asking whether employees use the AI seats they're paying for. The trade-off is that it covers workplace AI tools only, so for model costs in your own product use Finout or Vantage, and brief employees before you switch it on."
+  },
+  "sources": {
+   "description": [
+    "https://www.worklytics.co/ai-cost-tracking",
+    "https://www.worklytics.co/integrations/chatgpt-analytics"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Tellius",
+   "url": "https://www.tellius.com/",
+   "primary_category": "FP&A",
+   "categories": [
+    "FP&A"
+   ],
+   "summary": "Tellius is an analytics platform that explains why a number moved. Finance connects the ledger, plan, and operating data, and its AI, Kaiya, breaks variances into price, volume, mix, and cost drivers, asks budget owners for answers, and builds the reporting pack. It doesn't build the budget.",
+   "description": "Tellius picks up after the close, when someone has to explain the results. It checks that the numbers tie before it compares anything, then finds what drove each variance.[1]\n\nHow a monthly review runs:\n\n- Actuals are tied to the trial balance, and the plan version is confirmed[1]\n- Variances are split into price, volume, mix, currency, vendor, or headcount[1]\n- Budget owners get a specific question and are chased for a reply with a date[1]\n- A reviewer approves each explanation or sends it back[1]\n- The Excel and PowerPoint pack is built, with each sentence tied to its data[1]\n\nIt reads warehouses such as Snowflake, Databricks, and BigQuery, plus Salesforce, files, call notes, and contracts.[2] The math runs in a fixed engine, so the same question gives the same answer.[2]\n\nIt fits larger companies with data in a warehouse and many lines to explain, such as consumer goods and life sciences. You still need a planning tool for budgets and forecasts.",
+   "competitive_differentiation": "Best for larger finance teams that spend days each month explaining variances across products and regions. The trade-off is that it isn't a planning system and it depends on a clean data warehouse, so smaller teams will get enough variance help from the FP&A tool they already have.",
+   "agent_taxonomy_note": "Kaiya is the AI across Tellius. Ask a \"why\" question and it plans the analysis, writes the queries, and returns a finished brief you can trace back to the source.[1]\n\nSeparate agents handle planning, queries, analysis, charts, and the summary.[1] Investigations can run on a schedule, and results arrive in Slack, Teams, or a browser panel.[1][2] An MCP server lets Claude and other tools ask it questions under the same permissions.[2]"
+  },
+  "sources": {
+   "description": [
+    "https://www.tellius.com/finance",
+    "https://www.tellius.com/platform/ai-insights"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.tellius.com/platform/ai-insights",
+    "https://www.tellius.com/platform/kaiya-everywhere"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Nakisa",
+   "url": "https://nakisa.com/",
+   "primary_category": "Headcount Planning",
+   "categories": [
+    "Headcount Planning"
+   ],
+   "summary": "Nakisa handles org charts, org design, and workforce planning for large enterprises running SAP, Workday, or Oracle. HR and finance model reorganizations, set headcount budgets, and route plans for approval, then write approved changes back to the HR system. An AI agent edits plans and builds dashboards from plain requests.",
+   "description": "Nakisa is for companies where a reorganization touches thousands of people and several systems. It reads live HR data, lets teams model changes safely, and sends approved changes back.[1]\n\nThe three parts:\n\n- Org Chart: live charts with span of control, layers, vacancies, and cost on each box[1]\n- Org Design: unlimited what-if versions, compared side by side, with targets for headcount and span of control[1]\n- Workforce Planning: monthly or quarterly headcount plans, budgets, gap analysis, and progress against plan[2]\n\nManagers can build their own plans and work on them with finance and HR.[2] Approval steps, an audit trail, and separation of duties come with it.[1] It connects both ways with SAP, Workday, and Oracle.[1]\n\nPricing is by user, not by employee.[1] Nakisa also sells lease accounting and real estate software, which are separate products.\n\nIt fits companies with several thousand employees and frequent reorganizations. A company under a thousand people can plan hiring in its FP&A tool.",
+   "competitive_differentiation": "Best for large SAP, Workday, or Oracle companies that reorganize often and need approvals and write-back. The trade-off is weight: it's an enterprise HR system first, so a growing software company that wants finance and hiring managers on one plan should look at TeamOhana.",
+   "agent_taxonomy_note": "Nakisa's AI agent works in the planning and org chart tools. It can move headcount or update budgets when asked, and it builds dashboards from a short description.[1][2] AI also sums up proposed changes and their impact for approvers.[1]"
+  },
+  "sources": {
+   "description": [
+    "https://nakisa.com/products/workforce-planning-software/",
+    "https://nakisa.com/products/strategic-workforce-planning-software/"
+   ],
+   "agent_taxonomy_note": [
+    "https://nakisa.com/products/strategic-workforce-planning-software/",
+    "https://nakisa.com/products/workforce-planning-software/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Salesforce Revenue Cloud",
+   "url": "https://www.salesforce.com/sales/revenue-lifecycle-management/",
+   "primary_category": "CPQ",
+   "categories": [
+    "CPQ",
+    "Billing Solutions"
+   ],
+   "summary": "Salesforce Revenue Cloud runs quoting, contracts, orders, subscriptions, and billing inside Salesforce. It handles bundles, ramp deals, usage pricing, and amendments from one product catalog. It's the successor to the older Salesforce CPQ. Agentforce agents draft quotes and answer billing questions.",
+   "description": "Revenue Cloud takes a deal from product setup to invoice without leaving Salesforce. It replaces the older Salesforce CPQ, and it's a new product rather than an upgrade, so moving over is a project.[1]\n\nWhat it covers:\n\n- One catalog and pricing engine for subscriptions, usage, and one-time sales[2]\n- Quotes with bundles, multi-year ramps, and scheduled price increases[2]\n- Contracts with clause libraries, redlining, and e-signature integration[3]\n- Orders, amendments, renewals, and cancellations[2]\n- Billing for subscriptions, usage, and milestones, with journal entries[4]\n\nThe pieces are sold in tiers. Growth covers quoting and subscriptions, Advanced adds contracts, orders, and invoicing, and the full billing product is separate.[5][1] Every function is open through an API.[2]\n\nIt fits companies already deep in Salesforce with complicated products or several sales channels, plus an admin team to run it. A company with a short price list will spend more on setup than on the license.",
+   "competitive_differentiation": "Best for Salesforce-centered companies with complex catalogs, channel sales, or mixed subscription and usage pricing. The trade-off is setup: plan for a partner and months of work, while DealHub, Nue, or Subskribe can be live on the same CRM much sooner.",
+   "agent_taxonomy_note": "Agentforce agents work on the same records as your team.[1]\n\n- Quoting: a rep asks in plain language and gets a quote that follows your rules[1]\n- Billing: an agent explains charges, sends invoices, and takes payments for customers who ask[2]\n- Contracts: AI drafts clauses and suggests redlines[3]\n\nSalesforce also describes agents that help manage the catalog and check usage records.[1]"
+  },
+  "sources": {
+   "description": [
+    "https://www.salesforce.com/sales/cpq/end-of-life/",
+    "https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/",
+    "https://www.salesforce.com/sales/revenue-lifecycle-management/",
+    "https://www.salesforce.com/sales/revenue-cloud-billing/",
+    "https://www.salesforce.com/sales/revenue-lifecycle-management/pricing/"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/",
+    "https://www.salesforce.com/sales/revenue-cloud-billing/",
+    "https://www.salesforce.com/sales/revenue-lifecycle-management/"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "Conga",
+   "url": "https://conga.com/",
+   "primary_category": "CPQ",
+   "categories": [
+    "CPQ"
+   ],
+   "summary": "Conga sells CPQ, contract management, and document software for large companies. It has two CPQ products: Advantage CPQ, built on Salesforce, and Smart CPQ, which works with any CRM and suits manufacturers. Both handle big quotes, discount approvals, and price guidance, and connect to Conga's contract tools.",
+   "description": "Conga covers quoting and contracts for companies with large catalogs and long agreements. Which CPQ product you get matters more than the brand name.[1]\n\n- Advantage CPQ is built on Salesforce. It handles renewals, mid-term changes, bundles, and rebates.[1]\n- Smart CPQ works with Salesforce, Microsoft Dynamics, or SAP. It handles engineering rules, bills of materials, and quotes with thousands of lines.[1][2]\n\nBoth apply discount rules, route approvals, and hand the deal to contracts without retyping.[1] Smart CPQ suggests a price and shows how likely it is to win.[2] One invoice can combine one-time and subscription items.[3]\n\nConga also sells contract management and document generation, which many companies use without its CPQ.[4]\n\nIt fits manufacturers, distributors, medical device companies, and large subscription businesses. A software company with a few plans and a sales team under fifty people will find it heavy.",
+   "competitive_differentiation": "Best for manufacturers and large enterprises with complicated products, price agreements, and contracts to manage together. The trade-off is that it's a family of products with different strengths, so pin down which CPQ is in the quote, and look at DealHub if your pricing is simple.",
+   "agent_taxonomy_note": "Conga says its AI agents suggest add-on products while a rep configures a quote.[1] Smart CPQ's AI recommends a price and estimates the chance of winning at that price.[2] In contracts, AI compares language with your playbook, flags risky clauses, and drafts redlines.[3]"
+  },
+  "sources": {
+   "description": [
+    "https://conga.com/products/cpq",
+    "https://conga.com/products/smart-cpq",
+    "https://conga.com/products/conga-cpq/features",
+    "https://conga.com/products/conga-clm"
+   ],
+   "agent_taxonomy_note": [
+    "https://conga.com/products/cpq",
+    "https://conga.com/products/smart-cpq",
+    "https://conga.com/products/conga-clm"
+   ]
+  }
+ },
+ {
+  "new": true,
+  "set": {
+   "name": "HubSpot Revenue Hub",
+   "url": "https://www.hubspot.com/products/revenue",
+   "primary_category": "CPQ",
+   "categories": [
+    "CPQ",
+    "Billing Solutions"
+   ],
+   "summary": "HubSpot Revenue Hub, formerly Commerce Hub, adds quotes, contracts, subscription billing, invoices, and payments to HubSpot. Reps build quotes from the deal record, and a signed quote becomes a contract and a bill. Basic billing is free, and quoting needs a paid plan. A revenue agent in beta chases overdue invoices.",
+   "description": "Revenue Hub keeps the quote, contract, invoice, and payment on the same record as the customer. For a company already on HubSpot, that replaces a quoting tool and some of the billing work.[1]\n\nWhat it covers:\n\n- Quotes built from the deal, with templates and AI drafts[2]\n- Flat or tiered pricing, discounts, and approvals set off by your rules[3]\n- E-signature, with a monthly limit per user[4]\n- Contracts created from signed quotes, with amendments and renewals[3]\n- Subscriptions, invoices, and payment links[1]\n- Card and bank payments in more than 130 currencies, through HubSpot or your Stripe account[5]\n\nProduct rules, such as which items must be sold together, need the top plan.[4] Invoices, payment links, and subscriptions come with every plan.[1]\n\nIt fits small and mid-size companies that run sales in HubSpot and have fairly simple pricing. Metered usage and long ramp deals aren't what it's built for.",
+   "competitive_differentiation": "Best for HubSpot companies that want quotes, signatures, and payments without adding another tool. The trade-off is pricing depth: once you sell usage, commitments, or multi-year ramps, you'll need a dedicated CPQ or billing system such as DealHub or Tabs.",
+   "agent_taxonomy_note": "The revenue agent, in beta, follows up on overdue invoices for your team.[1] The customer agent lets buyers check an invoice, ask a billing question, or pay from a chat.[1]\n\nAI also drafts quotes from the deal record.[2] Agents run on HubSpot Credits, which you can cap.[3] HubSpot data is open to other AI tools through its MCP connectors.[1]"
+  },
+  "sources": {
+   "description": [
+    "https://www.hubspot.com/products/revenue",
+    "https://www.hubspot.com/products/revenue/quotes",
+    "https://www.hubspot.com/products/revenue/cpq",
+    "https://www.hubspot.com/pricing/revenue",
+    "https://www.hubspot.com/products/revenue/payments"
+   ],
+   "agent_taxonomy_note": [
+    "https://www.hubspot.com/products/revenue",
+    "https://www.hubspot.com/products/revenue/quotes",
+    "https://www.hubspot.com/pricing/revenue"
+   ]
+  }
+ },
+ {
+  "id": 51,
+  "name": "NetSuite",
+  "read": {
+   "name": "da1112f6886b7dcd"
+  },
+  "set": {
+   "name": "NetSuite (acquired by Oracle)"
+  }
+ },
+ {
+  "id": 36,
+  "name": "Metronome",
+  "read": {
+   "name": "3634f1227eddd94b"
+  },
+  "set": {
+   "name": "Metronome (acquired by Stripe)"
+  }
+ },
+ {
+  "id": 35,
+  "name": "Teampay",
+  "read": {
+   "name": "c3530301625a0dc8"
+  },
+  "set": {
+   "name": "Teampay (acquired by Paystand)"
+  }
+ },
+ {
+  "id": 209,
+  "name": "Sudozi",
+  "read": {
+   "name": "344feee3a66b3125"
+  },
+  "set": {
+   "name": "Sudozi (acquired by Zone & Co)"
+  }
+ },
+ {
+  "id": 399,
+  "name": "OpenRouter",
+  "read": {
+   "name": "eb70c3bc14fa7ae1"
+  },
+  "set": {
+   "name": "OpenRouter (acquired by Stripe)"
+  }
+ },
+ {
+  "id": 24,
+  "name": "TaxJar",
+  "read": {
+   "name": "fd17ae0333392f91"
+  },
+  "set": {
+   "name": "TaxJar (acquired by Stripe)"
+  }
+ },
+ {
+  "id": 53,
+  "name": "Brex",
+  "read": {
+   "name": "fb88ffb3ca627963"
+  },
+  "set": {
+   "name": "Brex (acquired by Capital One)"
+  }
+ },
+ {
+  "id": 25,
+  "name": "Orb",
+  "read": {
+   "name": "8483460e43ab483c"
+  },
+  "set": {
+   "name": "Orb (acquired by Adyen)"
+  }
+ },
+ {
+  "id": 177,
+  "name": "m3ter",
+  "read": {
+   "name": "acefc835bea520d5"
+  },
+  "set": {
+   "name": "m3ter (acquired by Salesforce)"
+  }
+ },
+ {
+  "id": 1,
+  "name": "Sequence",
+  "read": {
+   "name": "0740f4bade2a0a5b"
+  },
+  "set": {
+   "name": "Sequence (acquired by Intuit)"
+  }
+ },
+ {
+  "id": 161,
+  "name": "Routable",
+  "read": {
+   "name": "110e27d0ae53093a"
+  },
+  "set": {
+   "name": "Routable (acquired by Anchorage Digital)"
+  }
+ },
+ {
+  "id": 111,
+  "name": "Amberflo",
+  "read": {
+   "name": "8f3c7a4690d027ff"
+  },
+  "set": {
+   "name": "Amberflo (acquired by Limina)"
+  }
+ },
+ {
+  "id": 404,
+  "name": "Tackle",
+  "read": {
+   "name": "9c0dd0095131f98b"
+  },
+  "set": {
+   "name": "Tackle (acquired by AppDirect)"
+  }
+ },
+ {
+  "id": 155,
+  "name": "Subskribe",
+  "read": {
+   "name": "5c934fe21ba5a9c2"
+  },
+  "set": {
+   "name": "Subskribe (acquired by DealHub)"
+  }
+ },
+ {
+  "id": 157,
+  "name": "RevOps",
+  "read": {
+   "name": "5ef97f14e4bdf706"
+  },
+  "set": {
+   "name": "RevOps (acquired by Maxio)"
+  }
+ },
+ {
+  "id": 31,
+  "name": "Glean",
+  "read": {
+   "name": "30b5b45bb2159bf3"
+  },
+  "set": {
+   "name": "Glean (acquired by Pipe)"
+  }
+ },
+ {
+  "id": 214,
+  "name": "Mineraltree",
+  "read": {
+   "name": "f2781d645273700e"
+  },
+  "set": {
+   "name": "Mineraltree (acquired by Global Payments)"
+  }
+ }
+]

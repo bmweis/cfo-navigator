@@ -48,7 +48,7 @@ VOICE_SETTING_KEYS = ("voice_core", "voice_fpa_buddy", "voice_matchmaker")
 
 _LABELS = {
     "voice_core": "General voice",
-    "voice_fpa_buddy": "FP&A Buddy voice",
+    "voice_fpa_buddy": "Henry voice",
     "voice_matchmaker": "Chat Matchmaker voice",
 }
 

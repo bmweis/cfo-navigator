@@ -158,7 +158,7 @@ def test_page_has_checkbox_note_and_toggle_hooks(site):
 def test_privacy_and_history_copy(site):
     client, _, _ = site
     p = client("reader").get("/privacy").text
-    assert "FP&amp;A Buddy questions" in p and "Keep this question private" in p
+    assert "Questions for Henry" in p and "Keep this question private" in p
     h = client("reader").get("/ask/history").text
     assert "Unless you mark a question private" in h and "Some of your questions may also appear" not in h
 

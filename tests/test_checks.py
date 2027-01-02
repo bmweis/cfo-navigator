@@ -190,7 +190,7 @@ def test_review_queue_row_labels_seed_disagreements_separately_from_database_cop
         lib.close()
 
     r = c.get("/admin/checks")
-    assert "2 open, including 1 seed disagreement" in r.text
+    assert "2 open, including 1 starter list conflict" in r.text
     # The Database copy row's own count (a live text scan of current column
     # content) is unaffected by queue rows — it should read the clean "No
     # findings" state here, genuinely different from the queue's "2 open"
@@ -214,7 +214,7 @@ def test_review_queue_row_omits_the_seed_note_when_there_are_none(env, monkeypat
 
     r = c.get("/admin/checks")
     assert "1 open" in r.text
-    assert "seed disagreement" not in r.text
+    assert "starter list conflict" not in r.text
 
 
 def test_database_copy_summary_row_always_links_to_the_review_queue(env, monkeypatch):
