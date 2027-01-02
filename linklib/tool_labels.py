@@ -24,6 +24,7 @@ COMPETITORS = "Competitors"
 KEY_FEATURES = "Key features"
 # The separate products one vendor sells, and how each can be bought.
 PRODUCTS = "Products"
+SCREENSHOT = "Screenshot"
 APP_SCREENSHOT = "App screenshot"
 HOMEPAGE_SCREENSHOT = "Homepage screenshot"
 

@@ -38,12 +38,9 @@ def _admin_client(appmod):
 
 
 def test_thought_leadership_in_admin_nav(env):
-    group_names = [gname for gname, _, _ in env._ADMIN_GROUPS]
-    assert "Thought leadership" in group_names
-    tl_groups = [items for gname, _, items in env._ADMIN_GROUPS if gname == "Thought leadership"]
-    assert len(tl_groups) == 1
-    hrefs = [href for href, _, _ in tl_groups[0]]
+    hrefs = [h for h, _n, _w in dict(env._ADMIN_HOME_GROUPS)["Site content"]]
     assert "/admin/thought-leadership/third-party" in hrefs
+    assert "/admin/thought-leadership/original" in hrefs
 
 
 def test_public_page_requires_no_auth_and_renders_empty_state(env):

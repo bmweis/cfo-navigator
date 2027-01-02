@@ -1822,6 +1822,7 @@ _CSS = """
   --navy-wash:#EEF1F7;     /* soft navy fill — chip/ghost hovers */
   /* Navy ramp — six sequential steps for a Buddy chart with more than four parts (a coverage distribution); no coral */
   --ramp-1:#002975; --ramp-2:#27458B; --ramp-3:#4E6AA8; --ramp-4:#7487BB; --ramp-5:#9DADD2; --ramp-6:#C9D2E8;
+  --on-navy:#FFFFFF;       /* words on a navy fill (buttons); flips on navy pages, where the fill is white */
   --accent:#002975;        /* legacy name now = navy (keeps old markup working) */
   --accent-light:#EEF1F7;  /* legacy name now = --navy-wash */
   /* Brand — Seafoam/Green (cool accent). deep · mid · base · wash */
@@ -1973,8 +1974,8 @@ a.btn,.site-nav a,.site-header .logo,.site-footer a,a.tp-chip{text-decoration:no
 .site-nav a.active{color:var(--ink);font-weight:600;border-bottom:2px solid var(--seafoam);padding-bottom:3px;}
 .site-nav .sep{width:1px;height:15px;background:var(--line-strong);}
 /* "Sign in" reads as a distinct pill CTA, not just another nav link */
-.site-nav a.nav-cta{background:var(--navy);color:#fff;padding:9px 18px;border-radius:10px;font-weight:600;}
-.site-nav a.nav-cta:hover{background:var(--navy-deep);color:#fff;text-decoration:none;}
+.site-nav a.nav-cta{background:var(--navy);color:var(--on-navy);padding:9px 18px;border-radius:10px;font-weight:600;}
+.site-nav a.nav-cta:hover{background:var(--navy-deep);color:var(--on-navy);text-decoration:none;}
 /* Admin nav/hub count badges — white text on --alert fill. Recolored from
    coral (2026-09): a needs-attention count is a status signal, and per
    BRAND.md status belongs to the --good/--caution/--alert family, coral is
@@ -2129,13 +2130,23 @@ p{margin:0 0 16px;color:var(--ink-soft);}
 .article-atlantic .tool-prose p{line-height:1.75;margin-bottom:22px;}
 
 /* Buttons — primary navy fill, ghost navy outline. Seafoam is NEVER a button. */
-.btn{display:inline-flex;align-items:center;justify-content:center;padding:0 22px;background:var(--navy);color:#fff;border-radius:10px;font:600 15px var(--font-body);border:1px solid var(--navy);cursor:pointer;white-space:nowrap;}
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:0 22px;background:var(--navy);color:var(--on-navy);border-radius:10px;font:600 15px var(--font-body);border:1px solid var(--navy);cursor:pointer;white-space:nowrap;}
 .btn:hover{background:var(--navy-deep);border-color:var(--navy-deep);text-decoration:none;}
 .btn-ghost{background:transparent;color:var(--navy);border:1px solid var(--navy);}
 .btn-ghost:hover{background:var(--accent-light);color:var(--navy);}
 /* Two buttons side by side in one actions cell share one width (round 4, A7), so Approve and Reject line up. */
 :root{--pair-btn-w:96px;}
 .btn-pair{min-width:var(--pair-btn-w);}
+/* Buttons on one public page share one width (BRAND.md section 5): put them in a .btn-set. On a phone they share
+   equal columns instead, one per row when two don't fit. */
+:root{--page-btn-w:180px;}
+.btn-set{display:flex;flex-wrap:wrap;gap:10px;}
+.btn-set .btn{width:var(--page-btn-w);padding-left:8px;padding-right:8px;}
+@media (max-width:600px){.btn-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}
+  .btn-set .btn{width:auto;}}
+/* The same rule where the row holds more than buttons: a profile's top row, the directory pager, the compare bar. */
+.tp-hero-actions .btn{width:132px;padding-left:8px;padding-right:8px;}
+:is([id=tool-pagination],[id=comm-pagination],[id=tool-compare-bar],[id=comm-compare-bar]) .btn{width:112px;}
 
 /* One button height (BRAND.md section 5). Every button-like control renders at --control-h: the height and
    vertical padding below are !important so an inline style or a page rule cannot change them. The 44px phone
@@ -2255,6 +2266,48 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
   .site-nav a.nav-cta{background:transparent;color:rgba(255,255,255,.82);padding:13px 24px;border-radius:0;font-weight:400;}
   .site-nav a.nav-cta:hover{background:rgba(255,255,255,.06);color:#fff;}
 }
+
+/* Navy pages (2027-01-01, Brian's pick): navy ground, white words, white boxes. _page(navy=True) puts .on-navy on
+   <body>. The color tokens are re-pointed there, so every rule that already uses a token follows along. Anything
+   that sits on a white or pale box (.on-light and the list beside it) gets the ordinary values back; those
+   repeat :root, and tests/test_navy_pages.py keeps the two equal. Each inline style is listed twice, because a
+   browser rewrites an inline style with spaces (and hex as rgb) as soon as a script touches it. */
+.on-navy{--bg:#002975;--ink:#FFFFFF;--ink-soft:#EEF1F7;--muted:#C9D2E8;--navy:#FFFFFF;--navy-deep:#A3E5D4;--on-navy:#002975;--accent:#FFFFFF;
+  --navy-wash:rgba(255,255,255,.12);--accent-light:rgba(255,255,255,.12);
+  --seafoam-deep:#A3E5D4;--seafoam-wash:rgba(163,229,212,.16);--line:#3F5C9A;--line-strong:#3F5C9A;}
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background: rgb("],[style*="background:var(--surface"],[style*="background: var(--surface"],[style*="background:var(--seafoam"],[style*="background: var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"],[id=pw-nudge-banner],input,textarea,select){
+  --bg:#F5F4EF;--ink:#1a1a1a;--ink-soft:#3a3833;--muted:#6F6A60;--navy:#002975;--navy-deep:#001B4F;--on-navy:#FFFFFF;--accent:#002975;
+  --navy-wash:#EEF1F7;--accent-light:#EEF1F7;
+  --seafoam-deep:#1F7A66;--seafoam-wash:#EAF7F2;--line:#E4E0D6;--line-strong:#D6D1C4;color:var(--ink-soft);}
+.on-navy .disclosure-caret{filter:brightness(0) invert(1);}
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background: rgb("],[style*="background:var(--surface"],[style*="background: var(--surface"],[style*="background:var(--seafoam"],[style*="background: var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"]) .disclosure-caret{filter:none;}
+.on-navy .site-footer{background:#001B4F;}
+/* Long reads: a cream box, dark words on light. On a wide screen the box grows past the reading column by its own
+   padding, so the lines stay as long as they were. */
+.on-navy .article-sheet{background:var(--bg);border-radius:14px;padding:32px 40px 24px;}
+/* Buddy: the past questions and the open conversation each sit in the same cream box. */
+.on-navy :is(.ask-pq,[id=ask-thread]:not(:empty)){background:var(--bg);border-radius:14px;padding:24px 28px 20px;}
+@media(max-width:600px){.on-navy :is(.ask-pq,[id=ask-thread]:not(:empty)){padding:16px 12px 12px;}}
+/* The visitor's own question: warm gray with dark words. Navy read as a hole in the box, a lighter blue as busy (Brian, 2027-01-01). */
+.on-navy .ask-q-bubble{background:var(--line-strong);color:var(--ink);}
+@media(min-width:900px){.on-navy .tool-prose>.article-sheet{margin-left:-40px;margin-right:-40px;}}
+@media(max-width:600px){.on-navy .article-sheet{padding:22px 18px 12px;margin-left:-10px;margin-right:-10px;}}
+/* A full-width white button under white fields reads as one more field. */
+.on-navy form>.btn{justify-self:start;}
+.on-navy .form-error{background:#fee2e2;border-radius:10px;padding:10px 16px;}
+/* A white cut-out edge, like a sticker, so black outlines still read on navy. */
+.on-navy .missing-art{filter:drop-shadow(2px 0 0 #FFFFFF) drop-shadow(-2px 0 0 #FFFFFF) drop-shadow(0 2px 0 #FFFFFF) drop-shadow(0 -2px 0 #FFFFFF);}
+/* Toolbox pages: the picked game pill, the question bubble and the compare bar each need to stand off the navy ground. */
+.on-navy .mm-q-bubble{background:#D6D1C4;color:#1a1a1a;}
+.on-navy :is(.tp-fn-mark,.tp-footnote .tp-fn-mark){color:var(--muted);}
+.on-navy :is(.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared){color:var(--navy);}
+.on-navy :is(.sdr-rank-pill,.sdr-boat-pill).sdr-active{box-shadow:0 0 0 2px #FFFFFF;}
+.on-navy :is([id=tool-compare-bar],[id=comm-compare-bar]){background:#001B4F!important;border:1px solid #3F5C9A;}
+@media(max-width:760px){.on-navy .site-nav{background:#001B4F;}}
+/* Admin: the header alone is navy, the page under it stays light (Brian, 2027-01-01). */
+.site-header.on-navy{background:var(--bg);}
+/* The red count is 2:1 on navy, so the pill turns white with the red number (6.7:1). */
+.on-navy .site-nav .task-badge{background:#FFFFFF;color:var(--alert);}
 
 /* Standard expand/collapse indicator (Phase J1) — one shape, one rotation
    convention, used by every <details>/<summary> disclosure site-wide.
@@ -2524,7 +2577,7 @@ _COL_WIDTH_STATUS_AGE = 190   # A status word PLUS a relative-age readout on
 # same class even) stay that way on purpose. See BRAND.md §5 ("Card
 # widths") for the full write-up, including the families that were
 # investigated and deliberately left OUT of this standard (Toolbox landing
-# tiles, Admin hub group cards, Homepage sidebar/highlights) because their
+# tiles, admin home link lists, Homepage sidebar/highlights) because their
 # item counts are fixed and always exactly match their grid shape — there
 # is no sparse case for `auto-fill`/`auto-fit` to matter for, so forcing
 # them onto named constants here would just be complexity with no bug to
@@ -2554,69 +2607,40 @@ def _task_badge(n: int) -> str:
     return f'<span class="task-badge">{n}</span>' if n else ""
 
 
-def _badge_for_href(href: str, n: int) -> str:
-    """Badge for a single admin href's card. Always a real count (PR 28,
-    2026-09) — see webapp.tasks' own DOT_ONLY_HREFS-retirement note for why
-    the admin page no longer renders a dot-only badge for anything. `href`
-    is unused now that every source gets the same treatment, but kept in
-    the signature so every call site (and every other admin-page badge
-    helper) still passes it — a single choke point if a source-specific
-    exception is ever wanted again."""
-    return _task_badge(n)
-
-
 def _disclosure_group(name: str, body_html: str, *, count_label: str = "",
-                      badge_html: str = "", open: bool = False,
-                      nested: bool = False, extra_class: str = "", group_id: str = "") -> str:
+                      open: bool = False, extra_class: str = "", group_id: str = "") -> str:
     """The group-level disclosure row used across the admin surface.
 
     A bordered box whose summary is a bold all-caps label plus an optional
-    muted count and task badge on the left, with the caret right-aligned
+    muted count on the left, with the caret right-aligned
     (`justify-content:space-between`) so it points right collapsed and down
-    expanded. Shared by the /admin index's section groups and /admin/library's
-    quadrants so the two can't drift.
+    expanded. Used by the admin home's two boxes, Site checks, the benchmark
+    reports page, and the review queue, so they can't drift.
 
     This is the GROUP-level variant. The item-level variant — a bordered box
     with the caret left-aligned before its label, used for nested toggles like
     the capture-method instructions — is deliberately different and is not
     produced here. See BRAND.md §"UI components".
     """
-    summary_pad = "12px 16px" if nested else "16px 20px"
-    classes = "admin-group" + (" admin-group-nested" if nested else "")
-    if extra_class:
-        classes += " " + extra_class
+    classes = "admin-group" + (" " + extra_class if extra_class else "")
     count_span = (f'<span style="font-size:12px;color:var(--muted);">{count_label}</span>'
                   if count_label else "")
     return (
         f'<details class="{classes}"{" open" if open else ""}{(" id=" + chr(34) + group_id + chr(34)) if group_id else ""} '
-        f'style="margin-bottom:{"0" if nested else "14px"};background:{"var(--bg)" if nested else "transparent"};'
+        f'style="margin-bottom:14px;background:transparent;'
         f'border:1px solid var(--line);border-radius:14px;overflow:hidden;">'
-        f'<summary style="list-style:none;cursor:pointer;padding:{summary_pad};display:flex;align-items:center;justify-content:space-between;gap:12px;">'
+        f'<summary style="list-style:none;cursor:pointer;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;">'
         f'<span style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;">'
-        f'<span style="font-size:{"13.5px" if nested else "15px"};text-transform:uppercase;letter-spacing:.08em;color:var(--navy);font-weight:600;">{_esc(name)}</span>'
-        f'<span class="group-badge">{badge_html}</span>'
+        f'<span style="font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--navy);font-weight:600;">{_esc(name)}</span>'
         f'{count_span}'
         f'</span>'
         f'<span class="disclosure-caret"></span>'
         f'</summary>'
-        f'<div style="padding:0 {"16px" if nested else "20px"} {"16px" if nested else "20px"};">'
+        f'<div style="padding:0 20px 20px;">'
         f'{body_html}'
         f'</div>'
         f'</details>'
     )
-
-
-def _group_badge(task_counts: dict[str, int], hrefs) -> str:
-    """Badge for a collapsed section aggregating several hrefs — a plain sum
-    across all of them. Used to render every "all-or-none" source (Contact
-    submissions, Toolbox intros) as a dot instead of counting it (PR 28,
-    2026-09 reverses that): the admin hub is where Brian decides what to
-    work on next, and "4 things pending" is a different decision from "1
-    thing pending" even for a source with no per-item drill-down — so it
-    always sums to a real number now, same as every other source. The nav
-    bar's own presence-only dot (`.task-dot`, `_has_open_admin_tasks()`) is
-    a completely separate, still-dot-only mechanism, untouched by this."""
-    return _task_badge(sum(task_counts.get(h, 0) for h in hrefs))
 
 
 def _password_change_nudge_html(lib: Library, request: Request) -> str:
@@ -2643,17 +2667,6 @@ def _password_change_nudge_html(lib: Library, request: Request) -> str:
 <button type="button" onclick="try{{localStorage.setItem('{key}','1');}}catch(e){{}}var b=document.getElementById('pw-nudge-banner');if(b)b.style.display='none';" class="btn btn-ghost" style="font-size:13px;">Dismiss</button>
 </div>
 <script>(function(){{try{{if(localStorage.getItem('{key}')){{var b=document.getElementById('pw-nudge-banner');if(b)b.style.display='none';}}}}catch(e){{}}}})();</script>"""
-
-
-def _admin_health_warning_html(warnings: list[tuple[str, str]]) -> str:
-    """The one warning line above the /admin groups. Empty when all is well."""
-    if not warnings:
-        return ""
-    links = " ".join(f'<a href="{href}" style="color:inherit;text-decoration:underline;">{_esc(text)}</a>'
-                     for text, href in warnings)
-    return (f'<div id="admin-health-warning" role="alert" style="background:#fef3c7;border:1px solid #fde68a;'
-            f'color:#92400e;border-radius:10px;padding:12px 18px;margin:0 0 20px;font-size:14px;'
-            f'line-height:1.5;">{links}</div>')
 
 
 def _has_open_admin_tasks() -> bool:
@@ -2839,7 +2852,10 @@ _CHAR_BUDGET_JS = """(function(){
 
 def _page(title: str, active: str, body: str, authed: bool = False,
           role: str | None = None, *, request: Request | None = None,
-          og_description: str | None = None, og_image_slug: str | None = None) -> str:
+          og_description: str | None = None, og_image_slug: str | None = None,
+          navy: bool = False) -> str:
+    # navy: paint the page navy with white boxes (.on-navy in _CSS). Admin never does:
+    # active="Admin" gets the navy header over a light page.
     # role: "admin" | "user" | "guest". Falls back to authed for legacy callers.
     if role is None:
         role = "admin" if authed else "guest"
@@ -2918,8 +2934,8 @@ def _page(title: str, active: str, body: str, authed: bool = False,
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Caveat:wght@700&family=Permanent+Marker&display=swap" rel="stylesheet">
-<style>{_CSS}</style></head><body>
-<header class="site-header">
+<style>{_CSS}</style></head><body{' class="on-navy"' if navy else ""}>
+<header class="site-header{' on-navy' if active == "Admin" and not navy else ""}">
   <a class="logo" href="/">Brian Weisberg</a>
   <button class="nav-toggle" aria-label="Menu" onclick="document.getElementById('nav').classList.toggle('open')">&#9776;</button>
   <nav class="site-nav" id="nav">{nav}</nav>
@@ -2974,6 +2990,35 @@ def _sticker(text: str, *, rotate: float = 5, top: str = "-10px",
     )
 
 
+def _tp_fold(head_html: str, body_html: str) -> str:
+    """One box on a vendor or community page that a reader can close and open again: its
+    heading is the summary, with the chevron at the right (BRAND.md's
+    group-level disclosure). Loads open, so nothing on the page is hidden
+    until the reader hides it."""
+    return (f'<details class="tp-fold" open><summary>{head_html}'
+            f'<span class="disclosure-caret" aria-hidden="true"></span></summary>{body_html}</details>')
+
+
+# Shared by the vendor and community profile pages (spliced into an f-string, so plain braces).
+_TP_FOLD_CSS = """.tp-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;}
+.tp-fold>summary .tp-card-h{margin:0;min-width:0;}
+.tp-fold[open]>summary{margin-bottom:14px;}
+.tp-fold>summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:3px;}
+/* The top padding keeps the chevron clear of the Featured sticker on this corner. */
+.tp-shot-card .tp-fold>summary{padding:12px 8px 0;}
+.tp-shot-card .tp-fold:not([open])>summary{padding-bottom:12px;}"""
+
+
+def _tp_bottom_line(text: str, badge: str) -> str:
+    """The seafoam "Bottom line" callout that opens a vendor or community page."""
+    head = ('<div style="font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;'
+            f'color:var(--seafoam-deep);">Bottom line{badge}</div>')
+    body = ('<div class="narrative-md" style="color:var(--navy);font-size:16px;line-height:1.5;'
+            f'overflow-wrap:break-word;word-break:break-word;">{render_narrative_markdown(text)}</div>')
+    return ('<div style="background:var(--seafoam-wash);border-top:2px solid var(--seafoam-mid);'
+            f'border-radius:0 0 10px 10px;padding:18px 22px;">{_tp_fold(head, body)}</div>')
+
+
 def _empty_state_card(title: str, text: str) -> str:
     """Visitor-and-admin-visible placeholder for a whole profile-page
     section that's never been generated/populated at all (Software and
@@ -2992,8 +3037,9 @@ def _empty_state_card(title: str, text: str) -> str:
     string it's given. Distinct from a single empty field inside an
     otherwise-populated section, which shows muted "No details available"
     text inline — that case predates this standard and needed no change."""
-    return (f'<div class="tp-card"><h2 class="tp-card-h">{_esc(title)}</h2>'
-            f'<p style="margin:0;color:var(--muted);font-style:italic;">{_esc(text)}</p></div>')
+    head = f'<h2 class="tp-card-h">{_esc(title)}</h2>'
+    line = f'<p style="margin:0;color:var(--muted);font-style:italic;">{_esc(text)}</p>'
+    return f'<div class="tp-card">{_tp_fold(head, line)}</div>'
 
 
 def _empty_state_text(visitor_text: str, admin_suffix: str = "", authed: bool = False) -> str:
@@ -3618,10 +3664,10 @@ def _screenshot_card_html(entity: dict, featured_sticker: str = "") -> str:
                        '}</script>')
         card_class = "tp-card tp-shot-card has-app"
 
+    body_html = _tp_fold(f'<h2 class="tp-card-h">{_esc(tool_labels.SCREENSHOT)}</h2>', slides_html + toggle_html)
     return f"""<div class="{card_class}">
   {featured_sticker}
-  {slides_html}
-  {toggle_html}
+  {body_html}
 </div>"""
 
 
@@ -4223,18 +4269,21 @@ def _software_products_card(products: list[dict]) -> str:
                 f'<span class="tp-product-sold">{label}{checked}</span></li>')
 
     return f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(tool_labels.PRODUCTS)}</h2>
-  <ul class="tp-product-list">{"".join(_row(p) for p in products)}</ul>
+  {_tp_fold(f'<h2 class="tp-card-h">{_esc(tool_labels.PRODUCTS)}</h2>',
+            f'<ul class="tp-product-list">{"".join(_row(p) for p in products)}</ul>')}
 </div>"""
 
 
 def _software_key_features_card(feature_links: list[dict], *, authed: bool = False,
-                                tool_name: str = "") -> str:
+                                tool_name: str = "", primary_category: str = "") -> str:
     """Public "Key features" card (Feature Taxonomy Phase 2) — ALWAYS
     renders, for every tool. Links are grouped by category only when they
     span more than one seeded category; a single-category tool gets a flat
-    list with no redundant sub-heading. Availability/AI indicators are tags
-    next to each feature name, not a separate table column — plain-language
+    list with no redundant sub-heading. Each category is a <details> with its
+    feature count: `primary_category` comes first and loads open, the rest load
+    closed (2027-01, a vendor can list 50 features across four categories).
+    Availability/AI indicators are tags next to each feature name, not a
+    separate table column — plain-language
     feature names in a compact list read better than a table when there's
     no standalone/bundled distinction to carry per §6 of the rules doc (the
     governed model only ever has native/add-on, never "unset").
@@ -4252,14 +4301,15 @@ def _software_key_features_card(feature_links: list[dict], *, authed: bool = Fal
                        '<button type="button" class="tp-link-btn" onclick="openFeatureSuggest(\'new_feature\',this)">'
                        'Don&rsquo;t see a feature that should be here? Suggest one &rarr;</button></p>')
 
+    heading = f'<h2 class="tp-card-h">{_esc(tool_labels.KEY_FEATURES)}</h2>'
+
     if not feature_links:
         # font-style:italic (item 2, empty-state visual QA pass): matches
         # the muted-italic treatment every other empty-state line on this
         # pass uses, for one visual language across the whole card.
-        return f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(tool_labels.KEY_FEATURES)}</h2>
-  <p style="margin:0;color:var(--muted);font-style:italic;">Coming soon&mdash;we&rsquo;re mapping this tool against our curated feature taxonomy.</p>
-</div>"""
+        coming_soon = ('<p style="margin:0;color:var(--muted);font-style:italic;">Coming soon&mdash;we&rsquo;re '
+                       'mapping this tool against our curated feature taxonomy.</p>')
+        return f'<div class="tp-card">{_tp_fold(heading, coming_soon)}</div>'
 
     def _tag(label: str, cls: str) -> str:
         return f'<span class="tp-feature-tag {cls}">{_esc(label)}</span>'
@@ -4335,25 +4385,27 @@ def _software_key_features_card(feature_links: list[dict], *, authed: bool = Fal
             for fam, members in groups
         )
 
-    categories: list[str] = []
+    by_category: dict[str, list[dict]] = {}
     for link in feature_links:
-        if link["category_name"] not in categories:
-            categories.append(link["category_name"])
+        by_category.setdefault(link["category_name"], []).append(link)
+    # Stable sort: the primary category first, the others in the order they came.
+    categories = sorted(by_category.items(), key=lambda c: c[0] != primary_category)
 
     if len(categories) > 1:
         sections_html = "".join(
-            f'<div class="tp-feature-group"><h3 class="tp-feature-group-h">{_esc(cat)}</h3>'
-            + _list_html([l for l in feature_links if l["category_name"] == cat], 4)
-            + '</div>'
-            for cat in categories
+            f'<details class="tp-feature-group"{" open" if i == 0 else ""}><summary>'
+            f'<span class="disclosure-caret" aria-hidden="true"></span>'
+            f'<h3 class="tp-feature-group-h">{_esc(cat)}</h3>'
+            f'<span class="tp-feature-group-n">{len(links)} feature{"s" if len(links) != 1 else ""}</span></summary>'
+            + _list_html(links, 4)
+            + '</details>'
+            for i, (cat, links) in enumerate(categories)
         )
     else:
         sections_html = _list_html(feature_links, 3)
 
     return f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(tool_labels.KEY_FEATURES)}</h2>
-  {sections_html}
-  {suggest_footer}
+  {_tp_fold(heading, sections_html + suggest_footer)}
 </div>
 <div class="tp-footnote" style="margin-top:8px;">
   <span>{_FEATURES_SOURCING_DISCLAIMER}</span>
@@ -4786,13 +4838,13 @@ async def _missing_page_handler(request: Request, exc: StarletteHTTPException):
     detail_html = f'<p style="font-size:14px;color:var(--muted);margin:0 0 20px;">{_esc(detail)}</p>' if detail else ""
     heading, line, art = _missing_page_art(request.url.path)
     body = f"""<div class="page page-form" style="text-align:center;">
-<svg width="110" height="110" viewBox="0 0 80 80" fill="none" stroke="#0d0d0d" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" style="display:block;margin:0 auto 20px;">{art}</svg>
+<svg width="110" height="110" viewBox="0 0 80 80" fill="none" stroke="#0d0d0d" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" class="missing-art" style="display:block;margin:0 auto 20px;">{art}</svg>
 <h1 style="line-height:1.2;">{_underline_phrase(heading, heading, 3.5)}</h1>
 <p style="color:var(--ink-soft);margin:8px 0 20px;">{line}</p>
 {detail_html}
 <a href="/" class="btn">Back to home</a>
 </div>"""
-    return HTMLResponse(_page("Page not found", "", body, role=_role(request), request=request), status_code=404)
+    return HTMLResponse(_page("Page not found", "", body, role=_role(request), request=request, navy=True), status_code=404)
 
 
 # ---------------------------------------------------------------------------
@@ -4811,7 +4863,7 @@ def login_page(request: Request, next: str = "", error: str = "", reset: str = "
         # Send them to the homepage instead, which anyone can always reach.
         dest = safe_next if (safe_next and _is_authed(request)) else "/"
         return RedirectResponse(dest, status_code=303)
-    err = ('<p style="color:#b91c1c;font-size:14px;margin:0 0 16px;">That didn&rsquo;t work—check your details and try again.</p>'
+    err = ('<p class="form-error" style="color:#b91c1c;font-size:14px;margin:0 0 16px;">That didn&rsquo;t work—check your details and try again.</p>'
            if error else "")
     reset_notice = ('<p style="background:#d1fae5;color:#065f46;border-radius:10px;padding:10px 16px;'
                      'font-size:14px;margin:0 0 16px;">Password updated—sign in with your new password.</p>'
@@ -4842,7 +4894,7 @@ def login_page(request: Request, next: str = "", error: str = "", reset: str = "
 </form>
 <p style="margin:18px 0 0;"><a href="/forgot-password" style="font-size:13px;color:var(--muted);">Forgot your password?</a></p>
 </div>"""
-    return HTMLResponse(_page("Sign in—Brian Weisberg", "", body, request=request))
+    return HTMLResponse(_page("Sign in—Brian Weisberg", "", body, request=request, navy=True))
 
 
 @app.get("/forgot-password", response_class=HTMLResponse)
@@ -4857,7 +4909,7 @@ reset link is on its way—it expires in 1 hour. If we don&rsquo;t have an email
 notified and will reset it for you directly.</p>
 <p><a href="/login" style="font-size:14px;">&larr; Back to sign in</a></p>
 </div>"""
-        return HTMLResponse(_page("Forgot password—Brian Weisberg", "", body, request=request))
+        return HTMLResponse(_page("Forgot password—Brian Weisberg", "", body, request=request, navy=True))
     body = """<div class="page page-form">
 <h1>Forgot your password?</h1>
 <p style="color:var(--muted);margin:4px 0 28px;">Enter your username and we&rsquo;ll email you a reset link.</p>
@@ -4868,7 +4920,7 @@ notified and will reset it for you directly.</p>
 </form>
 <p style="margin:18px 0 0;"><a href="/login" style="font-size:13px;color:var(--muted);">&larr; Back to sign in</a></p>
 </div>"""
-    return HTMLResponse(_page("Forgot password—Brian Weisberg", "", body, request=request))
+    return HTMLResponse(_page("Forgot password—Brian Weisberg", "", body, request=request, navy=True))
 
 
 @app.post("/forgot-password")
@@ -4934,8 +4986,8 @@ def reset_password_page(request: Request, token: str = "", error: str = ""):
 Request a new one below.</p>
 <p><a href="/forgot-password" class="btn" style="display:inline-block;">Request a new link</a></p>
 </div>"""
-        return HTMLResponse(_page("Link expired—Brian Weisberg", "", body, request=request))
-    err = ('<p style="color:#b91c1c;font-size:14px;margin:0 0 16px;">Password must be at least 8 characters.</p>'
+        return HTMLResponse(_page("Link expired—Brian Weisberg", "", body, request=request, navy=True))
+    err = ('<p class="form-error" style="color:#b91c1c;font-size:14px;margin:0 0 16px;">Password must be at least 8 characters.</p>'
            if error else "")
     body = f"""<div class="page page-form">
 <h1>Set a new password</h1>
@@ -4948,7 +5000,7 @@ Request a new one below.</p>
   <button type="submit" class="btn">Set new password</button>
 </form>
 </div>"""
-    return HTMLResponse(_page("Reset password—Brian Weisberg", "", body, request=request))
+    return HTMLResponse(_page("Reset password—Brian Weisberg", "", body, request=request, navy=True))
 
 
 @app.post("/reset-password")
@@ -5033,12 +5085,12 @@ def change_password_page(request: Request, error: str = ""):
 <p style="color:var(--muted);margin:4px 0 20px;">Your password has been changed.</p>
 <p><a href="/" style="font-size:14px;">&larr; Back to the site</a></p>
 </div>"""
-        return HTMLResponse(_page("Password updated—Brian Weisberg", "", body, authed=_is_authed(request), request=request))
+        return HTMLResponse(_page("Password updated—Brian Weisberg", "", body, authed=_is_authed(request), request=request, navy=True))
     err = ""
     if error == "current":
-        err = '<p style="color:#b91c1c;font-size:14px;margin:0 0 16px;">That current password isn&rsquo;t right—try again.</p>'
+        err = '<p class="form-error" style="color:#b91c1c;font-size:14px;margin:0 0 16px;">That current password isn&rsquo;t right—try again.</p>'
     elif error == "short":
-        err = '<p style="color:#b91c1c;font-size:14px;margin:0 0 16px;">New password must be at least 8 characters.</p>'
+        err = '<p class="form-error" style="color:#b91c1c;font-size:14px;margin:0 0 16px;">New password must be at least 8 characters.</p>'
     body = f"""<div class="page page-form">
 <h1>Change your password</h1>
 <p style="color:var(--muted);margin:4px 0 28px;">Enter your current password and choose a new one.</p>
@@ -5051,7 +5103,7 @@ def change_password_page(request: Request, error: str = ""):
   <button type="submit" class="btn">Update password</button>
 </form>
 </div>"""
-    return HTMLResponse(_page("Change password—Brian Weisberg", "", body, authed=_is_authed(request), request=request))
+    return HTMLResponse(_page("Change password—Brian Weisberg", "", body, authed=_is_authed(request), request=request, navy=True))
 
 
 @app.post("/change-password")
@@ -5388,7 +5440,7 @@ def homepage(request: Request):
       <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>AI in finance&mdash;separating signal from noise, tracking what&rsquo;s changing.</li>
       <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>Frameworks myself and others have built, real opinions, and stories from the trenches.</li>
       <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>How to move from scorekeeper to strategic partner: stop reporting what happened, start shaping what&rsquo;s next.</li>
-      <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>Showing up for the finance community&mdash;hosting my own podcast, speaking on panels, co-chairing demo days and events.</li>
+      <li class="home-tl-bullet"><span class="home-tl-bullet-mark">&bull;</span>Showing up for the finance community&mdash;writing for CFO Pilot and OnlyCFO, speaking on panels, co-chairing demo days and events.</li>
     </ul>
 
     {f'''<div class="home-oc-wrap">
@@ -5421,13 +5473,13 @@ def homepage(request: Request):
   </div>
 </div>
 </div>"""
-    return HTMLResponse(_page("Home", "Home", body, role=_role(request), request=request,
+    return HTMLResponse(_page("Home", "Home", body, role=_role(request), request=request, navy=True,
                                og_description=_esc_attr_normalize(_hero_og_description(homepage_headline, homepage_subhead))))
 
 
 # About's personal side. Code, not an admin setting: it changes about as often
 # as Brian's hobbies do.
-_OFF_THE_CLOCK_HTML = """<div style="background:var(--seafoam-wash);border-radius:14px;padding:20px 24px;margin-top:28px;">
+_OFF_THE_CLOCK_HTML = """<div class="on-light" style="background:var(--seafoam-wash);border-radius:14px;padding:20px 24px;margin-top:28px;">
   <h2 style="margin:0 0 8px;">Off the clock</h2>
   <p style="margin:0;">Hoops. MF DOOM, The Roots and J Dilla. Nirvana and Foo Fighters. Snowboards and skateboards. Street art. A Jeep Wrangler. Whatever the 3D printer is making. Dinner with no recipe.</p>
 </div>"""
@@ -5465,7 +5517,7 @@ def about_page(request: Request):
 </div>
 <p style="font-size:12px;color:var(--muted);margin:8px 0 24px;font-style:italic;">Rider: Brian Weisberg. Spot: Abacum AI Summit, New York, April 2026.</p>
 
-<div style="display:flex;gap:12px;flex-wrap:wrap;">
+<div class="btn-set">
   <a href="/thought-leadership" class="btn">Thought leadership</a>
   <a href="/contact" class="btn btn-ghost">Say what&rsquo;s up</a>
   <a href="/how-this-is-built" class="btn btn-ghost">How this is built</a>
@@ -5473,7 +5525,7 @@ def about_page(request: Request):
 </div>
 </div>
 </div>"""
-    return HTMLResponse(_page("About—Brian Weisberg", "About", body, role=_role(request), request=request))
+    return HTMLResponse(_page("About—Brian Weisberg", "About", body, role=_role(request), request=request, navy=True))
 
 
 # Seed data for scripts/migrate_ai_surfaces.py only — the four cards below
@@ -5791,7 +5843,8 @@ def how_this_is_built(request: Request):
 <div class="oc-body" style="color:var(--ink-soft);margin:-4px 0 10px;font-size:16px;line-height:1.65;">{_render_original_content_markdown(intro_copy)}</div>
 <p style="margin:0 0 28px;"><a href="#where-ai-shows-up" style="font-size:14px;font-weight:600;color:var(--navy);">Skip to how the tooling works &rarr;</a></p>
 
-<h2>Why I built this</h2>
+<div class="on-light article-sheet">
+<h2 style="margin-top:0;">Why I built this</h2>
 <div class="oc-body">{_render_original_content_markdown(why_copy)}</div>
 
 <h2 id="where-ai-shows-up" style="margin-top:8px;">Where AI shows up</h2>
@@ -5808,8 +5861,9 @@ def how_this_is_built(request: Request):
 <div class="oc-body" style="border-top:1px solid var(--line);margin-top:34px;padding-top:18px;font-size:14px;color:var(--muted);">{_render_original_content_markdown(footnote_copy)}</div>
 </div>
 </div>
+</div>
 <style>{_OC_ARTICLE_CSS}</style>"""
-    return HTMLResponse(_page("How this is built—Brian Weisberg", "About", body, role=_role(request), request=request))
+    return HTMLResponse(_page("How this is built—Brian Weisberg", "About", body, role=_role(request), request=request, navy=True))
 
 
 def _ai_surface_article_body(row: dict) -> str:
@@ -5824,7 +5878,7 @@ def _ai_surface_article_body(row: dict) -> str:
 <div class="tool-prose">
 <p style="margin:0 0 12px;"><a href="/how-this-is-built" style="font-size:13px;color:var(--muted);">&larr; How this is built</a></p>
 <h1 style="margin:0 0 36px;">{_esc(row["title"])}</h1>
-<div class="oc-body">{body_html}</div>
+<div class="on-light article-sheet"><div class="oc-body">{body_html}</div></div>
 </div>
 </div>"""
 
@@ -5849,7 +5903,7 @@ def ai_surface_article(request: Request, slug: str):
     # ai_surfaces.teaser is stored as plain text, unlike original_content.teaser
     # (pre-encoded HTML entities) — _esc_attr_normalize() handles both
     # conventions correctly with one rule. See its own docstring.
-    return HTMLResponse(_page(f'{row["title"]}—Brian Weisberg', "About", body, role=_role(request),
+    return HTMLResponse(_page(f'{row["title"]}—Brian Weisberg', "About", body, role=_role(request), navy=True,
                                request=request, og_description=_esc_attr_normalize(row["teaser"]),
                                og_image_slug=slug))
 
@@ -6113,7 +6167,7 @@ def current_feed(request: Request):
 <p style="color:var(--muted);font-size:13px;margin:16px 0 0;">Have something you think I should add to the list? <a href="/contact">Send me the demo track</a> and you might see it show up on a future update.</p>
 </div>
 <style>{_CURRENT_FEED_CSS}</style>"""
-    return HTMLResponse(_page("Current Feed—Brian Weisberg", "About", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Current Feed—Brian Weisberg", "About", body, role=_role(request), request=request, navy=True))
 
 
 _AI_SURFACE_SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -6383,14 +6437,14 @@ def admin_ai_surfaces(request: Request, status: str = ""):
   one yet.
 </p>
 </div>"""
-    return HTMLResponse(_page("AI surfaces—Admin", "", body, authed=True))
+    return HTMLResponse(_page("AI surfaces—Admin", "Admin", body, authed=True))
 
 
 @app.get("/admin/ai-surfaces/new", response_class=HTMLResponse)
 def admin_ai_surfaces_new(request: Request):
     if not _is_authed(request):
         return _login_redirect(request)
-    return HTMLResponse(_page("Add AI surface—Admin", "",
+    return HTMLResponse(_page("Add AI surface—Admin", "Admin",
                               _ai_surface_form_page("Add an explainer", "/admin/ai-surfaces/new",
                                                     {"status": "draft"}, "", "Add explainer"),
                               authed=True))
@@ -6406,7 +6460,7 @@ async def admin_ai_surfaces_new_submit(request: Request):
     try:
         def _reject(message: str):
             return HTMLResponse(_page(
-                "Add AI surface—Admin", "",
+                "Add AI surface—Admin", "Admin",
                 _ai_surface_form_page("Add an explainer", "/admin/ai-surfaces/new", v, message, "Add explainer"),
                 authed=True), status_code=400)
 
@@ -6442,7 +6496,7 @@ def admin_ai_surfaces_edit(request: Request, item_id: int):
         raise HTTPException(status_code=404, detail="AI surface not found")
     values = dict(it)
     values["body_md"] = values["body_md"] or ""
-    return HTMLResponse(_page(f"Edit {it['title']}—Admin", "",
+    return HTMLResponse(_page(f"Edit {it['title']}—Admin", "Admin",
                               _ai_surface_form_page(f"Edit {it['title']}", f"/admin/ai-surfaces/{item_id}/edit",
                                                     values, "", "Save changes", show_preview=True),
                               authed=True))
@@ -6461,7 +6515,7 @@ async def admin_ai_surfaces_edit_submit(request: Request, item_id: int):
 
         def _reject(message: str):
             return HTMLResponse(_page(
-                f"Edit {v['title']}—Admin", "",
+                f"Edit {v['title']}—Admin", "Admin",
                 _ai_surface_form_page(f"Edit {v['title']}", f"/admin/ai-surfaces/{item_id}/edit",
                                      v, message, "Save changes", show_preview=True),
                 authed=True), status_code=400)
@@ -6653,7 +6707,7 @@ function toggleTLDesc(btn, descId) {
 }
 </script>"""
     body += "</div>"
-    return HTMLResponse(_page("Thought leadership—Brian Weisberg", "Thought leadership", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Thought leadership—Brian Weisberg", "Thought leadership", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/growth-engine-ratio")
@@ -6690,8 +6744,9 @@ def growth_engine_calculator(request: Request):
   .ger-grid-3{display:grid;grid-template-columns:88px 1fr 1fr 1fr;gap:10px;align-items:center;}
   .ger-modes{display:flex;flex-wrap:wrap;gap:8px;}
   .ger-mode{font:inherit;font-size:14px;font-weight:500;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:999px;padding:0 16px;cursor:pointer;}
+  .on-navy .ger-mode{background:transparent;}
   .ger-mode:hover{background:var(--accent-light);color:var(--ink);}
-  .ger-mode-on{background:var(--accent) !important;color:#fff !important;border-color:var(--accent) !important;}
+  .ger-mode-on{background:var(--accent) !important;color:var(--on-navy) !important;border-color:var(--accent) !important;}
   .ger-in{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:15px;background:var(--bg);}
   .qlabel{font-size:13px;color:var(--ink);font-weight:500;}
   .qhead{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;}
@@ -6737,7 +6792,7 @@ def growth_engine_calculator(request: Request):
   <button class="ger-mode" id="tab-timeline" onclick="setMode('timeline')">Timeline</button>
 </div>
 
-<div class="ger-card" style="background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px 32px;margin:0 0 40px;">
+<div class="ger-card on-light" style="background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px 32px;margin:0 0 40px;">
   <div id="panel-point">
   <div style="display:grid;gap:20px;">
 
@@ -6799,9 +6854,9 @@ def growth_engine_calculator(request: Request):
       </div>
     </div>
 
-    <div>
-      <button onclick="calcGER()" class="btn" style="padding:12px 28px;font-size:16px;">Calculate my ratio</button>
-      <button onclick="loadExample()" class="btn btn-ghost" style="margin-left:12px;">Load worked example</button>
+    <div class="btn-set">
+      <button onclick="calcGER()" class="btn">Calculate my ratio</button>
+      <button onclick="loadExample()" class="btn btn-ghost">Load worked example</button>
     </div>
   </div>
 
@@ -6845,9 +6900,9 @@ def growth_engine_calculator(request: Request):
       <span class="qhead">Quarter</span><span class="qhead">Revenue</span><span class="qhead">GTM spend</span><span class="qhead">R&amp;D spend</span>
     </div>
     <div id="tl-rows" style="display:grid;gap:8px;"></div>
-    <div style="margin-top:22px;">
-      <button onclick="calcTimeline()" class="btn" style="padding:12px 28px;font-size:16px;">Plot timeline</button>
-      <button onclick="loadTimelineExample()" class="btn btn-ghost" style="margin-left:12px;">Load example</button>
+    <div class="btn-set" style="margin-top:22px;">
+      <button onclick="calcTimeline()" class="btn">Plot timeline</button>
+      <button onclick="loadTimelineExample()" class="btn btn-ghost">Load example</button>
     </div>
     <div id="tl-result" style="display:none;margin-top:26px;padding-top:24px;border-top:1px solid var(--line);"></div>
   </div>
@@ -7279,7 +7334,7 @@ function loadTimelineExample() {
 // Build the timeline table up front so its rows exist before the user switches tabs.
 renderTL();
 </script>"""
-    return HTMLResponse(_page("Growth Engine Ratio calculator—Brian Weisberg", "Thought leadership", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Growth Engine Ratio calculator—Brian Weisberg", "Thought leadership", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/finops-ai-hackathon")
@@ -7328,7 +7383,7 @@ def original_content_article(request: Request, slug: str):
     # convention and ai_surfaces'/homepage's plain-text convention correctly
     # with one shared rule. See its own docstring for why a plain _esc()
     # call would double-escape this field specifically.
-    return HTMLResponse(_page(f'{row["title"]}—Brian Weisberg', "Thought leadership", body, role=_role(request),
+    return HTMLResponse(_page(f'{row["title"]}—Brian Weisberg', "Thought leadership", body, role=_role(request), navy=True,
                                request=request, og_description=_esc_attr_normalize(row["teaser"]),
                                og_image_slug=slug))
 
@@ -8901,7 +8956,7 @@ def play_sail_dont_row(request: Request):
     finally:
         lib.close()
     body = _sdr_build_body(ranks, signed_in=_is_member(request), is_admin=_role(request) == "admin")
-    return HTMLResponse(_page("Sail, don't row—Brian Weisberg", "Sail, don't row", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Sail, don't row—Brian Weisberg", "Sail, don't row", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/play/submit")
@@ -9001,7 +9056,7 @@ def play_leaderboard(request: Request, scope: str = "week"):
 .sdr-lb-tab{font:700 12px var(--font-head);padding:7px 14px;border-radius:8px;border:1px solid var(--line);
   background:#fff;color:var(--muted);}
 .sdr-lb-tab:hover{text-decoration:none;background:var(--navy-wash);}
-.sdr-lb-tab.active{background:var(--navy);color:#fff;border-color:var(--navy);}
+.sdr-lb-tab.active{background:var(--navy);color:var(--on-navy);border-color:var(--navy);}
 .sdr-leaderboard{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;}
 .sdr-lb-row{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);font-size:14px;}
 .sdr-lb-row:last-child{border-bottom:none;}
@@ -9022,7 +9077,7 @@ visible at a glance, side by side.</p>
 <div class="sdr-leaderboard">""" + rows_html + """</div>
 </div>
 </div>"""
-    return HTMLResponse(_page("Leaderboard—Sail, don't row", "Sail, don't row", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Leaderboard—Sail, don't row", "Sail, don't row", body, role=_role(request), request=request, navy=True))
 
 
 # Query-param values for /contact's `context` param — each maps to a
@@ -9086,7 +9141,7 @@ def contact_page(request: Request, submitted: str = "", message: str = "", conte
 <p>Thanks for reaching out. I'll get back to you shortly.</p>
 <a href="/" class="btn btn-ghost" style="margin-top:8px;">Back to home</a>
 </div>"""
-        return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request, navy=True))
 
     if not message and context in _CONTACT_CONTEXT_PREFIXES:
         message = _CONTACT_CONTEXT_PREFIXES[context]
@@ -9115,7 +9170,7 @@ def contact_page(request: Request, submitted: str = "", message: str = "", conte
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Contact—Brian Weisberg", "Contact", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/contact")
@@ -9177,7 +9232,7 @@ def privacy_page(request: Request):
     body = """<div class="page page-form">
 <h1>Privacy notice</h1>
 <p style="color:var(--muted);margin-top:-8px;"><em>Last updated: October 4, 2026</em></p>
-
+<div class="on-light article-sheet">
 <p>This site (bmweis.com) is a personal project. It doesn't run ads, doesn't sell data, and doesn't share what it collects with anyone outside what's described below.</p>
 
 <h2>What this covers</h2>
@@ -9216,8 +9271,9 @@ def privacy_page(request: Request):
 
 <hr style="border:none;border-top:1px solid var(--line);margin:32px 0;">
 <p style="font-size:13px;color:var(--muted);font-style:italic;">This is a plain-language description of what the site actually does, written by the person who built it&mdash;not a substitute for legal advice.</p>
+</div>
 </div>"""
-    return HTMLResponse(_page("Privacy—Brian Weisberg", "", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Privacy—Brian Weisberg", "", body, role=_role(request), request=request, navy=True))
 
 
 # ---------------------------------------------------------------------------
@@ -9251,7 +9307,7 @@ def library_submit_page(request: Request, submitted: str = ""):
 <p>I review every suggestion personally. If it's a fit for the archive, it'll join the collection.</p>
 <a href="/" class="btn btn-ghost" style="margin-top:8px;">Back to home</a>
 </div>"""
-        return HTMLResponse(_page("Suggestion received—Brian Weisberg", "", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Suggestion received—Brian Weisberg", "", body, role=_role(request), request=request, navy=True))
 
     body = """<div class="page page-form">
 <h1>Suggest a piece for the archive</h1>
@@ -9288,7 +9344,7 @@ def library_submit_page(request: Request, submitted: str = ""):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Suggest a piece—Brian Weisberg", "", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Suggest a piece—Brian Weisberg", "", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/library/submit")
@@ -9689,7 +9745,7 @@ def tools_landing(request: Request):
 </div>
 {_toolkit_band_html()}
 </div>"""
-    return HTMLResponse(_page("CFO Toolbox—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("CFO Toolbox—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/software", response_class=HTMLResponse)
@@ -9834,7 +9890,7 @@ Not sure which tool's for you? {(
 .tcat-btn{{font-size:13px;font-weight:500;padding:0 14px;border-radius:20px;border:1px solid var(--line);
   background:none;color:var(--muted);cursor:pointer;white-space:nowrap;}}
 .tcat-btn:hover{{background:var(--accent-light);color:var(--ink);}}
-.tcat-active{{background:var(--accent)!important;color:#fff!important;border-color:var(--accent)!important;}}
+.tcat-active{{background:var(--accent)!important;color:var(--on-navy)!important;border-color:var(--accent)!important;}}
 #tool-pagination .btn:disabled{{opacity:.4;cursor:not-allowed;}}
 #tool-pagination .btn:disabled:hover{{background:transparent;color:var(--navy);}}
 #tool-pagination-label{{font-size:13px;color:var(--muted);}}
@@ -10427,7 +10483,7 @@ function submitIntroForm() {
   });
 }
 </script>"""
-    return HTMLResponse(_page("Software—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Software—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 # Registered before /tools/software/{slug} so "compare" isn't swallowed as a
@@ -10473,7 +10529,7 @@ def tools_software_compare(request: Request, ids: str = ""):
 to compare them side by side. Check the box on any card, then use the compare bar at the bottom of the page.</p>
 <a href="/tools/software" class="btn btn-ghost">Back to Software</a>
 </div>"""
-        return HTMLResponse(_page("Compare software—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Compare software—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     _compare_authed = _is_authed(request)
     entities, tag_diff = compare.build_software_compare(tools, citations, competitors)
@@ -10548,7 +10604,7 @@ confirmed yet.</p>
 {_CMP_SHARED_CSS}
 </style>
 <script>{_CMP_SWIPE_HINT_JS}</script>"""
-    return HTMLResponse(_page("Compare software—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Compare software—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 # Chat Matchmaker (Phase 2): same pattern as the Communities matchmaker
@@ -10595,7 +10651,7 @@ def tools_software_find(request: Request):
 .mm-answer ul,.mm-answer ol{margin:0 0 14px;padding-left:22px;}
 .mm-answer li{margin-bottom:5px;}
 .mm-answer a{color:var(--accent);}
-.mm-q-bubble{background:var(--navy);color:#fff;border-radius:14px 14px 2px 14px;padding:12px 18px;font-size:14px;font-weight:500;margin:0 0 8px auto;max-width:80%;width:fit-content;}
+.mm-q-bubble{background:var(--navy);color:var(--on-navy);border-radius:14px 14px 2px 14px;padding:12px 18px;font-size:14px;font-weight:500;margin:0 0 8px auto;max-width:80%;width:fit-content;}
 
 .mm-loading{display:flex;align-items:center;gap:10px;padding:2px 0;}
 .mm-loading .dots{display:flex;gap:5px;}
@@ -10608,7 +10664,7 @@ def tools_software_find(request: Request):
 .mm-fb{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;}
 .mm-fb-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:999px;border:1px solid var(--line-strong);
   background:var(--surface);color:var(--muted);font:600 12px var(--font-body);cursor:pointer;}
-.mm-fb-btn.sel-pos{background:var(--navy);border-color:var(--navy);color:#fff;}
+.mm-fb-btn.sel-pos{background:var(--navy);border-color:var(--navy);color:var(--on-navy);}
 .mm-fb-btn.sel-neg{background:var(--coral-wash);border-color:var(--coral-deep);color:var(--coral-deep);}
 </style>
 
@@ -10738,7 +10794,7 @@ document.addEventListener('keydown', function(e) {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') doMatch();
 });
 </script>"""
-    resp = HTMLResponse(_page("Software matchmaker—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    resp = HTMLResponse(_page("Software matchmaker—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
     _set_visitor_cookie(request, resp, session_id)
     return resp
 
@@ -10844,7 +10900,7 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     # everyone instead of hiding.
     # Competitors: a Logo/Name table rather than the old chip row (Phase F).
     # Sidebar Consolidation pass (2026-09): Competitors moved into the
-    # sidebar (last of screenshot -> Key features -> Competitors) rather
+    # sidebar (last of screenshot -> Products -> Competitors) rather
     # than sitting in the main narrative column below Bottom Line/
     # Description/Agent taxonomy — it's typically a short reference list,
     # not part of the tool's own story, so it belongs with the other
@@ -10863,8 +10919,8 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
             for c in competitors
         )
         competitors_block = f"""<div class="tp-card">
-  <h2 class="tp-card-h">Competitors</h2>
-  <table class="tp-competitor-table"><tbody>{comp_rows}</tbody></table>
+  {_tp_fold('<h2 class="tp-card-h">Competitors</h2>',
+            f'<table class="tp-competitor-table"><tbody>{comp_rows}</tbody></table>')}
 </div>"""
     else:
         _comp_copy = gates.EMPTY_COPY["tool_competitors"]
@@ -10896,11 +10952,7 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     differentiation_block = ""
     if (tool.get("competitive_differentiation") or "").strip():
         _diff_badge = _review_state_badge(_diff_unverified, authed, "tp-verify")
-        differentiation_block = f"""<div style="background:var(--seafoam-wash);border-top:2px solid var(--seafoam-mid);
-  border-radius:0 0 10px 10px;padding:18px 22px;">
-  <div style="font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--seafoam-deep);margin-bottom:6px;">Bottom line{_diff_badge}</div>
-  <div class="narrative-md" style="color:var(--navy);font-size:16px;line-height:1.5;overflow-wrap:break-word;word-break:break-word;">{render_narrative_markdown(tool['competitive_differentiation'])}</div>
-</div>"""
+        differentiation_block = _tp_bottom_line(tool['competitive_differentiation'], _diff_badge)
     else:
         _diff_copy = gates.EMPTY_COPY["tool_differentiation"]
         differentiation_block = _empty_state_card("Bottom line", _empty_state_text(
@@ -10933,10 +10985,12 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     _at_citations_html = _citations_list_html(agent_taxonomy_citations)
     if _at_note:
         _at_badge = _review_state_badge(_at_unverified, authed, "tp-verify")
+        _at_head = (f'<h2 class="tp-card-h"><small>{_esc(tool_labels.EYEBROW_AGENT)}</small>'
+                    f'{_esc(tool_labels.AGENT)}{_at_badge}</h2>')
+        _at_body = f"""<div class="narrative-md">{render_narrative_markdown(tool['agent_taxonomy_note'])}</div>
+  {_at_citations_html}"""
         agent_taxonomy_block = f"""<div class="tp-card">
-  <h2 class="tp-card-h"><small>{_esc(tool_labels.EYEBROW_AGENT)}</small>{_esc(tool_labels.AGENT)}{_at_badge}</h2>
-  <div class="narrative-md">{render_narrative_markdown(tool['agent_taxonomy_note'])}</div>
-  {_at_citations_html}
+  {_tp_fold(_at_head, _at_body)}
 </div>"""
     else:
         _at_copy = gates.EMPTY_COPY["tool_agent_taxonomy"]
@@ -10955,7 +11009,8 @@ def tools_software_profile(request: Request, slug: str, suggested: str = "", sug
     # seeded category (a tool tagged into both ERP and Close Management, for
     # instance) — a single-category tool's card stays a flat list, no
     # redundant sub-heading repeating what the tool already is.
-    features_card = _software_key_features_card(feature_links, authed=authed, tool_name=tool["name"])
+    features_card = _software_key_features_card(feature_links, authed=authed, tool_name=tool["name"],
+                                                primary_category=tool.get("primary_category") or "")
     products_card = _software_products_card(products)
 
     # Category tags: Phase F4 moved these from their own right-column card
@@ -11202,8 +11257,8 @@ function submitIntroForm() {{
     # The hero itself is now full-width, holding only identity (name, tags,
     # subhead) and actions (review status, Visit/Warm intro/Compare/Edit)—
     # screenshot no longer sits beside it (that was the *hero*/hero pairing;
-    # it now opens the sidebar instead, alongside Key features and
-    # Competitors, per Brian's approved Step 0 proposal).
+    # it now opens the sidebar instead, alongside Competitors, per Brian's
+    # approved Step 0 proposal).
     hero_text = f"""<div class="tp-header-row">
   {_logo_box(tool['name'], tool_logo_url, 56, radius=12)}
   <div>
@@ -11221,10 +11276,10 @@ function submitIntroForm() {{
     description_card = ""
     if (tool.get("description") or "").strip():
         _desc_badge = _review_state_badge(_desc_unverified, authed, "tp-verify")
+        _desc_body = f"""<div class="narrative-md">{render_narrative_markdown(tool['description'])}</div>
+  {_citations_list_html(description_citations)}"""
         description_card = f"""<div class="tp-card">
-  <h2 class="tp-card-h">Description{_desc_badge}</h2>
-  <div class="narrative-md">{render_narrative_markdown(tool['description'])}</div>
-  {_citations_list_html(description_citations)}
+  {_tp_fold(f'<h2 class="tp-card-h">Description{_desc_badge}</h2>', _desc_body)}
 </div>"""
     else:
         # "Description coming soon." is a deliberate contextual variant of
@@ -11240,18 +11295,21 @@ function submitIntroForm() {{
     # page already established (Details/Categories/Similar communities
     # beside its own narrative column). Bottom line -> Description -> Agent
     # taxonomy read as one continuous story about the tool; screenshot ->
-    # Key features -> Competitors are each independently-scannable reference
-    # material, not something a reader works through top to bottom. The
+    # Products -> Competitors are each independently-scannable reference
+    # material, not something a reader works through top to bottom. Key
+    # features closes the main column (2027-01): lists reached 50 features,
+    # which left the main column half empty and pushed Competitors out of
+    # sight, and the wider column fits them two across. The
     # screenshot card always renders something (a "No screenshot yet" frame
     # when none is captured — see _screenshot_card_html), so unlike the old
     # lower_band this sidebar is never empty and needs no single-column
     # collapse branch.
     main_col = f"""{differentiation_block}
 {description_card}
-{agent_taxonomy_block}"""
+{agent_taxonomy_block}
+{features_card}"""
     sidebar_col = f"""{screenshot_block}
 {products_card}
-{features_card}
 {competitors_block}"""
     main_band = f"""<div class="tp-band">
   <div class="tp-col-stack">
@@ -11309,6 +11367,7 @@ function submitIntroForm() {{
 .tp-card-h{{font-family:var(--font-head);font-weight:600;font-size:18px;color:var(--ink);margin:0 0 14px;letter-spacing:-0.01em;}}
 .tp-card-h small{{display:block;font-family:var(--font-body);font-weight:500;font-size:12px;color:var(--muted);
   text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;}}
+{_TP_FOLD_CSS}
 .tp-card p{{font-size:15px;line-height:1.7;color:var(--ink-soft);margin:0;overflow-wrap:break-word;word-break:break-word;}}
 {_NARRATIVE_MD_CSS}
 .tp-shot-card{{padding:12px;text-align:center;position:relative;overflow:visible;}}
@@ -11324,13 +11383,15 @@ function submitIntroForm() {{
   .tp-shot-card.has-app .tp-shot-slide.tp-shot-active{{display:block;}}
   .tp-shot-card.has-app .tp-shot-toggle{{display:inline-block;}}
 }}
-.tp-feature-list{{list-style:none;margin:0;padding:0;font-size:14px;}}
+/* Two across where there's room, one on a phone. Each row draws its own top
+   rule, so the last row looks the same whether it holds one feature or two. */
+.tp-feature-list{{list-style:none;margin:0;padding:0;font-size:14px;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));column-gap:28px;}}
 /* padding-right (item 3, empty-state visual QA pass): reserves room for
    .tp-feature-flag-btn, now position:absolute rather than a flex item—
    see that rule's own comment for why. */
-.tp-feature-list li{{position:relative;padding:8px 28px 8px 0;border-bottom:1px solid var(--line);color:var(--ink-soft);
-  display:flex;align-items:center;gap:8px;flex-wrap:wrap;}}
-.tp-feature-list li:last-child{{border-bottom:none;}}
+.tp-feature-list li{{position:relative;padding:8px 28px 8px 0;border-top:1px solid var(--line);color:var(--ink-soft);
+  display:flex;align-items:center;align-content:flex-start;gap:8px;flex-wrap:wrap;min-width:0;}}
 /* Feature definitions (2026-09): a full-width row under each feature's
    name/tags, collapsed to a derived short line; <details> expands it. */
 .tp-fd{{flex-basis:100%;margin:2px 0 0;font-size:13px;line-height:1.5;color:var(--muted);}}
@@ -11359,11 +11420,16 @@ function submitIntroForm() {{
 .tp-product-cats,.tp-product-sold{{display:block;font-size:13px;color:var(--muted);}}
 .tp-product-sold a{{color:var(--navy);font-weight:500;}}
 .tp-product-checked{{white-space:nowrap;}}
-.tp-feature-group+.tp-feature-group{{margin-top:18px;}}
+.tp-feature-group{{border:1px solid var(--line);border-radius:10px;padding:0 16px;}}
+.tp-feature-group[open]{{padding-bottom:8px;}}
+.tp-feature-group+.tp-feature-group{{margin-top:10px;}}
+.tp-feature-group>summary{{display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;}}
+.tp-feature-group>summary:focus-visible{{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px;}}
+.tp-feature-group-n{{margin-left:auto;font-size:13px;color:var(--muted);white-space:nowrap;}}
 .tp-feature-family+.tp-feature-family{{margin-top:14px;}}
-.tp-feature-family-h{{font-family:var(--font-body);font-size:13px;font-weight:600;color:var(--navy);margin:0 0 2px;}}
+.tp-feature-family-h{{font-family:var(--font-body);font-size:13px;font-weight:600;color:var(--navy);margin:0 0 6px;}}
 .tp-feature-group-h{{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
-  color:var(--seafoam-deep);margin:0 0 4px;}}
+  color:var(--seafoam-deep);margin:0;overflow-wrap:anywhere;}}
 .tp-feature-tag{{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
   border-radius:5px;padding:1px 6px;white-space:nowrap;}}
 .tp-feature-tag-addon{{background:var(--seafoam-wash);color:var(--seafoam-deep);}}
@@ -11446,7 +11512,7 @@ function submitIntroForm() {{
 </style>
 {intro_modal_block}
 {feature_suggest_modal_block}"""
-    return HTMLResponse(_page(f"{tool['name']}—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page(f"{tool['name']}—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 # ---------------------------------------------------------------------------
@@ -11704,7 +11770,7 @@ def tools_resources(request: Request):
 .bench-badge{{font-size:11px;font-weight:500;border-radius:6px;padding:2px 8px;white-space:nowrap;flex-shrink:0;}}
 .bench-desc{{font-size:13px;color:var(--ink-soft);margin:0;line-height:1.5;}}
 </style>"""
-    return HTMLResponse(_page("Resources—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Resources—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 def _visitor_session_id(request: Request) -> str:
@@ -11859,7 +11925,7 @@ groups, associations, and Slack channels. Not sure which community's for you? {(
 .ccat-btn{{font-size:13px;font-weight:500;padding:0 14px;border-radius:20px;border:1px solid var(--line);
   background:none;color:var(--muted);cursor:pointer;white-space:nowrap;}}
 .ccat-btn:hover{{background:var(--accent-light);color:var(--ink);}}
-.ccat-active{{background:var(--accent)!important;color:#fff!important;border-color:var(--accent)!important;}}
+.ccat-active{{background:var(--accent)!important;color:var(--on-navy)!important;border-color:var(--accent)!important;}}
 #comm-pagination .btn:disabled{{opacity:.4;cursor:not-allowed;}}
 #comm-pagination .btn:disabled:hover{{background:transparent;color:var(--navy);}}
 #comm-pagination-label{{font-size:13px;color:var(--muted);}}
@@ -12208,7 +12274,7 @@ function goToCommPage(page) {{
 
 renderCommunities(ALL_COMMUNITIES);
 </script>"""
-    return HTMLResponse(_page("Communities—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Communities—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 def _community_geo_line(c: dict) -> str:
@@ -12311,7 +12377,7 @@ def tools_community_gap(request: Request, community_id: int = 0, q: str = "",
 <h1>Thanks, that&rsquo;s genuinely useful.</h1>
 <p style="color:var(--muted);margin:8px 0 0;line-height:1.6;">I read every one of these. If you left an email and there&rsquo;s something worth following up on, I&rsquo;ll be in touch.</p>
 </div>"""
-        return HTMLResponse(_page("Thanks—Communities", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Thanks—Communities", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     by_id = {c["id"]: c["name"] for c in communities}
     closest_name = by_id.get(community_id, "")
@@ -12384,7 +12450,7 @@ close the gap.</p>
   <button type="submit" class="btn" style="align-self:flex-start;">Submit</button>
 </form>
 </div>"""
-    return HTMLResponse(_page("Tell us where communities fall short—Communities", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Tell us where communities fall short—Communities", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/tools/communities/gap")
@@ -12422,7 +12488,7 @@ def tools_communities_submit_page(request: Request, submitted: str = ""):
 <p>Your community has been submitted for review. If approved, it'll appear in the Communities directory shortly.</p>
 <a href="/tools/communities" class="btn btn-ghost" style="margin-top:8px;">Back to Communities</a>
 </div>"""
-        return HTMLResponse(_page("Submission received: CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Submission received: CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     body = """<div class="page page-form">
 <h1>Suggest a community</h1>
@@ -12451,7 +12517,7 @@ def tools_communities_submit_page(request: Request, submitted: str = ""):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Suggest a community: CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Suggest a community: CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/tools/communities/submit")
@@ -12536,7 +12602,7 @@ def tools_communities_compare(request: Request, ids: str = ""):
 to compare them side by side. Check the box on any card, then use the compare bar at the bottom of the page.</p>
 <a href="/tools/communities" class="btn btn-ghost">Back to Communities</a>
 </div>"""
-        return HTMLResponse(_page("Compare communities—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Compare communities—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     entities, tag_diff = compare.build_communities_compare(communities, profiles, citations, similar)
 
@@ -12629,7 +12695,7 @@ confirmed yet.</p>
 .comm-star{{font-size:14px;color:#b8860b;}}
 </style>
 <script>{_CMP_SWIPE_HINT_JS}</script>"""
-    return HTMLResponse(_page("Compare communities—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Compare communities—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 # Compare Redesign Phase 2 — the AI comparison summary's feedback mechanism.
@@ -12664,7 +12730,7 @@ def compare_summary_feedback_form(request: Request, type: str = "", ids: str = "
 <button type="submit" class="btn">Submit feedback</button>
 </form>
 </div>"""
-    return HTMLResponse(_page("Flag an issue—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Flag an issue—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/compare-summary/feedback")
@@ -12689,7 +12755,7 @@ async def compare_summary_feedback_submit(request: Request):
 <p style="color:var(--muted);margin:8px 0 20px;line-height:1.6;">I'll take a look.</p>
 <a href="{_esc(back_href)}" class="btn btn-ghost">Back to comparison</a>
 </div>"""
-    return HTMLResponse(_page("Thanks—CFO Toolbox", "CFO Toolbox", body, role=_role(request)))
+    return HTMLResponse(_page("Thanks—CFO Toolbox", "CFO Toolbox", body, role=_role(request), navy=True))
 
 
 def _reviewed_toggle_html(is_reviewed: bool, toggle_url: str, *, one_way: bool = False,
@@ -12782,7 +12848,7 @@ def admin_compare_summary_feedback(request: Request):
 </table>
 </div>
 </div>"""
-    return HTMLResponse(_page("Compare summary feedback—Admin", "", body, role=_role(request)))
+    return HTMLResponse(_page("Compare summary feedback—Admin", "Admin", body, role=_role(request)))
 
 
 @app.post("/admin/compare-summary-feedback/{feedback_id}/mark-reviewed")
@@ -12841,7 +12907,7 @@ def tools_communities_find(request: Request):
 .mm-answer ul,.mm-answer ol{margin:0 0 14px;padding-left:22px;}
 .mm-answer li{margin-bottom:5px;}
 .mm-answer a{color:var(--accent);}
-.mm-q-bubble{background:var(--navy);color:#fff;border-radius:14px 14px 2px 14px;padding:12px 18px;font-size:14px;font-weight:500;margin:0 0 8px auto;max-width:80%;width:fit-content;}
+.mm-q-bubble{background:var(--navy);color:var(--on-navy);border-radius:14px 14px 2px 14px;padding:12px 18px;font-size:14px;font-weight:500;margin:0 0 8px auto;max-width:80%;width:fit-content;}
 
 .mm-loading{display:flex;align-items:center;gap:10px;padding:2px 0;}
 .mm-loading .dots{display:flex;gap:5px;}
@@ -12854,7 +12920,7 @@ def tools_communities_find(request: Request):
 .mm-fb{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;}
 .mm-fb-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:999px;border:1px solid var(--line-strong);
   background:var(--surface);color:var(--muted);font:600 12px var(--font-body);cursor:pointer;}
-.mm-fb-btn.sel-pos{background:var(--navy);border-color:var(--navy);color:#fff;}
+.mm-fb-btn.sel-pos{background:var(--navy);border-color:var(--navy);color:var(--on-navy);}
 .mm-fb-btn.sel-neg{background:var(--coral-wash);border-color:var(--coral-deep);color:var(--coral-deep);}
 </style>
 
@@ -12984,7 +13050,7 @@ document.addEventListener('keydown', function(e) {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') doMatch();
 });
 </script>"""
-    resp = HTMLResponse(_page("Community matchmaker—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    resp = HTMLResponse(_page("Community matchmaker—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
     _set_visitor_cookie(request, resp, session_id)
     return resp
 
@@ -13043,7 +13109,7 @@ def tools_community_correct(request: Request, community_id: int = 0, submitted: 
 <h1>Thanks, that&rsquo;s genuinely useful.</h1>
 <p style="color:var(--muted);margin:8px 0 0;line-height:1.6;">I&rsquo;ll check it against the source and fix what needs fixing. If you left an email and there&rsquo;s something worth following up on, I&rsquo;ll be in touch.</p>
 </div>"""
-        return HTMLResponse(_page("Thanks—Communities", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Thanks—Communities", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     body = f"""<div class="page page-form">
 <p style="margin:0 0 4px;"><a href="/tools/communities/{_esc(community['slug'])}" style="font-size:13px;color:var(--muted);">&larr; {_esc(community['name'])}</a></p>
@@ -13060,7 +13126,7 @@ def tools_community_correct(request: Request, community_id: int = 0, submitted: 
   <button type="submit" class="btn" style="align-self:flex-start;">Submit</button>
 </form>
 </div>"""
-    return HTMLResponse(_page(f"Suggest a correction—{community['name']}", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page(f"Suggest a correction—{community['name']}", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/tools/communities/correct")
@@ -13220,11 +13286,8 @@ def tools_community_profile(request: Request, slug: str):
     # unchanged by this standard, since it was already visitor-visible.
     verdict_block = ""
     if (_display_profile.get("verdict_summary") or "").strip():
-        verdict_block = f"""<div style="background:var(--seafoam-wash);border-top:2px solid var(--seafoam-mid);
-  border-radius:0 0 10px 10px;padding:18px 22px;margin-bottom:22px;">
-  <div style="font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--seafoam-deep);margin-bottom:6px;">Bottom line{_profile_badge}</div>
-  <div class="narrative-md" style="color:var(--navy);font-size:16px;line-height:1.5;overflow-wrap:break-word;word-break:break-word;">{render_narrative_markdown(_display_profile['verdict_summary'])}</div>
-</div>"""
+        verdict_block = ('<div style="margin-bottom:22px;">'
+                         f"{_tp_bottom_line(_display_profile['verdict_summary'], _profile_badge)}</div>")
     else:
         _comm_bl_copy = gates.EMPTY_COPY["community_bottom_line"]
         verdict_block = (f'<div style="margin-bottom:22px;">'
@@ -13266,8 +13329,7 @@ def tools_community_profile(request: Request, slug: str):
                 if not (_display_profile.get(key) or "").strip()
             )
             cards.append(f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(group_title)}{_profile_badge}</h2>
-  {sections}{missing}
+  {_tp_fold(f'<h2 class="tp-card-h">{_esc(group_title)}{_profile_badge}</h2>', sections + missing)}
 </div>""")
         else:
             # "This section hasn't been researched." is a deliberate
@@ -13320,8 +13382,7 @@ def tools_community_profile(request: Request, slug: str):
     details_card = ""
     if detail_rows:
         details_card = f"""<div class="tp-card">
-  <h2 class="tp-card-h">{_esc(compare.PROGRAM_DETAILS_TITLE)}</h2>
-  {''.join(detail_rows)}
+  {_tp_fold(f'<h2 class="tp-card-h">{_esc(compare.PROGRAM_DETAILS_TITLE)}</h2>', ''.join(detail_rows))}
 </div>"""
 
     # Similar communities—same tp-chip-row treatment as Software's
@@ -13334,8 +13395,7 @@ def tools_community_profile(request: Request, slug: str):
             for s in similar_communities
         )
         similar_communities_block = f"""<div class="tp-card">
-  <h2 class="tp-card-h">Similar communities</h2>
-  <div class="tp-chip-row">{similar_chips}</div>
+  {_tp_fold('<h2 class="tp-card-h">Similar communities</h2>', f'<div class="tp-chip-row">{similar_chips}</div>')}
 </div>"""
     else:
         # Extrapolated from the approved Competitors visitor-counterpart
@@ -13403,6 +13463,7 @@ def tools_community_profile(request: Request, slug: str):
 .tp-admin-divider{{width:1px;align-self:stretch;background:var(--line-strong);margin:0 2px;}}
 .tp-card{{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px;}}
 .tp-card-h{{font-family:var(--font-head);font-weight:600;font-size:18px;color:var(--ink);margin:0 0 14px;letter-spacing:-0.01em;}}
+{_TP_FOLD_CSS}
 .tp-card p{{font-size:15px;line-height:1.7;color:var(--ink-soft);margin:0;overflow-wrap:break-word;word-break:break-word;}}
 {_NARRATIVE_MD_CSS}
 .tp-shot-card{{padding:12px;text-align:center;position:relative;overflow:visible;}}
@@ -13441,7 +13502,7 @@ def tools_community_profile(request: Request, slug: str):
 .tp-verify{{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--navy);
   background:var(--coral-wash);border-radius:5px;padding:1px 6px;white-space:nowrap;}}
 </style>"""
-    resp = HTMLResponse(_page(f"{community['name']}—Communities", "CFO Toolbox", body, role=_role(request), request=request))
+    resp = HTMLResponse(_page(f"{community['name']}—Communities", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
     _set_visitor_cookie(request, resp, session_id)
     return resp
 
@@ -14058,7 +14119,7 @@ def tools_submit_page(request: Request, submitted: str = ""):
 <p>Your tool has been submitted for review. If approved, it'll appear in the CFO Toolbox shortly.</p>
 <a href="/tools/software" class="btn btn-ghost" style="margin-top:8px;">Back to CFO Toolbox</a>
 </div>"""
-        return HTMLResponse(_page("Submission received—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Submission received—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     lib = _lib()
     try:
@@ -14105,7 +14166,7 @@ def tools_submit_page(request: Request, submitted: str = ""):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Submit a tool—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Submit a tool—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/tools/submit")
@@ -14154,6 +14215,58 @@ async def tools_submit(request: Request, background_tasks: BackgroundTasks):
     return RedirectResponse("/tools/submit?submitted=1", status_code=303)
 
 
+# Messages and Intro requests are append-only logs, so "read" is one timestamp
+# per page: everything up to it has been read. Opening the page used to move it
+# (2026-08), which cleared the red number before anything was actually read.
+# Now only the "Mark as read" button does (2027-01), and it moves the line to
+# the newest row that was on the page, so one that arrives in between stays new.
+def _inbox_new_tag(created_at: str, read_through: str) -> str:
+    """The small "New" tag beside a date the admin hasn't marked as read."""
+    if created_at <= read_through:
+        return ""
+    return (' <span style="background:var(--seafoam);color:var(--navy);border-radius:6px;padding:1px 7px;'
+            'font-size:11px;font-weight:600;">New</span>')
+
+
+def _inbox_mark_read_html(created: list[str], read_through: str, noun: str, action: str) -> str:
+    """"2 new messages. [Mark as read]". Empty when nothing is new."""
+    new = [c for c in created if c > read_through]
+    if not new:
+        return ""
+    return (f'<form method="post" action="{action}" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;'
+            f'margin:0 0 18px;"><input type="hidden" name="through" value="{_esc(max(new))}">'
+            f'<strong style="font-size:15px;">{_plural(len(new), f"new {noun}")}</strong>'
+            f'<button type="submit" class="btn btn-ghost" style="font-size:13px;width:140px;">Mark as read</button></form>')
+
+
+def _inbox_mark_read(setting: str, through: str) -> None:
+    """Move a page's read line forward to `through`. Never back, and never past
+    now, so a stale or edited form can't hide a message that hasn't arrived."""
+    through = min(through, datetime.now(timezone.utc).isoformat())
+    lib = _lib()
+    try:
+        if through > lib.get_setting(setting):
+            lib.set_setting(setting, through)
+    finally:
+        lib.close()
+
+
+@app.post("/admin/inbox/contact-submissions/mark-read")
+def admin_contacts_mark_read(request: Request, through: str = Form("")):
+    if not _is_authed(request):
+        return _login_redirect(request)
+    _inbox_mark_read("admin_viewed_contacts", through)
+    return RedirectResponse("/admin/inbox/contact-submissions", status_code=303)
+
+
+@app.post("/admin/inbox/toolbox-intros/mark-read")
+def admin_tools_leads_mark_read(request: Request, through: str = Form("")):
+    if not _is_authed(request):
+        return _login_redirect(request)
+    _inbox_mark_read("admin_viewed_tool_leads", through)
+    return RedirectResponse("/admin/inbox/toolbox-intros", status_code=303)
+
+
 @app.get("/admin/inbox/contact-submissions", response_class=HTMLResponse)
 def admin_contacts(request: Request):
     if not _is_authed(request):
@@ -14163,9 +14276,7 @@ def admin_contacts(request: Request):
         contacts = lib.list_contacts()
         audit_rows = lib.list_contact_audit_log(limit=100)
         spam_counts = lib.spam_blocks_since(30)
-        # Viewing the page clears the Inbox badge — the next badge count is
-        # only submissions newer than this visit.
-        lib.set_setting("admin_viewed_contacts", datetime.now(timezone.utc).isoformat())
+        read_through = lib.get_setting("admin_viewed_contacts")
     finally:
         lib.close()
     def _contact_message_cell(message: str) -> str:
@@ -14187,7 +14298,7 @@ def admin_contacts(request: Request):
     rows = "".join(
         f"""<tr>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);"><input type="checkbox" name="ids" value="{c['id']}" class="contact-row-cb"></td>
-          <td style="padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;">{_esc(c['created_at'][:10])}</td>
+          <td style="padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;">{_esc(c['created_at'][:10])}{_inbox_new_tag(c['created_at'], read_through)}</td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);">{_esc(c['name'])}</td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);">{_esc(c['email'])}</td>
           {_contact_message_cell(c['message'])}
@@ -14224,9 +14335,10 @@ def admin_contacts(request: Request):
 <h1>Contact submissions</h1>
 {email_status}
 {_spam_blocked_line(spam_counts)}
+{_inbox_mark_read_html([c['created_at'] for c in contacts], read_through, "message", "/admin/inbox/contact-submissions/mark-read")}
 <form method="post" action="/admin/inbox/contact-submissions/delete">
 <div style="display:flex;align-items:center;gap:12px;margin:24px 0 12px;">
-  <button type="submit" class="btn btn-ghost" style="font-size:13px;padding:6px 16px;"
+  <button type="submit" class="btn btn-ghost" style="font-size:13px;padding:6px 16px;width:140px;"
     onclick="return document.querySelectorAll('.contact-row-cb:checked').length &amp;&amp; confirm('Delete ' + document.querySelectorAll('.contact-row-cb:checked').length + ' selected submission(s)?');">Delete selected</button>
 </div>
 {_ADMIN_SCROLL_HINT_HTML}
@@ -15575,7 +15687,7 @@ thead .admin-sticky-col{{background:var(--accent-light);z-index:3;}}
 }}
 </style>
 </div>"""
-    return HTMLResponse(_page("Software vendors—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page("Software vendors—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 # ---------------------------------------------------------------------------
@@ -15697,7 +15809,7 @@ def admin_tool_name_duplicates(request: Request, msg: str = ""):
 {candidates_html}
 {decisions_html}
 </div>"""
-    return HTMLResponse(_page("Name-duplicate check—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page("Name-duplicate check—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 @app.post("/admin/tools/software/name-duplicates/merge")
@@ -15922,15 +16034,12 @@ def admin_tools_leads(request: Request, tool_id: int | None = None):
         if tool_id:
             t = lib.get_tool(tool_id)
             tool_name_filter = t["name"] if t else f"Tool #{tool_id}"
-        else:
-            # Only the unfiltered "all leads" view counts as having seen everything—
-            # a single tool's filtered view shouldn't silently clear the whole badge.
-            lib.set_setting("admin_viewed_tool_leads", datetime.now(timezone.utc).isoformat())
+        read_through = lib.get_setting("admin_viewed_tool_leads")
     finally:
         lib.close()
     rows = "".join(
         f"""<tr>
-          <td style="padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;">{_esc(ld['created_at'][:10])}</td>
+          <td style="padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;">{_esc(ld['created_at'][:10])}{_inbox_new_tag(ld['created_at'], read_through)}</td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);font-weight:600;">{_esc(ld['tool_name'])}</td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);">{_esc(ld['name'])}</td>
           <td style="padding:10px 12px;border-bottom:1px solid var(--line);"><a href="mailto:{_esc(ld['email'])}" style="color:var(--accent);">{_esc(ld['email'])}</a></td>
@@ -15944,6 +16053,7 @@ def admin_tools_leads(request: Request, tool_id: int | None = None):
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
 <h1>Toolbox intros{title_suffix}</h1>
 <p style="color:var(--muted);margin:4px 0 24px;font-size:14px;">Warm intro requests from readers&mdash;{len(leads)} total.</p>
+{"" if tool_id else _inbox_mark_read_html([ld['created_at'] for ld in leads], read_through, "intro request", "/admin/inbox/toolbox-intros/mark-read")}
 {_ADMIN_SCROLL_HINT_HTML}
 <div class="table-frame" style="overflow-x:auto;overflow-y:hidden;" id="cmp-scroll-wrap">
 <table style="width:100%;min-width:{_TABLE_FLOOR_WIDE}px;">
@@ -17082,7 +17192,7 @@ def admin_resources(request: Request):
   Change it there instead. <strong>Coverage and Pricing</strong> aren&rsquo;t synced, so edits to those are safe.
 </p>
 </div>"""
-    return HTMLResponse(_page("Resources—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page("Resources—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 @app.get("/admin/tools/resources/new", response_class=HTMLResponse)
@@ -17100,7 +17210,7 @@ def admin_resources_new(request: Request):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Add resource—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page("Add resource—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 @app.post("/admin/tools/resources/new")
@@ -17148,7 +17258,7 @@ def admin_resources_edit(request: Request, benchmark_id: int):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page(f"Edit {_esc(b['name'])}—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page(f"Edit {_esc(b['name'])}—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 @app.post("/admin/tools/resources/{benchmark_id}/edit")
@@ -17755,7 +17865,7 @@ def _original_content_article_body(row: dict) -> str:
 {tag_html}
 <h1 style="margin:0 0 8px;">{_esc(row["title"])}</h1>
 <p style="color:var(--muted);font-size:14px;margin:0 0 36px;">{date_bits}</p>
-<div class="oc-body">{body_html}</div>
+<div class="on-light article-sheet"><div class="oc-body">{body_html}</div></div>
 </div>
 </div>"""
 
@@ -17791,7 +17901,7 @@ _TL_SHARED_CSS = (
 # own distinct 2-column grid markup, not a user of this class set — kept
 # page-scoped rather than folded into _TL_SHARED_CSS.
 _TL_COLUMN_CSS = (
-    '.tl-cols{display:flex;gap:24px;margin:8px 0 12px;}'
+    '.tl-cols{display:flex;gap:24px;margin:32px 0 12px;}'
     '.tl-col{flex:1;min-width:0;}'
     '.tl-col-head{display:flex;align-items:center;gap:10px;margin-bottom:14px;}'
     '.tl-col-head>div:first-child{margin-bottom:0;}'
@@ -18065,7 +18175,7 @@ initAdminScrollHint();
   anything here.
 </p>
 </div>"""
-    return HTMLResponse(_page("Third-party content—Admin", "", body, authed=True))
+    return HTMLResponse(_page("Third-party content—Admin", "Admin", body, authed=True))
 
 
 def _home_slot_titles(rows: list[dict]) -> str:
@@ -18144,7 +18254,7 @@ def admin_thought_leadership_new(request: Request):
         return _login_redirect(request)
     body = _tl_form_page("Add a thought leadership entry", "/admin/thought-leadership/third-party/new",
                           {}, "", "Add entry")
-    return HTMLResponse(_page("Add thought leadership entry—Admin", "", body, authed=True))
+    return HTMLResponse(_page("Add thought leadership entry—Admin", "Admin", body, authed=True))
 
 
 def _tl_form_values(form) -> dict:
@@ -18197,7 +18307,7 @@ async def admin_thought_leadership_new_submit(request: Request):
             body = _tl_form_page("Add a thought leadership entry", "/admin/thought-leadership/third-party/new",
                                   v, _home_slot_refusal_message("highlight", _others, Library.HOME_HIGHLIGHTS_CAP),
                                   "Add entry")
-            return HTMLResponse(_page("Add thought leadership entry—Admin", "", body, authed=True), status_code=400)
+            return HTMLResponse(_page("Add thought leadership entry—Admin", "Admin", body, authed=True), status_code=400)
         # display_order left as None (blank on the add form) auto-assigns
         # the next value for this type — see Library.add_thought_leadership.
         lib.add_thought_leadership(v["type"], v["title"], v["url"], v["venue"], v["date_label"],
@@ -18225,7 +18335,7 @@ def admin_thought_leadership_edit(request: Request, item_id: int):
     # already-_esc()'d fragment here would double-escape (e.g. "&amp;amp;"),
     # the same bug Original Content Phase 3 found and fixed in
     # admin_original_content_edit (see CLAUDE.md).
-    return HTMLResponse(_page(f"Edit {it['title']}—Admin", "", body, authed=True))
+    return HTMLResponse(_page(f"Edit {it['title']}—Admin", "Admin", body, authed=True))
 
 
 @app.post("/admin/thought-leadership/third-party/{item_id}/edit")
@@ -18249,7 +18359,7 @@ async def admin_thought_leadership_edit_submit(request: Request, item_id: int):
                                   f"/admin/thought-leadership/third-party/{item_id}/edit",
                                   v, _home_slot_refusal_message("highlight", _others, Library.HOME_HIGHLIGHTS_CAP),
                                   "Save changes")
-            return HTMLResponse(_page("Edit thought leadership entry—Admin", "", body, authed=True), status_code=400)
+            return HTMLResponse(_page("Edit thought leadership entry—Admin", "Admin", body, authed=True), status_code=400)
         # The edit form always prefills display_order with the current
         # value, so a blank submission here is a deliberate clear — treat
         # it as 0 rather than re-triggering the add-only auto-assign.
@@ -18658,14 +18768,14 @@ initAdminScrollHint();
 </script>
 {no_body_note}
 </div>"""
-    return HTMLResponse(_page("Original content—Admin", "", body, authed=True))
+    return HTMLResponse(_page("Original content—Admin", "Admin", body, authed=True))
 
 
 @app.get("/admin/thought-leadership/original/new", response_class=HTMLResponse)
 def admin_original_content_new(request: Request):
     if not _is_authed(request):
         return _login_redirect(request)
-    return HTMLResponse(_page("Add original content—Admin", "",
+    return HTMLResponse(_page("Add original content—Admin", "Admin",
                               _oc_form_page("Add a piece", "/admin/thought-leadership/original/new",
                                            {"status": "draft"}, "", "Add piece"),
                               authed=True))
@@ -18681,7 +18791,7 @@ async def admin_original_content_new_submit(request: Request):
     try:
         def _reject(message: str):
             return HTMLResponse(_page(
-                "Add original content—Admin", "",
+                "Add original content—Admin", "Admin",
                 _oc_form_page("Add a piece", "/admin/thought-leadership/original/new", v, message, "Add piece"),
                 authed=True), status_code=400)
 
@@ -18734,7 +18844,7 @@ def admin_original_content_edit(request: Request, item_id: int):
     # _page() escapes its own title argument internally — passing an
     # already-_esc()'d fragment here would double-escape (e.g. "&amp;amp;"),
     # the same class of bug CLAUDE.md's "Speaking &amp; Events" fix covers.
-    return HTMLResponse(_page(f"Edit {it['title']}—Admin", "",
+    return HTMLResponse(_page(f"Edit {it['title']}—Admin", "Admin",
                               _oc_form_page(f"Edit {it['title']}", f"/admin/thought-leadership/original/{item_id}/edit",
                                            values, "", "Save changes", show_preview=True),
                               authed=True))
@@ -18757,7 +18867,7 @@ async def admin_original_content_edit_submit(request: Request, item_id: int):
             # since a reject only fires when some other field failed
             # validation, and the common case leaves slug unchanged anyway.
             return HTMLResponse(_page(
-                f"Edit {v['title']}—Admin", "",
+                f"Edit {v['title']}—Admin", "Admin",
                 _oc_form_page(f"Edit {v['title']}", f"/admin/thought-leadership/original/{item_id}/edit",
                              v, message, "Save changes", show_preview=True),
                 authed=True), status_code=400)
@@ -19832,7 +19942,7 @@ thead .admin-sticky-col{{background:var(--accent-light);z-index:3;}}
 }}
 </style>
 </div>"""
-    return HTMLResponse(_page("Communities—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page("Communities—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 # Field allowlist for the Communities bulk-edit panel — same server-side gate
@@ -20133,7 +20243,7 @@ def admin_communities_new(request: Request):
 </form>
 </div>
 <script>{_GENERATE_LISTING_JS}</script>"""
-    return HTMLResponse(_page("Add community—CFO Toolbox Admin", "", body, authed=True))
+    return HTMLResponse(_page("Add community—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 @app.post("/admin/tools/communities/new")
@@ -20632,7 +20742,7 @@ async function generateCommunityCompetitorMatches(communityId, statusId, errBoxI
 </style>
 <script>{_GENERATE_LISTING_JS}{_GENERATE_PROFILE_JS}{_APP_SCREENSHOT_CROP_JS}</script>
 <script>{_CP_GROUPS_JS}</script>"""
-    return HTMLResponse(_page(f"Edit {_esc(c['name'])}—CFO Toolbox Admin", "", body, authed=True, request=request))
+    return HTMLResponse(_page(f"Edit {_esc(c['name'])}—CFO Toolbox Admin", "Admin", body, authed=True, request=request))
 
 
 @app.post("/tools/communities/{slug}/edit")
@@ -21435,7 +21545,7 @@ def _tool_new_page(request: Request, form=None, refusal: list | None = None):
 </form>
 </div>
 <script>{_GENERATE_DESC_JS}</script>"""
-    return HTMLResponse(_page("Add software—CFO Toolbox", "", body, authed=True))
+    return HTMLResponse(_page("Add software—CFO Toolbox", "Admin", body, authed=True))
 
 
 # The fields the on-add background job drafts. This list is the single source
@@ -22540,7 +22650,7 @@ async function generateCompetitorMatches(toolId, statusId, errBoxId, hostId) {{
   }}
 }}
 </script>"""
-    return HTMLResponse(_page(f"Edit {_esc(tool['name'])}—CFO Toolbox", "", body, authed=True, request=request))
+    return HTMLResponse(_page(f"Edit {_esc(tool['name'])}—CFO Toolbox", "Admin", body, authed=True, request=request))
 
 
 @app.post("/tools/software/{slug}/edit")
@@ -27254,7 +27364,7 @@ function highlightRecent() {{
 }}
 </script>"""
 
-    return HTMLResponse(_page("FP&A Buddy—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("FP&A Buddy—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/fpa-buddy/questions", response_class=HTMLResponse)
@@ -27302,7 +27412,8 @@ def fpa_buddy_questions(request: Request, pq: str = "", helpful: str = "", page:
 <div class="ask-list-page">
 <p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
 <h1>{heading} ({total})</h1>
-<form method="get" action="/tools/fpa-buddy/questions" class="ask-pq-form" style="margin:14px 0;">
+<div class="on-light article-sheet" style="margin-top:14px;">
+<form method="get" action="/tools/fpa-buddy/questions" class="ask-pq-form" style="margin:0 0 14px;">
   <input type="search" name="pq" value="{_esc(pq)}" placeholder="Search past questions&hellip;"
     style="padding:10px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;background:#fff;">
   <button type="submit" name="helpful" value="{keep}" class="ask-ctl ask-ctl-sm ask-ctl-w">Search</button>
@@ -27310,6 +27421,7 @@ def fpa_buddy_questions(request: Request, pq: str = "", helpful: str = "", page:
 </form>
 {rows_html}
 {pager}
+</div>
 </div>
 <style>
 {_ASK_CTL_CSS}
@@ -27322,7 +27434,7 @@ function resumeConvoById(id) {{ location.href = '/tools/fpa-buddy?resume=' + enc
 </script>
 </div>"""
     return HTMLResponse(_page("Past questions—FP&A Buddy—Brian Weisberg", "CFO Toolbox", body,
-                              role=_role(request), request=request))
+                              role=_role(request), request=request, navy=True))
 
 
 @app.post("/ask/similar")
@@ -27761,11 +27873,13 @@ def ask_history(request: Request, page: int = 1):
 <p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
 <h1>Your FP&amp;A Buddy history</h1>
 <p style="color:var(--muted);margin:4px 0 22px;">Every question you&rsquo;ve asked, with the answer and what it cost. Others can&rsquo;t see this page or your usage&mdash;it&rsquo;s yours alone. Unless you mark a question private, it may also appear in the <a href="/tools/fpa-buddy#past-questions">past questions list</a> for other users to browse, without your name. See the <a href="/privacy">privacy policy</a>.</p>
+<div class="on-light article-sheet">
 <div style="background:var(--navy-wash);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:22px;font-size:14px;">
   <strong>${spent:.2f}</strong> of <strong>${cap:.2f}</strong> used this month &middot; <span style="color:var(--muted);">${all_time:.2f} all time</span>
 </div>
 {rows_html}
 {pager_html}
+</div>
 </div>
 <style>
 {_ASK_CTL_CSS}
@@ -27774,7 +27888,7 @@ def ask_history(request: Request, page: int = 1):
 .convo-chip{{display:inline-flex;align-items:center;margin-top:10px;font-size:12px;font-weight:600;color:var(--navy);background:var(--seafoam);border-radius:999px;padding:4px 12px;}}
 </style>
 </div>"""
-    return HTMLResponse(_page("Your FP&A Buddy history—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Your FP&A Buddy history—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/save")
@@ -27930,237 +28044,127 @@ async def read_later_refresh(request: Request):
         lib.close()
 
 
-# The Reader's own management tools. These used to live on a standalone
-# /admin/library page; as of PR 9 (2026-09) that page is gone and they render
-# inside the collapsible Reader group on /admin instead — see
-# _reader_admin_quadrants(), which arranges this same list into three
-# quadrants. The NAME stayed `_LIBRARY_TOOLS` on purpose: "Library" is
-# internal vocabulary here (linklib, library.db, the Library class), and only
-# user-facing copy was renamed to "Reader".
-# "Open Reader" was dropped from this list in Phase 6 — it's not a management
-# tool; it's the ghost button in the Reader group's own description instead.
-# "Historical sweep" and "Archive queue" are both gone outright (2026-09,
-# PR 3) — the Archive Queue mechanism they belonged to (linklib/queue.py,
-# the library_queue table) was retired: a production query found 5,508 rows,
-# all dismissed, 0 pending, 0 member submissions ever, dormant for months—
-# the archive now grows by a couple articles a week via the bookmarklet,
-# which doesn't justify an AI-enriched proposal/review pipeline. See
-# CLAUDE.md's Archive Queue retirement note. This list backs BOTH the Reader
-# group's aggregate badge AND _reader_admin_quadrants()'s 3-way visual
-# grouping (Archive backup stands outside all three — see that function's own
-# note on why).
-_LIBRARY_TOOLS = [
-    ("/admin/reader/feeds",        "Manage feeds",        "Add, rename, or remove the RSS sources behind the Reader&rsquo;s Feed view and group them into sections. The same list is the allowlist for FP&amp;A Buddy&rsquo;s Current feed web search (Open web is not limited to it), so a source added here becomes citable there too."),
-    ("/admin/reader/backfill-content", "Reader content backfill", "Re-fetch already-saved articles so the Reader shows real structure&mdash;paragraphs, images, links&mdash;instead of the flattened plain text most saves were originally stored as. Rate-limited, resumable, stoppable. It re-processes articles you've <em>already</em> saved for better structure; it never finds new ones."),
-    ("/admin/reader/dedupe",       "Content de-dupe",     "Scan a source for potentially duplicate or redundant articles (similar content saved within ~3 months) and remove the extras."),
-    # Tag cleanup and Tagging style merged into one page (PR 7, 2026-09) — see
-    # admin_tag_management()'s own docstring for the two-section structure.
-    ("/admin/reader/tag-management", "Tag cleanup and style", "Merge, rename, or remove existing tags, and edit the guide that steers how new ones get chosen."),
-    ("/admin/reader/enrich",       "Enrich archive",      "Uses Claude to draft a summary and tags for each saved article. This is where new tags get created."),
-    ("/admin/reader/bulk-delete",   "Bulk delete articles", "Permanently remove a specific list of articles you've already decided aren't needed&mdash;paste their URLs into the CSV template, mark <code>confirm_delete</code>, and re-upload. For a known list, not a scan&mdash;different from the &lt;60-word Purge tool under Reader content backfill. A single article can also be removed straight from its Reader toolbar."),
-]
-
-# Software-directory admin, nested as its own sub-group inside CFO Toolbox
-# (Phase 1c) — same pattern as _FPA_BUDDY_TOOLS below: a flat items list
-# assembled into a nested _group_html() call in admin_page(), then spliced
-# into CFO Toolbox's item list as a pre-rendered HTML string. Card titles are
-# sentence case per BRAND.md §3.2, with "Software" as the shared prefix so
-# the four read as a matched cluster once nested (was "Software"/"Toolbox
-# categories"/"Manage Features"/"Feature Review Queue" — inconsistent casing
-# and naming before this pass). Name-duplicates isn't its own card (it has no
-# dedicated admin-nav page, only an inline link on Software vendors' own
-# page) but its pending count still folds into this sub-group's aggregate
-# badge — see the `software_hrefs` list in admin_page().
-_SOFTWARE_TOOLS = [
-    ("/admin/tools/software",   "Software vendors",       "Add, edit, or delete any tool in the directory, and approve or reject reader submissions before they go live."),
-    ("/admin/tools/software/categories", "Software categories",   "Add, rename, or remove the category pills tools are tagged with on /tools."),
-    ("/admin/tools/software/features",   "Software features",      "The list of named features each category can check off against."),
-    ("/admin/tools/software/feature-review-queue", "Feature review queue", "Proposed feature changes&mdash;from an AI scan, a visitor, or your own edit&mdash;waiting for approval."),
-]
-
-# Communities admin, nested as its own sub-group inside CFO Toolbox (PR 11,
-# 2026-09) — the same pattern _SOFTWARE_TOOLS already uses, brought over so
-# the two entity types nest the same way. No feature-taxonomy or
-# name-duplicates equivalent exists for Communities, so this is just the two
-# routes that used to sit as flat CFO Toolbox siblings.
-_COMMUNITIES_TOOLS = [
-    ("/admin/tools/communities", "Communities",          "Add, edit, or delete communities in the directory, and approve or reject reader submissions before they go live."),
-    ("/admin/tools/communities/categories", "Community categories", "Add, rename, or remove the category pills communities are tagged with on /tools/communities—the Communities parallel to Software categories above."),
-]
-
-# CFO Toolbox items, used as one of the expandable groups below (same pattern
-# as the other groups — no separate hub page). Sail, Don't Row's settings
-# card moved out of this group (Admin URL restructure, group A) into Thought
-# leadership instead — its URL is now under /admin/thought-leadership/*
-# alongside Third-party content and Original content, so the card moved
-# with it rather than leaving a CFO Toolbox card pointing at a Thought
-# leadership URL. The four Software-directory cards moved out of this flat
-# list into _SOFTWARE_TOOLS above (Phase 1c); Communities and Community
-# categories moved out the same way into _COMMUNITIES_TOOLS above (PR 11)—
-# see the CFO Toolbox special-case note further down for how both nested
-# sub-groups get spliced back in.
-_TOOLBOX_TOOLS = [
-    ("/admin/tools/resources", "Resources", "Add, edit, or remove the sources listed in the Resources section—name, URL, description, coverage, and pricing."),
-]
-
-# FP&A Buddy's own admin pages, consolidated into one section (Phase 6)—
-# previously split between System ("How FP&A Buddy works") and the old
-# Features catch-all (report, feedback). Same three routes, same content,
-# only the section grouping changed. Exa web search settings (Phase 7) used
-# to be this section's 4th card — merged into the System group's single
-# "/admin/system/ai" card in the admin AI-page consolidation (PR 10), which
-# also absorbed the old separate AI model and AI usage cards; see that
-# card's own comment in _ADMIN_GROUPS below.
-_FPA_BUDDY_TOOLS = [
-    ("/tools/fpa-buddy/how-it-works", "How FP&amp;A Buddy works", "The retrieval tiers, effort levels, citations, and cost model behind the Q&amp;A tool&mdash;for anyone who wants the real mechanism. Public page, not admin-only."),
-    ("/admin/fpa-buddy/report",    "FP&A Buddy report",   "Every question asked, across every user—settings, cost, and a CSV export."),
-    ("/admin/fpa-buddy/feedback",  "FP&A Buddy feedback", "User ratings on answers—triage flagged answers with the sources they cited."),
-    ("/admin/fpa-buddy/vocabulary", "Question vocabulary", "Phrases in questions the detectors did not use—approve each as a variant, population, cue or metric, or reject it."),
-]
-
-# FP&A Buddy is its own top-level hub group (PR 1 of the Admin Buddy regroup, 2026-12), no longer a sub-group of CFO
-# Toolbox, and it now holds the benchmark work that used to sit in Reader's Manage archive. Four children:
-#   Answers            = _FPA_BUDDY_TOOLS above (the questions asked, their ratings, the vocabulary)
-#   Benchmark figures  = _FPA_BUDDY_FIGURES_TOOLS (the figures page, then one card per section in page order)
-#   Benchmark tools    = _FPA_BUDDY_TOOL_PAGES (digests, recheck, definitions: separate pages)
-#   Settings           = _FPA_BUDDY_SETTINGS_TOOLS (one card: the AI-config guard keeps every Buddy setting on /admin/system/ai)
-# A card for one section of the figures page links to that section's anchor (`#related-measures` and so on); the page
-# itself is one page. `_hub_nav_all_hrefs()` strips the fragment, so the orphans check still sees the route.
-_FPA_FIG = "/admin/fpa-buddy/figures"
-# Benchmark figures: the first card is the figures page itself, then one card per section of it, in the order the
-# sections appear on the page (reports on file, load, mapping, answer settings). tests/test_admin_buddy_regroup.py
-# derives that order from the rendered page, so a section added to the page without a card here fails.
-_FPA_BUDDY_FIGURES_TOOLS = [
-    (_FPA_FIG, "Benchmark figures", "The one page for report data: reports on file, loading, mapping and the answer settings. Every group loads collapsed."),
-    (_FPA_FIG + "#reports-on-file", "Reports on file", "Every loaded report with its source, year, series and link. Edit a report in place, open its edit page, or delete it."),
-    (_FPA_FIG + "#load-figures", "Load figures", "Load the figures extracted from benchmark reports (a zip of CSVs with a manifest), stored exactly as written and checked against the manifest."),
-    (_FPA_FIG + "#report-names", "Report details", "Display names, short names, series, sample notes, kind, reprints, publish quarter, type and the reports-page listing for every loaded report, as a TSV you export, edit and load again."),
-    (_FPA_FIG + "#landing-urls", "Landing URLs", "The page each report is cited at, loaded as a TSV."),
-    (_FPA_FIG + "#zip-format", "Zip format", "What the figures zip and the registry seed must look like, and what is rejected."),
-    (_FPA_FIG + "#metric-registry", "Metric registry", "The canonical metrics and their aliases, loaded from a TSV. Every lookup resolves a name through it."),
-    (_FPA_FIG + "#name-map", "Metric name map", "Which stored metric name means which registry metric, with its variant and form."),
-    (_FPA_FIG + "#slice-map", "Slice map", "Which stored segment or band label means which population, such as bootstrapped, public or product-led."),
-    (_FPA_FIG + "#metric-folds", "Metric folds", "Metrics that fold into one another for a lookup, each with a form or variant."),
-    (_FPA_FIG + "#metric-drivers", "Metric drivers", "Which splits an answer may draw as &ldquo;what moves it&rdquo; for each metric."),
-    (_FPA_FIG + "#shift-thresholds", "Shift thresholds", "How big a move between two editions has to be before an answer prints it, per metric."),
-    (_FPA_FIG + "#related-measures", "Related measures", "Pairs of measures that look alike but differ, such as ARR growth and revenue growth, shown together in an answer with your note on how they differ."),
-    (_FPA_FIG + "#gap-check", "Gap check", "How large a gap between groups must be before an answer checks it against other reports."),
-]
-# Benchmark tools: separate pages that are not sections of the figures page.
-_FPA_BUDDY_TOOL_PAGES = [
-    ("/admin/fpa-buddy/digests",      "Benchmark digests",   "Load, list and delete digests of third-party benchmark reports in the Archive, so FP&amp;A Buddy can answer from them. Nothing is fetched and no AI runs; each digest is stored as written and skipped by every automatic rewrite."),
-    ("/admin/fpa-buddy/figures/recheck", "Figures to recheck", "Stored figures that FP&amp;A Buddy could not confirm in another report: a big gap between groups, or a large move between editions, seen nowhere else. Mark one checked once you have opened the report at the page shown."),
-    ("/admin/fpa-buddy/figures/definitions", "Metric definitions", "The &ldquo;How these differ&rdquo; notes shown when a metric is stored under more than one definition (gross and net magic number, Rule of 40 on free cash flow or EBITDA). Draft until you approve; only approved text is shown in an answer."),
-]
-_FPA_BUDDY_SETTINGS_TOOLS = [
-    ("/admin/system/ai#buddy-settings", "Buddy settings", "Depth tiers and their models, the question splitter, answer repair, figure tokens and the 2020 to 2022 data note. They stay on AI configuration and usage."),
-]
-
-# Content-page admin, nested as its own sub-group inside "Brand, voice, and
-# content" — the four cards that edit a specific public page's own copy
-# (Homepage/About/How this is built) or the explainer collection that last
-# page renders (AI surfaces), split out from the three voice/design
-# standards cards (Verbal identity, Email templates, Brand standards) that
-# stay top-level. Same _group_html(..., nested=True) mechanism as
-# _SOFTWARE_TOOLS/_COMMUNITIES_TOOLS/_FPA_BUDDY_TOOLS above — see the
-# splice-in inside admin_page() and _hub_nav_all_hrefs()'s own line for it.
-_CONTENT_TOOLS = [
-    ("/admin/copy/homepage", "Homepage",            "Edit the hero headline and subhead, and the Status note under your photo. Changes go live immediately."),
-    ("/admin/copy/about",    "About",               "Edit the bio on the About page—markdown plus raw HTML for links, with a Preview. Changes go live immediately."),
-    ("/admin/copy/how-this-is-built", "How this is built", "Edit the origin story and rules copy on /how-this-is-built, in two fields split at the surface cards—raw HTML for links, unlike Homepage, plus a Preview."),
-    ("/admin/ai-surfaces",   "AI surfaces",         "Add, edit, or delete the explainer cards on /how-this-is-built—markdown body, or an external link when the explainer lives elsewhere."),
-]
-
-# Admin sections — grouped on the hub; each links to its own page.
-# Grouping logic (Phase 6 restructure): the right column now mirrors the
-# public site's own nav order — Thought Leadership, then CFO Toolbox, then
-# Brand/voice/content — with a catch-all System group last for the
-# operational tools that have no public-nav counterpart (see the "System"
-# placement note on admin_page below for why it stays a separate group
-# rather than folding into one of the three). CFO Toolbox is the one
-# genuinely different case: it's built as an expandable PARENT in
-# admin_page() itself, not a flat items list here — FP&A Buddy and (Phase 1c)
-# Software both nest inside it as their own sub-groups, and Library is added
-# as a direct link, all assembled dynamically (see the CFO Toolbox
-# special-case in admin_page()) because that nesting needs access to
-# admin_page()'s own task_counts/_group_html closures. The entry here
-# carries _TOOLBOX_TOOLS as its remaining flat base items (Resources,
-# Communities, Community categories) plus the Software sub-group — every
-# one of those is KEPT as a direct child (or nested sub-group) rather than
-# dropped to match the brief's shorter "Software/Benchmarking/Communities"
-# prose list, since dropping "Toolbox categories" would remove its only path
-# without a replacement (the same "don't just delete the only path" standard
-# the brief applies to Library's own "Open Reader" removal) — flagged in the
-# Phase 6 PR. (Sail, Don't Row settings moved to Thought leadership in the
-# Admin URL restructure, group A — see that group's own card list below.)
-# Inbox holds only things that actually arrive and wait on Brian.
-_ADMIN_GROUPS = [
-    ("Inbox", "New submissions and messages waiting on you.", [
-        ("/admin/inbox/contact-submissions",     "Contact submissions",     "Messages sent through the public contact form."),
-        ("/admin/inbox/toolbox-intros",  "Toolbox intros",          "Warm intro requests from readers—name, email, company, and which tool they want an intro to."),
-        ("/admin/inbox/community-gaps", "Community gaps",        "Where visitors say finance communities fall short—what they're missing, and which community came closest."),
-        ("/admin/inbox/email-failures", "Email delivery",        "Failed sends across contact, tool submissions, welcome emails, and password resets—so a broken send never goes unnoticed."),
+# The admin home's links (2027-01 redesign). One list, one level deep: every
+# admin page has exactly one plain-named link here, and admin_page() and the
+# hub-nav orphan detector both read it, so a page can't drop off the home
+# without /admin/checks and CI saying so. It replaced seven nested groups and
+# 60 cards built from ten separate tuples.
+#
+# Each item is (href, name, what you do there). The name is what shows; the
+# third part is the link's hover text. Keep names to what the page is for, in
+# words Brian would use. A new admin page goes in the group it belongs to, or
+# in _ADMIN_HOME_QUEUES when it is a review queue.
+_ADMIN_HOME_GROUPS = [
+    ("Inbox", [
+        ("/admin/inbox/contact-submissions", "Messages", "Read and delete contact form messages"),
+        ("/admin/inbox/toolbox-intros", "Intro requests", "See who asked for a warm intro, and to which vendor"),
+        ("/admin/inbox/community-gaps", "Community wish list", "Read what visitors say is missing, then mark it reviewed"),
+        ("/admin/compare-summary-feedback", "Compare page feedback", "Read reports of a bad AI comparison"),
     ]),
-    ("Thought leadership", "Writing, Speaking and Events, Podcasts, and Press for the public /thought-leadership page.", [
-        ("/admin/thought-leadership/original", "Original content", "Add, edit, or delete the flagship pieces and any new article you write directly in admin—markdown body, published at its own /thought-leadership page."),
-        ("/admin/thought-leadership/third-party", "Third-party content", "Add, edit, or delete entries in any of the four columns—Writing, Speaking and Events, Podcasts, Press."),
-        ("/admin/thought-leadership/game-settings", "Sail, don't row settings", "Tune pace, wind, obstacle density, and the collision rule for each difficulty rank."),
+    ("Directory", [
+        ("/admin/tools/software", "Software vendors", "Add, edit, and approve vendors"),
+        ("/admin/tools/software/categories", "Vendor categories", "Add, rename, or delete the filter labels"),
+        ("/admin/tools/software/features", "Vendor features", "Edit the feature list, family by family"),
+        ("/admin/tools/communities", "Communities", "Add, edit, and approve communities"),
+        ("/admin/tools/communities/categories", "Community categories", "Add, rename, or delete the filter labels"),
+        ("/admin/tools/resources", "Resources", "Edit the benchmarking and book lists"),
     ]),
-    ("CFO Toolbox", "Everything behind the public /tools directory.", _TOOLBOX_TOOLS),
-    # FP&A Buddy: a top-level group of its own (Admin Buddy regroup, PR 1). Its children are four sub-groups assembled in
-    # admin_page() from _FPA_BUDDY_TOOLS and the three lists after it, so the static items list here stays empty.
-    ("FP&A Buddy", "The answers Buddy gave, the benchmark reports behind them, and how metrics are mapped.", []),
-    # /admin/copy split into three pages, one per public page it edits
-    # (Site copy split, 2026-09) — a single "Site copy" card mixing
-    # Homepage/About/How-this-is-built fields gave no way to tell, from the
-    # hub card alone, which public page a given field changed. /admin/copy
-    # itself is not a page any more (see admin_copy_homepage_page's own
-    # docstring) — these three cards are the real entry points now.
-    #
-    # Four of what used to be this group's seven direct cards — Homepage,
-    # About, How this is built, AI surfaces — are content PAGES: each one
-    # edits a specific public page's own copy or the explainer collection
-    # that page renders. The other three — Verbal identity, Email templates,
-    # Brand standards — are voice/design STANDARDS, not content, so they
-    # stay top-level. Nested into a "Content" sub-group (same
-    # `_group_html(..., nested=True)` mechanism CFO Toolbox already uses for
-    # Software/Community/FP&A Buddy/Reader — see _CONTENT_TOOLS and its own
-    # splice-in inside admin_page()) rather than left as four cards mixed in
-    # with three standards cards under one heading that no longer describes
-    # either half cleanly.
-    ("Brand, voice, and content", "How the site looks and sounds.", [
-        ("/admin/voice",         "Verbal identity",     "The voice powering FP&amp;A Buddy and your site's tone, plus an on-demand check against it."),
-        ("/admin/voice/review-queue", "Voice review queue", "Every automatic em-dash correction and unresolved scanner finding, grouped by rule, for a human review pass."),
-        ("/admin/emails",        "Email templates",     "Edit subject, body, and sign-off for every outbound email (warm intro, welcome, password reset, and submission confirmations)—changes go live immediately."),
-        ("/admin/brand",         "Brand standards",     "Visual standards and color system for the site."),
+    ("FP&A Buddy", [
+        ("/admin/fpa-buddy/report", "Questions asked", "See every question, its cost, and what was checked"),
+        ("/admin/fpa-buddy/feedback", "Answer ratings", "Work through ratings on answers"),
+        ("/admin/fpa-buddy/vocabulary", "Words to teach Buddy", "Tell Buddy what a phrase means"),
+        ("/admin/fpa-buddy/figures", "Benchmark reports", "Load reports, edit their details, and map metrics"),
+        ("/admin/fpa-buddy/digests", "Report digests", "Load or delete report summaries"),
+        ("/admin/fpa-buddy/figures/definitions", "Metric definitions", "Approve the notes on how versions of a metric differ"),
+        ("/tools/fpa-buddy/how-it-works", "How Buddy works", "The public page that explains it"),
     ]),
-    # System split into two groups (PR 11, 2026-09) — it had grown into a
-    # flat list of nine cards with no internal grouping of its own.
-    # Configuration/Health and maintenance are two top-level siblings, not a
-    # nested sub-group — System never had a nesting mechanism, and building
-    # one for a nine-card list is more machinery than the job needs; two
-    # groups side by side read the same and cost nothing.
-    ("Configuration", "Accounts, AI settings, and the site's open-source credits.", [
-        ("/admin/users",           "Users",               "Create and manage user accounts for the gated sections."),
-        ("/admin/system/ai",       "AI configuration and usage", "The enrichment model, model pricing and allowed roles, the Exa web-search toggle, and a map of every AI surface in the app."),
-        ("/admin/open-source",     "Open source",         "The open-source projects this site is built on—with gratitude."),
+    ("Reader", [
+        ("/admin/reader/feeds", "Feeds", "Add sources and sort them into sections"),
+        ("/admin/reader/backfill-content", "Fix broken articles", "Fetch articles again when they saved badly"),
+        ("/admin/reader/dedupe", "Find duplicates", "Scan a source for repeats"),
+        ("/admin/reader/tag-management", "Tags", "Merge or rename tags, and guide new ones"),
+        ("/admin/reader/enrich", "Summaries and tags", "Have Claude write summaries and tags"),
+        ("/admin/reader/bulk-delete", "Delete a list of articles", "Upload a list to delete for good"),
+        ("#save-articles", "Save articles from any page", "Set up the browser button and the iPhone shortcut"),
     ]),
-    ("Health and maintenance", "Automated checks, spend, backups, and database tools.", [
-        ("/admin/checks",          "Checks",              "Live status of the automated checks that guard the site."),
-        ("/admin/overhead-spend",  "Overhead spend",      "Total site cost from hand-entered vendor receipts, plus a separate estimate of what's driving AI API usage."),
-        ("/admin/system/database", "Database",            "A live, self-updating diagram of library.db's tables, key columns, and row counts."),
-        ("/admin/system/page-index", "Page index",        "A live, self-updating map of every route and its width tier."),
-        ("/admin/system/scripts",   "Scripts",             "The recurring CLI scripts still worth running&mdash;purpose, cadence, env vars, and how to invoke each."),
-        ("/admin/library-backup",  "Archive backup",      "Download a snapshot, back up to Google Drive now, see what is in Drive, and find the restore commands. Automated backups already run daily."),
+    ("Site content", [
+        ("/admin/copy/homepage", "Home", "Edit the headline and your status note"),
+        ("/admin/copy/about", "About", "Edit your bio"),
+        ("/admin/copy/how-this-is-built", "How this is built", "Edit the origin story"),
+        ("/admin/ai-surfaces", "Explainer cards", "Edit the cards on How this is built"),
+        ("/admin/thought-leadership/original", "Articles you wrote", "Write, publish, and order your own pieces"),
+        ("/admin/thought-leadership/third-party", "Talks, podcasts, and press", "List appearances and outside writing"),
+        ("/admin/thought-leadership/game-settings", "Sail, Don't Row", "Tune the game's difficulty"),
+        ("/admin/emails", "Emails", "Edit the emails the site sends"),
+        ("/admin/voice", "Voice guide", "Edit how the site and Buddy sound"),
     ]),
 ]
 
-# Flat view kept for any code/tests that iterate every section. FP&A Buddy's
-# tools are folded into CFO Toolbox on the live page (see admin_page()), not
-# in this static list, so they're added explicitly here to keep this view
-# genuinely complete.
-_ADMIN_SECTIONS = (_LIBRARY_TOOLS + _FPA_BUDDY_TOOLS + _FPA_BUDDY_FIGURES_TOOLS + _FPA_BUDDY_TOOL_PAGES
-                   + _FPA_BUDDY_SETTINGS_TOOLS + [s for _, _, items in _ADMIN_GROUPS for s in items])
+# The sixth list: pages you look something up on, rather than work in. It sits
+# in a box that loads closed, per the standing "every expandable menu loads
+# collapsed" rule. Anything here that needs Brian still shows in "Needs you".
+_ADMIN_HOME_BEHIND = [
+    ("/admin/users", "Users", "Manage accounts and spending limits"),
+    ("/admin/system/ai", "AI models and switches", "Pick models, prices, and AI settings"),
+    ("/admin/checks", "Site checks", "See the automated checks and the model reminders"),
+    ("/admin/overhead-spend", "Costs", "Log charges and see AI usage"),
+    ("/admin/library-backup", "Backups", "Back up, download, or restore"),
+    ("/admin/inbox/email-failures", "Email delivery", "See and dismiss failed sends"),
+    ("/admin/brand", "Brand guide", "Look up colors and type, and change your avatar"),
+    ("/admin/open-source", "Open source credits", "The thank-you list"),
+    ("/admin/system/scripts", "Scripts", "Look up Terminal commands"),
+    ("/admin/system/database", "Database map", "See tables and row counts"),
+    ("/admin/system/page-index", "Page index", "See every address on the site"),
+]
+
+# Review queues. Each reaches Brian through "Needs you" when something is
+# waiting; this line under that list keeps them one click away when empty.
+_ADMIN_HOME_QUEUES = [
+    ("/admin/tools/software/feature-review-queue", "Feature suggestions", "Approve or deny proposed vendor features"),
+    ("/admin/tools/software/name-duplicates", "Possible duplicate vendors", "Merge or keep vendors with the same name"),
+    ("/admin/voice/review-queue", "Wording and conflicts", "Settle wording fixes and starter list conflicts"),
+    ("/admin/fpa-buddy/figures/recheck", "Figures to double-check", "Confirm odd benchmark numbers against the report"),
+]
+
+# The jobs done most often, as buttons at the top of the home.
+_ADMIN_HOME_QUICK = [
+    ("/admin/tools/software/new", "Add a vendor"),
+    ("/admin/tools/communities/new", "Add a community"),
+    ("/admin/fpa-buddy/figures#load-figures", "Load a report"),
+    ("/admin/copy/homepage", "Edit Home"),
+    ("/admin/copy/about", "Edit About"),
+    ("/read", "Open Reader"),
+]
+
+# "Needs you": the sentence and the button for each source that
+# webapp.tasks.open_task_counts() can return, in the order they show. Things
+# that broke come first, then people waiting on an answer, then reviews.
+# (href, sentence for one, sentence for many, button). tests/test_admin_home.py
+# fails if a source is added there without a sentence here.
+_NEEDS_YOU = [
+    ("/admin/library-backup", "The site hasn&rsquo;t been backed up in over a day.",
+     "The site hasn&rsquo;t been backed up in over a day.", "Open backups"),
+    ("/admin/inbox/email-failures", "1 email didn&rsquo;t send.", "{n} emails didn&rsquo;t send.", "See why"),
+    ("/admin/checks", "1 site check is failing.", "{n} site checks are failing.", "See checks"),
+    ("/admin/users", "1 person asked for a password reset.", "{n} people asked for a password reset.", "Open users"),
+    ("/admin/inbox/contact-submissions", "You have 1 new message.", "You have {n} new messages.", "Read"),
+    ("/admin/inbox/toolbox-intros", "1 reader asked for a vendor intro.", "{n} readers asked for a vendor intro.", "See who"),
+    ("/admin/tools/software", "1 vendor needs a review.", "{n} vendors need a review.", "Review"),
+    ("/admin/tools/software/name-duplicates", "2 vendors may be the same company.",
+     "{n} pairs of vendors may be the same company.", "Compare"),
+    ("/admin/tools/software/feature-review-queue", "1 vendor feature was suggested.",
+     "{n} vendor feature changes were suggested.", "Review"),
+    ("/admin/tools/communities", "1 community needs a review.", "{n} communities need a review.", "Review"),
+    ("/admin/inbox/community-gaps", "1 visitor said what finance communities are missing.",
+     "{n} visitors said what finance communities are missing.", "Read"),
+    ("/admin/compare-summary-feedback", "1 reader reported a bad AI comparison.",
+     "{n} readers reported a bad AI comparison.", "Read"),
+    ("/admin/fpa-buddy/feedback", "1 Buddy answer was rated.", "{n} Buddy answers were rated.", "Read"),
+    ("/admin/fpa-buddy/vocabulary", "Buddy didn&rsquo;t recognize 1 phrase.", "Buddy didn&rsquo;t recognize {n} phrases.", "Teach it"),
+    ("/admin/fpa-buddy/figures/recheck", "1 benchmark number looks odd.", "{n} benchmark numbers look odd.", "Double-check"),
+    ("/admin/voice/review-queue", "1 wording or conflict question is waiting.",
+     "{n} wording or conflict questions are waiting.", "Settle"),
+]
 
 
 # Open-source the site is built on — celebrated on /admin/open-source.
@@ -29166,7 +29170,7 @@ def _diagram_lightbox_html(frame_id: str, diagram_markup: str, label: str = "Dia
 
 # Content-volume grouping for /admin/system/database (Phase I follow-up,
 # Part 3) — mirrors the admin hub's own "System ▼"-style collapsible
-# sections (`.admin-group`/`<details>`, see _group_html above) rather than
+# sections (`.admin-group`/`<details>`, see _disclosure_group) rather than
 # inventing a new disclosure pattern. Any table not listed here (a future
 # addition this list hasn't caught up with yet) falls into "Other" so the
 # page can never silently drop a table — see _grouped_table_sections below.
@@ -29418,10 +29422,10 @@ def _page_index_snapshot() -> list[dict]:
 # an admin-sprawl review: Communities' category CRUD
 # (/admin/tools/communities/categories) had no /admin card at all, while its
 # Software parallel (/admin/tools/software/categories) did — caught by
-# manual sampling, not anything mechanical. `_ADMIN_GROUPS`/`_LIBRARY_TOOLS`/
-# `_FPA_BUDDY_TOOLS`/`_SOFTWARE_TOOLS` are hand-maintained tuples, exactly
-# the kind of thing that silently drifts from the real route table — this
-# closes that gap the same way page-index closed the width-tier one.
+# manual sampling, not anything mechanical. The home's lists
+# (`_ADMIN_HOME_GROUPS` and its siblings) are hand-maintained, exactly the
+# kind of thing that silently drifts from the real route table — this closes
+# that gap the same way page-index closed the width-tier one.
 #
 # Three classes of real route are legitimately never expected to carry their
 # own hub card, excluded mechanically before diffing rather than hand-listed
@@ -29436,57 +29440,25 @@ def _page_index_snapshot() -> list[dict]:
 #      general rule, not a maintained list: any future `.../new` route
 #      added under an already-carded page is covered automatically, with no
 #      edit needed here.
-# Two further routes are true, individually-justified exceptions — small,
+# One further route is a true, individually-justified exception — small,
 # named, and documented, the same shape as `_PAGE_INDEX_CUSTOM_EXCEPTIONS`'s
 # own two above:
 #   - `/admin/overhead-spend/details` — a drill-down sub-view of
-#     `/admin/overhead-spend`, itself already carded; reached via a link on
+#     `/admin/overhead-spend`, itself already linked; reached via a link on
 #     that page, not a fixed nav destination of its own.
-#   - `/admin/tools/software/name-duplicates` — deliberately has no card of
-#     its own (see `_SOFTWARE_TOOLS`'s own comment above): it's an inline
-#     link on Software vendors' own page, and its pending count already
-#     folds into that sub-group's aggregate badge via `badge_hrefs`.
+# (`/admin/tools/software/name-duplicates` was the second until the 2027-01
+# admin home, which links it in _ADMIN_HOME_QUEUES.)
 _HUB_NAV_KNOWN_NON_CARDED = {
     "/admin/overhead-spend/details",
-    "/admin/tools/software/name-duplicates",
 }
 
 
 def _hub_nav_all_hrefs() -> set[str]:
-    """Every href that actually renders as a real hub-nav card on /admin
-    today — the identical assembly admin_page() performs at render time
-    (_LIBRARY_TOOLS, now rendered as the Reader group's own quadrant cards,
-    + the Compare-summary-feedback card + _FPA_BUDDY_TOOLS + _SOFTWARE_TOOLS
-    + _COMMUNITIES_TOOLS + _CONTENT_TOOLS + every _ADMIN_GROUPS item), kept
-    as its own function so admin_page() and this detector can never build
-    two different sets from the same source tuples.
-
-    Every constant nested as its own sub-group at render time (Software,
-    Community, FP&A Buddy, Reader, and now Content) has to be added here by
-    hand, same as this docstring's own list — none of them are direct
-    _ADMIN_GROUPS items any more, so the generic `for _gname, _gdesc, items
-    in _ADMIN_GROUPS` sweep below can't see them on its own. Forgetting one
-    here is exactly the failure mode this detector exists to catch, so
-    check this list first whenever a hub_nav_orphans() run comes back
-    unexpectedly non-empty right after adding a new nested sub-group.
-
-    `/admin/library` is deliberately absent as of PR 9 (2026-09): the
-    standalone page it named is gone, so there is no longer a route for a
-    card to be an orphan of. Its tools are still here — they're the
-    _LIBRARY_TOOLS hrefs on the line below, rendered inside the Reader group
-    rather than on a page of their own."""
-    hrefs = {href for href, _, _ in _LIBRARY_TOOLS}
-    hrefs.add("/admin/compare-summary-feedback")
-    hrefs |= {href for href, _, _ in _COMMUNITIES_TOOLS}
-    hrefs |= {href for href, _, _ in _FPA_BUDDY_TOOLS if href.startswith("/admin")}
-    # The three new FP&A Buddy lists carry #fragment links to sections of one page; the route is what counts.
-    for _lst in (_FPA_BUDDY_FIGURES_TOOLS, _FPA_BUDDY_TOOL_PAGES, _FPA_BUDDY_SETTINGS_TOOLS):
-        hrefs |= {href.split("#", 1)[0] for href, _, _ in _lst if href.startswith("/admin")}
-    hrefs |= {href for href, _, _ in _SOFTWARE_TOOLS}
-    hrefs |= {href for href, _, _ in _CONTENT_TOOLS}
-    for _gname, _gdesc, items in _ADMIN_GROUPS:
-        hrefs |= {href for href, _, _ in items}
-    return hrefs
+    """Every admin page linked from the admin home, read from the same lists
+    admin_page() renders, so the two can't disagree."""
+    items = [item for _name, links in _ADMIN_HOME_GROUPS for item in links]
+    items += _ADMIN_HOME_BEHIND + _ADMIN_HOME_QUEUES
+    return {href for href, _name, _what in items if href.startswith("/admin")}
 
 
 def hub_nav_orphans() -> list[str]:
@@ -29943,7 +29915,7 @@ def fpa_buddy_reports_page(request: Request):
 </div>
 <style>{_REPORTS_PAGE_CSS}</style>
 </div>"""
-    return HTMLResponse(_page("Benchmark reports—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Benchmark reports—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/fpa-buddy/reports/compare", response_class=HTMLResponse)
@@ -29962,7 +29934,7 @@ def fpa_buddy_reports_compare(request: Request, metric: str = "", band: str = ""
     finally:
         lib.close()
     opts = "".join(f'<option value="{_esc(m)}"{" selected" if m == metric else ""}>{_esc(m)}</option>' for m in metrics)
-    picker = f"""<form method="get" action="/tools/fpa-buddy/reports/compare" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:16px 0 20px;">
+    picker = f"""<form method="get" action="/tools/fpa-buddy/reports/compare" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 20px;">
 <label style="display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:4px;">Metric
 <select name="metric" style="font-size:16px;padding:8px 10px;min-width:240px;"><option value="">Pick a metric</option>{opts}</select></label>
 <label style="display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:4px;">Company size (optional)
@@ -29993,8 +29965,10 @@ def fpa_buddy_reports_compare(request: Request, metric: str = "", band: str = ""
 <p style="margin:0 0 4px;"><a href="/tools/fpa-buddy/reports" style="font-size:13px;color:var(--muted);">&larr; Benchmark reports</a></p>
 <h1>Who says what</h1>
 <p style="color:var(--ink-soft);margin:-4px 0 0;font-size:15px;line-height:1.6;">Each report's own figure for one metric, side by side, with its band, period, definition and page.</p>
+<div class="on-light article-sheet" style="margin-top:18px;">
 {picker}
 {result}
+</div>
 </div>
 <style>
 .ws-grid{{border-collapse:collapse;width:100%;min-width:760px;background:#fff;border:1px solid var(--line);}}
@@ -30003,7 +29977,7 @@ def fpa_buddy_reports_compare(request: Request, metric: str = "", band: str = ""
 .ws-v{{font-weight:700;white-space:nowrap;}}
 </style>
 </div>"""
-    return HTMLResponse(_page("Who says what—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Who says what—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/fpa-buddy/how-it-works", response_class=HTMLResponse)
@@ -30163,6 +30137,7 @@ def fpa_buddy_how_it_works(request: Request):
 <p style="color:var(--ink-soft);margin:-4px 0 24px;font-size:15px;line-height:1.6;">Ask it a finance question and it answers from sources I picked, with citations you can check.</p>
 <p style="color:var(--ink-soft);margin:-16px 0 24px;font-size:15px;line-height:1.6;">That second part is the point. Most AI tools ask you to trust the answer. This one makes every claim traceable to a real passage in a real source, by a mechanism the model can't talk its way around.</p>
 
+<div class="on-light article-sheet">
 <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:20px;">
 <section>
 <h3 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 8px;">Where the answers come from</h3>
@@ -30223,6 +30198,7 @@ def fpa_buddy_how_it_works(request: Request):
 </section>
 </div>
 </div>
+</div>
 
 <style>
 .cc-table{{border-collapse:collapse;width:100%;min-width:680px;background:#fff;border:1px solid var(--line);border-radius:10px;}}
@@ -30230,7 +30206,7 @@ def fpa_buddy_how_it_works(request: Request):
 thead .cc-cell{{border-bottom:2px solid var(--line);}}
 </style>
 </div>"""
-    return HTMLResponse(_page("How FP&A Buddy works—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("How FP&A Buddy works—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 def _enrich_model_label(model_id: str) -> str:
@@ -33041,367 +33017,221 @@ def _auth_cookie_controls(request: Request,
     return recheck_form, panel, status
 
 
+def _short_date(iso: str) -> str:
+    """"Sep 28" for a stored ISO timestamp, with the year when it isn't this
+    one. "" when it can't be parsed."""
+    try:
+        d = datetime.fromisoformat(iso)
+    except (TypeError, ValueError):
+        return ""
+    return f"{d:%b} {d.day}" + ("" if d.year == datetime.now(timezone.utc).year else f", {d.year}")
+
+
+def _name_list(names: list[str], limit: int = 4) -> str:
+    """"A, B, and 3 more", escaped. Repeats are dropped, order is kept."""
+    names = [_esc(n) for n in dict.fromkeys(n for n in names if n)]
+    shown, rest = names[:limit], len(names) - limit
+    if rest > 0:
+        return f"{', '.join(shown)}, and {rest} more"
+    if len(shown) > 2:
+        return f"{', '.join(shown[:-1])}, and {shown[-1]}"
+    return " and ".join(shown)
+
+
+def _needs_you_details(lib: Library, counts: dict[str, int]) -> dict[str, str]:
+    """The small second line under a "Needs you" sentence: who or what it is,
+    for the sources where a name says more than a number. Only reads the
+    sources that have something waiting."""
+    from webapp import tasks as _tasks
+    out: dict[str, str] = {}
+    if "/admin/library-backup" in counts:
+        out["/admin/library-backup"] = _esc(_tasks.backup_warning(lib))
+    if "/admin/inbox/contact-submissions" in counts:
+        since = lib.get_setting("admin_viewed_contacts")
+        out["/admin/inbox/contact-submissions"] = "From " + _name_list(
+            [c["name"] or c["email"] for c in lib.list_contacts() if c["created_at"] > since])
+    if "/admin/inbox/toolbox-intros" in counts:
+        since = lib.get_setting("admin_viewed_tool_leads")
+        out["/admin/inbox/toolbox-intros"] = "To " + _name_list(
+            [ld["tool_name"] for ld in lib.list_tool_leads() if ld["created_at"] > since])
+    if "/admin/tools/software" in counts:
+        out["/admin/tools/software"] = _name_list(lib.tools_needing_attention_names())
+    if "/admin/tools/communities" in counts:
+        out["/admin/tools/communities"] = _name_list(lib.communities_needing_attention_names())
+    return out
+
+
+def _needs_you_rows(lib: Library, counts: dict[str, int]) -> list[dict]:
+    """One row per source with something waiting, in _NEEDS_YOU's order."""
+    details = _needs_you_details(lib, counts)
+    return [{"href": href, "text": one if counts[href] == 1 else many.format(n=counts[href]),
+             "detail": details.get(href, ""), "button": button}
+            for href, one, many, button in _NEEDS_YOU if counts.get(href)]
+
+
+def _when_you_have_time_rows(lib: Library) -> list[dict]:
+    """Housekeeping: real, but nobody is waiting on it. Never counted in the
+    red number, which is the point of the split (2027-01): the badge read 12
+    with nothing urgent behind it, ten of them flags on old saved articles.
+    Worked out here, on the admin home only, so no other page pays for it."""
+    from linklib.lineup import check_lineup
+    from webapp import tasks as _tasks
+    rows: list[dict] = []
+    over = [i for i in _profile_fields_over_limit(lib) if i["kind"] == "over the limit"]
+    for kind, one, many in (("Software", "1 vendor profile", "{n} vendor profiles"),
+                            ("Community", "1 community profile", "{n} community profiles")):
+        edit = {i["name"]: i["edit_href"] for i in over if i["type"] == kind}
+        if edit:
+            n = len(edit)
+            rows.append({
+                "href": next(iter(edit.values())) if n == 1 else "/admin/checks#profile-over-limit",
+                "text": (f"{one} has text that&rsquo;s too long, so it won&rsquo;t save until it&rsquo;s trimmed." if n == 1 else
+                         f"{many.format(n=n)} have text that&rsquo;s too long, so they won&rsquo;t save until it&rsquo;s trimmed."),
+                "detail": _name_list(list(edit), limit=6), "button": "Trim it" if n == 1 else "See the list"})
+    flags = _tasks.article_flag_count(lib)
+    if flags:
+        rows.append({"href": "/admin/reader/backfill-content",
+                     "text": f"{_plural(flags, 'flag')} on saved articles that didn&rsquo;t load properly.",
+                     "detail": "", "button": "Fix articles"})
+    due = _tasks.reminders_due(lib)
+    if "status" in due:
+        days = _hs.status_age(lib.get_setting(_hs.STATUS_REVISED_KEY))["days"]
+        rows.append({"href": "/admin/copy/homepage",
+                     "text": f"You haven&rsquo;t updated or confirmed your status note on Home in {_plural(days, 'day')}.",
+                     "detail": "", "button": "Edit Home"})
+    if "pricing" in due:
+        pf = lib.pricing_freshness()
+        n, when = len(pf["stale_ids"]), _short_date(pf["oldest"])
+        rows.append({"href": "/admin/system/ai#model-pricing",
+                     "text": (f"{_plural(n, 'AI model price')} {'hasn' if n == 1 else 'haven'}&rsquo;t been checked"
+                              f"{f' since {when}' if when else ' in 90 days'}."),
+                     "detail": "", "button": "Check prices"})
+    if "models" in due:
+        last = _short_date(lib.get_setting("models_last_reviewed"))
+        newer = sum(1 for f in check_lineup(lib, fetch=False)["findings"] if f["kind"] == "unknown")
+        rows.append({"href": "/admin/checks#new-model-awareness",
+                     "text": (f"{_plural(newer, 'newer Claude model')} {'isn' if newer == 1 else 'aren'}&rsquo;t set up on the site."
+                              if newer else "The list of Claude models the site uses needs a look."),
+                     "detail": f"Last reviewed {last}" if last else "", "button": "Check models"})
+    if "exa" in due:
+        last = _short_date(lib.get_setting("exa_pricing_last_verified"))
+        rows.append({"href": "/admin/checks#exa-pricing-freshness",
+                     "text": (f"The price of web search (Exa) hasn&rsquo;t been checked since {last}." if last
+                              else "The price of web search (Exa) hasn&rsquo;t been checked yet."),
+                     "detail": "", "button": "Check the price"})
+    return rows
+
+
+def _home_rows_html(rows: list[dict]) -> str:
+    out = []
+    for r in rows:
+        detail = f'<small>{r["detail"]}</small>' if r["detail"] else ""
+        out.append(f'<li><div><p>{r["text"]}</p>{detail}</div>'
+                   f'<a href="{r["href"]}" class="btn btn-ghost">{r["button"]}</a></li>')
+    return "".join(out)
+
+
+# Every button on the home is one width (Brian, 2027-01-01: "buttons use a
+# consistent width when on the same page"). 160px holds the longest label,
+# "Add a community", and still fits two to a row on a phone.
+# Admin keeps the light palette while the public pages go navy. Colors here are
+# all tokens, and the white boxes carry .on-light, the class that keeps a box's
+# dark-on-light values on a navy page, so nothing here depends on that choice.
+_ADMIN_HOME_CSS = """
+.home-quick .btn,.home-todo .btn,#pw-nudge-banner .btn{width:160px;padding:0 10px;box-sizing:border-box;flex:none;}
+.home-quick{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 30px;}
+.home-h{font-size:17px;margin:0 0 10px;display:flex;align-items:center;gap:8px;}
+.home-todo{list-style:none;margin:0 0 28px;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;}
+.home-todo li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;padding:14px 18px;}
+.home-todo li+li{border-top:1px solid var(--line);}
+.home-todo li>div{flex:1 1 260px;min-width:0;}
+.home-todo p{margin:0;font-size:15px;line-height:1.45;color:var(--ink);}
+.home-todo small{display:block;margin-top:2px;font-size:13px;line-height:1.45;color:var(--muted);}
+.home-time .home-todo{background:var(--bg);}
+.home-time .home-todo p{color:var(--ink-soft);}
+.home-queues{font-size:13px;color:var(--muted);margin:-16px 0 30px;line-height:1.8;}
+.home-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:26px 28px;margin:34px 0 30px;}
+.home-groups .home-h{border-bottom:2px solid var(--navy);padding-bottom:6px;margin-bottom:6px;}
+.home-links{list-style:none;margin:0;padding:0;}
+.home-links a{display:block;padding:6px 0;font-size:15px;line-height:1.4;}
+.home-behind{columns:3 210px;column-gap:28px;}
+.home-behind li{break-inside:avoid;}
+@media(max-width:600px){.home-links a{padding:9px 0;}.home-groups{grid-template-columns:1fr;}}
+"""
+
+
 @app.get("/admin", response_class=HTMLResponse)
 def admin_page(request: Request):
+    """The admin home (2027-01 redesign): what needs Brian, then every page as
+    a plain link. Top to bottom: the jobs done most often, "Needs you" (the
+    only thing the red number counts), "When you have time" (housekeeping),
+    five short lists of links, and two boxes that load closed.
+
+    It replaced seven collapsible groups, some nested three deep, whose badges
+    said how many things were pending but not which ones. The links carry no
+    badges of their own on purpose: "Needs you" names each thing once, and a
+    second number on a link would say it again with less."""
     if not _is_authed(request):
         return _login_redirect(request)
 
     from webapp import tasks as _tasks
     lib = _lib()
     try:
-        task_counts = _tasks.open_task_counts(lib)
+        counts = _tasks.open_task_counts(lib)
         password_nudge_html = _password_change_nudge_html(lib, request)
-        health_html = _admin_health_warning_html(_tasks.health_warnings(lib))
+        needs = _needs_you_rows(lib, counts)
+        later = _when_you_have_time_rows(lib)
     finally:
         lib.close()
 
-    def _card(href, title, desc, badge_html=""):
-        return (
-            f'<a href="{href}" style="display:block;background:var(--surface);border:1px solid var(--line);'
-            f'border-radius:14px;padding:20px 22px;text-decoration:none;">'
-            f'<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">'
-            f'<span style="display:flex;align-items:center;gap:8px;">'
-            f'<span style="font-family:var(--font-head);font-weight:600;font-size:17px;color:var(--navy);letter-spacing:-0.01em;">{title}</span>'
-            f'{badge_html}</span>'
-            f'<span style="color:var(--navy);font-size:18px;line-height:1;">&rarr;</span></div>'
-            f'<p style="margin:6px 0 0;font-size:14px;color:var(--muted);line-height:1.5;">{desc}</p></a>'
-        )
+    def _links(items) -> str:
+        return "".join(f'<li><a href="{href}" title="{_esc(what)}">{_esc(name)}</a></li>'
+                       for href, name, what in items)
 
-    # _group_html's `items` accepts either a plain (href, title, desc) tuple
-    # — rendered as a normal _card() link, navigating straight to that tool's
-    # own page like every group already did — or a pre-rendered HTML string
-    # (a nested _group_html() call's own output), included as-is. That's how
-    # CFO Toolbox nests FP&A Buddy as a real sub-group below: the exact same
-    # <details>/<summary> disclosure mechanism Inbox already uses, just
-    # called a second time and dropped into the parent's item list, with no
-    # new mechanism needed. `badge_hrefs` lets a caller show an aggregate
-    # badge covering more than just this group's own direct items — CFO
-    # Toolbox uses it to fold in FP&A Buddy's and Library's hrefs too, so the
-    # header badge reflects the true pending count across everything nested
-    # inside it, not just its 5 direct children. `nested=True` gives a
-    # sub-group a visually lighter treatment (smaller padding/caret, filled
-    # --bg instead of transparent) so it reads as nested rather than a
-    # sibling of the same visual weight.
-    def _group_html(gname, gdesc, items, badge_hrefs=None, nested=False, count_label=None):
-        cards = "".join(
-            item if isinstance(item, str) else
-            _card(item[0], item[1], item[2], _badge_for_href(item[0], task_counts.get(item[0], 0)))
-            for item in items
-        )
-        flat_hrefs = badge_hrefs if badge_hrefs is not None else [item[0] for item in items if not isinstance(item, str)]
-        group_badge_html = _group_badge(task_counts, flat_hrefs)
-        # Every group/sub-group defaults to COLLAPSED on load, Inbox
-        # included — reversed 2026-09 from an earlier "Inbox always open,
-        # any group with a nonzero badge also starts open" rule (flagging
-        # the reversal explicitly rather than silently, per CLAUDE.md's own
-        # standing practice for this). That earlier rule was itself a
-        # deliberate fix for a real incident: a pending name-duplicate pair
-        # went unnoticed inside a collapsed sub-group, with nothing but a
-        # small aggregate number on the parent's summary to hint at it—
-        # see CLAUDE.md's LiveFlow/Runway note. Reversing it does NOT bring
-        # that failure mode back: `.admin-group[open] > summary .group-badge
-        # {display:none;}` only ever hides a GROUP'S OWN badge once THAT
-        # group is opened, so a collapsed-by-default group with a real
-        # pending item still shows its badge number on the summary row,
-        # unhidden, exactly where the incident's own root cause (a badge
-        # sitting collapsed) says to look. Brian's explicit call: badges are
-        # the review-inbox signal; auto-expanding on top of that duplicated
-        # the same information as an intrusive default rather than a
-        # genuinely different safeguard.
-        #
-        # PR 28 (2026-09) fixed a real scoping bug in that CSS rule: it used
-        # to be the descendant selector `.admin-group[open] .group-badge`,
-        # which matches every `.group-badge` nested anywhere under an open
-        # `.admin-group` — not just that group's own. Opening CFO Toolbox
-        # (which nests Software/Community/FP&A Buddy/Reader as sub-groups,
-        # each still individually collapsed) hid every one of those child
-        # groups' own badges too, even though they were still closed—
-        # exactly the "a real pending item silently disappears" failure this
-        # whole mechanism exists to prevent. `> summary` scopes the rule to
-        # the group's own summary row: a nested sub-group's `<details>` (and
-        # its own `<summary>`) lives inside the `<div>` *after* this
-        # `<summary>`, never inside it, so the child combinator can't reach
-        # past it. Verified in a minimal reproduction and covered by
-        # test_opening_a_group_does_not_hide_a_collapsed_child_groups_badge.
-        return _disclosure_group(
-            gname,
-            f'<p style="margin:0 0 14px;font-size:13.5px;color:var(--muted);">{gdesc}</p>'
-            f'<div style="display:grid;gap:14px;">{cards}</div>',
-            # `count_label` overrides the item count for a group whose items
-            # aren't themselves tools. Reader is the only caller: its three
-            # items are quadrants, so the literal count of 3 would undersell
-            # the 6 tools inside them.
-            count_label=(count_label if count_label is not None
-                         else f'{len(items)} {"tool" if len(items) == 1 else "tools"}'),
-            badge_html=group_badge_html,
-            open=False,
-            nested=nested,
-        )
-
-    # Reader (PR 9, 2026-09) — was a link card pointing at the standalone
-    # /admin/library page; that page is gone and its three quadrants live here
-    # instead, as a nested group beside the Software sub-group. Same aggregate
-    # badge over the same hrefs, just covering content that's now inline.
-    #
-    # "Open Reader" is a ghost button in this group's own description line—
-    # the first thing inside the box, above the three quadrants. It was a
-    # header action beside the old page's <h1>; with no page left to head, the
-    # group's description is the equivalent spot, and `.btn.btn-ghost` is
-    # carried over unchanged (BRAND.md's secondary button, no colour override).
-    #
-    # The description is one sentence on purpose. It briefly carried a trailing
-    # "grouped by what they're for, not a fixed order" clause, carried over from
-    # the retired page's intro; Brian cut it in review — how the quadrants are
-    # organised is a design note for ARCHITECTURE.md, not something a group
-    # header needs to explain to the one person who arranged them.
-    reader_hrefs = [href for href, _, _ in _LIBRARY_TOOLS]
-    reader_desc = (
-        "Bringing new content in, keeping it clean, and readying it for FP&amp;A Buddy to "
-        "reason from."
-        '<div style="margin-top:12px;"><a href="/read" class="btn btn-ghost" '
-        'style="font-size:14px;padding:8px 18px;white-space:nowrap;">Open Reader</a></div>'
-    )
-    reader_subgroup_html = _group_html(
-        "Reader", reader_desc, _reader_admin_quadrants(task_counts),
-        badge_hrefs=reader_hrefs, nested=True,
-        count_label=f'{len(_LIBRARY_TOOLS)} tools',
-    )
-
-    # Compare Redesign Phase 2 — spans both Software and Communities Compare
-    # pages, so it's a direct CFO Toolbox card rather than nested under
-    # either sub-group, same placement precedent as Library above.
-    compare_summary_feedback_card = _card(
-        "/admin/compare-summary-feedback", "Compare summary feedback",
-        "Reader-flagged issues with the AI-generated Compare-page overlap/contrast summary.",
-        _badge_for_href("/admin/compare-summary-feedback", task_counts.get("/admin/compare-summary-feedback", 0)),
-    )
-
-    # FP&A Buddy is a top-level group of its own with four children (Admin Buddy regroup, PR 1): Answers, Benchmark figures,
-    # Benchmark tools (three nested sub-groups) and one Settings card. A card whose href carries a #fragment links to a
-    # section of the figures page; its task count is read from the route without the fragment.
-    def _base(href: str) -> str:
-        return href.split("#", 1)[0]
-
-    fpa_answers_hrefs = [_base(h) for h, _, _ in _FPA_BUDDY_TOOLS]
-    fpa_figures_hrefs = [_base(h) for h, _, _ in _FPA_BUDDY_FIGURES_TOOLS]
-    fpa_tools_hrefs = [_base(h) for h, _, _ in _FPA_BUDDY_TOOL_PAGES]
-    fpa_hrefs = list(dict.fromkeys(fpa_answers_hrefs + fpa_figures_hrefs + fpa_tools_hrefs
-                                   + [_base(h) for h, _, _ in _FPA_BUDDY_SETTINGS_TOOLS]))
-    fpa_answers_html = _group_html(
-        "Answers", "What Buddy was asked, how it was rated, and the words it did not recognise.",
-        _FPA_BUDDY_TOOLS, badge_hrefs=fpa_answers_hrefs, nested=True)
-    fpa_figures_html = _group_html(
-        "Benchmark figures", "One page for report data: reports on file, loading, mapping and answer settings. A card per section.",
-        _FPA_BUDDY_FIGURES_TOOLS, badge_hrefs=fpa_figures_hrefs, nested=True)
-    fpa_tools_html = _group_html(
-        "Benchmark tools", "Digests, the figures waiting for a recheck, and metric definitions, each on its own page.",
-        _FPA_BUDDY_TOOL_PAGES, badge_hrefs=fpa_tools_hrefs, nested=True)
-    fpa_settings_cards = [_card(h, t, d, "") for h, t, d in _FPA_BUDDY_SETTINGS_TOOLS]
-
-    # Software nests the same way (Phase 1c) — the four software-directory
-    # cards, formerly flat siblings in CFO Toolbox, now read as one cluster.
-    # The name-duplicates page has no card of its own (it's an inline link on
-    # Software vendors' own page, not a distinct admin-nav destination), but
-    # its pending count is cheap (see CLAUDE.md) and folds into this
-    # sub-group's own aggregate badge via badge_hrefs, same as Library's
-    # aggregate badge covers hrefs with no direct card in that group either.
-    software_hrefs = [href for href, _, _ in _SOFTWARE_TOOLS] + ["/admin/tools/software/name-duplicates"]
-    software_subgroup_html = _group_html(
-        "Software", "Vendors, categories, and the curated feature taxonomy.",
-        _SOFTWARE_TOOLS, badge_hrefs=software_hrefs, nested=True,
-    )
-
-    # Community nests the same way (PR 11, 2026-09) — the two
-    # Communities-directory cards, formerly flat siblings in CFO Toolbox
-    # alongside Resources, now read as their own cluster, matching Software's
-    # own nesting.
-    communities_hrefs = [href for href, _, _ in _COMMUNITIES_TOOLS]
-    communities_subgroup_html = _group_html(
-        "Community", "Community listings and the categories they're filed under.",
-        _COMMUNITIES_TOOLS, badge_hrefs=communities_hrefs, nested=True,
-    )
-
-    # Content nests inside "Brand, voice, and content" the same way — the
-    # four public-page content editors (Homepage/About/How this is
-    # built/AI surfaces), split from the three voice/design standards
-    # cards that stay direct children of that group.
-    content_hrefs = [href for href, _, _ in _CONTENT_TOOLS]
-    content_subgroup_html = _group_html(
-        "Content", "The site's own copy—Homepage, About, and How this is built, plus its explainer cards.",
-        _CONTENT_TOOLS, badge_hrefs=content_hrefs, nested=True,
-    )
-
-    # Two columns on wide viewports: left carries Inbox plus Thought
-    # leadership and CFO Toolbox (2026-09 reorder — these two used to sit at
-    # the top of the right column; Brand/voice/content and System shifted up
-    # to fill that slot); right now carries Brand/voice/content plus the two
-    # groups System split into (PR 11, 2026-09) — Configuration and Health
-    # and maintenance. Below the breakpoint both stacks concatenate into a
-    # single-column order — unchanged from before this split, and still
-    # correct after the reorder since _ADMIN_GROUPS' own iteration order
-    # already puts these six in the desired top-to-bottom sequence.
-    _LEFT_GROUPS = {"Inbox", "Thought leadership", "CFO Toolbox", "FP&A Buddy"}
-    left_html = ""
-    right_html = ""
-    for gname, gdesc, items in _ADMIN_GROUPS:
-        if gname == "CFO Toolbox":
-            toolbox_hrefs = ([href for href, _, _ in items] + software_hrefs + communities_hrefs
-                              + reader_hrefs + ["/admin/compare-summary-feedback"])
-            html = _group_html(gname, gdesc,
-                               [software_subgroup_html, communities_subgroup_html] + list(items)
-                               + [reader_subgroup_html, compare_summary_feedback_card],
-                               badge_hrefs=toolbox_hrefs)
-        elif gname == "FP&A Buddy":
-            html = _group_html(gname, gdesc,
-                               [fpa_answers_html, fpa_figures_html, fpa_tools_html] + fpa_settings_cards,
-                               badge_hrefs=fpa_hrefs, count_label=f'{len(_FPA_BUDDY_TOOLS) + len(_FPA_BUDDY_FIGURES_TOOLS) + len(_FPA_BUDDY_TOOL_PAGES) + len(_FPA_BUDDY_SETTINGS_TOOLS)} tools')
-        elif gname == "Brand, voice, and content":
-            brand_hrefs = [href for href, _, _ in items] + content_hrefs
-            html = _group_html(gname, gdesc, [content_subgroup_html] + list(items),
-                               badge_hrefs=brand_hrefs)
-        else:
-            html = _group_html(gname, gdesc, items)
-        if gname in _LEFT_GROUPS:
-            left_html += html
-        else:
-            right_html += html
+    quick = "".join(f'<a href="{href}" class="btn btn-ghost">{_esc(name)}</a>' for href, name in _ADMIN_HOME_QUICK)
+    needs_body = (f'<ul class="home-todo on-light">{_home_rows_html(needs)}</ul>' if needs else
+                  '<ul class="home-todo on-light"><li><div><p>Nothing needs you right now.</p></div></li></ul>')
+    queues = ", ".join(f'<a href="{href}" title="{_esc(what)}">{_esc(name)}</a>'
+                       for href, name, what in _ADMIN_HOME_QUEUES)
+    later_html = (f'<section class="home-time" aria-labelledby="home-time">'
+                  f'<h2 class="home-h" id="home-time">When you have time</h2>'
+                  f'<ul class="home-todo on-light">{_home_rows_html(later)}</ul></section>' if later else "")
+    groups = "".join(f'<section><h2 class="home-h">{_esc(gname)}</h2><ul class="home-links">{_links(items)}</ul></section>'
+                     for gname, items in _ADMIN_HOME_GROUPS)
+    behind = _disclosure_group(
+        "Behind the scenes", f'<ul class="home-links home-behind">{_links(_ADMIN_HOME_BEHIND)}</ul>',
+        count_label=f"{len(_ADMIN_HOME_BEHIND)} pages: users, AI models, site checks, costs, backups, and more")
+    save = _disclosure_group("Save articles from any page", _save_articles_howto_html(),
+                             count_label="Set up the browser button and the iPhone shortcut",
+                             group_id="save-articles")
 
     body = f"""<div class="page page-standard">
 {password_nudge_html}
-{health_html}
-<style>
-.admin-group summary:hover{{background:var(--surface);}}
-.admin-group[open] > summary .group-badge{{display:none;}}
-.admin-cols{{display:grid;grid-template-columns:1fr;}}
-@media(min-width:1024px){{.admin-cols{{grid-template-columns:1fr 1fr;gap:20px;align-items:start;}}}}
-</style>
+<style>{_ADMIN_HOME_CSS}</style>
 <h1>Admin</h1>
-<p style="color:var(--muted);margin:4px 0 26px;">Manage the site&rsquo;s private tools.</p>
-<div class="admin-cols">
-<div>{left_html}</div>
-<div>{right_html}</div>
-</div>
+<div class="home-quick">{quick}</div>
+<section aria-labelledby="home-needs">
+<h2 class="home-h" id="home-needs">Needs you {_task_badge(sum(counts.values()))}</h2>
+{needs_body}
+<p class="home-queues">Review pages: {queues}</p>
+</section>
+{later_html}
+<div class="home-groups">{groups}</div>
+{behind}
+{save}
+<script>{_OPEN_DETAILS_FOR_HASH_JS}</script>
 </div>"""
     return HTMLResponse(_page("Admin—Brian Weisberg", "Admin", body, authed=True))
 
 
-# Reader box (PR 9, 2026-09) — what used to be the standalone /admin/library
-# page. That route is gone, no redirect: its three quadrants are now a nested
-# collapsible group inside CFO Toolbox on /admin, alongside the Software
-# sub-group and the Communities card. Two levels of disclosure — Reader ->
-# quadrant -> the tool cards inside it — every one of them closed on load, per
-# the standing "every expandable menu loads collapsed" rule.
-#
-# Deliberately NOT carried over: the page's own two-column `.lib-cols` flex
-# layout and its mobile `order` reflow. Both existed to fill a full-width
-# admin page; inside a nested group in one column of /admin's own two-column
-# grid there's no width to split, so the three quadrants stack in
-# _group_html's existing `display:grid;gap:14px` list with no CSS of their own.
-#
-# Also NOT carried over, because it no longer exists: the content-flow diagram
-# the old page once ran full width. It was retired with the Archive Queue
-# itself (2026-09 PR 3) — there's no longer a producer/consumer relationship
-# to diagram — so there was nothing here to shrink or relocate. See
-# ARCHITECTURE.md's own note on that retirement.
-def _reader_admin_quadrants(task_counts: dict) -> list[str]:
-    """The Reader group's three quadrants, as pre-rendered HTML strings.
+def _save_articles_howto_html() -> str:
+    """How to set up the two ways to save a page by hand, a bookmarklet and a
+    Share Sheet shortcut, once for the archive and once for Read Later. Lives
+    in a closed box at the foot of the admin home; the Reader list links to it.
 
-    Returned as a list rather than one blob so `admin_page()` can drop them
-    straight into `_group_html`'s item list, which already accepts a
-    pre-rendered string alongside plain (href, title, desc) card tuples.
-    """
-    # Card-style rendering (no numbered-step badge — Phase 6 dropped the
-    # implied strict top-to-bottom sequence once the tools were regrouped by
-    # function rather than workflow order; see the 3-way grouping below).
-    def _lib_card(href, title, desc, badge_html=""):
-        return (
-            f'<a href="{href}" style="display:block;background:var(--surface);border:1px solid var(--line);'
-            f'border-radius:14px;padding:18px 20px;text-decoration:none;">'
-            f'<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">'
-            f'<span style="display:flex;align-items:center;gap:8px;">'
-            f'<span style="font-family:var(--font-head);font-weight:600;font-size:17px;color:var(--navy);letter-spacing:-0.01em;">{title}</span>'
-            f'{badge_html}</span>'
-            f'<span style="color:var(--navy);font-size:18px;line-height:1;">&rarr;</span></div>'
-            f'<p style="margin:6px 0 0;font-size:14px;color:var(--muted);line-height:1.5;">{desc}</p></a>'
-        )
-
-    # Regrouped by function (Phase 6), not the old single top-to-bottom
-    # workflow list. Archive backup used to be a card here too (first in
-    # "Archive additions & backup"), but the Reader route moves (PR 6,
-    # 2026-09) relocated it to the System hub-nav group entirely — a
-    # whole-DB snapshot is accounts/health/plumbing, not archive-specific—
-    # so it's gone from this page's cards and quadrants outright, not just
-    # relinked. Enrich archive stays in "Tagging" (the other genuinely
-    # ambiguous placement from the Phase 6 brief) even though it also drafts
-    # summaries: it's what actually applies the tag vocabulary Tag cleanup
-    # curates and Tagging style teaches, so the three read as "how tags get
-    # created, taught, and refined" as one cluster, even though summaries
-    # are a real second output of the third.
-    lib_by_href = {href: (title, desc) for href, title, desc in _LIBRARY_TOOLS}
-
-    def _lib_quadrant(title, inner_html, hrefs=(), count_override=None):
-        """One collapsible quadrant, closed by default.
-
-        `count_override` sets the displayed tool count independently of
-        `hrefs`, which otherwise drives it. Only "New content" uses it: that
-        quadrant holds one _lib_card plus the two capture-method accordions,
-        which are real tools a person uses even though they aren't cards, so
-        the literal card count of 1 undersold it. Overriding the one label is
-        deliberately narrower than redefining what counts as a "tool"
-        everywhere — `hrefs` still drives the task badge, so the override
-        can't desynchronise a badge from the pages it aggregates.
-
-        This cannot affect the Reader group's own count: `admin_page()`
-        computes that from `len(items)` before calling _disclosure_group,
-        which only ever receives a finished string.
-
-        Uses the shared `_disclosure_group` component — the same group-level
-        row the /admin index's sections use: bordered box, bold all-caps label
-        with a muted tool count and any task badge on the left, caret
-        right-aligned pointing right collapsed and down expanded. Reused rather
-        than reimplemented so the two surfaces can't drift. `nested=True`
-        because a quadrant is now one level down inside the Reader group,
-        which is itself nested inside CFO Toolbox — the lighter visual weight
-        is what makes that nesting readable, and it also zeroes the box's own
-        bottom margin so `_group_html`'s grid gap owns the spacing.
-
-        The nested capture-path accordions inside New content deliberately keep
-        the item-level variant (caret left of the label) — see BRAND.md
-        §"UI components". Nesting is native and safe: `.disclosure-caret`'s
-        rotate rule is scoped `details[open] > summary`, so an inner accordion
-        can never rotate the outer quadrant's caret.
-        """
-        n = len(hrefs) if count_override is None else count_override
-        return _disclosure_group(
-            title, inner_html,
-            count_label=f'{n} {"tool" if n == 1 else "tools"}' if n else "",
-            badge_html=_group_badge(task_counts, list(hrefs)),
-            nested=True,
-        )
-
-    def _lib_section(label, hrefs, desc_line):
-        section_cards = "".join(
-            _lib_card(h, lib_by_href[h][0], lib_by_href[h][1], _badge_for_href(h, task_counts.get(h, 0)))
-            for h in hrefs
-        )
-        return _lib_quadrant(label, (
-            f'<p style="color:var(--muted);font-size:13.5px;margin:0 0 12px;">{desc_line}</p>'
-            f'<div style="display:grid;gap:12px;">{section_cards}</div>'
-        ), hrefs)
-
-    # (Archive backup's own "Archive additions & backup" quadrant — which
-    # briefly also held the Archive Queue link and a full-width flow diagram,
-    # both retired with the queue itself in 2026-09 PR 3 — is gone entirely
-    # as of the Reader route moves, PR 6: the backup card moved to the
-    # System hub-nav group, so there's nothing left in that quadrant to
-    # render. This page is three quadrants now, not four.)
-
-    # "Add content" (renamed from "New content" in PR 35 — a verb says what you
-    # do there): the two capture-path accordion pairs. Manage feeds used to sit
-    # here as a _lib_card above them, which buried it four expansions deep from
-    # /admin (CFO Toolbox -> Reader -> New content -> the card). It's now a
-    # sibling of the three quadrants instead — see the return statement below.
-    saving_articles_body = f"""<p style="color:var(--muted);font-size:13.5px;margin:0 0 14px;">Two capture pairs&mdash;a bookmarklet and a Share-Sheet shortcut&mdash;for saving a page by hand, one pair per destination.</p>
+    The accordions inside keep the item-level variant (caret left of the
+    label), see BRAND.md's "UI components"."""
+    return f"""<p style="color:var(--muted);font-size:13.5px;margin:0 0 14px;">Two capture pairs&mdash;a bookmarklet and a Share-Sheet shortcut&mdash;for saving a page by hand, one pair per destination.</p>
 <div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin:0 0 8px;">Saving to the archive</div>
 <p style="color:var(--muted);font-size:13.5px;margin:0 0 12px;">Both capture paths below post to <code>/save</code> with your save token baked in, so they work from any page without logging in.</p>
 
@@ -33480,46 +33310,6 @@ def _reader_admin_quadrants(task_counts: dict) -> list[str]:
 </details>
 
 <p style="color:var(--muted);font-size:12.5px;line-height:1.6;margin:10px 0 0;">If you ever rotate <code>LINKLIB_SAVE_TOKEN</code> or change <code>LINKLIB_PUBLIC_BASE</code>, all four snippets above stop working at once&mdash;they share the same token, and the old copies embed the old values. Set them up again from the instructions above.</p>"""
-
-    # 4, not the literal 1 card: the four capture accordions (archive and Read
-    # Later, bookmarklet and Share Sheet), each a real tool a person uses. The
-    # Benchmark digests and figures loaders moved to Manage archive. `hrefs` is
-    # empty, so this quadrant carries no task badge of its own, and
-    # _lib_quadrant's count_override is deliberately badge-independent, so the
-    # count can't orphan a badge from the page it aggregates.
-    saving_articles_html = _lib_quadrant("Add content", saving_articles_body,
-                                         [], count_override=4)
-
-    existing_mgmt_html = _lib_section(
-        "Manage archive",
-        ["/admin/reader/backfill-content", "/admin/reader/dedupe", "/admin/reader/bulk-delete"],
-        "Working with what's already saved: re-fetching, de-duping and removing articles.")
-
-    tag_mgmt_html = _lib_section(
-        "Tag management",
-        ["/admin/reader/tag-management", "/admin/reader/enrich"],
-        "How tags get created, taught, and kept tidy&mdash;and the summaries that ride along with them.")
-
-    # Manage feeds, as a plain card beside the three quadrants rather than
-    # inside one (PR 35). It took four expansions to reach from /admin before
-    # this — CFO Toolbox -> Reader -> New content -> the card — and Brian
-    # couldn't find it. A quadrant of its own was the alternative and was
-    # rejected: a collapsible box holding exactly one card adds a click back
-    # without grouping anything, which is the same cost this move exists to
-    # remove. It leads rather than trails the three quadrants because feeds are
-    # where material enters the Reader at all, and because the most-findable
-    # slot is the point of the move.
-    feeds_card_html = _lib_card(
-        "/admin/reader/feeds", "Manage feeds",
-        "Add, rename, or remove the RSS sources behind the Reader&rsquo;s Feed view and group them "
-        "into sections. The same list is the allowlist for FP&amp;A Buddy&rsquo;s Current feed "
-        "web search; Open web is not limited to it.",
-        _badge_for_href("/admin/reader/feeds", task_counts.get("/admin/reader/feeds", 0)))
-
-    # Archive backup is deliberately absent: its card moved to the System
-    # hub-nav group in the Reader route moves (PR 6, 2026-09), since a whole-DB
-    # snapshot is accounts/health/plumbing, not archive-specific.
-    return [feeds_card_html, saving_articles_html, existing_mgmt_html, tag_mgmt_html]
 
 
 # ---------------------------------------------------------------------------
@@ -45093,11 +44883,11 @@ _ADMIN_COPY_PROSE_STYLE = ("width:100%;padding:10px 14px;border:1px solid var(--
 # /admin/copy split into three pages (one per public page it edits), each
 # under its own /admin/copy/{page} URL — a single "Site copy" page mixing
 # Homepage/About/How-this-is-built fields had grown to eight sections with
-# no way to tell, from the hub card alone, which public page a given field
+# no way to tell, from the admin home alone, which public page a given field
 # actually changed. `/admin/copy` itself is deliberately NOT an index page:
 # every other admin group prefix on this site (/admin/thought-leadership,
 # /admin/system, /admin/tools, /admin/inbox) is a bare grouping with no route
-# of its own — the hub-nav cards are the real entry point, not the prefix—
+# of its own — the admin home links are the real entry point, not the prefix—
 # so this follows that same precedent rather than inventing a landing page
 # nothing else on the site has. No compatibility redirect either, per the
 # standing "admin-only, no redirect on a rename" rule (Admin URL restructure
@@ -46299,7 +46089,7 @@ def backup_now_route(request: Request, token: str | None = None):
         return PlainTextResponse(text + "\n", status_code=status_code)
     body = f"""<div class="page page-standard"><h1>Backup</h1><p>{msg}</p>
   <p style="margin-top:1rem;"><a href="/read?view=saved">Back to Archive →</a></p></div>"""
-    return HTMLResponse(_page("Backup", "", body, authed=True), status_code=status_code)
+    return HTMLResponse(_page("Backup", "Admin", body, authed=True), status_code=status_code)
 
 
 @app.get("/bookmarklet", response_class=PlainTextResponse)

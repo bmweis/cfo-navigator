@@ -246,7 +246,7 @@ def brand_docs_problems() -> list[str]:
     return []
 
 
-# --- hub-nav orphans (every real /admin route has a hub card) ---------------
+# --- hub-nav orphans (every real /admin route is linked from the home) -------
 def hub_nav_orphan_problems() -> list[str]:
     from webapp import app
     return app.hub_nav_orphans()
@@ -384,15 +384,16 @@ def homepage_status_check(now=None) -> dict:
         lib.close()
     age = hs.status_age(stamp, now)
     return {"name": "Homepage status is current", "where": "Live + CI", "ok": not age["stale"],
+            "badge": False,     # an old note is housekeeping: tasks.reminders_due puts it under "When you have time"
             "what": f"The Status note under your photo was revised or confirmed in the last {hs.STATUS_STALE_DAYS} days. "
                     "Edit it at /admin/copy/homepage.",
             "detail": hs.check_detail(age)}
 
 
 def delivery_health_checks() -> list[dict]:
-    """Backup recency and recent email failures. Same rule as the warning line
-    on /admin (webapp.tasks); read live, not cached. badge=False because each
-    already counts on its own admin card."""
+    """Backup recency and recent email failures. Same rules as webapp.tasks;
+    read live, not cached. badge=False because each already has its own line
+    under "Needs you" on the admin home."""
     from webapp import tasks as _tasks
     from webapp.app import _lib
     lib = _lib()
@@ -793,8 +794,8 @@ def run_all() -> list[dict]:
     hn = hub_nav_orphan_problems()
     results.append({
         "name": "Hub-nav orphans", "where": "Live + CI", "ok": not hn,
-        "what": "Every admin page has a card on /admin.",
-        "detail": "; ".join(hn) if hn else "Every admin route has a hub-nav card."})
+        "what": "Every admin page is linked from /admin.",
+        "detail": "; ".join(hn) if hn else "Every admin page is linked from the admin home."})
 
     ac = ai_config_orphan_problems()
     results.append({

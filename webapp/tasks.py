@@ -7,24 +7,30 @@ documented color-token change in this codebase — `.task-dot`/`.task-badge`
 had used coral since the original admin-hub badge build, and CLAUDE.md once
 described that as a sanctioned exception; it no longer is.
 
-Each entry in `open_task_counts` is keyed by the admin href it badges — the
-hub page sums the hrefs belonging to a group for the collapsed section badge,
-and looks up individual hrefs for the expanded sub-item badges. A href with
-no entry (or a zero count) shows no badge. The top nav's own `.task-dot`
-(`_has_open_admin_tasks()`) is now a real number too, not a presence dot —
-`sum(open_task_counts(lib).values())`, rendered via
-`webapp.app._admin_nav_badge()` — since "something needs attention" and "12
-things need attention" are a different decision to make, the same reasoning
-PR 28 (2026-09) already applied to every admin-page badge below.
+`open_task_counts` is the one list of things that need Brian, keyed by the
+admin page that deals with each. The admin home ("Needs you") prints a
+sentence per entry from `webapp.app._NEEDS_YOU`, and the nav badge
+(`webapp.app._admin_nav_badge()`) is the sum, so the red number and the list
+can't disagree.
+
+**Housekeeping is not in it (2027-01), reversing part of the 2026-09 coverage
+pass below.** That pass folded everything countable into the badge; on Jan 1,
+2027 it read 12 with nothing urgent behind it: ten flags on old saved articles
+and two reminders to check AI prices and models. Those, and the reminder that
+the Home status note is old, moved to the home's gray "When you have time" list
+(`article_flag_count`, `reminders_due`, and over-long profile text, all read by
+`webapp.app._when_you_have_time_rows`).
+The test for a new source: is someone or something waiting on a decision, or
+broken? Here. Would it be fine next month? There.
 
 2026-09 coverage pass: three sources that were computed live on /admin/checks
-but never reached ANY badge are folded in here — the failing "Live + CI"
+but never reached ANY badge were folded in here — the failing "Live + CI"
 run_all() rows were meant to already count (`_failing_checks_count()`, but its
 filter said "In-app" until the 2026-10 fix, so they never did), and the three dated
 freshness reminders (Pricing, New-model awareness, Exa pricing) and backup
 staleness did not. The "Database-backed copy" scan on /admin/checks
 deliberately does NOT get its own separate count here — see
-`_stale_admin_checks_reminders`'s own docstring for why: those findings are
+`reminders_due`'s own docstring for why: those findings are
 the same underlying violations `/admin/voice/review-queue` already counts
 (the backfill script populates the queue FROM that scan, and every write
 since logs new findings there directly), and double-counting them under two
@@ -66,6 +72,7 @@ import threading
 import time
 
 from linklib import backup as _backup
+from linklib import homepage_status as _homepage_status
 from linklib.db import Library
 from linklib.models import models_review_is_stale
 from linklib.pricing import exa_pricing_review_is_stale
@@ -573,37 +580,40 @@ def refresher_status() -> dict:
         }
 
 
-def _stale_admin_checks_reminders(lib: Library) -> int:
-    """0-3 — how many of /admin/checks' three dated manual-attestation
-    banners (Pricing freshness, New-model awareness, Exa pricing freshness)
-    currently read stale/never-reviewed. These are computed live in the
-    admin_checks() route but never fed into run_all()'s "Live + CI" rows (they
-    aren't pass/fail checks — see webapp.checks.run_all's own comment above
-    the three banners), which is exactly why _failing_checks_count() above
-    has never counted them: nothing in run_all()'s return value represents
-    them at all. Each `_stale()` call is three settings reads plus a date
-    comparison — cheap, no reason to route it through the same TTL-cached/
-    background-refreshed path run_all() needs.
+def reminders_due(lib: Library) -> list[str]:
+    """Which dated reminders are due: "status" (the note on Home, 14 days),
+    "pricing", "models" and "exa" (the three on /admin/checks). Shown under
+    "When you have time" on the admin home, never in the red number. They are computed live in the admin_checks() route but
+    never fed into run_all()'s "Live + CI" rows (they aren't pass/fail checks —
+    see webapp.checks.run_all's own comment above the three banners). Each is a
+    settings read plus a date comparison, so there is no reason to route them
+    through the TTL-cached path run_all() needs.
 
-    Deliberately does NOT also add /admin/checks' "Database-backed copy"
-    scan violation count here — those are the same underlying findings
-    /admin/voice/review-queue already counts (scripts/backfill_voice_
-    review_queue.py populates the queue FROM that exact scan, and every
-    Library write since logs new findings into the queue directly via
-    Library._vf/log_voice_correction — see CLAUDE.md's "Voice review queue"
-    section), so adding a second count for the identical violations under
-    the /admin/checks href would double the total past what's actually
-    pending, which is precisely what was flagged as a real risk here."""
-    return sum([
-        bool(lib.pricing_freshness()["stale_ids"]),
-        models_review_is_stale(lib.get_setting("models_last_reviewed")) or _lineup_has_findings(lib),
-        exa_pricing_review_is_stale(lib.get_setting("exa_pricing_last_verified")),
-    ])
+    Deliberately does NOT also cover /admin/checks' "Database-backed copy"
+    scan — those are the same underlying findings /admin/voice/review-queue
+    already counts (scripts/backfill_voice_review_queue.py populates the queue
+    FROM that exact scan, and every Library write since logs new findings into
+    the queue directly via Library._vf/log_voice_correction — see CLAUDE.md's
+    "Voice review queue" section), so a second mention would say one thing
+    twice."""
+    due = {
+        "status": _homepage_status.status_age(lib.get_setting(_homepage_status.STATUS_REVISED_KEY))["stale"],
+        "pricing": bool(lib.pricing_freshness()["stale_ids"]),
+        "models": models_review_is_stale(lib.get_setting("models_last_reviewed")) or _lineup_has_findings(lib),
+        "exa": exa_pricing_review_is_stale(lib.get_setting("exa_pricing_last_verified")),
+    }
+    return [k for k, v in due.items() if v]
+
+
+def article_flag_count(lib: Library) -> int:
+    """Flags on saved articles that didn't load properly (one article can
+    carry two). Housekeeping: shown under "When you have time"."""
+    return lib.count_needs_content_check() + lib.count_articles_needing_manual_review()
 
 
 def _lineup_has_findings(lib: Library) -> bool:
     """True when the lineup diff, read from an already-warm Models API cache,
-    has findings. Never makes a network call (this runs on the badge path), so
+    has findings. Never makes a network call (this runs on the admin home), so
     a cold cache counts as no findings here; /admin/checks fetches and shows
     the real result."""
     try:
@@ -628,8 +638,8 @@ def _backup_stale_count(lib: Library) -> int:
     return int(_backup.backup_is_stale(lib.most_recent_successful_backup_at()))
 
 
-# Failures that must not stay quiet. One rule, read by the warning line on
-# /admin and by the two /admin/checks rows, so the three can't disagree.
+# Failures that must not stay quiet: the sentences on the two /admin/checks
+# rows. The admin home names the same two at the top of "Needs you".
 EMAIL_WARNING_DAYS = 7
 
 
@@ -650,15 +660,10 @@ def email_warning(lib: Library) -> str:
     return f"{n} email{'s' if n != 1 else ''} failed to send in the last {EMAIL_WARNING_DAYS} days."
 
 
-def health_warnings(lib: Library) -> list[tuple[str, str]]:
-    """(sentence, admin href) for each failure currently worth a warning."""
-    found = [(backup_warning(lib), "/admin/library-backup"),
-             (email_warning(lib), "/admin/inbox/email-failures")]
-    return [(text, href) for text, href in found if text]
-
-
 def open_task_counts(lib: Library) -> dict[str, int]:
-    """Non-zero open-task counts keyed by the admin href they badge."""
+    """Non-zero counts of what needs Brian, keyed by the admin page that deals
+    with each. Housekeeping stays out: see the module docstring. Every key needs
+    a sentence in webapp.app._NEEDS_YOU (tests/test_admin_home.py checks)."""
     counts = {
         # The Archive Queue's own "pending" badge (2026-09, PR 3) and the
         # "Remove content" review-queue badge (2026-09, PR 4) were both
@@ -684,14 +689,9 @@ def open_task_counts(lib: Library) -> dict[str, int]:
         "/admin/inbox/toolbox-intros": lib.count_tool_leads_since(lib.get_setting("admin_viewed_tool_leads")),
         "/admin/tools/communities": lib.count_communities_needing_attention(),
         "/admin/inbox/community-gaps": lib.community_gap_counts()["unreviewed"],
-        # _failing_checks_count() is the failing "Live + CI" run_all() rows
-        # (Brand standards, Voice standards, Typography, Hub-nav orphans,
-        # ...) — the amber "never reviewed" freshness reminders below it on
-        # the page are a genuinely separate signal (see
-        # _stale_admin_checks_reminders' own docstring for why the "33 DB
-        # voice violations" section is deliberately NOT a third addend
-        # here).
-        "/admin/checks": _failing_checks_count() + _stale_admin_checks_reminders(lib),
+        # The failing "Live + CI" run_all() rows. The three dated reminders on
+        # the same page are housekeeping, so they are not added (reminders_due).
+        "/admin/checks": _failing_checks_count(),
         "/admin/library-backup": _backup_stale_count(lib),
         "/admin/users": lib.count_pending_password_resets(),
         "/admin/inbox/email-failures": lib.count_pending_email_failures(),
@@ -705,7 +705,6 @@ def open_task_counts(lib: Library) -> dict[str, int]:
         # harmonization decision instead.
         "/admin/fpa-buddy/feedback": lib.count_unreviewed_ask_feedback(),
         "/admin/tools/software/feature-review-queue": lib.count_feature_review_queue(status="pending"),
-        "/admin/reader/backfill-content": lib.count_needs_content_check() + lib.count_articles_needing_manual_review(),
         "/admin/tools/software/name-duplicates": len(lib.find_tool_name_duplicate_candidates()),
         "/admin/compare-summary-feedback": lib.count_compare_summary_feedback(reviewed=False),
         "/admin/voice/review-queue": lib.count_open_voice_review_items(),

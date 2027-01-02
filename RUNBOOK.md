@@ -766,8 +766,8 @@ verification run from step 6.
 
 ### 7.3 If a scheduled run fails
 
-A stale or failing backup also shows as a warning line at the top of `/admin`
-and a failed "Backup is recent" row on `/admin/checks`.
+A stale or failing backup also shows first under "Needs you" on `/admin`
+and as a failed "Backup is recent" row on `/admin/checks`.
 
 Same triage as any other backup failure — this cron service is a trigger,
 not a new failure mode of its own:

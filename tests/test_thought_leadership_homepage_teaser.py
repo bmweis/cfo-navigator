@@ -120,7 +120,7 @@ def test_homepage_has_one_consolidated_thought_leadership_section(env):
             "trenches.") in html
     assert ("How to move from scorekeeper to strategic partner: stop reporting what happened, "
             "start shaping what&rsquo;s next.") in html
-    assert ("Showing up for the finance community&mdash;hosting my own podcast, speaking on "
+    assert ("Showing up for the finance community&mdash;writing for CFO Pilot and OnlyCFO, speaking on "
             "panels, co-chairing demo days and events.") in html
     assert "The F Suite" not in html
 

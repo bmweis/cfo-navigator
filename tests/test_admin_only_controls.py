@@ -129,7 +129,9 @@ def test_tiers_measured_in_chromium(pages):
             for n, h, rad, bw, bg, color in card:
                 assert abs(h - 28) < 0.6 and rad == "6px", (n, h, rad)
                 if n != "📨 Warm intro":
-                    assert bw == "1px" and bg == "rgba(0, 0, 0, 0)" and color == "rgb(31, 122, 102)", (n, bg, color)
+                    # "Manage categories" sits on the navy page itself, where seafoam-deep is the light seafoam.
+                    seafoam = "rgb(163, 229, 212)" if n.startswith("Manage categories") else "rgb(31, 122, 102)"
+                    assert bw == "1px" and bg == "rgba(0, 0, 0, 0)" and color == seafoam, (n, bg, color)
             page = measure("/tools/software/abacum", ".admin-only", w)
             for n, h, rad, bw, bg, color in page:
                 if n.endswith("Edit"):

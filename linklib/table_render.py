@@ -243,8 +243,15 @@ def _std_item(r: dict, with_metric: bool) -> str:
     return lab
 
 
+def publisher_text(r: dict) -> str:
+    """The publisher a table cell names: the report's short name when one is set ("KeyBanc"), else its source as stored
+    ("KeyBanc Capital Markets"). The same name the chart rows use, so a table and the chart above it agree. Display only;
+    the Sources entry still carries the full report name."""
+    return _cell(r.get("short_name")) or _cell(r.get("source"))
+
+
 def _report_text(r: dict, n: int | None) -> str:
-    t = " ".join(x for x in (_cell(r.get("source")), _cell(r.get("report_year"))) if x)
+    t = " ".join(x for x in (publisher_text(r), _cell(r.get("report_year"))) if x)
     per = _cell(r.get("data_period"))
     if per:
         t += f", {per}"
@@ -851,7 +858,7 @@ def build_headcount(rows: list[dict], cite) -> tuple[str, dict]:
     md = "**Total headcount (a number of people)**\n\n" + tbl
     out = excluded_counts(rows)
     if out:
-        names = "; ".join(f"{_cell(r.get('source'))} {_cell(r.get('report_year'))} ({_cell(r.get('data_period'))}, {statistic_text(r)})"
+        names = "; ".join(f"{publisher_text(r)} {_cell(r.get('report_year'))} ({_cell(r.get('data_period'))}, {statistic_text(r)})"
                           for r in out[:4])
         md += f"\n\nNot shown, not a headcount count: {names}."
     return md, {"rows": len(shown), "capped": capped, "excluded": len(out),
@@ -951,7 +958,7 @@ def build_mix(rows: list[dict], cite) -> tuple[str, dict]:
     reprint_only: list[str] = []
     small: list[str] = []
     for hr, picked in col_data:
-        label = " ".join(x for x in (_cell(hr.get("source")), _cell(hr.get("report_year"))) if x)
+        label = " ".join(x for x in (publisher_text(hr), _cell(hr.get("report_year"))) if x)
         period = _cell(hr.get("data_period"))
         # A header is the report, its edition and its period; a long period, the band, "adjacent band" and the
         # statistic go in one line under the table so the header stays short.
@@ -968,7 +975,7 @@ def build_mix(rows: list[dict], cite) -> tuple[str, dict]:
         extra = [fnames[f] for f, r in picked.items() if r.get("report_slug") != hr.get("report_slug") and f not in own]
         if extra:
             other = next((r for r in picked.values() if r.get("report_slug") != hr.get("report_slug")), None)
-            reprint_only.append(f"{', '.join(extra)} ({_cell((other or {}).get('source'))} {_cell((other or {}).get('report_year'))} prints "
+            reprint_only.append(f"{', '.join(extra)} ({publisher_text(other or {})} {_cell((other or {}).get('report_year'))} prints "
                                 f"{'it' if len(extra) == 1 else 'them'}; {label} does not)")
     if derived_idx is not None:
         head.append("Derived people")
@@ -1015,7 +1022,7 @@ def build_mix(rows: list[dict], cite) -> tuple[str, dict]:
         names = []
         for k, rs in older + extra_cols:
             r = rs[0]
-            names.append(f"{_cell(r.get('source'))} {_cell(r.get('report_year'))} ({_cell(r.get('data_period'))}, {_band_text(r)})".replace("  ", " "))
+            names.append(f"{publisher_text(r)} {_cell(r.get('report_year'))} ({_cell(r.get('data_period'))}, {_band_text(r)})".replace("  ", " "))
         out_notes.append("Not shown, another edition or band: " + "; ".join(names))
     if unnamed:
         out_notes.append("Not shown, the data does not name the function: " + "; ".join(sorted({_cell(r.get("metric")) for r in unnamed})[:6]))
