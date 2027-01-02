@@ -141,3 +141,17 @@ def test_the_question_bubble_is_gray_with_dark_words(env):
     root, _navy, light = _blocks(env._CSS)
     assert ".on-navy .ask-q-bubble{background:var(--line-strong);color:var(--ink);}" in env._CSS
     assert light["--line-strong"] == root["--line-strong"] and _contrast(light["--ink"], light["--line-strong"]) >= 4.5
+
+
+@pytest.mark.parametrize("path", ["/tools", "/tools/software", "/tools/software/compare", "/tools/software/find", "/tools/resources",
+                                  "/tools/communities", "/tools/communities/compare", "/tools/communities/find",
+                                  "/tools/communities/gap", "/tools/communities/gap?submitted=1", "/play", "/play/leaderboard"])
+def test_the_toolbox_pages_are_navy(env, path):
+    assert '<body class="on-navy">' in _client(env).get(path).text
+
+
+def test_both_light_box_lists_match(env):
+    """The colors list and the chevron list name the same boxes."""
+    colors = re.search(r"\n\.on-navy :is\((\.on-light,[^{]*),\[id=pw-nudge-banner\]", env._CSS).group(1)
+    chevron = re.search(r"\n\.on-navy :is\((\.on-light,[^{]*)\) \.disclosure-caret\{filter:none;\}", env._CSS).group(1)
+    assert colors == chevron

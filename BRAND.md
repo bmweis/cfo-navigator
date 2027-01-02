@@ -245,7 +245,8 @@ Since 2027-01-01 (Brian's pick, "navy all over") the public site runs the palett
 `#002975` is the page, white carries the headlines, and content sits in white boxes. It ships a group of pages
 at a time. First group: Home, About, Thought leadership and its articles, the calculator, How this is built,
 Contact, Privacy, the sign-in and password pages, the missing-page screen, every FP&A Buddy page, the current
-feed and the suggest-a-piece form. Next: the CFO Toolbox and directories. Admin and the reader stay on the
+feed and the suggest-a-piece form. Second group: the CFO Toolbox, the software and community directories, their
+profiles, compare pages, matchmakers and forms, Resources, and Sail, don't row. Admin and the reader stay on the
 off-white canvas.
 
 - **How:** `_page(..., navy=True)` puts `.on-navy` on `<body>`, which re-points the color tokens. Use the tokens as
@@ -259,7 +260,7 @@ off-white canvas.
 - **FP&A Buddy** keeps its own colors inside light boxes: the question card, the example, past questions, and the
   open conversation (one cream box around the whole chat). Lists and tables go in the same cream box. The two
   tape panels (current feed, benchmark reports) keep their paper color and sit straight on navy.
-- **The visitor's question bubble** in Buddy is warm gray `--line-strong` `#D6D1C4` with dark words. Navy reads as
+- **The visitor's question bubble** in Buddy and the matchmakers is warm gray `--line-strong` `#D6D1C4` with dark words. Navy reads as
   a hole in the cream box, and a lighter blue as one color too many (Brian, 2027-01-01).
 
 | On navy `#002975` | Ratio |
@@ -558,7 +559,8 @@ graffiti marks on admin tables, forms, or the chat UI.
 - **One button width per page** (2027-01, Brian: "buttons use a consistent width when on the same page").
   Put a page's buttons in a `.btn-set`: each is `--page-btn-w` (**180px**, so four fit the reading column), and on a phone they share equal
   columns. Don't set a width, padding or font size on one button to make it stand out; the navy fill does that.
-  First used on About and the Growth Engine calculator. Two buttons in a table cell keep `.btn-pair`. The
+  First used on About and the Growth Engine calculator. A row that holds more than buttons sets one width for its own:
+  a profile's top row (132px), the directory pager and the compare bar (112px). Two buttons in a table cell keep `.btn-pair`. The
   header's Sign in and the inline row-action buttons below are not part of the set.
 - **Inline row-action buttons** — a third, smaller button style for compact per-row actions inside
   a list or card (e.g. "Quick edit" / "Full edit" / "Delete" / "Generate" on a Toolbox card, "Edit

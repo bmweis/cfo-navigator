@@ -11,10 +11,15 @@ import pytest
 from linklib.db import Library
 
 MEMBER_PAGES = ["/tools/fpa-buddy", "/tools/fpa-buddy/questions", "/ask/history", "/tools/fpa-buddy/reports",
-                "/tools/fpa-buddy/reports/compare", "/library/submit"]
+                "/tools/fpa-buddy/reports/compare", "/library/submit", "/tools/software/acme", "/tools/software/find",
+                "/tools/communities/find", "/tools/submit", "/tools/communities/submit"]
 PUBLIC_PAGES = ["/", "/about", "/thought-leadership", "/contact", "/privacy", "/how-this-is-built", "/current-feed",
                 "/tools/fpa-buddy/how-it-works", "/thought-leadership/growth-engine-calculator",
-                "/login?error=1", "/forgot-password"]
+                "/login?error=1", "/forgot-password",
+                "/tools", "/tools/software", "/tools/software/acme", "/tools/software/compare?ids={tools}", "/tools/software/find",
+                "/tools/communities", "/tools/communities/peers", "/tools/communities/compare?ids={communities}",
+                "/tools/communities/find", "/tools/communities/gap", "/tools/communities/correct?community_id={one}",
+                "/tools/resources", "/play", "/play/leaderboard"]
 
 CHECK = r"""() => {
   document.querySelectorAll('details').forEach(d => { d.open = true; });
@@ -61,6 +66,13 @@ def site(monkeypatch, tmp_path):
                                       cost_usd=0.03, is_private=private,
                                       citations=[{"n": 1, "title": "Sizing", "url": "https://example.com/s", "type": "library"}])
         lib.record_ask_feedback(qid, asker, "helpful", "")
+    lib.add_tool_category("Ledgers")
+    tools = [lib.add_tool(n, f"{n} closes the books.", f"https://{n.lower()}.example.com", ["Ledgers"], approved=1, advisor=int(n == "Acme"),
+                          warm_intro_enabled=int(n == "Acme")) for n in ("Acme", "Rival")]
+    lib.add_tool_competitor(*tools)
+    communities = [lib.add_community(n, f"https://{n.lower()}.example.com", "CFOs", "$", ["FP&A"], approved=1) for n in ("Peers", "Circle")]
+    lib.add_community_competitor(*communities)
+    ids = {"{tools}": ",".join(map(str, tools)), "{communities}": ",".join(map(str, communities)), "{one}": str(communities[0])}
     lib.close()
     import webapp.app as a
     importlib.reload(a)
@@ -71,6 +83,8 @@ def site(monkeypatch, tmp_path):
         if member:
             r = client.post("/login", data={"username": "asker", "password": "supersecret"}, follow_redirects=False)
             assert r.status_code == 303
+        for mark, value in ids.items():
+            path = path.replace(mark, value)
         html = client.get(path).text
         assert '<body class="on-navy">' in html, path
         return html

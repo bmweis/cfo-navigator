@@ -2142,6 +2142,9 @@ p{margin:0 0 16px;color:var(--ink-soft);}
 .btn-set .btn{width:var(--page-btn-w);padding-left:8px;padding-right:8px;}
 @media (max-width:600px){.btn-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}
   .btn-set .btn{width:auto;}}
+/* The same rule where the row holds more than buttons: a profile's top row, the directory pager, the compare bar. */
+.tp-hero-actions .btn{width:132px;padding-left:8px;padding-right:8px;}
+:is([id=tool-pagination],[id=comm-pagination],[id=tool-compare-bar],[id=comm-compare-bar]) .btn{width:112px;}
 
 /* One button height (BRAND.md section 5). Every button-like control renders at --control-h: the height and
    vertical padding below are !important so an inline style or a page rule cannot change them. The 44px phone
@@ -2269,12 +2272,12 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 .on-navy{--bg:#002975;--ink:#FFFFFF;--ink-soft:#EEF1F7;--muted:#C9D2E8;--navy:#FFFFFF;--navy-deep:#A3E5D4;--on-navy:#002975;--accent:#FFFFFF;
   --navy-wash:rgba(255,255,255,.12);--accent-light:rgba(255,255,255,.12);
   --seafoam-deep:#A3E5D4;--seafoam-wash:rgba(163,229,212,.16);--line:#3F5C9A;--line-strong:#3F5C9A;}
-.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,[id=pw-nudge-banner],input,textarea,select){
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,[style*="background:#"],[style*="background:var(--surface"],[style*="background:var(--seafoam"],[style*="background:var(--coral"],[id=pw-nudge-banner],input,textarea,select){
   --bg:#F5F4EF;--ink:#1a1a1a;--ink-soft:#3a3833;--muted:#6F6A60;--navy:#002975;--navy-deep:#001B4F;--on-navy:#FFFFFF;--accent:#002975;
   --navy-wash:#EEF1F7;--accent-light:#EEF1F7;
   --seafoam-deep:#1F7A66;--seafoam-wash:#EAF7F2;--line:#E4E0D6;--line-strong:#D6D1C4;color:var(--ink-soft);}
 .on-navy .disclosure-caret{filter:brightness(0) invert(1);}
-.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart) .disclosure-caret{filter:none;}
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,[style*="background:#"],[style*="background:var(--surface"],[style*="background:var(--seafoam"],[style*="background:var(--coral"]) .disclosure-caret{filter:none;}
 .on-navy .site-footer{background:#001B4F;}
 /* Long reads: a cream box, dark words on light. On a wide screen the box grows past the reading column by its own
    padding, so the lines stay as long as they were. */
@@ -2291,6 +2294,10 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 .on-navy .form-error{background:#fee2e2;border-radius:10px;padding:10px 16px;}
 /* A white cut-out edge, like a sticker, so black outlines still read on navy. */
 .on-navy .missing-art{filter:drop-shadow(2px 0 0 #FFFFFF) drop-shadow(-2px 0 0 #FFFFFF) drop-shadow(0 2px 0 #FFFFFF) drop-shadow(0 -2px 0 #FFFFFF);}
+/* Toolbox pages: the picked game pill, the question bubble and the compare bar each need to stand off the navy ground. */
+.on-navy .mm-q-bubble{background:#D6D1C4;color:#1a1a1a;}
+.on-navy :is(.sdr-rank-pill,.sdr-boat-pill).sdr-active{box-shadow:0 0 0 2px #FFFFFF;}
+.on-navy :is([id=tool-compare-bar],[id=comm-compare-bar]){background:#001B4F!important;border:1px solid #3F5C9A;}
 @media(max-width:760px){.on-navy .site-nav{background:#001B4F;}}
 
 /* Standard expand/collapse indicator (Phase J1) — one shape, one rotation
@@ -8979,7 +8986,7 @@ def play_sail_dont_row(request: Request):
     finally:
         lib.close()
     body = _sdr_build_body(ranks, signed_in=_is_member(request), is_admin=_role(request) == "admin")
-    return HTMLResponse(_page("Sail, don't row—Brian Weisberg", "Sail, don't row", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Sail, don't row—Brian Weisberg", "Sail, don't row", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/play/submit")
@@ -9079,7 +9086,7 @@ def play_leaderboard(request: Request, scope: str = "week"):
 .sdr-lb-tab{font:700 12px var(--font-head);padding:7px 14px;border-radius:8px;border:1px solid var(--line);
   background:#fff;color:var(--muted);}
 .sdr-lb-tab:hover{text-decoration:none;background:var(--navy-wash);}
-.sdr-lb-tab.active{background:var(--navy);color:#fff;border-color:var(--navy);}
+.sdr-lb-tab.active{background:var(--navy);color:var(--on-navy);border-color:var(--navy);}
 .sdr-leaderboard{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;}
 .sdr-lb-row{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);font-size:14px;}
 .sdr-lb-row:last-child{border-bottom:none;}
@@ -9100,7 +9107,7 @@ visible at a glance, side by side.</p>
 <div class="sdr-leaderboard">""" + rows_html + """</div>
 </div>
 </div>"""
-    return HTMLResponse(_page("Leaderboard—Sail, don't row", "Sail, don't row", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Leaderboard—Sail, don't row", "Sail, don't row", body, role=_role(request), request=request, navy=True))
 
 
 # Query-param values for /contact's `context` param — each maps to a
@@ -9636,7 +9643,7 @@ def tools_landing(request: Request):
   </div>
 </div>
 </div>"""
-    return HTMLResponse(_page("CFO Toolbox—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("CFO Toolbox—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/software", response_class=HTMLResponse)
@@ -9781,7 +9788,7 @@ Not sure which tool's for you? {(
 .tcat-btn{{font-size:13px;font-weight:500;padding:0 14px;border-radius:20px;border:1px solid var(--line);
   background:none;color:var(--muted);cursor:pointer;white-space:nowrap;}}
 .tcat-btn:hover{{background:var(--accent-light);color:var(--ink);}}
-.tcat-active{{background:var(--accent)!important;color:#fff!important;border-color:var(--accent)!important;}}
+.tcat-active{{background:var(--accent)!important;color:var(--on-navy)!important;border-color:var(--accent)!important;}}
 #tool-pagination .btn:disabled{{opacity:.4;cursor:not-allowed;}}
 #tool-pagination .btn:disabled:hover{{background:transparent;color:var(--navy);}}
 #tool-pagination-label{{font-size:13px;color:var(--muted);}}
@@ -10374,7 +10381,7 @@ function submitIntroForm() {
   });
 }
 </script>"""
-    return HTMLResponse(_page("Software—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Software—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 # Registered before /tools/software/{slug} so "compare" isn't swallowed as a
@@ -10420,7 +10427,7 @@ def tools_software_compare(request: Request, ids: str = ""):
 to compare them side by side. Check the box on any card, then use the compare bar at the bottom of the page.</p>
 <a href="/tools/software" class="btn btn-ghost">Back to Software</a>
 </div>"""
-        return HTMLResponse(_page("Compare software—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Compare software—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     _compare_authed = _is_authed(request)
     entities, tag_diff = compare.build_software_compare(tools, citations, competitors)
@@ -10495,7 +10502,7 @@ confirmed yet.</p>
 {_CMP_SHARED_CSS}
 </style>
 <script>{_CMP_SWIPE_HINT_JS}</script>"""
-    return HTMLResponse(_page("Compare software—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Compare software—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 # Chat Matchmaker (Phase 2): same pattern as the Communities matchmaker
@@ -10542,7 +10549,7 @@ def tools_software_find(request: Request):
 .mm-answer ul,.mm-answer ol{margin:0 0 14px;padding-left:22px;}
 .mm-answer li{margin-bottom:5px;}
 .mm-answer a{color:var(--accent);}
-.mm-q-bubble{background:var(--navy);color:#fff;border-radius:14px 14px 2px 14px;padding:12px 18px;font-size:14px;font-weight:500;margin:0 0 8px auto;max-width:80%;width:fit-content;}
+.mm-q-bubble{background:var(--navy);color:var(--on-navy);border-radius:14px 14px 2px 14px;padding:12px 18px;font-size:14px;font-weight:500;margin:0 0 8px auto;max-width:80%;width:fit-content;}
 
 .mm-loading{display:flex;align-items:center;gap:10px;padding:2px 0;}
 .mm-loading .dots{display:flex;gap:5px;}
@@ -10555,7 +10562,7 @@ def tools_software_find(request: Request):
 .mm-fb{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;}
 .mm-fb-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:999px;border:1px solid var(--line-strong);
   background:var(--surface);color:var(--muted);font:600 12px var(--font-body);cursor:pointer;}
-.mm-fb-btn.sel-pos{background:var(--navy);border-color:var(--navy);color:#fff;}
+.mm-fb-btn.sel-pos{background:var(--navy);border-color:var(--navy);color:var(--on-navy);}
 .mm-fb-btn.sel-neg{background:var(--coral-wash);border-color:var(--coral-deep);color:var(--coral-deep);}
 </style>
 
@@ -10685,7 +10692,7 @@ document.addEventListener('keydown', function(e) {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') doMatch();
 });
 </script>"""
-    resp = HTMLResponse(_page("Software matchmaker—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    resp = HTMLResponse(_page("Software matchmaker—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
     _set_visitor_cookie(request, resp, session_id)
     return resp
 
@@ -11403,7 +11410,7 @@ function submitIntroForm() {{
 </style>
 {intro_modal_block}
 {feature_suggest_modal_block}"""
-    return HTMLResponse(_page(f"{tool['name']}—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page(f"{tool['name']}—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 # ---------------------------------------------------------------------------
@@ -11661,7 +11668,7 @@ def tools_resources(request: Request):
 .bench-badge{{font-size:11px;font-weight:500;border-radius:6px;padding:2px 8px;white-space:nowrap;flex-shrink:0;}}
 .bench-desc{{font-size:13px;color:var(--ink-soft);margin:0;line-height:1.5;}}
 </style>"""
-    return HTMLResponse(_page("Resources—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Resources—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 def _visitor_session_id(request: Request) -> str:
@@ -11816,7 +11823,7 @@ groups, associations, and Slack channels. Not sure which community's for you? {(
 .ccat-btn{{font-size:13px;font-weight:500;padding:0 14px;border-radius:20px;border:1px solid var(--line);
   background:none;color:var(--muted);cursor:pointer;white-space:nowrap;}}
 .ccat-btn:hover{{background:var(--accent-light);color:var(--ink);}}
-.ccat-active{{background:var(--accent)!important;color:#fff!important;border-color:var(--accent)!important;}}
+.ccat-active{{background:var(--accent)!important;color:var(--on-navy)!important;border-color:var(--accent)!important;}}
 #comm-pagination .btn:disabled{{opacity:.4;cursor:not-allowed;}}
 #comm-pagination .btn:disabled:hover{{background:transparent;color:var(--navy);}}
 #comm-pagination-label{{font-size:13px;color:var(--muted);}}
@@ -12165,7 +12172,7 @@ function goToCommPage(page) {{
 
 renderCommunities(ALL_COMMUNITIES);
 </script>"""
-    return HTMLResponse(_page("Communities—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Communities—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 def _community_geo_line(c: dict) -> str:
@@ -12268,7 +12275,7 @@ def tools_community_gap(request: Request, community_id: int = 0, q: str = "",
 <h1>Thanks, that&rsquo;s genuinely useful.</h1>
 <p style="color:var(--muted);margin:8px 0 0;line-height:1.6;">I read every one of these. If you left an email and there&rsquo;s something worth following up on, I&rsquo;ll be in touch.</p>
 </div>"""
-        return HTMLResponse(_page("Thanks—Communities", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Thanks—Communities", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     by_id = {c["id"]: c["name"] for c in communities}
     closest_name = by_id.get(community_id, "")
@@ -12341,7 +12348,7 @@ close the gap.</p>
   <button type="submit" class="btn" style="align-self:flex-start;">Submit</button>
 </form>
 </div>"""
-    return HTMLResponse(_page("Tell us where communities fall short—Communities", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Tell us where communities fall short—Communities", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/tools/communities/gap")
@@ -12379,7 +12386,7 @@ def tools_communities_submit_page(request: Request, submitted: str = ""):
 <p>Your community has been submitted for review. If approved, it'll appear in the Communities directory shortly.</p>
 <a href="/tools/communities" class="btn btn-ghost" style="margin-top:8px;">Back to Communities</a>
 </div>"""
-        return HTMLResponse(_page("Submission received: CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Submission received: CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     body = """<div class="page page-form">
 <h1>Suggest a community</h1>
@@ -12408,7 +12415,7 @@ def tools_communities_submit_page(request: Request, submitted: str = ""):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Suggest a community: CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Suggest a community: CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/tools/communities/submit")
@@ -12493,7 +12500,7 @@ def tools_communities_compare(request: Request, ids: str = ""):
 to compare them side by side. Check the box on any card, then use the compare bar at the bottom of the page.</p>
 <a href="/tools/communities" class="btn btn-ghost">Back to Communities</a>
 </div>"""
-        return HTMLResponse(_page("Compare communities—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Compare communities—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     entities, tag_diff = compare.build_communities_compare(communities, profiles, citations, similar)
 
@@ -12586,7 +12593,7 @@ confirmed yet.</p>
 .comm-star{{font-size:14px;color:#b8860b;}}
 </style>
 <script>{_CMP_SWIPE_HINT_JS}</script>"""
-    return HTMLResponse(_page("Compare communities—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Compare communities—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 # Compare Redesign Phase 2 — the AI comparison summary's feedback mechanism.
@@ -12621,7 +12628,7 @@ def compare_summary_feedback_form(request: Request, type: str = "", ids: str = "
 <button type="submit" class="btn">Submit feedback</button>
 </form>
 </div>"""
-    return HTMLResponse(_page("Flag an issue—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Flag an issue—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/compare-summary/feedback")
@@ -12646,7 +12653,7 @@ async def compare_summary_feedback_submit(request: Request):
 <p style="color:var(--muted);margin:8px 0 20px;line-height:1.6;">I'll take a look.</p>
 <a href="{_esc(back_href)}" class="btn btn-ghost">Back to comparison</a>
 </div>"""
-    return HTMLResponse(_page("Thanks—CFO Toolbox", "CFO Toolbox", body, role=_role(request)))
+    return HTMLResponse(_page("Thanks—CFO Toolbox", "CFO Toolbox", body, role=_role(request), navy=True))
 
 
 def _reviewed_toggle_html(is_reviewed: bool, toggle_url: str, *, one_way: bool = False,
@@ -12798,7 +12805,7 @@ def tools_communities_find(request: Request):
 .mm-answer ul,.mm-answer ol{margin:0 0 14px;padding-left:22px;}
 .mm-answer li{margin-bottom:5px;}
 .mm-answer a{color:var(--accent);}
-.mm-q-bubble{background:var(--navy);color:#fff;border-radius:14px 14px 2px 14px;padding:12px 18px;font-size:14px;font-weight:500;margin:0 0 8px auto;max-width:80%;width:fit-content;}
+.mm-q-bubble{background:var(--navy);color:var(--on-navy);border-radius:14px 14px 2px 14px;padding:12px 18px;font-size:14px;font-weight:500;margin:0 0 8px auto;max-width:80%;width:fit-content;}
 
 .mm-loading{display:flex;align-items:center;gap:10px;padding:2px 0;}
 .mm-loading .dots{display:flex;gap:5px;}
@@ -12811,7 +12818,7 @@ def tools_communities_find(request: Request):
 .mm-fb{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;}
 .mm-fb-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:999px;border:1px solid var(--line-strong);
   background:var(--surface);color:var(--muted);font:600 12px var(--font-body);cursor:pointer;}
-.mm-fb-btn.sel-pos{background:var(--navy);border-color:var(--navy);color:#fff;}
+.mm-fb-btn.sel-pos{background:var(--navy);border-color:var(--navy);color:var(--on-navy);}
 .mm-fb-btn.sel-neg{background:var(--coral-wash);border-color:var(--coral-deep);color:var(--coral-deep);}
 </style>
 
@@ -12941,7 +12948,7 @@ document.addEventListener('keydown', function(e) {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') doMatch();
 });
 </script>"""
-    resp = HTMLResponse(_page("Community matchmaker—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    resp = HTMLResponse(_page("Community matchmaker—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
     _set_visitor_cookie(request, resp, session_id)
     return resp
 
@@ -13000,7 +13007,7 @@ def tools_community_correct(request: Request, community_id: int = 0, submitted: 
 <h1>Thanks, that&rsquo;s genuinely useful.</h1>
 <p style="color:var(--muted);margin:8px 0 0;line-height:1.6;">I&rsquo;ll check it against the source and fix what needs fixing. If you left an email and there&rsquo;s something worth following up on, I&rsquo;ll be in touch.</p>
 </div>"""
-        return HTMLResponse(_page("Thanks—Communities", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Thanks—Communities", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     body = f"""<div class="page page-form">
 <p style="margin:0 0 4px;"><a href="/tools/communities/{_esc(community['slug'])}" style="font-size:13px;color:var(--muted);">&larr; {_esc(community['name'])}</a></p>
@@ -13017,7 +13024,7 @@ def tools_community_correct(request: Request, community_id: int = 0, submitted: 
   <button type="submit" class="btn" style="align-self:flex-start;">Submit</button>
 </form>
 </div>"""
-    return HTMLResponse(_page(f"Suggest a correction—{community['name']}", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page(f"Suggest a correction—{community['name']}", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/tools/communities/correct")
@@ -13393,7 +13400,7 @@ def tools_community_profile(request: Request, slug: str):
 .tp-verify{{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--navy);
   background:var(--coral-wash);border-radius:5px;padding:1px 6px;white-space:nowrap;}}
 </style>"""
-    resp = HTMLResponse(_page(f"{community['name']}—Communities", "CFO Toolbox", body, role=_role(request), request=request))
+    resp = HTMLResponse(_page(f"{community['name']}—Communities", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
     _set_visitor_cookie(request, resp, session_id)
     return resp
 
@@ -14010,7 +14017,7 @@ def tools_submit_page(request: Request, submitted: str = ""):
 <p>Your tool has been submitted for review. If approved, it'll appear in the CFO Toolbox shortly.</p>
 <a href="/tools/software" class="btn btn-ghost" style="margin-top:8px;">Back to CFO Toolbox</a>
 </div>"""
-        return HTMLResponse(_page("Submission received—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+        return HTMLResponse(_page("Submission received—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
     lib = _lib()
     try:
@@ -14057,7 +14064,7 @@ def tools_submit_page(request: Request, submitted: str = ""):
   </div>
 </form>
 </div>"""
-    return HTMLResponse(_page("Submit a tool—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request))
+    return HTMLResponse(_page("Submit a tool—CFO Toolbox", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/tools/submit")
