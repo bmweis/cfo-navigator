@@ -66,7 +66,7 @@ def test_tools_landing_has_4_tile_grid_with_fpa_buddy(env):
     assert 'href="/tools/resources"' in html
     assert 'href="/tools/communities"' in html
     assert 'href="/tools/fpa-buddy"' in html
-    assert ">FP&amp;A Buddy<" in html
+    assert ">Henry, your FP&amp;A buddy<" in html
     # Old 3-card layout is gone.
     assert "toolbox-cards" not in html
     assert "still being built out" not in html

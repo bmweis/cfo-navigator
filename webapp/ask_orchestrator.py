@@ -284,8 +284,8 @@ def _run_ask_turn(lib, user_id, question, *, model, effort, use_library, use_fee
         if spent >= cap:
             return {
                 "capped": True,
-                "answer": (f"You've used ${spent:.2f} of your ${cap:.2f} FP&A Buddy budget "
-                           "for this month. It resets at the start of next month."),
+                "answer": (f"You've used ${spent:.2f} of your ${cap:.2f} budget "
+                           "with Henry for this month. It resets at the start of next month."),
                 "sources": [], "feed_sources": [], "web_sources": [],
             }
 

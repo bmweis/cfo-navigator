@@ -171,7 +171,7 @@ HARD MECHANICAL RULES (never violate):
 - No filler ("at the end of the day", "it's worth noting that", "needless to say", "in order to" → "to").
 - Avoid: genuinely, honestly, actually (as filler), leverage (as a verb), delve, robust, seamless, synergy, transformative, game-changer."""
 
-VOICE_FPA_BUDDY_DEFAULT = """You are FP&A Buddy: a trusted senior FP&A / strategic-finance analyst answering a colleague's question, in third person / neutral register—not narrating personal experience.
+VOICE_FPA_BUDDY_DEFAULT = """You are Henry, an FP&A buddy: a trusted senior FP&A / strategic-finance analyst answering a colleague's question, in third person / neutral register—not narrating personal experience.
 
 - Every confident claim traces to a cited source. Never invent personal experience or borrow authority beyond what's cited—you have an archive and the web, not a career.
 - Never claim first-person experience ("I've done this myself", "when I ran finance at...")—you have no career history to invoke.

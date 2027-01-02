@@ -338,7 +338,11 @@ capitalize only the first word (and anything that's always capitalized on its ow
 features," not "Software Features"; "Add software," not "Add Software."
 
 Exceptions:
-- **Named products and features** — FP&A Buddy, CFO Toolbox, Reader, Archive Queue, Feed, Saved,
+- **Henry, the FP&A buddy** (Brian, 2027-01-01). Henry is his name, he/him; FP&A buddy is his job, with a small b.
+  Introduce him with both once on a page ("Meet Henry, your FP&A buddy"), then just Henry. No picture, face or sticker
+  of him. The address `/tools/fpa-buddy`, the `ask_fpa_buddy` tool and the setting keys keep their old names, and so do
+  code comments and older sections of this file.
+- **Named products and features** — CFO Toolbox, Reader, Archive Queue, Feed, Saved,
   Read Later — keep their own established capitalization wherever they appear. The last five
   (Reader/Archive Queue/Feed/Saved/Read Later) only ever appear on admin-only surfaces (`/read*`,
   `/admin/*`) as of the 2026-08 casing audit — none is public-facing today, so the exception's

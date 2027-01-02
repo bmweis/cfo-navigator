@@ -64,7 +64,7 @@ def test_page_is_public_no_login_required(env):
     for c in (_client(env), _member_client(env), _admin_client(env)):
         resp = c.get("/tools/fpa-buddy/how-it-works", follow_redirects=False)
         assert resp.status_code == 200
-        assert "How FP&amp;A Buddy works" in resp.text or "How FP&A Buddy works" in resp.text
+        assert "How Henry works" in resp.text
 
 
 def test_old_admin_url_no_longer_serves_the_page(env):
@@ -95,7 +95,7 @@ def test_public_audience_content_fixes(env):
     outside the repo)."""
     c = _client(env)
     body = c.get("/tools/fpa-buddy/how-it-works").text
-    assert "&larr; FP&amp;A Buddy" in body or "&larr; FP&A Buddy" in body
+    assert "&larr; Henry" in body
     assert '<a href="/admin"' not in body
     assert 'href="/admin/exa-settings"' not in body
     assert 'href="/admin/users"' not in body
@@ -135,7 +135,7 @@ def test_admin_hub_card_links_to_the_public_page(env):
     resp = c.get("/admin")
     assert resp.status_code == 200
     assert "/tools/fpa-buddy/how-it-works" in resp.text
-    assert "How FP&amp;A Buddy works" in resp.text
+    assert "How Henry works" in resp.text
 
 
 # --- CFO-audience rewrite (2026-09): diagram and engine-detail callout gone -

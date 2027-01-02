@@ -4904,8 +4904,8 @@ def login_page(request: Request, next: str = "", error: str = "", reset: str = "
     # to get in, so that one sign-in says both.
     if urlsplit(safe_next or "").path == "/tools/fpa-buddy":
         intro = (f'<div style="position:relative;">{_sticker("members only", rotate=4, top="-36px", right="0", size=14)}'
-                 f'<h1 style="line-height:1.2;">{_underline_phrase("Buddy’s got a guest list", "guest list", 3.5)}</h1></div>'
-                 '<p style="color:var(--muted);margin:4px 0 28px;">FP&amp;A Buddy answers real finance questions and shows its sources. '
+                 f'<h1 style="line-height:1.2;">{_underline_phrase("Henry’s got a guest list", "guest list", 3.5)}</h1></div>'
+                 '<p style="color:var(--muted);margin:4px 0 28px;">Meet Henry, your FP&amp;A buddy. He answers real finance questions and shows his sources. '
                  'Got a login? Come on in. If not, <a href="/contact?context=buddy-login">ask me for one</a>.</p>')
         button = "Let me in"
     else:
@@ -5495,7 +5495,7 @@ def homepage(request: Request):
       {_sticker("🚧 building", rotate=4, top="-14px", right="20px", size=14)}
       <div style="font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--seafoam-deep);text-transform:uppercase;margin-bottom:10px;">CFO Toolbox</div>
       <h3 style="margin:0 0 8px;font-family:var(--font-head);font-weight:600;font-size:19px;">Everything in the toolbox</h3>
-      <p style="font-size:14px;line-height:1.5;color:var(--muted);margin:0 0 20px;">Software, benchmarks, books, communities, and an AI research buddy.</p>
+      <p style="font-size:14px;line-height:1.5;color:var(--muted);margin:0 0 20px;">Software, benchmarks, books, communities, and Henry, your FP&amp;A buddy.</p>
       <div class="home-toolbox-rows">{toolbox_rows}</div>
       <a href="/tools" style="display:inline-block;margin-top:22px;font-family:var(--font-body);font-weight:600;font-size:14px;color:var(--navy);">See the full toolbox &rarr;</a>
       {_mcp_plain_note_html()}
@@ -5641,7 +5641,7 @@ Then Feedly emailed me about my annual renewal.
 
 Why pay another hundred or so dollars when I could rebuild the features I cared about from scratch? And so it began. It started with a personal reader and searchable library, all accessible through a chat interface. And given my desire to give back any way I can, a chat interface I could share with others.
 
-Today you can ask FP&A Buddy a question and tell it where to look: my archive, the feeds I read, or the open web within some guardrails.
+Today you can ask Henry, my FP&A buddy, a question and tell him where to look: my archive, the feeds I read, or the open web within some guardrails.
 
 Once that mostly worked, I built the rest of the [CFO Toolbox](/tools). As an early adopter, I often get asked what I think about this vendor or that one, or how they compare. As much as I'd like to keep tabs on everyone, the vendors selling into the office of the CFO have gotten crowded. And since I believe in working smart, not hard, I asked Claude to help me build tooling that scans vendor sites and turns marketing copy into consistent descriptions and feature comparisons. Still a work in progress, but it's something.
 
@@ -5649,7 +5649,7 @@ No toolbox would be complete without a place to find finance communities, benchm
 
 I built it for myself, and for my friends to use."""
 
-_HTIB_HOW_I_DECIDED_DEFAULT = """FP&A Buddy is required to trace everything to a real citation. No paraphrasing, no invented content.
+_HTIB_HOW_I_DECIDED_DEFAULT = """Henry is required to trace everything to a real citation. No paraphrasing, no invented content.
 
 All AI-generated content stays in a draft state until a human reviews it, and carries a badge showing which state it's in.
 
@@ -6003,7 +6003,7 @@ def _current_feed_hidden_footnote(feeds: list) -> str:
         '<div style="color:var(--muted);font-size:13px;margin:32px 0 0;padding-top:16px;'
         'border-top:1px solid var(--line);line-height:1.6;">'
         '<p style="margin:0 0 10px;"><strong>Not on the tape:</strong> While I wish I could '
-        "read everything, time is finite&mdash;so the Buddy also pulls from a few other "
+        "read everything, time is finite&mdash;so Henry also pulls from a few other "
         'trusted sites for more timely news and data.</p>'
         f'<ul style="margin:0;padding-left:20px;">{items_html}</ul>'
         '</div>'
@@ -6187,7 +6187,7 @@ def current_feed(request: Request):
 <p style="margin:0 0 4px;"><a href="/how-this-is-built" style="font-size:13px;color:var(--muted);">&larr; How this is built</a></p>
 <h1 style="margin-bottom:6px;">Current feed</h1>
 <p style="color:var(--ink-soft);margin:0 0 10px;font-size:15.5px;line-height:1.6;">Remember that friend who had the best mixtape? The one you couldn't get enough of and seemed to have the best stuff you didn't know existed.</p>
-<p style="color:var(--ink-soft);margin:0 0 10px;font-size:15.5px;line-height:1.6;">While I can't give you direct access to my feed, I can do the next best thing. Below is my reading list, the same list that powers the FP&amp;A Buddy, split into two eras. If the Buddy cites something from the current feed, it came from one of these or from the trusted sites listed at the bottom.</p>
+<p style="color:var(--ink-soft);margin:0 0 10px;font-size:15.5px;line-height:1.6;">While I can't give you direct access to my feed, I can do the next best thing. Below is my reading list, the same list that powers Henry, my FP&amp;A buddy, split into two eras. If Henry cites something from the current feed, it came from one of these or from the trusted sites listed at the bottom.</p>
 <p style="color:var(--muted);font-size:13px;margin:0;">Every name links to the writer's own site, not the raw feed. And the list is dynamic, changing as I change my own reading list.</p>
 <div class="cf-tape-card">
 <div class="cf-sides">
@@ -9118,7 +9118,7 @@ visible at a glance, side by side.</p>
 # from (visible in the admin inbox preview) without a schema change. Add
 # an entry here, never invent a raw string at a call site.
 _CONTACT_CONTEXT_PREFIXES = {
-    "buddy-login": "FP&A Buddy login: ",
+    "buddy-login": "Login for Henry (FP&A buddy): ",
     "missing-tool": "A tool you're missing: ",
     "resource-suggestion": "Resource suggestion: ",
 }
@@ -9284,10 +9284,10 @@ def privacy_page(request: Request):
 <p>The feedback form and the contact form both let you leave an email address, but it's optional. If you do, it's used only to follow up with you directly if there's something worth responding to. It isn't added to a mailing list or shared anywhere.</p>
 
 <h2>If you create an account</h2>
-<p>Some parts of the site (the research library, FP&amp;A Buddy) require a user account. Account passwords are stored using one-way hashing, never in plain text. Logging in sets a separate cookie that identifies your session; it doesn't track browsing elsewhere on the internet.</p>
+<p>Some parts of the site (the research library, and Henry, the FP&amp;A buddy) require a user account. Account passwords are stored using one-way hashing, never in plain text. Logging in sets a separate cookie that identifies your session; it doesn't track browsing elsewhere on the internet.</p>
 
-<h2>FP&amp;A Buddy questions</h2>
-<p>Questions you ask FP&amp;A Buddy are stored with your account so you can resume them and see your own history. By default, other users can see a question and its answer in the past-questions list, without your name. Admins can see every question and who asked it. If you tick "Keep this question private" when you ask, or use "Make private" afterward, other users never see that conversation. Admins still can. Leave out company names and figures you want kept confidential, since admins can read everything.</p>
+<h2>Questions for Henry</h2>
+<p>Questions you ask Henry, the FP&amp;A buddy, are stored with your account so you can resume them and see your own history. By default, other users can see a question and its answer in the past-questions list, without your name. Admins can see every question and who asked it. If you tick "Keep this question private" when you ask, or use "Make private" afterward, other users never see that conversation. Admins still can. Leave out company names and figures you want kept confidential, since admins can read everything.</p>
 
 <h2>Contact form</h2>
 <p>Messages sent through the contact form are stored so I can respond to them, and are not used for anything else.</p>
@@ -9501,7 +9501,7 @@ _TOOLBOX_TILES = (
      "channels&mdash;searchable and filterable, with a Community matchmaker if you&rsquo;re unsure "
      "which one fits.",
      "CFO and finance communities worth joining."),
-    ("/tools/fpa-buddy", "FP&amp;A Buddy", _ICON_BRAIN,
+    ("/tools/fpa-buddy", "Henry, your FP&amp;A buddy", _ICON_BRAIN,
      "An AI research assistant trained on the frameworks and metrics I actually use&mdash;ask it a "
      "real FP&amp;A question, get a sourced answer instead of a half-day of Googling.",
      "Ask a real FP&amp;A question, get a sourced answer."),
@@ -25720,8 +25720,9 @@ def fpa_buddy_page(request: Request, q: str = "", pq: str = "", helpful: str = "
 <div class="fpa-intro-layout">
   <div class="fpa-intro-area-intro">
     <span class="ask-eyebrow">CFO Navigator</span>
-    <h1 style="margin-bottom:6px;">FP&amp;A Buddy</h1>
-    <p style="color:var(--ink-soft);margin:0 0 12px;font-size:15.5px;line-height:1.6;">Ask a real FP&amp;A question and get an answer with its sources, not half a day of Googling. It pulls from a research archive I curate by hand, and it remembers the thread, so you can follow up.</p>
+    <h1 style="margin-bottom:6px;">Meet Henry, your FP&amp;A buddy</h1>
+    <p style="color:var(--ink-soft);margin:0 0 12px;font-size:15.5px;line-height:1.6;">He's here to answer the burning questions you have as a finance leader, whether that's benchmarks, frameworks or the tough calls in between.</p>
+    <p style="color:var(--ink-soft);margin:0 0 12px;font-size:15.5px;line-height:1.6;">Henry has read everything in Brian's digital archive and every benchmarking study he can get his hands on, and he does his best to keep an eye on Brian's content feed.</p>
     <p class="ask-teaser"><a href="/tools/fpa-buddy/how-it-works">How it works &rarr;</a><span class="ask-teaser-sep" aria-hidden="true">&middot;</span><a href="/tools/fpa-buddy/reports">Benchmark reports &rarr;</a></p>
     <div class="fpa-live-actions" id="fpa-live-actions">
       <button type="button" class="ask-ctl ask-ctl-sm ask-ctl-w" id="ask-new" onclick="doneThread()">New conversation</button>
@@ -27215,7 +27216,7 @@ function highlightRecent() {{
 }}
 </script>"""
 
-    return HTMLResponse(_page("FP&A Buddy—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
+    return HTMLResponse(_page("Henry, your FP&A buddy—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.get("/tools/fpa-buddy/questions", response_class=HTMLResponse)
@@ -27261,7 +27262,7 @@ def fpa_buddy_questions(request: Request, pq: str = "", helpful: str = "", page:
     heading = ("Matching questions" if pq.strip() else "Helpful questions only" if helpful_only else "All questions")
     body = f"""<div class="page page-standard">
 <div class="ask-list-page">
-<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
+<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; Henry</a></p>
 <h1>{heading} ({total})</h1>
 <div class="on-light article-sheet" style="margin-top:14px;">
 <form method="get" action="/tools/fpa-buddy/questions" class="ask-pq-form" style="margin:0 0 14px;">
@@ -27284,7 +27285,7 @@ def fpa_buddy_questions(request: Request, pq: str = "", helpful: str = "", page:
 function resumeConvoById(id) {{ location.href = '/tools/fpa-buddy?resume=' + encodeURIComponent(id); }}
 </script>
 </div>"""
-    return HTMLResponse(_page("Past questions—FP&A Buddy—Brian Weisberg", "CFO Toolbox", body,
+    return HTMLResponse(_page("Past questions—Henry—Brian Weisberg", "CFO Toolbox", body,
                               role=_role(request), request=request, navy=True))
 
 
@@ -27716,13 +27717,13 @@ def ask_history(request: Request, page: int = 1):
 
     rows_html = "".join(_card(c) for c in shown) or \
         ('<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;'
-         'padding:32px;text-align:center;color:var(--muted);">You haven&rsquo;t asked FP&amp;A Buddy anything yet. '
+         'padding:32px;text-align:center;color:var(--muted);">You haven&rsquo;t asked Henry anything yet. '
          '<a href="/tools/fpa-buddy">Ask a question &rarr;</a></div>')
 
     body = f"""<div class="page page-standard">
 <div class="ask-list-page">
-<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
-<h1>Your FP&amp;A Buddy history</h1>
+<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; Henry</a></p>
+<h1>Your questions for Henry</h1>
 <p style="color:var(--muted);margin:4px 0 22px;">Every question you&rsquo;ve asked, with the answer and what it cost. Others can&rsquo;t see this page or your usage&mdash;it&rsquo;s yours alone. Unless you mark a question private, it may also appear in the <a href="/tools/fpa-buddy#past-questions">past questions list</a> for other users to browse, without your name. See the <a href="/privacy">privacy policy</a>.</p>
 <div class="on-light article-sheet">
 <div style="background:var(--navy-wash);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:22px;font-size:14px;">
@@ -27739,7 +27740,7 @@ def ask_history(request: Request, page: int = 1):
 .convo-chip{{display:inline-flex;align-items:center;margin-top:10px;font-size:12px;font-weight:600;color:var(--navy);background:var(--seafoam);border-radius:999px;padding:4px 12px;}}
 </style>
 </div>"""
-    return HTMLResponse(_page("Your FP&A Buddy history—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
+    return HTMLResponse(_page("Your questions for Henry—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 @app.post("/save")
@@ -29892,14 +29893,14 @@ def fpa_buddy_reports_page(request: Request):
                      f'<div class="rp-meta">{meta}</div></div>{q}{sticker}</li>')
     hidden = n_all - n_listed
     foot = (f'<p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Some reports are hidden from this list ({hidden} of {n_all}). '
-            'Buddy still quotes them, with a link to the publisher.</p>') if hidden and rows else ""
+            'Henry still quotes them, with a link to the publisher.</p>') if hidden and rows else ""
     chart = (f'<ol class="rp-chart">{"".join(items)}</ol>' if rows else
              '<p style="margin:18px 0 0;font-size:16px;color:var(--ink-soft);">No reports are listed yet.</p>')
     body = f"""<div class="page page-standard article-atlantic">
 <div class="tool-prose">
-<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
+<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; Henry</a></p>
 <h1>The benchmark charts</h1>
-<p style="color:var(--ink-soft);margin:-4px 0 0;font-size:15px;line-height:1.6;">Every report FP&amp;A Buddy quotes figures from, newest drop first. Names link to the publisher; I don't host the files.</p>
+<p style="color:var(--ink-soft);margin:-4px 0 0;font-size:15px;line-height:1.6;">Every report Henry quotes figures from, newest drop first. Names link to the publisher; I don't host the files.</p>
 {chart}
 {foot}
 <p style="margin:18px 0 0;font-size:14px;"><a href="/tools/fpa-buddy/reports/compare" style="color:var(--accent);">Compare what each report prints for one metric &rarr;</a></p>
@@ -30124,9 +30125,9 @@ def fpa_buddy_how_it_works(request: Request):
 
     body = f"""<div class="page page-standard article-atlantic">
 <div class="tool-prose">
-<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; FP&amp;A Buddy</a></p>
-<h1>How FP&amp;A Buddy works</h1>
-<p style="color:var(--ink-soft);margin:-4px 0 24px;font-size:15px;line-height:1.6;">Ask it a finance question and it answers from sources I picked, with citations you can check.</p>
+<p style="margin:0 0 4px;"><a href="/tools/fpa-buddy" style="font-size:13px;color:var(--muted);">&larr; Henry</a></p>
+<h1>How Henry works</h1>
+<p style="color:var(--ink-soft);margin:-4px 0 24px;font-size:15px;line-height:1.6;">Ask Henry a finance question and he answers from sources I picked, with citations you can check.</p>
 <p style="color:var(--ink-soft);margin:-16px 0 24px;font-size:15px;line-height:1.6;">That second part is the point. Most AI tools ask you to trust the answer. This one makes every claim traceable to a real passage in a real source, by a mechanism the model can't talk its way around.</p>
 
 <div class="on-light article-sheet">
@@ -30152,7 +30153,7 @@ def fpa_buddy_how_it_works(request: Request):
 
 <section>
 <h3 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 8px;">Where the benchmark numbers come from</h3>
-<p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">Benchmark figures don't come from the model's memory. I load each report's own tables into a database, row by row, with the band, the period, the definition and the page it was printed on. When you ask &ldquo;what's a typical CAC payback at $20M to $50M?&rdquo;, Buddy looks those rows up and code writes the sentence: the figure first, then the report, then the page in the sources.</p>
+<p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">Benchmark figures don't come from the model's memory. I load each report's own tables into a database, row by row, with the band, the period, the definition and the page it was printed on. When you ask &ldquo;what's a typical CAC payback at $20M to $50M?&rdquo;, Henry looks those rows up and code writes the sentence: the figure first, then the report, then the page in the sources.</p>
 <p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">Nothing is averaged across reports. Two reports only count as agreeing when they measure the same thing, the same way, for the same size band and period. When they don't, you see each one with its own definition, rather than a blended number nobody published.</p>
 <p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">After an answer is written, code checks each figure's citation and repairs any flagged sentence.</p>
 <p style="margin:0;font-size:16px;color:var(--ink-soft);line-height:1.65;">Members can see the reports themselves on the <a href="/tools/fpa-buddy/reports" style="color:var(--accent);">benchmark reports page</a>, each linked to its publisher. I don't host the files.</p>
@@ -30180,7 +30181,7 @@ def fpa_buddy_how_it_works(request: Request):
 <section>
 <h3 style="font-size:14px;font-weight:700;color:var(--navy);margin:0 0 8px;">What it costs</h3>
 <p style="margin:0 0 10px;font-size:16px;color:var(--ink-soft);line-height:1.65;">There's a monthly dollar cap per person (currently ${default_cap:.2f} by default), and you can see your own spend against it from the tool itself.</p>
-<p style="margin:0;font-size:16px;color:var(--ink-soft);line-height:1.65;">It's priced from real usage rather than a query count, so a short question costs what a short question costs. The Depth menu shows a typical cost for a simple question at each level, and every answer shows what that question actually cost. When you hit the cap, Buddy says so instead of answering, and it resets at the start of the month.</p>
+<p style="margin:0;font-size:16px;color:var(--ink-soft);line-height:1.65;">It's priced from real usage rather than a query count, so a short question costs what a short question costs. The Depth menu shows a typical cost for a simple question at each level, and every answer shows what that question actually cost. When you hit the cap, Henry says so instead of answering, and it resets at the start of the month.</p>
 </section>
 
 <section>
@@ -30198,7 +30199,7 @@ def fpa_buddy_how_it_works(request: Request):
 thead .cc-cell{{border-bottom:2px solid var(--line);}}
 </style>
 </div>"""
-    return HTMLResponse(_page("How FP&A Buddy works—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
+    return HTMLResponse(_page("How Henry works—Brian Weisberg", "CFO Toolbox", body, role=_role(request), request=request, navy=True))
 
 
 def _enrich_model_label(model_id: str) -> str:

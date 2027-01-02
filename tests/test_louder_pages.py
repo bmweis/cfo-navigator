@@ -83,10 +83,10 @@ def test_buddy_sign_in_says_what_it_is_and_how_to_get_in(env):
     r = c.get("/tools/fpa-buddy")
     assert r.status_code == 200 and "/login" in str(r.url)
     body = _main(r.text)
-    assert "guest list" in body and "shows its sources" in body
+    assert "guest list" in body and "Meet Henry, your FP&amp;A buddy" in body and "shows his sources" in body
     assert 'href="/contact?context=buddy-login"' in body
     assert 'name="next" value="/tools/fpa-buddy"' in body
-    assert "FP&amp;A Buddy login: " in c.get("/contact?context=buddy-login").text
+    assert "Login for Henry (FP&amp;A buddy): " in c.get("/contact?context=buddy-login").text
 
 
 def test_every_other_sign_in_stays_plain(env):
