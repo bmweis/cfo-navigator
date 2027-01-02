@@ -263,11 +263,11 @@ def test_admin_queue_renders_public_flag_with_dismiss_not_approve(env):
     client.post("/login", data={"username": "admin", "password": "adminpass"})
     r = client.get("/admin/tools/software/feature-review-queue")
     assert r.status_code == 200
-    assert "Public suggestions" in r.text
-    assert "Flag/question" in r.text
+    assert "asked about this on" in r.text
+    assert "/approve" not in r.text          # a question has nothing to approve
     assert "This doesn&#x27;t look right anymore." in r.text or "doesn&rsquo;t look right" in r.text or "doesn't look right" in r.text
     assert "Jane Smith" in r.text
-    assert "Dismiss" in r.text
+    assert ">Clear this</button>" in r.text
 
 
 def test_admin_queue_renders_public_new_feature_with_approve(env):
@@ -292,5 +292,5 @@ def test_admin_queue_renders_public_new_feature_with_approve(env):
     client.post("/login", data={"username": "admin", "password": "adminpass"})
     r = client.get("/admin/tools/software/feature-review-queue")
     assert r.status_code == 200
-    assert "Multi-Entity Consolidation" in r.text
-    assert "Approve" in r.text
+    assert "Add &ldquo;Multi-Entity Consolidation&rdquo; to" in r.text
+    assert ">Add it</button>" in r.text

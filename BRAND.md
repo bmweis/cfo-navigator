@@ -562,7 +562,7 @@ graffiti marks on admin tables, forms, or the chat UI.
   columns. Don't set a width, padding or font size on one button to make it stand out; the navy fill does that.
   First used on About and the Growth Engine calculator. A row that holds more than buttons sets one width for its own:
   a profile's top row (132px), the directory pager and the compare bar (112px), the admin home (160px,
-  `_ADMIN_HOME_CSS`). Two buttons in a table cell keep `.btn-pair`. The
+  `_ADMIN_HOME_CSS`), the two review screens (150px and 200px, `_DECISION_CSS`). Two buttons in a table cell keep `.btn-pair`. The
   header's Sign in and the inline row-action buttons below are not part of the set.
 - **Inline row-action buttons** — a third, smaller button style for compact per-row actions inside
   a list or card (e.g. "Quick edit" / "Full edit" / "Delete" / "Generate" on a Toolbox card, "Edit

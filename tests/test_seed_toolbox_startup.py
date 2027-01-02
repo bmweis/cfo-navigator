@@ -212,8 +212,88 @@ def test_seed_toolbox_never_reverts_a_regenerated_description(app_client):
     assert row["description"] != seed_entry["description"]
 
 
+def _seed_said(lib, table, row_id, column, value):
+    """As if an earlier boot had read `value` from the starter list, so this
+    boot sees a list that has changed since."""
+    lib.note_seed_value(table, row_id, column, value, value)
+    lib.save_seed_values()
+
+
+def _boot():
+    import importlib, webapp.app as appmod
+    importlib.reload(appmod)
+    from fastapi.testclient import TestClient
+    with TestClient(appmod.app):
+        pass
+
+
+def _conflicts(lib, row_id):
+    return [i for i in lib.list_voice_review_queue(status="open")
+            if i["rule"] == "seed-disagreement" and i["row_id"] == str(row_id)]
+
+
+def test_an_edit_made_on_the_site_is_never_questioned(app_client):
+    """2027-01: the Abacum question. Brian ticks the advisor box and renames a
+    vendor; the starter list hasn't changed, so no deploy asks about it."""
+    from linklib.db import Library
+    from scripts.seed_tools import TOOLS
+
+    seed = TOOLS[0]
+    lib = Library(app_client)
+    tid = lib.add_tool(seed["name"], "d", seed["url"], [], approved=1, advisor=0)
+    lib.close()
+    _boot()
+    lib = Library(app_client)
+    lib.conn.execute("UPDATE tools SET advisor=1, name='My own name' WHERE id=?", (tid,))
+    lib.conn.commit()
+    lib.close()
+    _boot()
+    lib = Library(app_client)
+    try:
+        assert _conflicts(lib, tid) == []
+        row = lib.get_tool(tid)
+        assert row["advisor"] == 1 and row["name"] == "My own name"
+    finally:
+        lib.close()
+
+
+def test_the_first_boot_that_remembers_asks_nothing(app_client):
+    from linklib.db import Library
+    from scripts.seed_tools import TOOLS
+
+    seed = TOOLS[0]
+    lib = Library(app_client)
+    tid = lib.add_tool("Already renamed", "d", seed["url"], [], approved=1, advisor=1)
+    lib.close()
+    _boot()
+    lib = Library(app_client)
+    try:
+        assert _conflicts(lib, tid) == []
+        assert "tools:%d:name" % tid in lib.get_setting("seed_values_seen")
+    finally:
+        lib.close()
+
+
+def test_a_changed_starter_list_asks_once_and_a_match_asks_nothing(app_client):
+    from linklib.db import Library
+
+    lib = Library(app_client)
+    try:
+        tid = lib.add_tool("Acme", "d", "https://acme.example", [], approved=1)
+        assert lib.note_seed_value("tools", tid, "name", "Acme", "Acme") == 0
+        assert lib.note_seed_value("tools", tid, "name", "Acme", "Acme Two") != 0       # changed: ask
+        assert lib.note_seed_value("tools", tid, "name", "Acme", "Acme Two") == 0       # same as last time
+        assert len(_conflicts(lib, tid)) == 1
+        other = lib.add_tool("Beta", "d", "https://beta.example", [], approved=1)
+        lib.note_seed_value("tools", other, "name", "Beta", "Old Beta")
+        assert lib.note_seed_value("tools", other, "name", "Beta", "Beta") == 0         # changed to what the site says
+        assert _conflicts(lib, other) == []
+    finally:
+        lib.close()
+
+
 def test_seed_toolbox_still_syncs_name(app_client):
-    """name divergence is still detected on every boot, but — per the
+    """A name that differs from a CHANGED starter list is still detected, but — per the
     2026-09 seed-sync-overwrite fix (CLAUDE.md's Part 1 writeup) — it no
     longer silently overwrites the live value the way it used to. The live
     name stays exactly what an admin set it to; the divergence is queued
@@ -231,6 +311,7 @@ def test_seed_toolbox_still_syncs_name(app_client):
     lib = Library(app_client)
     tool_id = lib.add_tool("Old Name Before A Rename", seed_entry["description"],
                             seed_entry["url"], seed_entry["categories"], approved=1)
+    _seed_said(lib, "tools", tool_id, "name", "An older starter name")
     lib.close()
 
     import importlib, webapp.app as appmod
@@ -275,6 +356,7 @@ def test_seed_toolbox_no_longer_silently_flips_tool_advisor(app_client):
     tool_id = lib.add_tool(seed_entry["name"], seed_entry["description"],
                             seed_entry["url"], seed_entry["categories"],
                             approved=1, advisor=1)  # stored as True, disagreeing with seed
+    _seed_said(lib, "tools", tool_id, "advisor", "True")
     lib.close()
 
     import importlib, webapp.app as appmod
@@ -315,6 +397,7 @@ def test_seed_toolbox_no_longer_silently_flips_community_advisor(app_client):
         cost_band=seed_entry["cost_band"], categories=seed_entry["categories"],
         approved=1, advisor=0,  # stored as False, disagreeing with seed
     )
+    _seed_said(lib, "communities", community_id, "advisor", "False")
     lib.close()
 
     import importlib, webapp.app as appmod
@@ -353,6 +436,7 @@ def test_seed_toolbox_advisor_disagreement_does_not_reopen_after_keep_mine(app_c
     tool_id = lib.add_tool(seed_entry["name"], seed_entry["description"],
                             seed_entry["url"], seed_entry["categories"],
                             approved=1, advisor=1)
+    _seed_said(lib, "tools", tool_id, "advisor", "True")
     lib.close()
 
     import importlib, webapp.app as appmod
