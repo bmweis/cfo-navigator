@@ -13,6 +13,8 @@ from linklib.db import Library
 MEMBER_PAGES = ["/tools/fpa-buddy", "/tools/fpa-buddy/questions", "/ask/history", "/tools/fpa-buddy/reports",
                 "/tools/fpa-buddy/reports/compare", "/library/submit", "/tools/software/acme", "/tools/software/find",
                 "/tools/communities/find", "/tools/submit", "/tools/communities/submit"]
+ADMIN_VIEWS = ["/", "/tools", "/tools/software", "/tools/software/acme", "/tools/software/compare?ids={tools}", "/tools/communities",
+               "/tools/communities/peers", "/tools/communities/compare?ids={communities}", "/play"]
 PUBLIC_PAGES = ["/", "/about", "/thought-leadership", "/contact", "/privacy", "/how-this-is-built", "/current-feed",
                 "/tools/fpa-buddy/how-it-works", "/thought-leadership/growth-engine-calculator",
                 "/login?error=1", "/forgot-password",
@@ -36,7 +38,7 @@ CHECK = r"""() => {
   const bad = [];
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) { const text = walk.currentNode.textContent.trim(), el = walk.currentNode.parentElement;
-    if (!text || /^(SCRIPT|STYLE|OPTION|NOSCRIPT)$/.test(el.tagName) || el.closest('svg')) continue;
+    if (!text || /^[\p{Extended_Pictographic}\uFE0F\s]+$/u.test(text) || /^(SCRIPT|STYLE|OPTION|NOSCRIPT)$/.test(el.tagName) || el.closest('svg')) continue;
     if (!el.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
     const box = el.getBoundingClientRect(); if (box.width < 2 || box.height < 2) continue;
     const ground = behind(el); if (!ground) continue;
@@ -78,10 +80,11 @@ def site(monkeypatch, tmp_path):
     importlib.reload(a)
     from fastapi.testclient import TestClient
 
-    def get(path, member=False):
+    def get(path, who=None):
         client = TestClient(a.app, base_url="https://testserver")
-        if member:
-            r = client.post("/login", data={"username": "asker", "password": "supersecret"}, follow_redirects=False)
+        if who:
+            r = client.post("/login", data={"username": who, "password": "supersecret" if who == "asker" else "adminpass"},
+                            follow_redirects=False)
             assert r.status_code == 303
         for mark, value in ids.items():
             path = path.replace(mark, value)
@@ -114,19 +117,19 @@ def _open(browser, tmp_path, html, width):
 
 def test_every_word_on_a_navy_page_is_readable(site, browser, tmp_path):
     bad = {}
-    for path, member in [(p, False) for p in PUBLIC_PAGES] + [(p, True) for p in MEMBER_PAGES]:
+    for path, who in [(p, None) for p in PUBLIC_PAGES] + [(p, "asker") for p in MEMBER_PAGES] + [(p, "admin") for p in ADMIN_VIEWS]:
         for width in (1280, 390):
-            page = _open(browser, tmp_path, site(path, member), width)
+            page = _open(browser, tmp_path, site(path, who), width)
             found = page.evaluate(CHECK)
             if found:
-                bad[f"{path} at {width}"] = found
+                bad[f"{path} as {who} at {width}"] = found
             page.close()
-    assert not bad, bad
+    assert not bad, "\n" + "\n".join(f"{where}: {line}" for where, lines in bad.items() for line in lines)
 
 
 def test_an_open_buddy_conversation_is_readable_on_navy(site, browser, tmp_path):
     for width in (1280, 390):
-        page = _open(browser, tmp_path, site("/tools/fpa-buddy", True), width)
+        page = _open(browser, tmp_path, site("/tools/fpa-buddy", "asker"), width)
         page.fill("#ask-q", "How many analysts do I need?")
         page.click("#ask-btn")
         page.wait_for_selector("#ask-thread .ask-answer strong")

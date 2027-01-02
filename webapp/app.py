@@ -2272,12 +2272,12 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 .on-navy{--bg:#002975;--ink:#FFFFFF;--ink-soft:#EEF1F7;--muted:#C9D2E8;--navy:#FFFFFF;--navy-deep:#A3E5D4;--on-navy:#002975;--accent:#FFFFFF;
   --navy-wash:rgba(255,255,255,.12);--accent-light:rgba(255,255,255,.12);
   --seafoam-deep:#A3E5D4;--seafoam-wash:rgba(163,229,212,.16);--line:#3F5C9A;--line-strong:#3F5C9A;}
-.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,[style*="background:#"],[style*="background:var(--surface"],[style*="background:var(--seafoam"],[style*="background:var(--coral"],[id=pw-nudge-banner],input,textarea,select){
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background:var(--surface"],[style*="background:var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"],[id=pw-nudge-banner],input,textarea,select){
   --bg:#F5F4EF;--ink:#1a1a1a;--ink-soft:#3a3833;--muted:#6F6A60;--navy:#002975;--navy-deep:#001B4F;--on-navy:#FFFFFF;--accent:#002975;
   --navy-wash:#EEF1F7;--accent-light:#EEF1F7;
   --seafoam-deep:#1F7A66;--seafoam-wash:#EAF7F2;--line:#E4E0D6;--line-strong:#D6D1C4;color:var(--ink-soft);}
 .on-navy .disclosure-caret{filter:brightness(0) invert(1);}
-.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,[style*="background:#"],[style*="background:var(--surface"],[style*="background:var(--seafoam"],[style*="background:var(--coral"]) .disclosure-caret{filter:none;}
+.on-navy :is(.on-light,.home-status,.home-toolbox-panel,.tl-card,.ask-card,.ask-example,.ask-sim,.ask-pq,[id=ask-thread],.cf-tape-card,.rp-chart,.tool-card,.comm-card,.bench-card,.tp-card,.mm-card,.mm-answer,.intro-modal,.cmp-summary,.table-frame,.sdr-leaderboard,.sdr-rank-pill,.sdr-boat-pill,.sdr-stage,.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared,.mm-fb-btn,.sdr-lb-tab:not(.active),[style*="background:#"],[style*="background:var(--surface"],[style*="background:var(--seafoam"],[style*="background:var(--coral"],[style*="background: var(--coral"]) .disclosure-caret{filter:none;}
 .on-navy .site-footer{background:#001B4F;}
 /* Long reads: a cream box, dark words on light. On a wide screen the box grows past the reading column by its own
    padding, so the lines stay as long as they were. */
@@ -2296,6 +2296,8 @@ select:disabled{background-image:var(--indicator-chevron-img-muted)!important;}
 .on-navy .missing-art{filter:drop-shadow(2px 0 0 #FFFFFF) drop-shadow(-2px 0 0 #FFFFFF) drop-shadow(0 2px 0 #FFFFFF) drop-shadow(0 -2px 0 #FFFFFF);}
 /* Toolbox pages: the picked game pill, the question bubble and the compare bar each need to stand off the navy ground. */
 .on-navy .mm-q-bubble{background:#D6D1C4;color:#1a1a1a;}
+.on-navy .tp-fn-mark{color:var(--muted);}
+.on-navy :is(.tp-cat-pill,.tool-cat,.comm-cat,.tp-verify,.cc-verify,.tool-desc-verify,.comm-desc-verify,.cmp-tag-shared){color:var(--navy);}
 .on-navy :is(.sdr-rank-pill,.sdr-boat-pill).sdr-active{box-shadow:0 0 0 2px #FFFFFF;}
 .on-navy :is([id=tool-compare-bar],[id=comm-compare-bar]){background:#001B4F!important;border:1px solid #3F5C9A;}
 @media(max-width:760px){.on-navy .site-nav{background:#001B4F;}}
