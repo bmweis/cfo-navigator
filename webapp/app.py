@@ -44383,11 +44383,13 @@ async def admin_voice_review_queue(request: Request, error: str = ""):
             keep_all = ""
             if len(conflicts) > 1:
                 ids = "".join(f'<input type="hidden" name="item_ids" value="{c["id"]}">' for c in conflicts)
-                keep_all = (f'<form method="post" action="/admin/voice/review-queue/bulk-resolve" style="margin:0 0 14px;">'
+                keep_all = (f'<div class="dq-box"><h2>Keep yours on all {len(conflicts)}?</h2>'
+                            f'<p>That changes nothing on the site and settles every question below.</p>'
+                            f'<form method="post" action="/admin/voice/review-queue/bulk-resolve" style="margin:0;">'
                             f'<input type="hidden" name="action" value="keep_mine">{ids}'
-                            f'<div class="dq-acts" style="margin-top:0;"><button type="submit" class="btn btn-ghost">'
-                            f'Keep mine on all {len(conflicts)}</button></div></form>')
-            conflict_html = (keep_all + '<div class="dq-list">'
+                            f'<div class="dq-acts"><button type="submit" class="btn btn-ghost">'
+                            f'Keep mine on all {len(conflicts)}</button></div></form></div>')
+            conflict_html = ('<div class="dq-list">' + keep_all
                              + "".join(_voice_conflict_card_html(lib, c) for c in conflicts) + "</div>")
 
         # One table per (section, rule): what needs an answer first, then the
