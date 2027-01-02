@@ -3,6 +3,8 @@
 
   --products  tool_id, tool, product, categories, sold_as, requires,
               source_url, verified_as_of[, note]
+              tool_id may be blank for a vendor just added, if only one vendor
+              has that name.
               categories: names separated by "; ", or blank.
               sold_as: standalone, add_on (requires = the vendor product it
               needs), bundle, or unknown (the vendor doesn't say).
@@ -24,7 +26,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from linklib.db import Library, resolve_db_path
-from scripts.load_feature_map import _read
+from scripts.load_feature_map import _read, find_tool
 
 
 def plan(lib: Library, rows: list[dict]) -> tuple[dict[int, list[dict]], int, list[str]]:
@@ -38,8 +40,8 @@ def plan(lib: Library, rows: list[dict]) -> tuple[dict[int, list[dict]], int, li
     existing = 0
     for n, r in enumerate(rows, 2):
         where = f"line {n}"
-        tool = tools.get(int(r["tool_id"])) if r.get("tool_id", "").isdigit() else None
-        if not tool or tool["name"].lower() != r.get("tool", "").lower():
+        tool = find_tool(tools, r.get("tool_id", ""), r.get("tool", ""))
+        if not tool:
             problems.append(f"{where}: vendor {r.get('tool_id')} is not {r.get('tool')!r} in this database")
             continue
         names = [c.strip() for c in r.get("categories", "").split(";") if c.strip()]

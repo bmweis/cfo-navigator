@@ -17,7 +17,7 @@ from linklib.db import DuplicateURLError, Library, normalize_url, resolve_db_pat
 
 TOOLS = [
     {
-        "name": "Sequence",
+        "name": "Sequence (acquired by Intuit)",
         "url": "https://www.sequencehq.com",
         "description": "CPQ, billing, usage metering, and revenue recognition for B2B SaaS in one platform. Automates the quote-to-cash workflow end to end, from contract terms through invoicing to recognized revenue.",
         "categories": ["Revenue"],
@@ -156,13 +156,13 @@ TOOLS = [
         "categories": ["Procurement/Spend"],
     },
     {
-        "name": "TaxJar",
+        "name": "TaxJar (acquired by Stripe)",
         "url": "https://www.taxjar.com",
         "description": "Sales tax automation for e-commerce and SaaS: real-time calculations, nexus tracking, and returns filing across all US states and select international jurisdictions.",
         "categories": ["Tax Management"],
     },
     {
-        "name": "Orb",
+        "name": "Orb (acquired by Adyen)",
         "url": "https://www.withorb.com",
         "description": "Usage-based billing infrastructure for SaaS. Ingests raw usage events, models pricing plans, and generates invoices, with native integrations to CRM, data warehouse, and payment processor rather than a standalone ledger.",
         "categories": ["Revenue"],
@@ -198,7 +198,7 @@ TOOLS = [
         "categories": ["Procurement/Spend"],
     },
     {
-        "name": "Glean",
+        "name": "Glean (acquired by Pipe)",
         "url": "https://www.glean.ai",
         "description": "SaaS spend management that analyzes software invoices and contracts to surface savings opportunities, flag duplicates, and benchmark pricing against market rates.",
         "categories": ["Procurement/Spend"],
@@ -216,13 +216,13 @@ TOOLS = [
         "categories": ["Procurement/Spend"],
     },
     {
-        "name": "Teampay",
+        "name": "Teampay (acquired by Paystand)",
         "url": "https://www.paystand.com/expenses",
         "description": "Distributed spend management with conversational intake: employees request purchases via chat, approvals route automatically, and spend hits corporate cards with built-in controls.",
         "categories": ["Procurement/Spend"],
     },
     {
-        "name": "Metronome",
+        "name": "Metronome (acquired by Stripe)",
         "url": "https://www.metronome.com",
         "description": "Usage-based billing for cloud and AI companies. Ingests product usage events, models flexible pricing plans, and generates invoices at high transaction volume — built for metering, not flat subscriptions.",
         "categories": ["Revenue"],
@@ -314,7 +314,7 @@ TOOLS = [
         "categories": ["ERP"],
     },
     {
-        "name": "NetSuite",
+        "name": "NetSuite (acquired by Oracle)",
         "url": "https://www.netsuite.com",
         "description": "Cloud ERP and the dominant mid-market to enterprise accounting and operations system, owned by Oracle. Covers financial management, inventory, CRM, and ecommerce in one suite.",
         "categories": ["ERP"],
@@ -326,7 +326,7 @@ TOOLS = [
         "categories": ["FP&A"],
     },
     {
-        "name": "Brex",
+        "name": "Brex (acquired by Capital One)",
         "url": "https://www.brex.com",
         "description": "Corporate cards, expense management, and bill pay for growing companies: high credit limits, automated expense categorization, real-time spend controls, and integrations with major ERPs.",
         "categories": ["Procurement/Spend"],
@@ -679,13 +679,13 @@ TOOLS = [
     },
     # Billing additions
     {
-        "name": "m3ter",
+        "name": "m3ter (acquired by Salesforce)",
         "url": "https://www.m3ter.com",
         "description": "Usage-based billing infrastructure for SaaS and cloud companies. Supports seat, consumption, and hybrid pricing from one metering and invoicing engine, aimed at teams running mixed pricing models.",
         "categories": ["Revenue"],
     },
     {
-        "name": "Amberflo",
+        "name": "Amberflo (acquired by Limina)",
         "url": "https://www.amberflo.io",
         "description": "Cloud metering and usage-based billing. Handles real-time usage ingestion, pricing plan configuration, and customer-facing usage dashboards for teams shifting from seat-based to consumption pricing.",
         "categories": ["Revenue"],

@@ -1715,7 +1715,11 @@ library.db            # NOT in git (personal data, large). Lives beside the code
   `scripts/load_feature_map.py`. **A vendor that sells separate products
   lists them in `tool_products`** (2027-01; rules in docs/FEATURE_TAXONOMY.md):
   anything but "the vendor doesn't say" needs the vendor's page and a checked
-  date. Load with `scripts/load_tool_products.py`. Out of scope this phase,
+  date. Load with `scripts/load_tool_products.py`. **A vendor that was bought
+  and still runs under its own name is listed as `Name (acquired by X)`**
+  (Brian's rule, 2027-01): closed deals only, and change the name in
+  `scripts/seed_tools.py` too if it's listed there. Batches of vendors load
+  with `scripts/load_vendor_pack.py`. Out of scope this phase,
   unchanged from the original plan's intent: public profile-page
   rendering, the recurring AI scan tool, the public feedback/suggestion UI,
   and a governed-model Compare view. **Admin URL convention, decided in

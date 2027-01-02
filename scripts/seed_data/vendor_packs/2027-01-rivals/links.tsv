@@ -1,0 +1,373 @@
+tool_id	tool	category	feature_name	availability	ai_enabled	verified_as_of	source_url	note
+	QuickBooks	ERP	Customer invoicing	native	0	2027-01-02	https://quickbooks.intuit.com/subscription/	
+	QuickBooks	ERP	Online payment acceptance	native	0	2027-01-02	https://quickbooks.intuit.com/online/	Through QuickBooks Payments.
+	QuickBooks	ERP	Dunning & payment reminders	native	1	2027-01-02	https://quickbooks.intuit.com/learn-support/en-us/quickbooks-online/intuit-platform/	Payments Agent drafts reminders.
+	QuickBooks	ERP	Bank reconciliation auto-matching	native	1	2027-01-02	https://quickbooks.intuit.com/online/	
+	QuickBooks	ERP	Automatic transaction categorization	native	1	2027-01-02	https://quickbooks.intuit.com/online/	Learns from how you sort similar items.
+	QuickBooks	ERP	Receipt capture, extraction, and transaction matching	native	0	2027-01-02	https://quickbooks.intuit.com/subscription/	
+	QuickBooks	ERP	Multi-currency support	native	0	2027-01-02	https://quickbooks.intuit.com/subscription/	Essentials and up.
+	QuickBooks	ERP	Purchase order management	native	0	2027-01-02	https://quickbooks.intuit.com/subscription/	Plus and up.
+	QuickBooks	ERP	Inventory management & warehouse tracking	native	0	2027-01-02	https://quickbooks.intuit.com/subscription/	FIFO stock tracking on Plus and up.
+	QuickBooks	ERP	Sales tax calculation	native	0	2027-01-02	https://quickbooks.intuit.com/subscription/	
+	QuickBooks	ERP	1099 preparation & filing	native	0	2027-01-02	https://quickbooks.intuit.com/subscription/	E-filing costs extra.
+	QuickBooks	ERP	Transaction tags & dimensions	native	0	2027-01-02	https://quickbooks.intuit.com/subscription/	Classes and locations; unlimited on Advanced.
+	QuickBooks	ERP	Audit trails & log tracking	native	0	2027-01-02	https://quickbooks.intuit.com/subscription/	Essentials and up.
+	QuickBooks	ERP	Role-based access control	native	0	2027-01-02	https://quickbooks.intuit.com/accounting/advanced-features/	Custom roles on Advanced.
+	QuickBooks	ERP	Native KPI reporting	native	0	2027-01-02	https://quickbooks.intuit.com/accounting/advanced-features/	Custom charts on Advanced.
+	QuickBooks	ERP	Cash flow forecasting	native	1	2027-01-02	https://quickbooks.intuit.com/learn-support/en-us/quickbooks-online/intuit-platform/	Finance Agent.
+	QuickBooks	ERP	Automated flux analysis & summaries	native	1	2027-01-02	https://quickbooks.intuit.com/learn-support/en-us/quickbooks-online/intuit-platform/	Finance Agent highlights variances.
+	QuickBooks	ERP	Anomaly detection	native	1	2027-01-02	https://quickbooks.intuit.com/learn-support/en-us/quickbooks-online/intuit-platform/	Accounting Agent.
+	Xero	ERP	Customer invoicing	native	0	2027-01-02	https://www.xero.com/us/accounting-software/	
+	Xero	ERP	Online payment acceptance	native	0	2027-01-02	https://www.xero.com/us/accounting-software/	
+	Xero	ERP	Dunning & payment reminders	native	0	2027-01-02	https://www.xero.com/us/accounting-software/	
+	Xero	ERP	Bank reconciliation auto-matching	native	1	2027-01-02	https://www.xero.com/us/accounting-software/	JAX posts matches it is confident in.
+	Xero	ERP	Automated AP bill capture	native	0	2027-01-02	https://www.xero.com/us/pricing-plans/	
+	Xero	ERP	Receipt capture, extraction, and transaction matching	native	0	2027-01-02	https://www.xero.com/us/pricing-plans/	
+	Xero	ERP	Purchase order management	native	0	2027-01-02	https://www.xero.com/us/accounting-software/all-features/	
+	Xero	ERP	Inventory management & warehouse tracking	native	0	2027-01-02	https://www.xero.com/us/accounting-software/all-features/	Basic tracking; Inventory Plus is a paid add-on.
+	Xero	ERP	Multi-currency support	native	0	2027-01-02	https://www.xero.com/us/pricing-plans/	Established plan.
+	Xero	ERP	Sales tax calculation	native	0	2027-01-02	https://www.xero.com/us/accounting-software/all-features/	Automated through Avalara.
+	Xero	ERP	1099 preparation & filing	native	0	2027-01-02	https://www.xero.com/us/pricing-plans/	
+	Xero	ERP	Cash flow forecasting	native	0	2027-01-02	https://www.xero.com/us/pricing-plans/	30, 60 or 180 days by plan.
+	Xero	ERP	Native KPI reporting	native	0	2027-01-02	https://www.xero.com/us/pricing-plans/	
+	Xero	ERP	Automated BVA (budget vs. actuals)	native	0	2027-01-02	https://www.xero.com/us/pricing-plans/	Budgets on Growing and up.
+	Xero	ERP	Natural language Q&A & reports	native	1	2027-01-02	https://www.xero.com/us/ai-in-accounting/jax/	JAX.
+	Workiva	Financial Reporting	XBRL tagging	native	1	2027-01-02	https://www.workiva.com/solutions/xbrl-and-ixbrl	
+	Workiva	Financial Reporting	Financial statement drafting	native	0	2027-01-02	https://www.workiva.com/solutions/financial-reporting	
+	Workiva	Financial Reporting	Disclosure drafting	native	1	2027-01-02	https://www.workiva.com/solutions/financial-reporting	Drafts MD&A, risk factors and 8-Ks.
+	Workiva	Financial Reporting	Footing & tie-out checks	native	1	2027-01-02	https://www.workiva.com/solutions/sec-reporting	
+	Workiva	Financial Reporting	Audit trails & log tracking	native	0	2027-01-02	https://www.workiva.com/platform	
+	Workiva	Financial Reporting	Role-based access control	native	0	2027-01-02	https://www.workiva.com/solutions/sec-reporting	
+	Workiva	Financial Reporting	Real-time spreadsheet sync	native	0	2027-01-02	https://www.workiva.com/platform	Linked figures update everywhere they appear.
+	Workiva	Financial Reporting	Natural language Q&A & reports	native	1	2027-01-02	https://www.workiva.com/solutions/sec-reporting	Searches SEC filings in plain language.
+	Workiva	Financial Reporting	MCP server	native	1	2027-01-02	https://www.workiva.com/platform	
+	Anaplan	FP&A	Platform-based model	native	0	2027-01-02	https://www.anaplan.com/platform/	
+	Anaplan	FP&A	Scenario planning	native	0	2027-01-02	https://www.anaplan.com/applications/integrated-financial-planning-app/	
+	Anaplan	FP&A	Driver-based forecast templates	native	0	2027-01-02	https://www.anaplan.com/applications/integrated-financial-planning-app/	Prebuilt planning applications.
+	Anaplan	FP&A	Automated forecasting	native	1	2027-01-02	https://www.anaplan.com/platform/	
+	Anaplan	FP&A	Headcount planning	native	0	2027-01-02	https://www.anaplan.com/platform/intelligent-role-based-agents/	
+	Anaplan	FP&A	Multi-entity consolidation	native	0	2027-01-02	https://www.anaplan.com/platform/intelligent-role-based-agents/	
+	Anaplan	FP&A	Automated flux analysis & summaries	native	1	2027-01-02	https://www.anaplan.com/platform/intelligent-role-based-agents/	Finance Analyst.
+	Anaplan	FP&A	Natural language Q&A & reports	native	1	2027-01-02	https://www.anaplan.com/platform/intelligent-role-based-agents/	
+	Anaplan	FP&A	Formula explanation tooltips	native	1	2027-01-02	https://www.anaplan.com/platform/intelligence/	CoModeler explains and documents logic.
+	Anaplan	FP&A	Audit trails & log tracking	native	0	2027-01-02	https://www.anaplan.com/platform/	Results trace back to source.
+	Anaplan	FP&A	MCP server	native	1	2027-01-02	https://www.anaplan.com/platform/intelligence/	Through the AI Gateway.
+	OneStream	FP&A	Platform-based model	native	0	2027-01-02	https://www.onestream.com/platform/	
+	OneStream	FP&A	Multi-entity consolidation	native	0	2027-01-02	https://www.onestream.com/solutions/financial-close-and-consolidation-software/	
+	OneStream	FP&A	Multi-currency support	native	0	2027-01-02	https://www.onestream.com/solutions/financial-close-and-consolidation-software/	
+	OneStream	FP&A	Scenario planning	native	0	2027-01-02	https://www.onestream.com/platform/	
+	OneStream	FP&A	Automated forecasting	native	1	2027-01-02	https://www.onestream.com/solutions/ai-agentic-finance/	SensibleAI Forecast is a separate product.
+	OneStream	FP&A	Automated flux analysis & summaries	native	1	2027-01-02	https://www.onestream.com/solutions/ai-agentic-finance/	Finance Analyst drafts commentary.
+	OneStream	FP&A	Natural language Q&A & reports	native	1	2027-01-02	https://www.onestream.com/solutions/ai-agentic-finance/	
+	OneStream	FP&A	Audit trails & log tracking	native	0	2027-01-02	https://www.onestream.com/platform/	Always on.
+	OneStream	FP&A	Approval workflows	native	0	2027-01-02	https://www.onestream.com/platform/	
+	OneStream	FP&A	Role-based access control	native	0	2027-01-02	https://www.onestream.com/solutions/ai-agentic-finance/	
+	OneStream	FP&A	MCP server	native	1	2027-01-02	https://www.onestream.com/solutions/ai-agentic-finance/	
+	OneStream	Close Management	Close checklist management	native	0	2027-01-02	https://www.onestream.com/platform/	
+	OneStream	Close Management	Bank reconciliation auto-matching	native	1	2027-01-02	https://www.onestream.com/solutions/financial-close-and-consolidation-software/	Transaction matching.
+	OneStream	Close Management	Continuous reconciliation monitoring	native	1	2027-01-02	https://www.onestream.com/solutions/sensibleai-account-reconciliations/	
+	OneStream	Close Management	Anomaly detection	native	1	2027-01-02	https://www.onestream.com/solutions/sensibleai-account-reconciliations/	
+	OneStream	Close Management	Intercompany journal entry posting and rules	native	0	2027-01-02	https://www.onestream.com/solutions/financial-close-and-consolidation-software/	Automated eliminations.
+	OneStream	Close Management	Multi-entity consolidation	native	0	2027-01-02	https://www.onestream.com/solutions/financial-close-and-consolidation-software/	
+	OneStream	Close Management	Closed period lock	native	0	2027-01-02	https://www.onestream.com/solutions/ai-agentic-finance/	
+	OneStream	Close Management	GRC & SOX controls management	native	0	2027-01-02	https://www.onestream.com/platform/	Process controls and certifications.
+	OneStream	Close Management	Audit trails & log tracking	native	0	2027-01-02	https://www.onestream.com/platform/	
+	Prophix	FP&A	Platform-based model	native	0	2027-01-02	https://www.prophix.com/platform-overview/	
+	Prophix	FP&A	Scenario planning	native	0	2027-01-02	https://www.prophix.com/platform-overview/	
+	Prophix	FP&A	Driver-based forecast templates	native	0	2027-01-02	https://www.prophix.com/platform-overview/	
+	Prophix	FP&A	Multi-entity consolidation	native	0	2027-01-02	https://www.prophix.com/platform-overview/	
+	Prophix	FP&A	Multi-currency support	native	0	2027-01-02	https://www.prophix.com/platform-overview/	
+	Prophix	FP&A	Automated flux analysis & summaries	native	1	2027-01-02	https://www.prophix.com/autonomous-finance/	
+	Prophix	FP&A	Natural language Q&A & reports	native	1	2027-01-02	https://www.prophix.com/autonomous-finance/	
+	Prophix	FP&A	Departmental budget submission forms	native	0	2027-01-02	https://www.prophix.com/launch/	Planning Agent tracks submissions.
+	Prophix	FP&A	Approval workflows	native	0	2027-01-02	https://www.prophix.com/launch/	
+	Prophix	FP&A	Role-based access control	native	0	2027-01-02	https://www.prophix.com/launch/	
+	Prophix	FP&A	Audit trails & log tracking	native	0	2027-01-02	https://www.prophix.com/platform-overview/	
+	Prophix	FP&A	Data cleanup & mapping	native	1	2027-01-02	https://www.prophix.com/autonomous-finance/	Architect Agent maps the ledger to dimensions.
+	Prophix	FP&A	MCP server	native	1	2027-01-02	https://www.prophix.com/launch/	
+	Prophix	Close Management	Bank reconciliation auto-matching	native	1	2027-01-02	https://www.prophix.com/platform-overview/	Account reconciliation matching.
+	Prophix	Close Management	Continuous reconciliation monitoring	native	0	2027-01-02	https://www.prophix.com/platform-overview/	
+	Prophix	Close Management	Multi-entity consolidation	native	0	2027-01-02	https://www.prophix.com/platform-overview/	
+	Prophix	Close Management	Audit trails & log tracking	native	0	2027-01-02	https://www.prophix.com/platform-overview/	
+	Prophix	Close Management	Natural language Q&A & reports	native	1	2027-01-02	https://www.prophix.com/autonomous-finance/	
+	Prophix	Close Management	General ledger / accounting software sync	native	0	2027-01-02	https://www.prophix.com/platform-overview/	
+	Fathom (acquired by The Access Group)	Financial Reporting	Native KPI reporting	native	0	2027-01-02	https://www.fathomhq.com/features	
+	Fathom (acquired by The Access Group)	Financial Reporting	Automated BVA (budget vs. actuals)	native	0	2027-01-02	https://www.fathomhq.com/features	
+	Fathom (acquired by The Access Group)	Financial Reporting	Multi-entity consolidation	native	0	2027-01-02	https://www.fathomhq.com/features	Up to 300 entities.
+	Fathom (acquired by The Access Group)	Financial Reporting	Multi-currency support	native	0	2027-01-02	https://www.fathomhq.com/features	
+	Fathom (acquired by The Access Group)	Financial Reporting	General ledger / accounting software sync	native	0	2027-01-02	https://www.fathomhq.com/pricing	Xero, QuickBooks, MYOB and FreeAgent.
+	Fathom (acquired by The Access Group)	Financial Reporting	Role-based access control	native	0	2027-01-02	https://www.fathomhq.com/features	
+	Fathom (acquired by The Access Group)	Financial Reporting	MCP server	native	1	2027-01-02	https://www.fathomhq.com/	
+	Fathom (acquired by The Access Group)	Financial Reporting	Natural language Q&A & reports	native	1	2027-01-02	https://www.fathomhq.com/	Through connected AI tools.
+	Fathom (acquired by The Access Group)	FP&A	Scenario planning	native	0	2027-01-02	https://www.fathomhq.com/features	
+	Fathom (acquired by The Access Group)	FP&A	Driver-based forecast templates	native	0	2027-01-02	https://www.fathomhq.com/features	
+	Fathom (acquired by The Access Group)	FP&A	Automated forecasting	native	1	2027-01-02	https://www.fathomhq.com/features	One-click starting forecast.
+	Fathom (acquired by The Access Group)	FP&A	Automated flux analysis & summaries	native	1	2027-01-02	https://www.fathomhq.com/	Commentary Writer.
+	Fathom (acquired by The Access Group)	FP&A	Audit trails & log tracking	native	0	2027-01-02	https://www.fathomhq.com/features	Shows where forecast numbers came from.
+	Fathom (acquired by The Access Group)	FP&A	Multi-entity consolidation	native	0	2027-01-02	https://www.fathomhq.com/features	
+	Forecastr	FP&A	Platform-based model	native	0	2027-01-02	https://forecastr.com/product/vibe	
+	Forecastr	FP&A	Scenario planning	native	1	2027-01-02	https://forecastr.com/product/vibe	
+	Forecastr	FP&A	Driver-based forecast templates	native	0	2027-01-02	https://forecastr.com/product/vibe	
+	Forecastr	FP&A	Automated forecasting	native	1	2027-01-02	https://forecastr.com/product/vibe	Rune builds the first model.
+	Forecastr	FP&A	Headcount planning	native	0	2027-01-02	https://forecastr.com/product/vibe	
+	Forecastr	FP&A	Natural language Q&A & reports	native	1	2027-01-02	https://forecastr.com/product/vibe	
+	Forecastr	FP&A	Role-based guest views	native	0	2027-01-02	https://forecastr.com/	Live links tailored for investors.
+	Forecastr	FP&A	MCP server	add_on	1	2027-01-02	https://forecastr.com/pricing	Paid module.
+	SAP Concur	Spend Management	Employee expense reimbursements	native	1	2027-01-02	https://www.concur.com/products/expense-report	
+	SAP Concur	Spend Management	Receipt capture, extraction, and transaction matching	native	1	2027-01-02	https://www.concur.com/products/expense-report	
+	SAP Concur	Spend Management	Business travel booking	native	1	2027-01-02	https://www.concur.com/	
+	SAP Concur	Spend Management	Spend controls & payment approval workflows	native	0	2027-01-02	https://www.concur.com/	
+	SAP Concur	Spend Management	Automated AP bill capture	native	0	2027-01-02	https://www.concur.com/	Concur Invoice.
+	SAP Concur	Spend Management	PO & invoice matching	native	0	2027-01-02	https://www.concur.com/	Concur Invoice.
+	SAP Concur	Spend Management	Multi-currency support	native	0	2027-01-02	https://www.concur.com/	
+	SAP Concur	Spend Management	General ledger / accounting software sync	native	0	2027-01-02	https://www.concur.com/	
+	SAP Concur	Spend Management	Automatic transaction categorization	native	1	2027-01-02	https://www.concur.com/	
+	SAP Concur	Spend Management	Spend budgets and analytics	native	0	2027-01-02	https://www.concur.com/products/travel-expense	
+	SAP Concur	Spend Management	Anomaly detection	native	1	2027-01-02	https://www.concur.com/solutions/artificial-intelligence	Expense audit rules and report checks.
+	WEX	Spend Management	Vendor payments	native	0	2027-01-02	https://www.wexinc.com/products/business-payments/virtual-cards/	
+	WEX	Spend Management	Vendor-specific virtual cards	native	0	2027-01-02	https://www.wexinc.com/products/business-payments/virtual-cards/	Single-use numbers with date, use and dollar limits.
+	WEX	Spend Management	Bulk payouts	native	0	2027-01-02	https://www.wexinc.com/products/business-payments/accounts-payable/	
+	WEX	Spend Management	Basic card issuance (physical/virtual, team cards)	native	0	2027-01-02	https://www.wexinc.com/products/fuel-cards-fleet/	Fleet cards and commercial cards.
+	WEX	Spend Management	Spend controls & payment approval workflows	native	0	2027-01-02	https://www.wexinc.com/products/fuel-cards-fleet/	Purchase controls on cards; invoice approval stays in your ERP.
+	WEX	Spend Management	General ledger / accounting software sync	native	0	2027-01-02	https://www.wexinc.com/products/business-payments/virtual-cards/	Reconciliation files and ERP integration.
+	WEX	Spend Management	Fraud detection	native	0	2027-01-02	https://www.wexinc.com/products/fuel-cards-fleet/	Fleet cards.
+	WEX	Spend Management	Spend budgets and analytics	native	0	2027-01-02	https://www.wexinc.com/products/fuel-cards-fleet/	Fleet spending reports.
+	Convera	Spend Management	Cross-border transfers	native	0	2027-01-02	https://convera.com/	
+	Convera	Spend Management	Foreign exchange services	native	0	2027-01-02	https://convera.com/solutions/fx-payments-for-business/	Spot, forwards, options and market orders.
+	Convera	Spend Management	Multi-currency support	native	0	2027-01-02	https://convera.com/	
+	Convera	Spend Management	Foreign bank accounts	native	0	2027-01-02	https://convera.com/about-us/convera-cross-border-payments-faq/	Multi-currency holding balances rather than local bank accounts.
+	Convera	Spend Management	Bulk payouts	native	0	2027-01-02	https://convera.com/	
+	Convera	Spend Management	Vendor payments	native	0	2027-01-02	https://convera.com/	
+	Convera	Spend Management	Spend controls & payment approval workflows	native	0	2027-01-02	https://convera.com/solutions/fx-payments-for-business/	
+	Convera	Spend Management	Multi-entity management	native	0	2027-01-02	https://convera.com/solutions/fx-payments-for-business/	Several company accounts under one login.
+	Convera	Spend Management	General ledger / accounting software sync	native	0	2027-01-02	https://convera.com/solutions/fx-payments-for-business/	
+	Lightyear (acquired by The Access Group)	Spend Management	Automated AP bill capture	native	1	2027-01-02	https://www.lightyear.cloud/features/lightyears-full-feature-list/	Line-item extraction.
+	Lightyear (acquired by The Access Group)	Spend Management	PO & invoice matching	native	0	2027-01-02	https://www.lightyear.cloud/features/lightyears-full-feature-list/	Three-way, with goods received notes.
+	Lightyear (acquired by The Access Group)	Spend Management	Spend controls & payment approval workflows	native	0	2027-01-02	https://www.lightyear.cloud/features/approvals/	Up to eight approval levels.
+	Lightyear (acquired by The Access Group)	Spend Management	Fraud detection	native	0	2027-01-02	https://www.lightyear.cloud/features/lightyears-full-feature-list/	Checks bank details and duplicates.
+	Lightyear (acquired by The Access Group)	Spend Management	Receipt capture, extraction, and transaction matching	native	1	2027-01-02	https://www.lightyear.cloud/features/lightyears-full-feature-list/	Mobile receipt capture.
+	Lightyear (acquired by The Access Group)	Spend Management	Automatic transaction categorization	native	1	2027-01-02	https://www.lightyear.cloud/features/lightyears-full-feature-list/	Coding rules by supplier, keyword or product.
+	Lightyear (acquired by The Access Group)	Spend Management	Multi-currency support	native	0	2027-01-02	https://www.lightyear.cloud/features/lightyears-full-feature-list/	
+	Lightyear (acquired by The Access Group)	Spend Management	Audit trails & log tracking	native	0	2027-01-02	https://www.lightyear.cloud/features/lightyears-full-feature-list/	
+	Lightyear (acquired by The Access Group)	Spend Management	General ledger / accounting software sync	native	0	2027-01-02	https://www.lightyear.cloud/features/lightyears-full-feature-list/	
+	Lightyear (acquired by The Access Group)	Spend Management	Vendor price benchmarking	native	0	2027-01-02	https://www.lightyear.cloud/features/lightyears-full-feature-list/	Checks each line against your own agreed price list.
+	Dext (acquired by IRIS)	Spend Management	Receipt capture, extraction, and transaction matching	native	1	2027-01-02	https://help.dext.com/en/articles/105688-what-is-dext-and-who-is-it-for	
+	Dext (acquired by IRIS)	Spend Management	Automated AP bill capture	native	1	2027-01-02	https://help.dext.com/en/articles/105688-what-is-dext-and-who-is-it-for	
+	Dext (acquired by IRIS)	Spend Management	Automatic transaction categorization	native	1	2027-01-02	https://help.dext.com/en/articles/105688-what-is-dext-and-who-is-it-for	
+	Dext (acquired by IRIS)	Spend Management	Employee expense reimbursements	native	0	2027-01-02	https://help.dext.com/en/articles/105688-what-is-dext-and-who-is-it-for	Claims and mileage; paying them needs the payments add-on.
+	Dext (acquired by IRIS)	Spend Management	Spend controls & payment approval workflows	native	0	2027-01-02	https://help.dext.com/en/articles/105688-what-is-dext-and-who-is-it-for	
+	Dext (acquired by IRIS)	Spend Management	Vendor payments	add_on	0	2027-01-02	https://help.dext.com/en/articles/105688-what-is-dext-and-who-is-it-for	Paid add-on; availability varies.
+	Dext (acquired by IRIS)	Spend Management	Audit trails & log tracking	native	0	2027-01-02	https://help.dext.com/en/articles/105688-what-is-dext-and-who-is-it-for	
+	Dext (acquired by IRIS)	Spend Management	General ledger / accounting software sync	native	0	2027-01-02	https://dext.com/en	
+	Qonto	Neobanking	Business bank accounts	native	0	2027-01-02	https://qonto.com/en/pricing	Companies registered in supported European countries.
+	Qonto	Neobanking	Basic card issuance (physical/virtual, team cards)	native	0	2027-01-02	https://qonto.com/en/pricing	
+	Qonto	Neobanking	Sub-account support	native	0	2027-01-02	https://qonto.com/en/pricing	
+	Qonto	Neobanking	Yield-bearing accounts	native	0	2027-01-02	https://qonto.com/en/pricing	
+	Qonto	Neobanking	Cross-border transfers	native	0	2027-01-02	https://qonto.com/en	
+	Qonto	Neobanking	Customer invoicing	native	1	2027-01-02	https://qonto.com/en/finance-management	
+	Qonto	Neobanking	Credit underwriting (working capital and other)	native	0	2027-01-02	https://qonto.com/en/pricing	Supplier invoice financing for eligible companies.
+	Qonto	Neobanking	Cash flow forecasting	native	0	2027-01-02	https://qonto.com/en/finance-management	Up to 90 days.
+	Qonto	Neobanking	Cash flow dashboard	native	0	2027-01-02	https://qonto.com/en/finance-management	
+	Qonto	Neobanking	Receipt capture, extraction, and transaction matching	native	1	2027-01-02	https://qonto.com/en/finance-management	
+	Qonto	Neobanking	Automated AP bill capture	native	1	2027-01-02	https://qonto.com/en/finance-management	
+	Qonto	Neobanking	Employee expense reimbursements	native	0	2027-01-02	https://qonto.com/en/finance-management	
+	Qonto	Neobanking	Spend controls & payment approval workflows	native	0	2027-01-02	https://qonto.com/en/finance-management	
+	Qonto	Neobanking	General ledger / accounting software sync	native	0	2027-01-02	https://qonto.com/en/finance-management	
+	Qonto	Neobanking	Natural language Q&A & reports	native	1	2027-01-02	https://qonto.com/en/ai	The Analyst.
+	Qonto	Neobanking	MCP server	native	1	2027-01-02	https://qonto.com/en/ai	
+	Qonto	Spend Management	Automated AP bill capture	native	1	2027-01-02	https://qonto.com/en/finance-management	
+	Qonto	Spend Management	Vendor payments	native	0	2027-01-02	https://qonto.com/en/finance-management	
+	Qonto	Spend Management	Employee expense reimbursements	native	0	2027-01-02	https://qonto.com/en/finance-management	
+	Qonto	Spend Management	Receipt capture, extraction, and transaction matching	native	1	2027-01-02	https://qonto.com/en/finance-management	
+	Qonto	Spend Management	Spend controls & payment approval workflows	native	0	2027-01-02	https://qonto.com/en/finance-management	
+	Qonto	Spend Management	E-invoicing	native	0	2027-01-02	https://qonto.com/en	
+	Qonto	Spend Management	MCP server	native	1	2027-01-02	https://qonto.com/en/ai	
+	Trintech	Close Management	Bank reconciliation auto-matching	native	1	2027-01-02	https://www.trintech.com/adra/	
+	Trintech	Close Management	Continuous reconciliation monitoring	native	0	2027-01-02	https://www.trintech.com/cadency/	
+	Trintech	Close Management	Close checklist management	native	0	2027-01-02	https://www.trintech.com/adra/	
+	Trintech	Close Management	Automated journal entry creation	native	0	2027-01-02	https://www.trintech.com/adra/	
+	Trintech	Close Management	Intercompany journal entry posting and rules	native	0	2027-01-02	https://www.trintech.com/cadency/	Cadency.
+	Trintech	Close Management	GRC & SOX controls management	native	0	2027-01-02	https://www.trintech.com/cadency/	Cadency.
+	Trintech	Close Management	Automated flux analysis & summaries	native	1	2027-01-02	https://www.trintech.com/agentic-ai/	
+	Trintech	Close Management	Missing accrual detection	native	1	2027-01-02	https://www.trintech.com/agentic-ai/	Accruals Agent.
+	Trintech	Close Management	Anomaly detection	native	1	2027-01-02	https://www.trintech.com/agentic-ai/	
+	Trintech	Close Management	Audit trails & log tracking	native	0	2027-01-02	https://www.trintech.com/cadency/	
+	Trintech	Close Management	Task dependency & blocker mapping	native	0	2027-01-02	https://www.trintech.com/cadency/	Shows bottlenecks in the close.
+	Trintech	Close Management	General ledger / accounting software sync	native	0	2027-01-02	https://www.trintech.com/cadency/journal-entry/	
+	Upflow	Collections	Dunning & payment reminders	native	1	2027-01-02	https://upflow.io/features/cash-collection	
+	Upflow	Collections	Collections prioritization	native	0	2027-01-02	https://upflow.io/accounts-receivable-software	Smart Rules assign workflows by behavior.
+	Upflow	Collections	Collections inbox handling	native	1	2027-01-02	https://upflow.io/features/cash-collection	
+	Upflow	Collections	Promise-to-pay tracking	native	1	2027-01-02	https://upflow.io/features/cash-collection	
+	Upflow	Collections	Dispute management	native	1	2027-01-02	https://upflow.io/features/cash-collection	
+	Upflow	Collections	Customer self-service portal	native	0	2027-01-02	https://upflow.io/b2b-payment-software	
+	Upflow	Collections	Customer AP portal submission	native	1	2027-01-02	https://upflow.io/features/cash-collection	Agent drafts; you submit.
+	Upflow	Collections	Cash application	native	1	2027-01-02	https://upflow.io/accounts-receivable-software	
+	Upflow	Collections	Cash flow forecasting	native	0	2027-01-02	https://upflow.io/	
+	Upflow	Collections	CRM sync	native	0	2027-01-02	https://upflow.io/b2b-payment-software	
+	Upflow	Collections	General ledger / accounting software sync	native	0	2027-01-02	https://upflow.io/accounts-receivable-software	
+	Upflow	Collections	Role-based access control	native	0	2027-01-02	https://upflow.io/features/cash-collection	
+	Upflow	Collections	Rules based guardrails	native	1	2027-01-02	https://upflow.io/features/cash-collection	Autonomy is set per skill.
+	Upflow	Collections	Natural language Q&A & reports	native	1	2027-01-02	https://upflow.io/accounts-receivable-software	
+	Upflow	Collections	MCP server	native	1	2027-01-02	https://upflow.io/accounts-receivable-software	
+	Upflow	Collections	Workflow automation	native	0	2027-01-02	https://upflow.io/features/cash-collection	
+	Quadient AR	Collections	Dunning & payment reminders	native	0	2027-01-02	https://www.quadient.com/en-us/ar-automation/collections-workflows	
+	Quadient AR	Collections	Collections prioritization	native	1	2027-01-02	https://www.quadient.com/en-us/ar-automation/customer-payments	
+	Quadient AR	Collections	Collections inbox handling	native	1	2027-01-02	https://www.quadient.com/en-us/ar-automation	Prepares the next step for review.
+	Quadient AR	Collections	Credit risk assessment	native	0	2027-01-02	https://www.quadient.com/en-us/ar-automation/collections-workflows	Uses credit bureau data.
+	Quadient AR	Collections	Dispute management	native	0	2027-01-02	https://www.quadient.com/en-us/ar-automation/collections-workflows	
+	Quadient AR	Collections	Customer self-service portal	native	0	2027-01-02	https://www.quadient.com/en-us/ar-automation/customer-payments	
+	Quadient AR	Collections	Cash application	native	1	2027-01-02	https://www.quadient.com/en-us/ar-automation/automated-cash-application	
+	Quadient AR	Collections	Cash flow forecasting	native	1	2027-01-02	https://www.quadient.com/en-us/ar-automation/customer-payments	
+	Quadient AR	Collections	General ledger / accounting software sync	native	0	2027-01-02	https://www.quadient.com/en-us/ar-automation/automated-cash-application	
+	Quadient AR	Collections	Workflow automation	native	0	2027-01-02	https://www.quadient.com/en-us/ar-automation/collections-workflows	
+	Gaviti	Collections	Dunning & payment reminders	native	1	2027-01-02	https://gaviti.com/pricing/	
+	Gaviti	Collections	Collections prioritization	native	1	2027-01-02	https://gaviti.com/pricing/	
+	Gaviti	Collections	Credit risk assessment	native	1	2027-01-02	https://gaviti.com/pricing/	
+	Gaviti	Collections	Dispute management	native	0	2027-01-02	https://gaviti.com/pricing/	
+	Gaviti	Collections	Customer self-service portal	native	0	2027-01-02	https://gaviti.com/pricing/	
+	Gaviti	Collections	Cash application	native	1	2027-01-02	https://gaviti.com/pricing/	Includes deduction codes and lockbox capture.
+	Gaviti	Collections	Cash flow forecasting	native	0	2027-01-02	https://gaviti.com/pricing/	
+	Gaviti	Collections	CRM sync	native	0	2027-01-02	https://gaviti.com/product/	
+	Gaviti	Collections	General ledger / accounting software sync	native	0	2027-01-02	https://gaviti.com/product/	
+	Gaviti	Collections	Natural language Q&A & reports	native	1	2027-01-02	https://gaviti.com/product/ai-assistant/	
+	Gaviti	Collections	Role-based access control	native	0	2027-01-02	https://gaviti.com/pricing/	
+	Gaviti	Collections	Workflow automation	native	1	2027-01-02	https://gaviti.com/pricing/	
+	Leapfin (acquired by Airwallex)	Revenue Recognition	ASC 606 revenue recognition	native	0	2027-01-02	https://www.leapfin.com/product/architecture	
+	Leapfin (acquired by Airwallex)	Revenue Recognition	Automated journal entry creation	native	0	2027-01-02	https://www.leapfin.com/product/architecture	
+	Leapfin (acquired by Airwallex)	Revenue Recognition	Multi-billing source reconciliation	native	0	2027-01-02	https://www.leapfin.com/product/overview	
+	Leapfin (acquired by Airwallex)	Revenue Recognition	Subledger to general ledger tie-outs	native	0	2027-01-02	https://www.leapfin.com/product/architecture	
+	Leapfin (acquired by Airwallex)	Revenue Recognition	Anomaly detection	native	1	2027-01-02	https://www.leapfin.com/product/overview	
+	Leapfin (acquired by Airwallex)	Revenue Recognition	Natural language Q&A & reports	native	1	2027-01-02	https://www.leapfin.com/product/overview	
+	Leapfin (acquired by Airwallex)	Revenue Recognition	Audit trails & log tracking	native	0	2027-01-02	https://www.leapfin.com/product/architecture	
+	Leapfin (acquired by Airwallex)	Revenue Recognition	Multi-currency support	native	0	2027-01-02	https://www.leapfin.com/luca-ai	
+	Leapfin (acquired by Airwallex)	Revenue Recognition	General ledger / accounting software sync	native	0	2027-01-02	https://www.leapfin.com/product/architecture	
+	Leapfin (acquired by Airwallex)	Revenue Recognition	CRM sync	native	0	2027-01-02	https://www.leapfin.com/product/architecture	
+	Vertex	Tax Management	Sales tax calculation	native	0	2027-01-02	https://www.vertexinc.com/platform/vertex-indirect-tax-o-series	
+	Vertex	Tax Management	International VAT & GST	native	0	2027-01-02	https://www.vertexinc.com/platform/capabilities	
+	Vertex	Tax Management	Use tax & input tax recovery	native	0	2027-01-02	https://www.vertexinc.com/platform/vertex-indirect-tax-o-series	Use tax on purchases.
+	Vertex	Tax Management	Product taxability classification	native	1	2027-01-02	https://www.vertexinc.com/vertex-ai	Product mapping agent.
+	Vertex	Tax Management	Address & tax ID validation	native	0	2027-01-02	https://www.vertexinc.com/platform/vertex-indirect-tax-o-series	VAT ID checks are an add-on.
+	Vertex	Tax Management	Exemption certificate management	add_on	0	2027-01-02	https://www.vertexinc.com/platform/capabilities	Sold as Certificate Center.
+	Vertex	Tax Management	Return filing & remittance	add_on	0	2027-01-02	https://www.vertexinc.com/platform/vertex-express-returns	Express Returns add-on for the US and Canada.
+	Vertex	Tax Management	E-invoicing	add_on	0	2027-01-02	https://www.vertexinc.com/platform/capabilities	Sold separately.
+	Vertex	Tax Management	Billing & commerce integrations	native	0	2027-01-02	https://www.vertexinc.com/platform/capabilities	
+	Vertex	Tax Management	Tax reconciliation	native	1	2027-01-02	https://www.vertexinc.com/vertex-ai	
+	Fairmarkit	Procurement	Sourcing events & quote comparison	native	1	2027-01-02	https://www.fairmarkit.com/platform/execution-agent	Includes live auctions.
+	Fairmarkit	Procurement	Purchase request intake	native	1	2027-01-02	https://www.fairmarkit.com/platform/intake-agent	
+	Fairmarkit	Procurement	Approval workflows	native	0	2027-01-02	https://www.fairmarkit.com/platform/intake-agent	
+	Fairmarkit	Procurement	Audit trails & log tracking	native	0	2027-01-02	https://www.fairmarkit.com/platform/platform-overview	
+	Fairmarkit	Procurement	General ledger / accounting software sync	native	0	2027-01-02	https://www.fairmarkit.com/platform/intake-agent	ERP and purchasing system integrations.
+	Fairmarkit	Procurement	Spend budgets and analytics	native	0	2027-01-02	https://www.fairmarkit.com/platform/platform-overview	Savings and policy tracking.
+	Arkestro	Procurement	Sourcing events & quote comparison	native	1	2027-01-02	https://arkestro.com/platform-overview/	
+	Arkestro	Procurement	Vendor price benchmarking	native	1	2027-01-02	https://arkestro.com/platform-overview/	Target prices from your history and market data.
+	Arkestro	Procurement	General ledger / accounting software sync	native	0	2027-01-02	https://arkestro.com/platform-overview/	Works on top of your ERP.
+	Arkestro	Procurement	Audit trails & log tracking	native	0	2027-01-02	https://arkestro.com/platform-overview/	
+	Arkestro	Procurement	MCP server	native	1	2027-01-02	https://arkestro.com/press/	Announced October 2026.
+	LiteLLM	AI Cost Management	Spend tracking across providers	native	0	2027-01-02	https://docs.litellm.ai/docs/proxy/cost_tracking	Only for requests sent through the gateway.
+	LiteLLM	AI Cost Management	Token & model usage tracking	native	0	2027-01-02	https://docs.litellm.ai/docs/proxy/cost_tracking	
+	LiteLLM	AI Cost Management	Spend by team & user	native	0	2027-01-02	https://docs.litellm.ai/docs/proxy/cost_tracking	
+	LiteLLM	AI Cost Management	Spend limits	native	0	2027-01-02	https://docs.litellm.ai/docs/simple_proxy	Budgets and rate limits per key, team or project.
+	LiteLLM	AI Cost Management	Spend budgets and analytics	native	0	2027-01-02	https://docs.litellm.ai/docs/proxy/cost_tracking	
+	LiteLLM	AI Cost Management	Model routing & fallbacks	native	0	2027-01-02	https://docs.litellm.ai/docs/simple_proxy	Cost-based Auto Router is a paid add-on.
+	LiteLLM	AI Cost Management	Cost allocation & chargeback	native	0	2027-01-02	https://docs.litellm.ai/docs/proxy/cost_tracking	By team, tag or customer.
+	LiteLLM	AI Cost Management	Cost per customer or feature	native	0	2027-01-02	https://docs.litellm.ai/docs/proxy/cost_tracking	
+	LiteLLM	AI Cost Management	Audit trails & log tracking	add_on	0	2027-01-02	https://docs.litellm.ai/docs/enterprise	Enterprise license.
+	Finout	AI Cost Management	Spend tracking across providers	native	0	2027-01-02	https://www.finout.io/megabill	
+	Finout	AI Cost Management	Token & model usage tracking	native	0	2027-01-02	https://www.finout.io/finops-for-ai	
+	Finout	AI Cost Management	Spend by team & user	native	0	2027-01-02	https://www.finout.io/finops-for-ai	
+	Finout	AI Cost Management	Cost allocation & chargeback	native	1	2027-01-02	https://www.finout.io/megabill	AI-assisted virtual tags.
+	Finout	AI Cost Management	Cost per customer or feature	native	0	2027-01-02	https://www.finout.io/finops-for-ai	
+	Finout	AI Cost Management	Anomaly detection	native	1	2027-01-02	https://www.finout.io/finops-for-ai	
+	Finout	AI Cost Management	Spend budgets and analytics	native	0	2027-01-02	https://www.finout.io/megabill	
+	Finout	AI Cost Management	Usage & commitment forecasting	native	0	2027-01-02	https://www.finout.io/megabill	
+	Finout	AI Cost Management	Savings recommendations	native	1	2027-01-02	https://www.finout.io/megabill	
+	Finout	AI Cost Management	Adoption tracking	native	0	2027-01-02	https://www.finout.io/finops-for-ai	Seat use and developer output.
+	Worklytics	AI Cost Management	Adoption tracking	native	0	2027-01-02	https://www.worklytics.co/integrations/chatgpt-analytics	
+	Worklytics	AI Cost Management	Spend tracking across providers	native	0	2027-01-02	https://www.worklytics.co/ai-cost-tracking	Workplace AI tools.
+	Worklytics	AI Cost Management	Token & model usage tracking	native	0	2027-01-02	https://www.worklytics.co/ai-cost-tracking	
+	Worklytics	AI Cost Management	Spend by team & user	native	0	2027-01-02	https://www.worklytics.co/ai-cost-tracking	By team; small groups are hidden.
+	Worklytics	AI Cost Management	Savings recommendations	native	0	2027-01-02	https://www.worklytics.co/ai-cost-tracking	Prices unused seats by tool.
+	Worklytics	AI Cost Management	Spend budgets and analytics	native	0	2027-01-02	https://www.worklytics.co/ai-cost-tracking	
+	Tellius	FP&A	Automated flux analysis & summaries	native	1	2027-01-02	https://www.tellius.com/finance	
+	Tellius	FP&A	Automated BVA (budget vs. actuals)	native	1	2027-01-02	https://www.tellius.com/finance	
+	Tellius	FP&A	Natural language Q&A & reports	native	1	2027-01-02	https://www.tellius.com/platform/ai-insights	
+	Tellius	FP&A	Anomaly detection	native	1	2027-01-02	https://www.tellius.com/platform/ai-insights	
+	Tellius	FP&A	Data quality checks	native	0	2027-01-02	https://www.tellius.com/finance	Ties actuals to the trial balance first.
+	Tellius	FP&A	Approval workflows	native	0	2027-01-02	https://www.tellius.com/finance	Reviewer approves each explanation.
+	Tellius	FP&A	Audit trails & log tracking	native	0	2027-01-02	https://www.tellius.com/platform/ai-insights	
+	Tellius	FP&A	Role-based access control	native	0	2027-01-02	https://www.tellius.com/platform/ai-insights	
+	Tellius	FP&A	Slack / email collaboration triggers	native	0	2027-01-02	https://www.tellius.com/platform/kaiya-everywhere	Slack and Teams.
+	Tellius	FP&A	MCP server	native	1	2027-01-02	https://www.tellius.com/platform/kaiya-everywhere	
+	Nakisa	Headcount Planning	Org chart (current + planned roles)	native	0	2027-01-02	https://nakisa.com/products/workforce-planning-software/	
+	Nakisa	Headcount Planning	Scenario planning	native	0	2027-01-02	https://nakisa.com/products/workforce-planning-software/	
+	Nakisa	Headcount Planning	Headcount planning	native	0	2027-01-02	https://nakisa.com/products/strategic-workforce-planning-software/	
+	Nakisa	Headcount Planning	Headcount budget & cost tracking	native	0	2027-01-02	https://nakisa.com/products/strategic-workforce-planning-software/	
+	Nakisa	Headcount Planning	Headcount forecasting	native	0	2027-01-02	https://nakisa.com/products/strategic-workforce-planning-software/	
+	Nakisa	Headcount Planning	Headcount request & approval routing	native	0	2027-01-02	https://nakisa.com/products/workforce-planning-software/	
+	Nakisa	Headcount Planning	Approval workflows	native	0	2027-01-02	https://nakisa.com/products/workforce-planning-software/	
+	Nakisa	Headcount Planning	Span of control & management layer analysis	native	0	2027-01-02	https://nakisa.com/products/workforce-planning-software/	
+	Nakisa	Headcount Planning	HRIS/ATS/FP&A integrations	native	0	2027-01-02	https://nakisa.com/products/workforce-planning-software/	SAP, Workday and Oracle, both ways.
+	Nakisa	Headcount Planning	Historical headcount reporting	native	0	2027-01-02	https://nakisa.com/products/workforce-planning-software/	
+	Nakisa	Headcount Planning	Custom workforce dashboards & reports	native	1	2027-01-02	https://nakisa.com/products/workforce-planning-software/	
+	Nakisa	Headcount Planning	Natural language Q&A & reports	native	1	2027-01-02	https://nakisa.com/products/workforce-planning-software/	
+	Nakisa	Headcount Planning	Audit trails & log tracking	native	0	2027-01-02	https://nakisa.com/products/workforce-planning-software/	
+	Nakisa	Headcount Planning	Role-based access control	native	0	2027-01-02	https://nakisa.com/products/workforce-planning-software/	
+	Nakisa	Headcount Planning	Open API & webhooks	native	0	2027-01-02	https://nakisa.com/products/workforce-planning-software/	REST and SOAP APIs.
+	Nakisa	Headcount Planning	Requisition & hiring pipeline tracking	native	0	2027-01-02	https://nakisa.com/products/strategic-workforce-planning-software/	Tracks hiring against plan.
+	Salesforce Revenue Cloud	CPQ	Quote building	native	1	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Salesforce Revenue Cloud	CPQ	Product & price catalog	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Salesforce Revenue Cloud	CPQ	Ramp & multi-year deals	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Salesforce Revenue Cloud	CPQ	Usage-based & hybrid pricing	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Salesforce Revenue Cloud	CPQ	Amendments, renewals & proration	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Salesforce Revenue Cloud	CPQ	Quote & contract templates	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/	
+	Salesforce Revenue Cloud	CPQ	Approval workflows	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/	
+	Salesforce Revenue Cloud	CPQ	Rules based guardrails	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	Constraint-based product rules.
+	Salesforce Revenue Cloud	CPQ	E-signature	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/	Through an e-signature integration.
+	Salesforce Revenue Cloud	CPQ	CRM sync	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	Built on Salesforce.
+	Salesforce Revenue Cloud	CPQ	Customer invoicing	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/pricing/	Advanced edition.
+	Salesforce Revenue Cloud	CPQ	Open API & webhooks	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Salesforce Revenue Cloud	CPQ	Partner & channel quoting	native	0	2027-01-02	https://www.salesforce.com/sales/cpq/end-of-life/	Partner portals and ecommerce.
+	Salesforce Revenue Cloud	CPQ	General ledger / accounting software sync	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Salesforce Revenue Cloud	Billing Solutions	Customer invoicing	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-cloud-billing/	
+	Salesforce Revenue Cloud	Billing Solutions	Usage-based & hybrid pricing	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-cloud-billing/	
+	Salesforce Revenue Cloud	Billing Solutions	Usage metering	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Salesforce Revenue Cloud	Billing Solutions	Prepaid credits & commitments	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-cloud-billing/	
+	Salesforce Revenue Cloud	Billing Solutions	Amendments, renewals & proration	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-cloud-billing/	
+	Salesforce Revenue Cloud	Billing Solutions	Product & price catalog	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Salesforce Revenue Cloud	Billing Solutions	Customer self-service portal	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Salesforce Revenue Cloud	Billing Solutions	Dunning & payment reminders	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Salesforce Revenue Cloud	Billing Solutions	Online payment acceptance	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Salesforce Revenue Cloud	Billing Solutions	Automated journal entry creation	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-cloud-billing/	
+	Salesforce Revenue Cloud	Billing Solutions	Multi-currency support	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-cloud-billing/	
+	Salesforce Revenue Cloud	Billing Solutions	CRM sync	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	Built on Salesforce.
+	Salesforce Revenue Cloud	Billing Solutions	General ledger / accounting software sync	native	0	2027-01-02	https://www.salesforce.com/sales/revenue-lifecycle-management/revenue-cloud/	
+	Conga	CPQ	Quote building	native	0	2027-01-02	https://conga.com/products/cpq	
+	Conga	CPQ	Product & price catalog	native	0	2027-01-02	https://conga.com/products/conga-cpq/features	
+	Conga	CPQ	Rules based guardrails	native	0	2027-01-02	https://conga.com/products/cpq	
+	Conga	CPQ	Approval workflows	native	0	2027-01-02	https://conga.com/products/conga-cpq/features	
+	Conga	CPQ	Amendments, renewals & proration	native	0	2027-01-02	https://conga.com/products/conga-cpq/features	
+	Conga	CPQ	Usage-based & hybrid pricing	native	0	2027-01-02	https://conga.com/products/smart-cpq	
+	Conga	CPQ	Quote & contract templates	native	0	2027-01-02	https://conga.com/products/conga-cpq/features	
+	Conga	CPQ	Partner & channel quoting	native	0	2027-01-02	https://conga.com/products/smart-cpq	Partner portals and ecommerce.
+	Conga	CPQ	CRM sync	native	0	2027-01-02	https://conga.com/products/cpq	
+	Conga	CPQ	Customer invoicing	native	0	2027-01-02	https://conga.com/products/conga-cpq/features	
+	Conga	CPQ	General ledger / accounting software sync	native	0	2027-01-02	https://conga.com/products/smart-cpq	Connects to ERP systems such as SAP.
+	HubSpot Revenue Hub	CPQ	Quote building	native	1	2027-01-02	https://www.hubspot.com/products/revenue/quotes	Professional and up.
+	HubSpot Revenue Hub	CPQ	Product & price catalog	native	0	2027-01-02	https://www.hubspot.com/products/revenue/cpq	
+	HubSpot Revenue Hub	CPQ	Quote & contract templates	native	0	2027-01-02	https://www.hubspot.com/products/revenue/quotes	
+	HubSpot Revenue Hub	CPQ	Approval workflows	native	0	2027-01-02	https://www.hubspot.com/pricing/revenue	Multi-step approvals on Enterprise.
+	HubSpot Revenue Hub	CPQ	Rules based guardrails	native	0	2027-01-02	https://www.hubspot.com/pricing/revenue	Quote rules on Enterprise.
+	HubSpot Revenue Hub	CPQ	E-signature	native	0	2027-01-02	https://www.hubspot.com/pricing/revenue	Monthly limit per user.
+	HubSpot Revenue Hub	CPQ	Payment at signing	native	0	2027-01-02	https://www.hubspot.com/products/revenue/quotes	
+	HubSpot Revenue Hub	CPQ	Amendments, renewals & proration	native	0	2027-01-02	https://www.hubspot.com/products/revenue/cpq	
+	HubSpot Revenue Hub	CPQ	CRM sync	native	0	2027-01-02	https://www.hubspot.com/products/revenue	Built into HubSpot.
+	HubSpot Revenue Hub	CPQ	Customer invoicing	native	0	2027-01-02	https://www.hubspot.com/products/revenue	
+	HubSpot Revenue Hub	CPQ	MCP server	native	1	2027-01-02	https://www.hubspot.com/products/revenue	
+	HubSpot Revenue Hub	Billing Solutions	Customer invoicing	native	0	2027-01-02	https://www.hubspot.com/products/revenue	
+	HubSpot Revenue Hub	Billing Solutions	Online payment acceptance	native	0	2027-01-02	https://www.hubspot.com/products/revenue/payments	HubSpot payments or Stripe.
+	HubSpot Revenue Hub	Billing Solutions	Amendments, renewals & proration	native	0	2027-01-02	https://www.hubspot.com/products/revenue/cpq	
+	HubSpot Revenue Hub	Billing Solutions	Dunning & payment reminders	native	1	2027-01-02	https://www.hubspot.com/products/revenue	Revenue agent, in beta.
+	HubSpot Revenue Hub	Billing Solutions	Sales tax calculation	native	0	2027-01-02	https://www.hubspot.com/pricing/revenue	Professional and up.
+	HubSpot Revenue Hub	Billing Solutions	Multi-currency support	native	0	2027-01-02	https://www.hubspot.com/products/revenue/payments	
+	HubSpot Revenue Hub	Billing Solutions	CRM sync	native	0	2027-01-02	https://www.hubspot.com/products/revenue	Built into HubSpot.
+	HubSpot Revenue Hub	Billing Solutions	MCP server	native	1	2027-01-02	https://www.hubspot.com/products/revenue	
