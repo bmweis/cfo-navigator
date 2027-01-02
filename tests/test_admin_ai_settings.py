@@ -345,7 +345,7 @@ def test_enrichment_model_in_usage_index_reflects_a_changed_setting(env):
 
 def test_exa_section_lists_all_four_call_sites(env):
     body = _admin_client(env).get("/admin/system/ai").text
-    assert "FP&amp;A Buddy web tier" in body
+    assert "Henry web tier" in body
     assert "domain migration" in body.lower()
     assert "Medium-platform" in body
     assert "Feature Taxonomy vendor research" in body
@@ -528,6 +528,6 @@ def test_matchmaker_role_save_route_enforces_allowed_roles(env):
     assert r.status_code == 200 and r.json()["role"] == "matchmaker"
     html = client.get("/admin/system/ai").text
     assert 'id="mm-select"' in html and "seeded this once" in html
-    assert "Buddy not yet checked for always-on thinking" in html
+    assert "Henry not yet checked for always-on thinking" in html
     assert "Requires 30-day data retention" in html
     assert "/tools/software/&lt;slug&gt;" in html and "Matchmaker not yet checked for always-on thinking" in html

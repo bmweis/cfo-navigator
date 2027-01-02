@@ -91,8 +91,8 @@ _REGISTRY: list[dict] = [
 # model_roles. A model's allowed roles are stored on model_catalog.allowed_roles
 # and enforced at save time.
 ROLES = ("enrichment", "matchmaker", "buddy_quick", "buddy_standard", "buddy_deep", "prestep")
-ROLE_LABELS = {"enrichment": "Enrichment", "matchmaker": "Matchmaker", "buddy_quick": "Buddy Quick",
-               "buddy_standard": "Buddy Standard", "buddy_deep": "Buddy Deep",
+ROLE_LABELS = {"enrichment": "Enrichment", "matchmaker": "Matchmaker", "buddy_quick": "Henry Quick",
+               "buddy_standard": "Henry Standard", "buddy_deep": "Henry Deep",
                "prestep": "Question splitter"}
 # The Buddy benchmark pre-step's small model (#738 Phase B3): splits a
 # multi-part benchmark question into sub-queries. Cheapest verified model.
@@ -100,7 +100,7 @@ PRESTEP_DEFAULT_MODEL = "claude-haiku-4-5-20251001"
 PRESTEP_BLOCK_REASON = ("Question splitter not checked for always-on thinking (its answer budget is 600 tokens "
                         "and it must return bare JSON)")
 BUDDY_ROLES = ("buddy_quick", "buddy_standard", "buddy_deep")
-BUDDY_BLOCK_REASON = "Buddy not yet checked for always-on thinking"
+BUDDY_BLOCK_REASON = "Henry not yet checked for always-on thinking"
 MATCHMAKER_BLOCK_REASON = "Matchmaker not yet checked for always-on thinking (its answer budget is 900 tokens)"
 # Shown beside the Matchmaker model: matchmaker.py writes /tools/software/<slug>
 # links into the system prompt, and a different model may format them differently.

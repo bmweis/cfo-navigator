@@ -131,7 +131,7 @@ def test_tier_change_requires_confirmation_and_previews_before_and_after(client)
 def test_tier_preview_refuses_opus_5_5_with_the_visible_reason(client):
     c, db = client
     p = c.post("/admin/system/ai/buddy-tier/preview", json={"tier": "deep", "model": "claude-opus-5-5"}).json()
-    assert not p["ok"] and "Buddy not yet checked for always-on thinking" in p["error"]
+    assert not p["ok"] and "Henry not yet checked for always-on thinking" in p["error"]
 
 
 def test_deactivate_page_and_post_round_trip(client):

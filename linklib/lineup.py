@@ -44,7 +44,7 @@ def lineup_findings(live: dict | None, *, registry_ids, tier_ids, priced_ids,
     for mid in registry_ids:
         where.setdefault(mid, []).append("the registry")
     for mid in tier_ids:
-        where.setdefault(mid, []).append("an FP&A Buddy tier")
+        where.setdefault(mid, []).append("a Henry tier")
     for mid in extra_in_use:
         where.setdefault(mid, []).append("a model default or setting")
     findings: list[dict] = []
@@ -52,11 +52,11 @@ def lineup_findings(live: dict | None, *, registry_ids, tier_ids, priced_ids,
         if mid in where or mid in ignored_ids:
             continue
         if mid in priced_ids:
-            msg = (f"{_label(mid, live)} ({mid}) is live and not in the registry or an "
-                   f"FP&A Buddy tier. It has a pricing row.")
+            msg = (f"{_label(mid, live)} ({mid}) is live and not in the registry or a "
+                   f"Henry tier. It has a pricing row.")
         else:
             msg = (f"{_label(mid, live)} ({mid}) is live and has no MODEL_PRICING row. "
-                   f"It is also not in the registry or an FP&A Buddy tier.")
+                   f"It is also not in the registry or a Henry tier.")
         findings.append({"id": mid, "kind": "unknown", "message": msg, "ignorable": True})
     for mid in sorted(where):
         used_in = " and ".join(where[mid])

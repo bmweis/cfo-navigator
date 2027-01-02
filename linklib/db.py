@@ -4075,7 +4075,7 @@ class Library:
         sources = [
             ("Embeddings", "article_embeddings", "embedded_at"),
             ("Enrichment", "enrichment_cost", "created_at"),
-            ("FP&A Buddy queries", "ask_questions", "created_at"),
+            ("Henry queries", "ask_questions", "created_at"),
         ]
         out = []
         for label, table, ts_col in sources:
