@@ -420,7 +420,7 @@ def voice_review_queue_status() -> dict:
         n_seed = lib.count_open_voice_review_seed_disagreements()
     finally:
         lib.close()
-    seed_note = (f" {n_seed} of them {'are' if n_seed != 1 else 'is a'} seed disagreement"
+    seed_note = (f" {n_seed} of them {'are' if n_seed != 1 else 'is a'} starter list conflict"
                  f"{'s' if n_seed != 1 else ''}, which is normal." if n_seed else "")
     return {"name": "Voice review queue", "where": "Live + CI", "ok": None,
             "count": n, "seed_disagreement_count": n_seed,

@@ -666,6 +666,13 @@ async def _save_cors(request: Request, call_next):
 def _seed_toolbox():
     """Seed the tool_categories/community_categories vocabulary on first run.
 
+    2027-01: an edit made on the site wins without a question. Every seed
+    value this reads is remembered (`Library.note_seed_value`), and a
+    conflict is queued only when the SEED changes after that and the site says
+    something else. Before this, any edit to a seeded name or advisor box came
+    back at the next deploy as a question Brian had already answered by making
+    the edit (the Abacum advisor question).
+
     2026-09 fix — name (tools)/name+notes (communities)/name+description
     (benchmarks) are NO LONGER silently overwritten when they diverge from
     the seed source. Each divergence is instead queued at
@@ -774,13 +781,11 @@ def _seed_toolbox():
             # one-directional as an older comment here once claimed — see
             # CLAUDE.md's PR #590 Phase 1/2 writeup — so both directions of
             # disagreement are queued the same way, same as every text field.
-            if crow["advisor"] != new_adv:
-                lib.add_seed_disagreement_item(
-                    "communities", crow["id"], "advisor",
-                    "True" if crow["advisor"] else "False",
-                    "True" if new_adv else "False",
-                    source="startup-sync",
-                )
+            lib.note_seed_value(
+                "communities", crow["id"], "advisor",
+                "True" if crow["advisor"] else "False",
+                "True" if new_adv else "False",
+            )
             # `communities.notes` (the retired "Short description", PR 2a) is
             # frozen: it is neither synced nor queued here, so a boot can never
             # open a seed-disagreement item for it. Only `name` is checked.
@@ -792,9 +797,7 @@ def _seed_toolbox():
             # queued separately at /admin/voice/review-queue for an explicit
             # "Use seed version"/"Keep mine" decision instead — see
             # `Library.add_seed_disagreement_item`'s own docstring.
-            if crow["name"] != c["name"]:
-                lib.add_seed_disagreement_item("communities", crow["id"], "name",
-                                                crow["name"], c["name"], source="startup-sync")
+            lib.note_seed_value("communities", crow["id"], "name", crow["name"], c["name"])
         for b in _DEFAULT_BENCHMARKS:
             brow = lib.conn.execute(
                 "SELECT id, name, description FROM benchmarks WHERE url = ?", (b["url"],)
@@ -806,12 +809,8 @@ def _seed_toolbox():
                 continue
             # Same 2026-09 fix as the communities loop above — queue each
             # column's divergence for review instead of overwriting it.
-            if brow["name"] != b["name"]:
-                lib.add_seed_disagreement_item("benchmarks", brow["id"], "name",
-                                                brow["name"], b["name"], source="startup-sync")
-            if brow["description"] != b["description"]:
-                lib.add_seed_disagreement_item("benchmarks", brow["id"], "description",
-                                                brow["description"], b["description"], source="startup-sync")
+            lib.note_seed_value("benchmarks", brow["id"], "name", brow["name"], b["name"])
+            lib.note_seed_value("benchmarks", brow["id"], "description", brow["description"], b["description"])
         lib.seed_game_rank_settings()
         # Same normalized-URL fix as the communities loop above (and
         # scripts/seed_tools.py) — exact-string WHERE url = ? can miss an
@@ -835,13 +834,11 @@ def _seed_toolbox():
             # even after an admin deliberately unchecked it. Routed through
             # the same seed-disagreement queue as every other seed-synced
             # field, via `_SEED_BOOLEAN_COLUMNS`.
-            if row["advisor"] != new_adv:
-                lib.add_seed_disagreement_item(
-                    "tools", row["id"], "advisor",
-                    "True" if row["advisor"] else "False",
-                    "True" if new_adv else "False",
-                    source="startup-sync",
-                )
+            lib.note_seed_value(
+                "tools", row["id"], "advisor",
+                "True" if row["advisor"] else "False",
+                "True" if new_adv else "False",
+            )
             # description is deliberately NOT synced here — see the docstring's
             # 2026-08 incident note above. name-only, name never AI-drafted.
             # 2026-09 fix — this used to be a raw UPDATE, silently
@@ -851,9 +848,8 @@ def _seed_toolbox():
             # same seed-disagreement review queue as communities.name/
             # notes and benchmarks.name/description, via a real Library
             # method — see `Library.add_seed_disagreement_item`.
-            if row["name"] != t["name"]:
-                lib.add_seed_disagreement_item("tools", row["id"], "name",
-                                                row["name"], t["name"], source="startup-sync")
+            lib.note_seed_value("tools", row["id"], "name", row["name"], t["name"])
+        lib.save_seed_values()
     finally:
         lib.close()
 
@@ -15969,7 +15965,7 @@ async def admin_tool_name_duplicates_resolve(request: Request):
 _SOFTWARE_BULK_FIELDS = {"categories", "advisor", "promoted", "warm_intro_enabled", "review_status"}
 # "Reviewed" in bulk clears the whole-record flag AND the three per-field ones,
 # because those are what put "under review" on the public page. The single-row
-# "Mark reviewed" button still clears only the whole-record flag.
+# "Mark reviewed" button does the same through _bulk_review_tool (2027-01).
 _SOFTWARE_BULK_REVIEW_OPTIONS = ["Reviewed, all text verified", "Needs review"]
 
 
@@ -16594,7 +16590,7 @@ def admin_tools_features(request: Request, msg: str = "", error: str = "",
         pending_banner = (
             f'<p style="background:#fef3c7;color:#92400e;border-radius:10px;padding:10px 16px;'
             f'font-size:14px;margin:-6px 0 16px;">{total_pending} proposal{"s" if total_pending != 1 else ""} '
-            f'awaiting review&mdash;<a href="/admin/tools/software/feature-review-queue" style="color:#92400e;font-weight:600;">Feature review queue &rarr;</a></p>'
+            f'waiting on you&mdash;<a href="/admin/tools/software/feature-review-queue" style="color:#92400e;font-weight:600;">Feature suggestions &rarr;</a></p>'
         )
 
     category_options_html = "".join(f'<option value="{c["id"]}">{_esc(c["name"])}</option>' for c in categories)
@@ -16815,170 +16811,220 @@ def _articulation_tool_coverage(articulation: str, tool_names: list[str]) -> tup
     return mentioned, unmentioned
 
 
-def _feature_review_queue_item_card(item: dict, categories: dict[int, dict], tools_by_id: dict[int, dict],
-                                     near_duplicates: list[dict] | None = None) -> str:
-    """The approve form IS the edit form — every proposed value is a real
-    editable input pre-filled from the payload, so clicking Approve with no
-    changes is a verbatim approval and changing a value first is
-    "edit-then-approve" (rules doc §9), both through the one action/route.
-    Deny is a separate small form alongside it."""
-    payload = item["payload"]
-    category = categories.get(item["category_id"])
-    category_name = category["name"] if category else "(unknown category)"
+_FEATURE_QUEUE_URL = "/admin/tools/software/feature-review-queue"
 
-    # A "flag" proposal (public suggestion channel, §9) has no proposed
-    # change to apply — it's a report, not a draft — so it gets its own
-    # render branch entirely: no edit-as-approve form (there's nothing in
-    # payload["links"] to apply, and calling approve_feature_review_queue_item
-    # on it would silently no-op against tool_feature_links, which would
-    # read as "approved" when nothing actually happened). Just the flagged
-    # tool/feature, the visitor's note, and a Dismiss action.
+# Feature suggestions and Wording and conflicts (2027-01). One question per
+# card, answers under it. Every answer button on a page is one width.
+_DECISION_CSS = """<style>
+.dq-list{display:flex;flex-direction:column;gap:16px;margin:0 0 28px;}
+.dq-box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;}
+.dq-box h2{font-size:18px;margin:0 0 4px;}
+.dq-box p{margin:0 0 10px;font-size:14px;line-height:1.55;max-width:760px;}
+.dq-box .dq-who{color:var(--muted);font-size:13px;}
+.dq-box ul{margin:0 0 12px;padding-left:20px;font-size:14px;line-height:1.7;}
+.dq-box .dq-check{background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 12px;font-size:13px;}
+.dq-box blockquote{margin:0 0 12px;padding:10px 14px;background:var(--bg);border-radius:8px;font-size:13.5px;line-height:1.6;max-width:760px;white-space:pre-wrap;overflow-wrap:anywhere;}
+.dq-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
+.dq-acts .btn{width:var(--dq-w,150px);padding:0 8px;font-size:13px;box-sizing:border-box;text-decoration:none;}
+.dq-panel{border-top:1px solid var(--line);margin-top:14px;padding-top:14px;}
+.dq-panel[hidden]{display:none;}
+.dq-box details{margin:0 0 12px;font-size:13px;}
+.dq-box details summary{cursor:pointer;color:var(--muted);display:inline-flex;align-items:center;gap:5px;}
+.dq-box details blockquote{margin-top:8px;}
+.dq-none{color:var(--muted);padding:24px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;}
+@media(max-width:600px){.dq-acts .btn{width:100%;}}
+</style>"""
+
+_DECISION_JS = """
+function dqToggle(id, show) {
+  var panel = document.getElementById(id);
+  if (!panel) return;
+  panel.hidden = !show;
+  if (show) { var f = panel.querySelector('input[type=text],textarea'); if (f) f.focus(); }
+}
+"""
+
+_AVAILABILITY_WORDS = {"native": "included", "add_on": "paid add-on"}
+
+
+def _suggested_by_html(item: dict) -> str:
+    """Who suggested it and when, in words: "An AI scan suggested this on Aug 25."."""
+    day = _short_date(item.get("created_at") or "")
+    when = f" on {day}" if day else ""
+    if item["source"] == "public":
+        name = (item.get("submitter_name") or "").strip()
+        email = (item.get("submitter_email") or "").strip()
+        who = f"{_esc(name)} ({_esc(email)})" if name and email else _esc(name or email) or "A reader"
+    else:
+        who = {"scan": "An AI scan", "admin": "You"}.get(item["source"], _esc(item["source"]))
+    return f'<p class="dq-who">{who} suggested this{when}.</p>'
+
+
+def _feature_review_queue_item_card(item: dict, categories: dict[int, dict], tools_by_id: dict[int, dict],
+                                     near_duplicates: list[dict] | None = None,
+                                     features_by_id: dict[int, dict] | None = None,
+                                     current_links: dict[tuple, dict | None] | None = None) -> str:
+    """One suggestion as a question with its answers.
+
+    "Add it" and "Edit first" share one form: every proposed value is a real
+    input pre-filled from the payload, in a panel that stays closed until
+    "Edit first" opens it. So "Add it" with the panel untouched is a verbatim
+    approval, and a changed value is edit-then-approve (rules doc section 9),
+    both through the one approve route. "Don't add it" opens its own small
+    panel, which is also the confirmation."""
+    payload = item["payload"]
+    iid = item["id"]
+    category = categories.get(item["category_id"])
+    category_name = category["name"] if category else "a deleted category"
+    existing = (features_by_id or {}).get(payload.get("feature_id")) or {}
+    old_name = existing.get("name") or "a deleted feature"
+    head = f'<div class="dq-box" id="dq-{iid}">'
+
+    # A flag is a question from a reader, not a proposed change, so there is
+    # nothing to approve (approving one would write nothing). Read it, fix the
+    # vendor by hand if it's right, then clear it.
     if item.get("proposal_type") == "flag":
-        source_badge_bg = {"admin": "var(--navy-wash)", "scan": "var(--seafoam-wash)", "public": "#fef3c7"}.get(item["source"], "var(--bg)")
-        source_badge_fg = {"admin": "var(--navy)", "scan": "var(--seafoam-deep)", "public": "#92400e"}.get(item["source"], "var(--ink)")
         tool = tools_by_id.get(item.get("tool_id"))
-        tool_label = tool["name"] if tool else f"(tool id={item.get('tool_id')})"
-        feature_id = payload.get("feature_id")
-        return f"""<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:16px;">
-  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-    <span style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:{source_badge_bg};color:{source_badge_fg};border-radius:5px;padding:2px 9px;">{_esc(item['source'])}</span>
-    <span style="font-size:13px;color:var(--muted);">Flag/question &middot; {_esc(category_name)}</span>
-  </div>
-  <p style="margin:0 0 6px;font-size:14px;">{_esc(tool_label)}&mdash;feature id={feature_id}</p>
-  {f'<p style="font-size:13.5px;line-height:1.6;color:var(--ink);background:var(--bg);border-radius:8px;padding:10px 12px;margin:10px 0 0;">{_esc(item["articulation"])}</p>' if item.get("articulation") else '<p style="font-size:13.5px;color:var(--muted);margin:10px 0 0;">No note left&mdash;just flagged for review.</p>'}
-  {f'<p style="font-size:13px;color:var(--muted);margin:8px 0 0;">From {_esc(item["submitter_name"])} ({_esc(item["submitter_email"])})</p>' if item.get("submitter_name") else ''}
-  <form method="post" action="/admin/tools/software/feature-review-queue/{item['id']}/deny" style="margin:14px 0 0;display:flex;gap:6px;align-items:center;">
-    <input type="text" name="resolution_note" placeholder="Note (optional, shown as resolved)" maxlength="500"
-      style="flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;background:#fff;">
-    <button type="submit" class="btn btn-ghost" style="font-size:13px;">Dismiss</button>
+        tool_name = tool["name"] if tool else "a deleted vendor"
+        note = (f'<blockquote>{_esc(item["articulation"])}</blockquote>' if item.get("articulation")
+                else "<p>They didn&rsquo;t leave a note.</p>")
+        open_btn = (f'<a class="btn" href="/tools/software/{_esc(tool["slug"])}/edit">Open the vendor</a>' if tool else "")
+        return f"""{head}
+  <h2>Is &ldquo;{_esc(old_name)}&rdquo; right for {_esc(tool_name)}?</h2>
+  {_suggested_by_html(item).replace("suggested this", "asked about this")}
+  {note}
+  <form method="post" action="{_FEATURE_QUEUE_URL}/{iid}/deny" style="margin:0;">
+    <div class="dq-acts">{open_btn}<button type="submit" class="btn btn-ghost">Clear this</button></div>
   </form>
 </div>"""
 
     feature = payload.get("feature") or {}
     is_new_feature = bool(feature.get("name"))
     feature_name = feature.get("name", "")
+    all_links = payload.get("links", [])
+    links = [l for l in all_links if l.get("tool_id") in tools_by_id]
+    n_gone = len(all_links) - len(links)
+    live_names = [tools_by_id[l["tool_id"]]["name"] for l in links]
 
-    def _in(name, value, extra="", width="auto"):
-        return (f'<input type="text" name="{name}" value="{_esc(str(value))}" maxlength="500" {extra}'
-                f'style="width:{width};box-sizing:border-box;padding:5px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px;background:#fff;">')
+    if is_new_feature:
+        question = f"Add &ldquo;{_esc(feature_name)}&rdquo; to {_esc(category_name)}?"
+        yes, no = "Add it", "Don&rsquo;t add it"
+    else:
+        # _name_list escapes each name.
+        question = f"Update &ldquo;{_esc(old_name)}&rdquo; for {_name_list(live_names) or 'a deleted vendor'}?"
+        yes, no = "Update it", "Leave it as is"
+
+    meaning = ""
+    if (feature.get("definition") or "").strip():
+        meaning = f'<p>{_esc(feature["definition"].strip())}</p>'
+
+    def _vendor_line(link: dict) -> str:
+        def words(l: dict) -> str:
+            return (_AVAILABILITY_WORDS.get(l.get("availability") or "native", "included")
+                    + (", uses AI" if l.get("ai_enabled") else ""))
+        now = ""
+        if not is_new_feature:
+            live = (current_links or {}).get((link["tool_id"], payload.get("feature_id")))
+            now = f" (now: {words(live)})" if live else " (not listed today)"
+        return f'<li><strong>{_esc(tools_by_id[link["tool_id"]]["name"])}:</strong> {words(link)}{now}</li>'
+
+    vendors = f'<ul>{"".join(_vendor_line(l) for l in links)}</ul>' if links else ""
+    gone = ""
+    if n_gone and links:
+        gone = (f'<p>It was also meant for {"a vendor" if n_gone == 1 else f"{n_gone} vendors"} '
+                f'you&rsquo;ve since deleted, so {"that one is" if n_gone == 1 else "those are"} left out.</p>')
+    elif n_gone:
+        gone = ('<p class="dq-check">Every vendor it was meant for has been deleted'
+                + (", so adding it would leave the feature with no vendors.</p>" if is_new_feature
+                   else ", so there is nothing to update.</p>"))
+
+    checks = ""
+    if near_duplicates:
+        names = _name_list([d["name"] for d in near_duplicates])
+        checks += (f'<p class="dq-check">This looks a lot like {names}, also on this page. '
+                   f'Check that they&rsquo;re different features before you add both.</p>')
+    if item.get("articulation") and len(links) >= 2:
+        mentioned, unmentioned = _articulation_tool_coverage(item["articulation"], live_names)
+        if mentioned and unmentioned:
+            them = "it" if len(unmentioned) == 1 else "them"
+            checks += (f'<p class="dq-check">The notes don&rsquo;t mention {_name_list(unmentioned)}, '
+                       f'so check {them} first.</p>')
+
+    notes = ""
+    if item.get("articulation"):
+        quote_html = f'<blockquote>{_esc(item["articulation"])}</blockquote>'
+        notes = (quote_html if item["source"] == "public" else
+                 f'<details><summary>Read the notes <span class="disclosure-caret"></span></summary>{quote_html}</details>')
+
+    label = 'style="display:block;font-size:12px;font-weight:500;color:var(--navy);margin-bottom:4px;"'
+    field = ("box-sizing:border-box;padding:5px 8px;border:1px solid var(--line);border-radius:6px;"
+             "font:inherit;font-size:13px;background:#fff;")
+    optional = '<span style="font-weight:400;color:var(--muted);">(optional)</span>'
 
     def _ta(name, value):
-        # Feature definition/pointer note: a textarea so line breaks survive
-        # the round trip, and a character budget instead of a maxlength (see
-        # _char_budget) so a long paste is kept, counted, and refused by the
-        # server rather than silently cut.
-        attrs, counter = _char_budget(_FEATURE_TEXT_MAX, str(value or ""), f"frq-{item['id']}-{name}")
+        # A textarea so line breaks survive the round trip, and a character
+        # budget instead of a maxlength (see _char_budget) so a long paste is
+        # kept, counted, and refused by the server rather than silently cut.
+        attrs, counter = _char_budget(_FEATURE_TEXT_MAX, str(value or ""), f"frq-{iid}-{name}")
         return (f'<textarea name="{name}" rows="{_feature_text_rows(str(value or ""))}" {attrs} '
-                f'style="width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px;background:#fff;resize:vertical;">'
-                f'{_esc(str(value or ""))}</textarea>{counter}')
+                f'style="width:100%;{field}resize:vertical;">{_esc(str(value or ""))}</textarea>{counter}')
+
+    if is_new_feature:
+        feature_fields = f"""<div style="display:flex;flex-wrap:wrap;gap:14px;margin:0 0 10px;">
+      <div style="flex:1 1 220px;"><label {label}>Name</label>
+        <input type="text" name="feature_name" value="{_esc(feature_name)}" maxlength="500" style="width:100%;{field}"></div>
+      <div style="flex:1 1 220px;"><label {label}>Family {optional}</label>
+        <input type="text" name="family" value="{_esc(feature.get("family", ""))}" maxlength="500" list="feature-families" style="width:100%;{field}"></div>
+      <div style="flex:1 1 220px;"><label {label}>Pointer note {optional}</label>{_ta("pointer_note", feature.get("pointer_note", ""))}</div>
+      <div style="flex:1 1 100%;"><label {label}>Definition {optional}</label>{_ta("definition", feature.get("definition", ""))}</div>
+    </div>"""
+    else:
+        feature_fields = f'<input type="hidden" name="feature_id" value="{payload.get("feature_id")}">'
 
     link_rows = ""
-    for i, link in enumerate(payload.get("links", [])):
-        t = tools_by_id.get(link.get("tool_id"))
-        tool_label = t["name"] if t else f"(tool id={link.get('tool_id')})"
+    for i, link in enumerate(links):
         avail = link.get("availability", "native")
-        avail_select = (
-            f'<select name="link_{i}_availability" style="padding:5px 6px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px;background:#fff;">'
-            f'<option value="native"{" selected" if avail == "native" else ""}>native</option>'
-            f'<option value="add_on"{" selected" if avail == "add_on" else ""}>add_on</option></select>'
-        )
-        ai_checked = "checked" if link.get("ai_enabled") else ""
+        options = "".join(f'<option value="{v}"{" selected" if avail == v else ""}>{w.capitalize()}</option>'
+                          for v, w in _AVAILABILITY_WORDS.items())
         link_rows += f"""<tr style="border-top:1px solid var(--line);">
-  <td style="padding:6px 10px;font-size:13px;">{_esc(tool_label)}<input type="hidden" name="link_{i}_tool_id" value="{link.get('tool_id')}">
+  <td style="padding:6px 10px;font-size:13px;">{_esc(tools_by_id[link["tool_id"]]["name"])}<input type="hidden" name="link_{i}_tool_id" value="{link["tool_id"]}">
     <input type="hidden" name="link_{i}_note" value="{_esc(link.get('note', ''))}">
     <input type="hidden" name="link_{i}_source_url" value="{_esc(link.get('source_url', ''))}"></td>
-  <td style="padding:6px 10px;">{avail_select}</td>
-  <td style="padding:6px 10px;text-align:center;"><input type="checkbox" name="link_{i}_ai_enabled" value="1" {ai_checked}></td>
-  <td style="padding:6px 10px;">{_in(f"link_{i}_verified_as_of", link.get("verified_as_of", ""), width="110px")}</td>
+  <td style="padding:6px 10px;"><select name="link_{i}_availability" style="{field}">{options}</select></td>
+  <td style="padding:6px 10px;"><input type="checkbox" name="link_{i}_ai_enabled" value="1" {"checked" if link.get("ai_enabled") else ""}></td>
+  <td style="padding:6px 10px;"><input type="text" name="link_{i}_verified_as_of" value="{_esc(str(link.get("verified_as_of", "")))}" maxlength="500" style="width:110px;{field}"></td>
 </tr>"""
-    n_links = len(payload.get("links", []))
+    th = 'style="padding:6px 10px;text-align:left;font-size:13px;"'
+    link_table = (f'<div class="table-frame" style="overflow-x:auto;overflow-y:hidden;margin:12px 0;">'
+                  f'<table style="width:100%;min-width:{_TABLE_FLOOR_MEDIUM}px;border-collapse:collapse;">'
+                  f'<thead><tr style="background:var(--accent-light);"><th {th}>Vendor</th><th {th}>How it comes</th>'
+                  f'<th {th}>Uses AI</th><th {th}>Checked on</th></tr></thead><tbody>{link_rows}</tbody></table></div>'
+                  if link_rows else "")
 
-    source_badge_bg = {"admin": "var(--navy-wash)", "scan": "var(--seafoam-wash)", "public": "#fef3c7"}.get(item["source"], "var(--bg)")
-    source_badge_fg = {"admin": "var(--navy)", "scan": "var(--seafoam-deep)", "public": "#92400e"}.get(item["source"], "var(--ink)")
-
-    family_input = _in("family", feature.get("family", ""), extra='list="feature-families" ', width="100%")
-    feature_field_html = (
-        f'<div style="display:flex;flex-wrap:wrap;gap:14px;margin:0 0 10px;">'
-        f'<div style="flex:1 1 220px;">'
-        f'<label style="display:block;font-size:12px;font-weight:500;color:var(--navy);margin-bottom:4px;">Name</label>'
-        f'{_in("feature_name", feature_name, width="100%")}'
-        f'</div>'
-        f'<div style="flex:1 1 220px;">'
-        f'<label style="display:block;font-size:12px;font-weight:500;color:var(--navy);margin-bottom:4px;">Family '
-        f'<span style="font-weight:400;color:var(--muted);">(optional)</span></label>'
-        f'{family_input}'
-        f'</div>'
-        f'<div style="flex:1 1 220px;">'
-        f'<label style="display:block;font-size:12px;font-weight:500;color:var(--navy);margin-bottom:4px;">Pointer note '
-        f'<span style="font-weight:400;color:var(--muted);">(optional)</span></label>'
-        f'{_ta("pointer_note", feature.get("pointer_note", ""))}'
-        f'</div>'
-        f'<div style="flex:1 1 100%;">'
-        f'<label style="display:block;font-size:12px;font-weight:500;color:var(--navy);margin-bottom:4px;">Definition '
-        f'<span style="font-weight:400;color:var(--muted);">(optional)</span></label>'
-        f'{_ta("definition", feature.get("definition", ""))}'
-        f'</div>'
-        f'</div>'
-        if is_new_feature else
-        f'<p style="margin:0 0 6px;font-size:14px;">Existing feature id={payload.get("feature_id")}'
-        f'<input type="hidden" name="feature_id" value="{payload.get("feature_id")}"></p>'
-    )
-
-    near_dup_html = ""
-    if near_duplicates:
-        names = ", ".join(f'"{_esc(d["name"])}" (#{d["id"]})' for d in near_duplicates)
-        near_dup_html = (
-            f'<p style="font-size:12.5px;color:#92400e;background:#fef3c7;border-radius:8px;'
-            f'padding:6px 10px;margin:0 0 10px;">Possible near-duplicate of {names}—worth '
-            f'checking these describe genuinely different features before approving both.</p>'
-        )
-
-    coverage_html = ""
-    if item.get("articulation") and len(payload.get("links", [])) >= 2:
-        link_tool_names = [
-            tools_by_id[l["tool_id"]]["name"] for l in payload.get("links", []) if l.get("tool_id") in tools_by_id
-        ]
-        mentioned, unmentioned = _articulation_tool_coverage(item["articulation"], link_tool_names)
-        if mentioned and unmentioned:
-            coverage_html = (
-                f'<p style="font-size:12.5px;color:#92400e;background:#fef3c7;border-radius:8px;'
-                f'padding:6px 10px;margin:10px 0 0;">Articulation names only {len(mentioned)} of '
-                f'{len(mentioned) + len(unmentioned)} linked tools ({_esc(", ".join(mentioned))})—'
-                f'{_esc(", ".join(unmentioned))} '
-                f'{"aren&rsquo;t" if len(unmentioned) > 1 else "isn&rsquo;t"} mentioned. Worth checking '
-                f'whether this is a real feature for every linked tool, or a mismerge (a tool that '
-                f'already belongs to a different, separately-approved feature) before approving.</p>'
-            )
-
-    return f"""<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:16px;">
-  <form method="post" action="/admin/tools/software/feature-review-queue/{item['id']}/approve">
-  <input type="hidden" name="n_links" value="{n_links}">
-  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-    <span style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:{source_badge_bg};color:{source_badge_fg};border-radius:5px;padding:2px 9px;">{_esc(item['source'])}</span>
-    <span style="font-size:13px;color:var(--muted);">{_esc(item.get('proposal_type', ''))} &middot; {_esc(category_name)}</span>
-  </div>
-  {near_dup_html}
-  <label style="display:block;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;">Feature{' (new)' if is_new_feature else ''}</label>
-  {feature_field_html}
-  {f'<div class="table-frame" style="overflow-x:auto;overflow-y:hidden;margin:12px 0;"><table style="width:100%;min-width:{_TABLE_FLOOR_MEDIUM}px;border-collapse:collapse;"><thead><tr style="background:var(--bg);"><th style="padding:6px 10px;text-align:left;font-size:11px;color:var(--muted);text-transform:uppercase;">Tool</th><th style="padding:6px 10px;text-align:left;font-size:11px;color:var(--muted);text-transform:uppercase;">Availability</th><th style="padding:6px 10px;text-align:left;font-size:11px;color:var(--muted);text-transform:uppercase;">AI</th><th style="padding:6px 10px;text-align:left;font-size:11px;color:var(--muted);text-transform:uppercase;">Verified as of</th></tr></thead><tbody>{link_rows}</tbody></table></div>' if link_rows else ''}
-  {f'<p style="font-size:13.5px;line-height:1.6;color:var(--ink);background:var(--bg);border-radius:8px;padding:10px 12px;margin:10px 0 0;">{_esc(item["articulation"])}</p>' if item.get("articulation") else ''}
-  {coverage_html}
-  {f'<p style="font-size:13px;color:var(--muted);margin:8px 0 0;">From {_esc(item["submitter_name"])} ({_esc(item["submitter_email"])})</p>' if item.get("submitter_name") else ''}
-  <div style="margin-top:14px;">
-    <button type="submit" class="btn btn-pair" style="font-size:13px;padding:7px 16px;">Approve</button>
-  </div>
+    can_apply = is_new_feature or (links and existing)
+    apply_btns = (f'<button type="submit" class="btn">{yes}</button>'
+                  f'<button type="button" class="btn btn-ghost" onclick="dqToggle(\'dq-{iid}-edit\', true)">Edit first</button>'
+                  if can_apply else "")
+    return f"""{head}
+  <h2>{question}</h2>
+  {_suggested_by_html(item)}
+  {meaning}{vendors}{gone}{checks}{notes}
+  <form method="post" action="{_FEATURE_QUEUE_URL}/{iid}/approve" style="margin:0;">
+    <input type="hidden" name="n_links" value="{len(links)}">
+    <div class="dq-panel" id="dq-{iid}-edit" hidden>{feature_fields}{link_table}</div>
+    <div class="dq-acts">{apply_btns}<button type="button" class="btn btn-ghost" onclick="dqToggle('dq-{iid}-no', true)">{no}</button></div>
   </form>
-  <form method="post" action="/admin/tools/software/feature-review-queue/{item['id']}/deny" style="margin:10px 0 0;display:flex;gap:6px;align-items:center;"
-        onsubmit="return confirm('Deny this proposal?');">
-    <input type="text" name="resolution_note" placeholder="Reason (optional, shown if denied)" maxlength="500"
-      style="flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;background:#fff;">
-    <button type="submit" class="btn btn-ghost btn-pair" style="font-size:13px;padding:7px 16px;color:#b91c1c;border-color:#fca5a5;">Deny</button>
+  <form class="dq-panel" id="dq-{iid}-no" method="post" action="{_FEATURE_QUEUE_URL}/{iid}/deny" hidden>
+    <label {label} for="dq-{iid}-why">Why not? {optional}</label>
+    <input type="text" id="dq-{iid}-why" name="resolution_note" maxlength="500" style="width:100%;max-width:560px;{field}">
+    <div class="dq-acts"><button type="submit" class="btn">Confirm</button>
+      <button type="button" class="btn btn-ghost" onclick="dqToggle('dq-{iid}-no', false)">Cancel</button></div>
   </form>
 </div>"""
 
 
 @app.get("/admin/tools/software/feature-review-queue", response_class=HTMLResponse)
-def admin_feature_review_queue(request: Request, msg: str = ""):
+def admin_feature_review_queue(request: Request, msg: str = "", error: str = ""):
     if not _is_authed(request):
         return _login_redirect(request)
     lib = _lib()
@@ -16987,42 +17033,43 @@ def admin_feature_review_queue(request: Request, msg: str = ""):
         categories = {c["id"]: c for c in lib.list_tool_categories()}
         tools_by_id = {t["id"]: t for t in lib.list_tools(approved_only=False)}
         families = lib.list_feature_families()
+        features_by_id, current_links = {}, {}
+        for item in pending:
+            fid = item["payload"].get("feature_id")
+            if not fid:
+                continue
+            features_by_id[fid] = features_by_id.get(fid) or lib.get_category_feature(fid)
+            for link in item["payload"].get("links", []):
+                current_links[(link.get("tool_id"), fid)] = lib.get_tool_feature_link(link.get("tool_id") or 0, fid)
     finally:
         lib.close()
 
-    banner = (f'<p style="background:#d1fae5;color:#065f46;border-radius:10px;padding:10px 16px;'
-              f'font-size:14px;margin:-6px 0 16px;">{_esc(msg)}</p>' if msg else '')
-
-    by_source: dict[str, list[dict]] = {"admin": [], "scan": [], "public": []}
-    for item in pending:
-        by_source.setdefault(item["source"], []).append(item)
+    banner = ""
+    if error:
+        banner = f'<p style="background:var(--coral-wash);border-radius:10px;padding:10px 16px;font-size:14px;margin:0 0 16px;">{_esc(error)}</p>'
+    elif msg:
+        banner = f'<p style="background:#d1fae5;color:#065f46;border-radius:10px;padding:10px 16px;font-size:14px;margin:0 0 16px;">{_esc(msg)}</p>'
 
     near_duplicates = _find_near_duplicate_queue_items(pending)
+    # People first, then the scan, then your own edits.
+    order = {"public": 0, "scan": 1, "admin": 2}
+    cards = "".join(
+        _feature_review_queue_item_card(i, categories, tools_by_id, near_duplicates.get(i["id"]), features_by_id,
+                                        current_links)
+        for i in sorted(pending, key=lambda i: order.get(i["source"], 3))
+    )
+    listing = f'<div class="dq-list">{cards}</div>' if cards else '<p class="dq-none">Nothing to decide right now.</p>'
 
-    sections = ""
-    source_labels = {"admin": "Admin edits", "scan": "AI scan proposals", "public": "Public suggestions"}
-    for source in ("public", "scan", "admin"):
-        items = by_source.get(source, [])
-        if not items:
-            continue
-        cards = "".join(
-            _feature_review_queue_item_card(i, categories, tools_by_id, near_duplicates.get(i["id"]))
-            for i in items
-        )
-        sections += f'<h2 style="font-size:16px;margin:24px 0 10px;">{source_labels[source]} ({len(items)})</h2>{cards}'
-
-    if not sections:
-        sections = '<p style="color:var(--muted);padding:24px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;">Nothing pending review.</p>'
-
-    body = f"""<div class="page page-standard">
+    body = f"""{_DECISION_CSS}<div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
-<h1>Feature review queue</h1>
-<p style="color:var(--muted);margin:-6px 0 6px;">Nothing here goes live until you approve it&mdash;whether it was proposed by an AI scan, a visitor, or your own edit.</p>
+<h1>Feature suggestions</h1>
+<p style="color:var(--muted);margin:-6px 0 18px;">Readers and AI scans suggest these. Nothing changes on the site until you say yes.</p>
 {banner}
 {_family_datalist(families)}
-{sections}
-</div>"""
-    return HTMLResponse(_page("Feature review queue—CFO Toolbox Admin", "Admin", body, authed=True))
+{listing}
+</div>
+<script>{_DECISION_JS}</script>"""
+    return HTMLResponse(_page("Feature suggestions—CFO Toolbox Admin", "Admin", body, authed=True))
 
 
 def _feature_merge_confirm_page(item_id: int, form, existing: dict, vendor_names: list[str]) -> str:
@@ -17034,28 +17081,26 @@ def _feature_merge_confirm_page(item_id: int, form, existing: dict, vendor_names
     input plus confirm_merge=1, so re-submitting this form is the exact same
     approve request the admin already made, just with the merge now
     explicit rather than a side effect they couldn't see coming."""
-    vendors_bit = ", ".join(vendor_names) if vendor_names else "no vendor yet"
+    vendors_bit = _name_list(vendor_names) if vendor_names else "no vendor yet"
     hidden_inputs = "".join(
         f'<input type="hidden" name="{_esc(k)}" value="{_esc(str(v))}">'
         for k, v in form.multi_items() if k != "confirm_merge"
     )
-    body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/tools/software/feature-review-queue" style="font-size:13px;color:var(--muted);">&larr; Feature review queue</a></p>
-<h1>Confirm merge</h1>
-<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 22px;max-width:560px;">
-  <p style="font-size:14.5px;line-height:1.6;margin:0 0 16px;">This feature already exists and is linked to
-  <strong>{_esc(vendors_bit)}</strong>. Merge this proposal into it, or go back and change the name to keep it separate?</p>
-  <div style="display:flex;gap:10px;flex-wrap:wrap;">
-    <form method="post" action="/admin/tools/software/feature-review-queue/{item_id}/approve" style="margin:0;">
-      {hidden_inputs}
-      <input type="hidden" name="confirm_merge" value="1">
-      <button type="submit" class="btn" style="font-size:14px;padding:8px 18px;">Merge</button>
-    </form>
-    <a href="/admin/tools/software/feature-review-queue" class="btn btn-ghost" style="font-size:14px;padding:8px 18px;text-decoration:none;">Change name</a>
-  </div>
+    body = f"""{_DECISION_CSS}<div class="page page-standard">
+<p style="margin:0 0 4px;"><a href="{_FEATURE_QUEUE_URL}" style="font-size:13px;color:var(--muted);">&larr; Feature suggestions</a></p>
+<h1>You already have this feature</h1>
+<div class="dq-box" style="max-width:640px;">
+  <p>&ldquo;{_esc(existing["name"])}&rdquo; is on the site, linked to <strong>{vendors_bit}</strong>.
+  Add this suggestion&rsquo;s vendors to it, or go back and give this one a different name?</p>
+  <form method="post" action="{_FEATURE_QUEUE_URL}/{item_id}/approve" style="margin:0;">
+    {hidden_inputs}
+    <input type="hidden" name="confirm_merge" value="1">
+    <div class="dq-acts"><button type="submit" class="btn">Add them</button>
+    <a href="{_FEATURE_QUEUE_URL}#dq-{item_id}" class="btn btn-ghost">Change the name</a></div>
+  </form>
 </div>
 </div>"""
-    return _page("Confirm merge—CFO Toolbox Admin", "Admin", body, authed=True)
+    return _page("You already have this feature—CFO Toolbox Admin", "Admin", body, authed=True)
 
 
 @app.post("/admin/tools/software/feature-review-queue/{item_id}/approve")
@@ -17073,7 +17118,7 @@ async def admin_feature_review_queue_approve(request: Request, item_id: int):
     try:
         item = lib.get_feature_review_queue_item(item_id)
         if item is None:
-            return RedirectResponse("/admin/tools/software/feature-review-queue?msg=Not+found.", status_code=303)
+            return RedirectResponse(f"{_FEATURE_QUEUE_URL}?error=That+suggestion+is+gone.", status_code=303)
         stored_payload = item["payload"]
         override = {"category_id": item["category_id"]}
         if "feature_id" in form:
@@ -17133,16 +17178,19 @@ async def admin_feature_review_queue_approve(request: Request, item_id: int):
                     for l in p.get("links", [])
                 )),
             )
-        was_edited = _comparable(override) != _comparable(stored_payload)
+        # The form leaves out a vendor that's been deleted since; that alone
+        # isn't an edit.
+        live_links = [l for l in stored_payload.get("links", []) if lib.get_tool(l.get("tool_id") or 0)]
+        was_edited = _comparable(override) != _comparable({**stored_payload, "links": live_links})
         lib.approve_feature_review_queue_item(
             item_id, override_payload=(override if was_edited else None),
         )
     except ValueError as e:
-        return RedirectResponse(f"/admin/tools/software/feature-review-queue?msg={quote(str(e))}", status_code=303)
+        return RedirectResponse(f"{_FEATURE_QUEUE_URL}?error={quote(str(e))}", status_code=303)
     finally:
         lib.close()
-    msg = "Approved (edited)." if was_edited else "Approved."
-    return RedirectResponse(f"/admin/tools/software/feature-review-queue?msg={quote(msg)}", status_code=303)
+    msg = "Done, with your edits." if was_edited else "Done."
+    return RedirectResponse(f"{_FEATURE_QUEUE_URL}?msg={quote(msg)}", status_code=303)
 
 
 @app.post("/admin/tools/software/feature-review-queue/{item_id}/deny")
@@ -17155,10 +17203,10 @@ async def admin_feature_review_queue_deny(request: Request, item_id: int):
     try:
         lib.deny_feature_review_queue_item(item_id, resolution_note)
     except ValueError as e:
-        return RedirectResponse(f"/admin/tools/software/feature-review-queue?msg={quote(str(e))}", status_code=303)
+        return RedirectResponse(f"{_FEATURE_QUEUE_URL}?error={quote(str(e))}", status_code=303)
     finally:
         lib.close()
-    return RedirectResponse("/admin/tools/software/feature-review-queue?msg=Denied.", status_code=303)
+    return RedirectResponse(f"{_FEATURE_QUEUE_URL}?msg=Cleared.", status_code=303)
 
 
 _RESOURCE_SECTIONS = (("benchmarking", "Benchmarking"), ("books", "Book recommendations"))
@@ -23284,13 +23332,11 @@ def admin_tools_differentiation_verify(request: Request, tool_id: int):
 
 @app.post("/admin/tools/software/{tool_id}/mark-reviewed")
 async def admin_tools_mark_reviewed(request: Request, tool_id: int):
-    """One-click whole-record "Mark reviewed" — clears tools.needs_review
-    without touching any of the three per-field verification flags. Mirrors
-    admin_communities_mark_reviewed's shape (see CLAUDE.md's "Tools
-    whole-record profile signoff" bullet); logs to narrative_review_log with
-    field_type='profile', a snapshot of the description as of this click
-    (the single most representative field, same reasoning
-    admin_communities_mark_reviewed gives for snapshotting verdict_summary).
+    """One-click "Mark reviewed": clears the whole-record flag and the three
+    per-field ones, through the same helper as the bulk edit (2027-01). It
+    used to clear only needs_review, so the vendor stayed in the red number
+    and its text stayed "under review" on the public page after a click that
+    read as done. Each flag cleared is logged to narrative_review_log.
 
     redirect_to (2026-08 amendment, matching admin_communities_mark_reviewed
     exactly): called from the admin list row (no redirect_to — stay on
@@ -23312,11 +23358,7 @@ async def admin_tools_mark_reviewed(request: Request, tool_id: int):
         _allowed = {"/admin/tools/software", f"/tools/software/{tool['slug']}/edit", f"/tools/software/{tool['slug']}"}
         if redirect_to not in _allowed:
             redirect_to = "/admin/tools/software"
-        lib.mark_tool_reviewed(tool_id)
-        lib.record_narrative_review(
-            _current_user_id(lib, request), "tool", "profile", tool_id,
-            detail=tool.get("description") or "",
-        )
+        _bulk_review_tool(lib, tool, True, _current_user_id(lib, request))
     finally:
         lib.close()
     return RedirectResponse(redirect_to, status_code=303)
@@ -32270,7 +32312,7 @@ def admin_checks(request: Request):
     voice_queue_row = next(r for r in results if r["name"] == "Voice review queue")
     n_open, n_seed = voice_queue_row.get("count", 0), voice_queue_row.get("seed_disagreement_count", 0)
     if n_open:
-        seed_note = f", including {n_seed} seed disagreement{'s' if n_seed != 1 else ''}" if n_seed else ""
+        seed_note = f", including {n_seed} starter list conflict{'s' if n_seed != 1 else ''}" if n_seed else ""
         queue_details, queue_status = f"{n_open} open{seed_note}", "warning"
     else:
         queue_details, queue_status = "0 open", "ok"
@@ -43801,11 +43843,26 @@ _VOICE_RULE_LABELS: dict[str, str] = {
     "filler": "Filler phrases",
     "performative": "Performative language",
     "bare-ampersand": "Ampersands",
-    "spaced-em-dash": "Spaced em dashes",
+    "spaced-em-dash": "Spaces around a dash",
     "invisible-character": "Invisible characters",
-    "holistic": "Holistic review findings",
-    "seed-disagreement": "Seed vs. stored disagreements",
+    "holistic": "Notes on the whole text",
+    "seed-disagreement": "Starter list conflicts",
 }
+
+# Where a finding came from, in words, for the small line under a record's
+# name. A row from before the column existed has no source and says nothing.
+_VOICE_SOURCE_WORDS: dict[str, str] = {
+    "admin-edit": "from an admin edit",
+    "startup-sync": "from a site update",
+    "script": "from a script",
+    "submission": "from a reader&rsquo;s form",
+    "scan": "from the wording check",
+}
+
+
+def _voice_column_label(column: str) -> str:
+    """"notable_members" -> "Notable members"."""
+    return re.sub(r"_(md|json|copy|html)$", "", column or "").replace("_", " ").strip().capitalize()
 
 
 def _voice_rule_label(rule: str) -> str:
@@ -43862,27 +43919,20 @@ def _voice_admin_edit_link(lib, table: str, row_id) -> tuple[str, str]:
 
 
 def _voice_field_cell_html(lib, item: dict) -> str:
-    """The review-queue table's "Field" column: the record's own name,
-    linked to its admin edit page where one is known, with the table/column
-    name as quieter secondary text — replacing the old raw
-    "communities.demographic id=2" format.
-
-    Two lines, not three (Part C item 1 fix, voice-queue-durability PR):
-    the `table.column` path and the record id are combined onto ONE
-    secondary line ("community_profiles.notable_members · id 26") rather
-    than the path getting its own line and the row's caller adding a
-    third for the id. Both lines are `nowrap`+ellipsis-truncated rather
-    than wrapping or stretching the column, with the full un-truncated
-    value in a `title` tooltip — the width this frees up flows to the
-    Detail column instead."""
+    """The "Where" column: the record's name, linked to its edit page where
+    there is one, over the field in words and where the finding came from
+    ("Notable members, from an admin edit"). The raw table.column path and id
+    are in the tooltip, for when the code side needs them."""
     name, url = _voice_admin_edit_link(lib, item["table_name"], item["row_id"])
     trunc = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;"
     primary = (f'<a href="{_esc(url)}" title="{_esc(name)}" style="color:var(--navy);font-weight:600;">{_esc(name)}</a>'
                if url else f'<span title="{_esc(name)}" style="font-weight:600;">{_esc(name)}</span>')
     id_suffix = f" · id {item['row_id']}" if item["row_id"] is not None else " · (setting)"
     path = f"{item['table_name']}.{item['column_name']}{id_suffix}"
+    came = _VOICE_SOURCE_WORDS.get(item.get("source") or "", "")
     return (f'<div style="font-size:13px;{trunc}">{primary}</div>'
-            f'<div title="{_esc(path)}" style="font-size:11px;color:var(--muted);{trunc}">{_esc(path)}</div>')
+            f'<div title="{_esc(path)}" style="font-size:12px;color:var(--muted);line-height:1.45;">'
+            f'{_esc(_voice_column_label(item["column_name"]))}{f", {came}" if came else ""}</div>')
 
 
 # --- Review-queue Detail, shown in context (checks-page follow-ups, 2026-09) --
@@ -44087,8 +44137,10 @@ _VOICE_COL_WIDTH_CHECKBOX = 30
 # as the table.column path (see `_voice_field_cell_html`) so the cell is
 # two lines, not three.
 _VOICE_COL_WIDTH_FIELD = _COL_WIDTH_NAME
-_VOICE_COL_WIDTH_SOURCE = _COL_WIDTH_STATUS
-_VOICE_COL_WIDTH_ACTIONS = 300
+_VOICE_COL_WIDTH_ACTIONS = 312
+# Every row button on the page is one width, and so is every button above a table.
+_VOICE_ROW_BTN = "font-size:12px;width:92px;padding:0 4px;box-sizing:border-box;"
+_VOICE_BULK_BTN = "font-size:12px;width:200px;padding:0 6px;box-sizing:border-box;"
 
 # Part C item 1 fix, floor bucket (PR #595 review round) — a documented
 # exception, per BRAND.md's "Admin table width floors" rule: this table
@@ -44118,7 +44170,7 @@ def _voice_outcome_text(item: dict) -> str:
     if note:
         return note
     if item["status"] == "exception":
-        return ("Kept the stored value; seed version declined." if item["rule"] == "seed-disagreement"
+        return ("Kept yours." if item["rule"] == "seed-disagreement"
                 else "Allowed once.")
     return "Resolved (logged before outcomes were recorded)."
 
@@ -44164,37 +44216,20 @@ def _voice_review_row_html(lib, item: dict) -> str:
     # width as an outlined one's. Individual buttons may still add a
     # color/border-style override (e.g. Allow once's dashed border, Keep
     # mine's muted text) as long as the border WIDTH stays 1px.
-    btn_style = "font-size:12px;padding:5px 10px;"
+    btn_style = _VOICE_ROW_BTN
     approve_term_panel_html = ""
 
-    if rule == "seed-disagreement" and status in ("open",):
-        # Distinct per-row-type actions (Part 3/Part 1): "Use seed version"
-        # writes the seed's own text (after_text) back to the live row;
-        # "Keep mine" leaves the stored value untouched and marks this
-        # exact location a permanent exception so it never reopens.
-        detail = (f'<div style="margin:6px 0;font-size:12px;">'
-                  f'<div><strong>Currently stored:</strong> {_esc((item.get("before_text") or "")[:300])}</div>'
-                  f'<div><strong>Seed proposes:</strong> {_esc((item.get("after_text") or "")[:300])}</div></div>')
-        actions = actions_row_open + f"""
-<form method="post" action="/admin/voice/review-queue/{item['id']}/resolve" style="display:inline;">
-  <input type="hidden" name="action" value="use_seed">
-  <button type="submit" class="btn btn-ghost" style="{btn_style}">Use seed version</button>
-</form>
-<form method="post" action="/admin/voice/review-queue/{item['id']}/resolve" style="display:inline;">
-  <input type="hidden" name="action" value="keep_mine">
-  <button type="submit" class="btn btn-ghost" style="{btn_style}">Keep mine</button>
-</form>""" + actions_row_close
-    elif status == "auto_corrected":
+    if status == "auto_corrected":
         diff = _voice_centered_diff_html(item.get("before_text") or "", item.get("after_text") or "")
         detail = f'<div style="margin:6px 0;font-size:12px;color:var(--muted);">{diff}</div>'
         actions = actions_row_open + f"""
 <form method="post" action="/admin/voice/review-queue/{item['id']}/resolve" style="display:inline;">
   <input type="hidden" name="action" value="accept">
-  <button type="submit" class="btn btn-ghost" style="{btn_style}">Accept</button>
+  <button type="submit" class="btn btn-ghost" style="{btn_style}">Keep fix</button>
 </form>
 <form method="post" action="/admin/voice/review-queue/{item['id']}/resolve" style="display:inline;">
   <input type="hidden" name="action" value="revert">
-  <button type="submit" class="btn btn-ghost" style="{btn_style}">Revert</button>
+  <button type="submit" class="btn btn-ghost" style="{btn_style}">Undo fix</button>
 </form>""" + actions_row_close
     elif status == "open":
         # Part 4 fix — pre-filled with the FULL, CURRENT column value
@@ -44253,7 +44288,7 @@ def _voice_review_row_html(lib, item: dict) -> str:
                 )
                 panels.append(f"""
 <tr id="{approve_term_id}" style="display:none;">
-  <td colspan="5" style="padding:10px 14px;background:var(--bg);border-top:1px dashed var(--line);">
+  <td colspan="4" style="padding:10px 14px;background:var(--bg);border-top:1px dashed var(--line);">
     <form method="post" action="/admin/voice/review-queue/{item['id']}/approve-term" style="display:flex;flex-direction:column;gap:6px;max-width:520px;">
       <input type="text" name="term" value="{_esc(guess)}"
              style="font-size:13px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;width:100%;box-sizing:border-box;font-family:inherit;">
@@ -44334,43 +44369,71 @@ def _voice_review_row_html(lib, item: dict) -> str:
                   f'<strong>Outcome:</strong> {_esc(_voice_outcome_text(item))}</div>')
         actions = actions_row_open + f'<span style="font-size:12px;color:var(--muted);">{_esc(status)}</span>' + actions_row_close
 
-    # Voice-review-queue trigger taxonomy (2026-09, extended for issue #592
-    # item 3): a small badge naming which mechanism produced this row —
-    # 'admin-edit' (a human editing via an /admin/* submit route),
-    # 'startup-sync' (_seed_toolbox()'s per-boot re-sync against static seed
-    # data), 'script' (a one-off, human-run backfill/fix/migration script),
-    # 'submission' (a public, member-gated submission route), or 'scan' (a
-    # periodic background pass — reconcile_voice_review_queue(), never a
-    # human-run script, even though it shares the same insertion path as
-    # one). A row logged before this column existed has source=NULL —
-    # rendered plainly as "unknown" rather than a blank cell that could
-    # read as a rendering bug.
-    source_val = item.get("source")
-    source_label = _esc(source_val) if source_val else "unknown"
-    source_badge = (
-        f'<span style="font-size:11px;color:var(--muted);background:var(--bg);'
-        f'border:1px solid var(--line);border-radius:5px;padding:2px 7px;'
-        f'white-space:nowrap;">{source_label}</span>'
-    )
     field_cell = _voice_field_cell_html(lib, item)
     return f"""
 <tr>
   <td style="padding:8px 10px;">{checkbox}</td>
   <td style="padding:8px 10px;overflow:hidden;">{field_cell}</td>
   <td style="padding:8px 10px;font-size:13px;">{detail}</td>
-  <td style="padding:8px 10px;overflow:hidden;">{source_badge}</td>
   <td style="padding:8px 10px;">{actions}</td>
 </tr>{approve_term_panel_html}"""
+
+
+def _voice_conflict_card_html(lib, item: dict) -> str:
+    """One starter list conflict as a question: what the site says now, what
+    the starter list in the code says, and a button for each (2027-01).
+    `keep_mine` writes nothing and settles this spot for good; `use_seed`
+    writes the starter list's value. Both go through the /resolve route."""
+    iid, column, theirs = item["id"], item["column_name"], item.get("after_text") or ""
+    name, url = _voice_admin_edit_link(lib, item["table_name"], item["row_id"])
+    current = lib.get_voice_review_current_value(item["table_name"], item["row_id"], column)
+
+    def _card(question: str, body: str, answers: list[tuple[str, str]]) -> str:
+        buttons = "".join(
+            f'<button type="submit" name="action" value="{action}" class="btn{" btn-ghost" if i else ""}">{words}</button>'
+            for i, (action, words) in enumerate(answers))
+        link = f'<p class="dq-who"><a href="{_esc(url)}">Open the page</a></p>' if url and current is not None else ""
+        return f"""<div class="dq-box" id="dq-{iid}">
+  <h2>{question}</h2>
+  {body}{link}
+  <form method="post" action="/admin/voice/review-queue/{iid}/resolve" style="margin:0;">
+    <div class="dq-acts">{buttons}</div>
+  </form>
+</div>"""
+
+    if current is None:
+        return _card("A question about something you&rsquo;ve deleted",
+                     "<p>There&rsquo;s nothing left to choose.</p>", [("keep_mine", "Clear this")])
+    if current == theirs:
+        return _card(f"{_esc(name)}: this one has settled itself",
+                     "<p>The site and the starter list now say the same thing.</p>", [("keep_mine", "Clear this")])
+    if column == "advisor":
+        yes = current == "True"
+        says, other = ("Yes", "No") if yes else ("No", "Yes")
+        body = (f"<p>The site says <strong>{says}</strong>. The starter list in the site&rsquo;s code says "
+                f"<strong>{other}</strong>.</p><p class=\"dq-who\">"
+                + ("Yes changes nothing. No takes the advisor tag off the public page." if yes else
+                   "No changes nothing. Yes puts the advisor tag on the public page.")
+                + " You won&rsquo;t be asked again.</p>")
+        return _card(f"{_esc(name)}: are you an advisor?", body,
+                     [("keep_mine", "Yes, keep it"), ("use_seed", "No, remove it")] if yes else
+                     [("keep_mine", "No, leave it off"), ("use_seed", "Yes, add it")])
+    label = _voice_column_label(column).lower()
+    body = (f"<p>On the site now:</p><blockquote>{_esc(current)}</blockquote>"
+            f"<p>In the starter list in the site&rsquo;s code:</p><blockquote>{_esc(theirs)}</blockquote>"
+            f'<p class="dq-who">Keeping yours changes nothing. You won&rsquo;t be asked again.</p>')
+    return _card(f"{_esc(name)}: which {_esc(label)} do you want?", body,
+                 [("keep_mine", "Keep mine"), ("use_seed", "Use the starter list")])
 
 
 def _voice_review_group_bulk_actions_html(rule: str, status: str) -> str:
     """Group-level bulk actions for one (rule, status) group — durability fix
     (2026-09): the bulk bar now offers ONLY what the rows it applies to
     actually offer, never a mismatched action a row's own type doesn't
-    support. `seed-disagreement` rows are always `status='open'` and get
-    "Use seed selected"/"Keep mine selected"; an `auto_corrected` group
-    gets "Accept selected"/"Revert selected" (mirroring each row's own
-    Accept/Revert pair); an `open` group (any other rule) gets only "Allow
+    support. Starter list conflicts are cards, not rows, so they never
+    reach here (see `_voice_conflict_card_html`); an `auto_corrected` group
+    gets "Keep selected fixes"/"Undo selected fixes" (mirroring each row's
+    own pair); an `open` group (any other rule) gets only "Allow
     selected here" — there is no bulk "Accept" for an open finding, since
     accepting an open row writes nothing back and records no exception, so
     it can never survive the next reconciler pass (this is the exact
@@ -44387,21 +44450,19 @@ def _voice_review_group_bulk_actions_html(rule: str, status: str) -> str:
     real replacement back (`Library.apply_ampersand_replacement`), never a
     bare "accept" with nothing changed."""
     group_key = f"{rule}::{status}"
-    if rule == "seed-disagreement":
-        buttons = [("use_seed", "Use seed selected", ""), ("keep_mine", "Keep mine selected", "")]
-    elif status == "auto_corrected":
-        buttons = [("accept", "Accept selected", ""), ("revert", "Revert selected", "")]
+    if status == "auto_corrected":
+        buttons = [("accept", "Keep selected fixes", ""), ("revert", "Undo selected fixes", "")]
     else:
         buttons = [("accept_exception", "Allow selected once", "")]
     btn_html = "".join(
         f'<button type="button" onclick="voiceBulkResolve(\'{_esc(group_key)}\',\'{action}\')" '
-        f'class="btn btn-ghost" style="font-size:12px;padding:5px 10px;{style}">{label}</button>'
+        f'class="btn btn-ghost" style="{_VOICE_BULK_BTN}{style}">{label}</button>'
         for action, label, style in buttons
     )
     if rule == "bare-ampersand" and status == "open":
         btn_html += (
             f'<button type="button" onclick="voiceBulkReplaceAmpersandPreview(\'{_esc(group_key)}\')" '
-            f'class="btn btn-ghost" style="font-size:12px;padding:5px 10px;">Replace ampersands with and</button>'
+            f'class="btn btn-ghost" style="{_VOICE_BULK_BTN}">Replace ampersands with and</button>'
         )
     return (f'<div style="display:flex;gap:8px;align-items:center;margin:8px 0;">'
             f'<label style="font-size:12px;color:var(--muted);">'
@@ -44547,16 +44608,30 @@ async def admin_voice_review_queue(request: Request, error: str = ""):
     try:
         items = lib.list_voice_review_queue()
 
-        open_items = [i for i in items if i["status"] in ("open", "auto_corrected")]
+        waiting = [i for i in items if i["status"] in ("open", "auto_corrected")]
         resolved_items = [i for i in items if i["status"] not in ("open", "auto_corrected")]
+        conflicts = [i for i in waiting if i["rule"] == "seed-disagreement" and i["status"] == "open"]
 
-        groups: dict[str, list[dict]] = {}
-        for it in open_items:
-            groups.setdefault(it["rule"], []).append(it)
+        conflict_html = ""
+        if conflicts:
+            keep_all = ""
+            if len(conflicts) > 1:
+                ids = "".join(f'<input type="hidden" name="item_ids" value="{c["id"]}">' for c in conflicts)
+                keep_all = (f'<div class="dq-box"><h2>Keep yours on all {len(conflicts)}?</h2>'
+                            f'<p>That changes nothing on the site and answers the {len(conflicts)} boxes below.</p>'
+                            f'<form method="post" action="/admin/voice/review-queue/bulk-resolve" style="margin:0;">'
+                            f'<input type="hidden" name="action" value="keep_mine">{ids}'
+                            f'<div class="dq-acts"><button type="submit" class="btn btn-ghost">'
+                            f'Keep mine on all {len(conflicts)}</button></div></form></div>')
+            conflict_html = ('<div class="dq-list">' + keep_all
+                             + "".join(_voice_conflict_card_html(lib, c) for c in conflicts) + "</div>")
 
+        # One table per (section, rule): what needs an answer first, then the
+        # fixes that are already live. Never one table for both, so the
+        # buttons above a table always fit every row in it.
+        sections = [("open", "Needs your call", "Edit the words, or allow them where they are."),
+                    ("auto_corrected", "Fixed for you", "These fixes are already on the site. Keep each one or undo it.")]
         group_html = ""
-        if not groups:
-            group_html = '<p style="color:var(--muted);">Nothing open. Auto-corrections are only logged going forward&mdash;an empty queue on a fresh deploy doesn\'t mean nothing was ever fixed, just that nothing has changed since this logging shipped.</p>'
         # C2 fix (PR #590 Phase 2): table-layout:fixed + explicit per-column
         # widths make every group's table render identical column
         # proportions regardless of that group's own content — see
@@ -44569,34 +44644,32 @@ async def admin_voice_review_queue(request: Request, error: str = ""):
         # there.
         _voice_thead = f"""<thead><tr style="text-align:left;border-bottom:1px solid var(--line);background:var(--bg);">
 <th style="padding:8px 10px;width:{_VOICE_COL_WIDTH_CHECKBOX}px;" aria-label="Select"></th>
-<th style="padding:8px 10px;font-size:12px;width:{_VOICE_COL_WIDTH_FIELD}px;">Field</th>
-<th style="padding:8px 10px;font-size:12px;">Detail</th>
-<th style="padding:8px 10px;font-size:12px;width:{_VOICE_COL_WIDTH_SOURCE}px;">Source</th>
-<th style="padding:8px 10px;font-size:12px;width:{_VOICE_COL_WIDTH_ACTIONS}px;">Actions</th>
+<th style="padding:8px 10px;font-size:13px;width:{_VOICE_COL_WIDTH_FIELD}px;">Where</th>
+<th style="padding:8px 10px;font-size:13px;">What it says</th>
+<th style="padding:8px 10px;font-size:13px;width:{_VOICE_COL_WIDTH_ACTIONS}px;">Actions</th>
 </tr></thead>"""
-        for rule, rows in sorted(groups.items(), key=lambda kv: -len(kv[1])):
-            rows_html = "".join(_voice_review_row_html(lib, r) for r in rows)
-            # Durability fix — one bulk bar per (rule, status) actually
-            # present in this rule's rows, never one bar covering a mix of
-            # open and auto_corrected rows (see `_voice_review_group_bulk_
-            # actions_html`'s own docstring for why that mix was the reopen-
-            # loop's real cause).
-            by_status: dict[str, list[dict]] = {}
-            for r in rows:
-                by_status.setdefault(r["status"], []).append(r)
-            bulk_html = "".join(
-                _voice_review_group_bulk_actions_html(rule, st)
-                for st in ("auto_corrected", "open")
-                if len(by_status.get(st, [])) > 1
-            )
-            group_html += f"""
-<h2 style="margin-top:28px;">{_esc(_voice_rule_label(rule))} <span style="font-weight:400;color:var(--muted);font-size:14px;">({len(rows)})</span></h2>
+        for status, title, help_text in sections:
+            groups: dict[str, list[dict]] = {}
+            for it in waiting:
+                if it["status"] == status and it["rule"] != "seed-disagreement":
+                    groups.setdefault(it["rule"], []).append(it)
+            if not groups:
+                continue
+            group_html += (f'<h2 style="margin:28px 0 2px;">{title}</h2>'
+                           f'<p style="color:var(--muted);font-size:14px;margin:0;">{help_text}</p>')
+            for rule, rows in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+                rows_html = "".join(_voice_review_row_html(lib, r) for r in rows)
+                bulk_html = _voice_review_group_bulk_actions_html(rule, status) if len(rows) > 1 else ""
+                group_html += f"""
+<h3 style="font-size:16px;margin:20px 0 8px;">{_esc(_voice_rule_label(rule))} <span style="font-weight:400;color:var(--muted);font-size:14px;">({len(rows)})</span></h3>
 {bulk_html}
 {_VOICE_SCROLL_HINT_ITEM_HTML}
 <div class="voice-scroll-wrap table-frame" style="overflow-x:auto;overflow-y:hidden;">
 <table style="width:100%;min-width:{_VOICE_TABLE_FLOOR}px;table-layout:fixed;border-collapse:collapse;">
 {_voice_thead}
 <tbody>{rows_html}</tbody></table></div>"""
+        if not waiting:
+            group_html = '<p class="dq-none">Nothing to settle right now.</p>'
 
         # History: every row, duplicates included (they're the record),
         # collapsed on load with its count in the header.
@@ -44610,7 +44683,7 @@ async def admin_voice_review_queue(request: Request, error: str = ""):
 <tbody>{rows_html}</tbody></table></div>"""
             resolved_html = (
                 '<div id="voice-resolved" style="margin-top:36px;scroll-margin-top:16px;">'
-                + _disclosure_group("Resolved and exceptions", resolved_body,
+                + _disclosure_group("Already settled", resolved_body,
                                     count_label=_plural(len(resolved_items), "row"))
                 + '</div>')
     finally:
@@ -44619,23 +44692,13 @@ async def admin_voice_review_queue(request: Request, error: str = ""):
     error_banner = (f'<p style="background:var(--coral-wash);color:var(--navy);border-radius:10px;padding:10px 16px;'
                      f'font-size:14px;margin:0 0 16px;">{_esc(error)}</p>' if error else '')
 
-    # Part C item 2 fix (PR #595 review round) — the lede's own font-size/
-    # color/margin already matched the sitewide "descriptive lede under an
-    # h1" pattern (e.g. /admin/ai-surfaces' own add/edit form lede), but it
-    # was missing that same pattern's max-width:900px — so, unlike every
-    # other lede of this shape in the codebase, it stretched the full
-    # page-standard container width (~1232px at 1280px viewport) instead of
-    # wrapping at a readable measure. h1/container were already correct
-    # (measured live against /admin/tools/software: identical h1 font-size/
-    # margin/color/weight, identical `.page.page-standard` container) —
-    # only the lede's own width needed matching, which this closes.
-    body = f"""<div class="page page-standard">
+    body = f"""{_DECISION_CSS}<style>.dq-acts{{--dq-w:200px;}}</style><div class="page page-standard">
 <p style="margin:0 0 4px;"><a href="/admin" style="font-size:13px;color:var(--muted);">&larr; Admin</a></p>
-<h1 style="margin:0 0 4px;">Voice review queue</h1>
-<p style="color:var(--muted);margin:4px 0 22px;font-size:14px;line-height:1.5;">Every voice-rule finding and automatic fix lands
-here. Fixes apply right away, and none happen without a record here. Rules and allowed terms are on
-<a href="/admin/voice">/admin/voice</a>.</p>
+<h1>Wording and conflicts</h1>
+<p style="color:var(--muted);margin:-6px 0 18px;">Words on the site that need a decision from you. The rules behind them are in your
+<a href="/admin/voice">voice guide</a>.</p>
 {error_banner}
+{conflict_html}
 {group_html}
 {resolved_html}
 </div>
@@ -44644,7 +44707,7 @@ here. Fixes apply right away, and none happen without a record here. Rules and a
 {_VOICE_SCROLL_HINT_JS}
 {_OPEN_DETAILS_FOR_HASH_JS}
 </script>"""
-    return HTMLResponse(_page("Voice review queue—Admin", "Admin", body, authed=True))
+    return HTMLResponse(_page("Wording and conflicts—Admin", "Admin", body, authed=True))
 
 
 def _resolve_voice_item_action(lib, item: dict, action: str, edited_text: str | None = None) -> bool:
@@ -44906,7 +44969,7 @@ either unspaced (e.g. S&M, left for a manual decision) or inside an already-appr
     )
 
     body = f"""<div class="page page-standard">
-<p style="margin:0 0 4px;"><a href="/admin/voice/review-queue" style="font-size:13px;color:var(--muted);">&larr; Voice review queue</a></p>
+<p style="margin:0 0 4px;"><a href="/admin/voice/review-queue" style="font-size:13px;color:var(--muted);">&larr; Wording and conflicts</a></p>
 <h1>Preview: replace ampersands with and</h1>
 <p style="color:var(--muted);margin:0 0 18px;">Nothing has been written yet. Only a spaced ampersand&mdash;surrounded by
 spaces, written raw or as its HTML-escaped form&mdash;is ever replaced. An unspaced form like S&M, or text inside an

@@ -200,7 +200,7 @@ def test_resolved_rows_show_their_outcome_and_section_is_collapsed(env):
     assert "62 rows" in sec[:2000]
     assert sec.count('<strong>Outcome:</strong>') == 62
     assert "<strong>Outcome:</strong> Allowed once." in sec
-    assert "<strong>Outcome:</strong> Auto-fix accepted." in sec
+    assert "<strong>Outcome:</strong> Fix kept." in sec
 
 
 def test_every_action_records_an_outcome(env):

@@ -1650,7 +1650,7 @@ offer Review status (`review_status`), first in the list on the
 `needs_review` and the three `*_needs_verification` flags, which are what show
 "under review" on the public page; `_bulk_review_tool` logs each one it clears
 to `narrative_review_log` and leaves an already verified field's stamp alone.
-The single-row "Mark reviewed" button still clears only `needs_review`. On
+The single-row "Mark reviewed" button does the same since 2027-01. On
 Communities, "Reviewed" does what that page's "Mark reviewed" button does. The
 "N need review" links count approved rows only, the rows they open. A pending
 vendor's row can show its Short description in at most three lines, with the full
@@ -13546,6 +13546,29 @@ Three wording nits from test run 12 (turns 383, 384, 387), no new mechanism.
 - The ten tool tuples (`_ADMIN_GROUPS`, `_LIBRARY_TOOLS` and the rest), `_reader_admin_quadrants`, `_group_badge`,
   `_badge_for_href`, `tasks.health_warnings` and the nested variant of `_disclosure_group` are deleted. No schema, diagram or
   dependency change.
+
+## Feature suggestions and Wording and conflicts (2027-01)
+
+The two review screens, renamed and rewritten as questions. Addresses are unchanged
+(`/admin/tools/software/feature-review-queue`, `/admin/voice/review-queue`), and so are the tables behind them.
+
+- **One card per question.** `_DECISION_CSS` holds the card (`.dq-box`) and its answers (`.dq-acts`, one button width per page:
+  150px on Feature suggestions, 200px on Wording and conflicts). No ids, column names or source codes on screen; on the wording
+  tables the raw `table.column` path is in the tooltip.
+- **Feature suggestions.** "Add it" submits the edit fields untouched, "Edit first" opens them, and the no button opens an optional
+  reason, which is also the confirmation. A change to an existing feature shows what the site says now. A reader's question
+  (`proposal_type='flag'`) has nothing to approve: open the vendor, or clear it.
+- **Deleted vendors.** `Library.approve_feature_review_queue_item` links only vendors that still exist, and refuses an update
+  whose feature or every vendor is gone. The card says who was left out. Leaving one out does not count as an edit.
+- **Wording and conflicts.** Starter list conflicts (`rule='seed-disagreement'`) are cards at the top
+  (`_voice_conflict_card_html`), with one bulk choice, "Keep mine on all N". Then "Needs your call" (`open`) and "Fixed for you"
+  (`auto_corrected`), each with one table per rule.
+- **Your own edits win.** `_seed_toolbox()` calls `Library.note_seed_value` for every seeded field on every boot. It keeps a digest
+  of each seed value in the `seed_values_seen` setting and queues a conflict only when the seed has changed since and the site says
+  something else. The first sighting asks nothing. `keep_mine` still settles a field for good.
+- **Mark reviewed** on one vendor clears `needs_review` and the three per-field flags, through the bulk edit's own helper.
+
+No schema, diagram or dependency change. Tests: `tests/test_admin_review_screens.py`, `tests/test_seed_toolbox_startup.py`.
 
 - **Missing pages and the Buddy sign-in (2027-01-01).** `_missing_page_handler` (`webapp/app.py`, registered for
   Starlette's `HTTPException`) answers a 404 with a site page when the request is a GET or HEAD whose `Accept` names
